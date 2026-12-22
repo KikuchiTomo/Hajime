@@ -98,8 +98,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # 公開済みの版の定義から，古い版のインストーラーを作る
+      # 公開済みの版の定義と DLL から，古い版のインストーラーを作る
       - run: git fetch --depth 1 origin tag v0.4.4
+      - run: git worktree add "$env:RUNNER_TEMP\v0.4.4" v0.4.4
+        shell: pwsh
       - run: rustup toolchain install
         working-directory: apps/windows
       - run: rustup target add i686-pc-windows-msvc
@@ -108,9 +110,22 @@ jobs:
         working-directory: apps/windows
       - run: cargo build --locked --release -p tsf --target i686-pc-windows-msvc
         working-directory: apps/windows
-      - run: dotnet tool install --global wix --version 6.0.2
-      - run: tools/windows/check_upgrade.ps1 -Tsf apps/windows/target/release/hajime_tsf.dll -Tsf32 apps/windows/target/i686-pc-windows-msvc/release/hajime_tsf.dll -Work "$env:RUNNER_TEMP\upgrade"
+      - name: v0.4.4 の DLL をビルドする
         shell: pwsh
+        run: |
+          Set-Location "$env:RUNNER_TEMP\v0.4.4\apps\windows"
+          rustup toolchain install
+          rustup target add i686-pc-windows-msvc
+          cargo build --locked --release -p tsf
+          if ($LASTEXITCODE -ne 0) { throw '64 ビットの DLL をビルドできません' }
+          cargo build --locked --release -p tsf --target i686-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw '32 ビットの DLL をビルドできません' }
+      - run: dotnet tool install --global wix --version 6.0.2
+      - name: 上書きを確かめる
+        shell: pwsh
+        run: |
+          $new = 'apps\windows\target'; $old = "$env:RUNNER_TEMP\v0.4.4\apps\windows\target"
+          tools/windows/check_upgrade.ps1 -Tsf "$new\release\hajime_tsf.dll" -Tsf32 "$new\i686-pc-windows-msvc\release\hajime_tsf.dll" -OldTsf "$old\release\hajime_tsf.dll" -OldTsf32 "$old\i686-pc-windows-msvc\release\hajime_tsf.dll" -Work "$env:RUNNER_TEMP\upgrade"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
