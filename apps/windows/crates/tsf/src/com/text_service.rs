@@ -1,13 +1,13 @@
 use super::display_attribute;
 use super::edit_session;
 use super::guard::guard;
-use super::hook::KeyboardHook;
 use super::input_scope::{self, Privacy};
 use super::keyboard;
 use super::langbar::{self, Anchor, InputModeItem};
 use super::launch;
 use super::phonetic;
 use super::preserved::{self, Preserved};
+use super::probe;
 use super::timer::{self, Deferred};
 use super::ui_element::UiElement;
 use crate::filter;
@@ -139,7 +139,7 @@ struct Inner {
     /// IMM32 のアプリに送り直した打鍵(handover)．TSF にも届くので，エンジンに送らずにアプリに渡すため
     resent: Resent,
     /// 単独で押す Alt を割り当てているあいだだけ付けるフック
-    hook: Option<KeyboardHook>,
+    hooks: Vec<windows::Win32::UI::WindowsAndMessaging::HHOOK>,
     /// フックが見分けた，単独で押した Alt と，離した時刻．エンジンに送るのは，フックの処理を終えてから
     solo_tapped: Option<(Key, u32)>,
     /// 注目のある入力欄の種類．最後に読んだもの(まだ読んでいなければ None)
@@ -195,6 +195,7 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
                     }
                 }
             }
+            probe::unhook(std::mem::take(&mut self.inner.borrow_mut().hooks));
             *self.inner.borrow_mut() = Inner::default();
             ACTIVE.with(|active| active.borrow_mut().take());
             Ok(())
@@ -252,6 +253,7 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
                 inner.application_id = application_id;
             }
             ACTIVE.with(|active| *active.borrow_mut() = Some(self.to_object()));
+            self.inner.borrow_mut().hooks = probe::hooks();
             self.ensure_session();
             Ok(())
         })
@@ -410,7 +412,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     }
 
     fn OnTestKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        guard(|| {
+        let result = guard(|| {
             self.send_solo();
             self.restore_caps_lock();
             // OnKeyDown で受け取らないキーを，ここで受け取ると答えない(答えると，アプリにキーが届かないことがある)
@@ -424,6 +426,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 return Ok(true.into());
             }
             if self.presses_solo(context, wparam, lparam) {
+                probe::guard_menu();
                 return Ok(true.into());
             }
             if self.holds_alt(wparam) {
@@ -434,11 +437,13 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             }
             let wanted = self.wants(wparam, lparam).is_some();
             Ok((wanted && !self.passes_secure_field(context)).into())
-        })
+        });
+        probe::sink("試し押し", wparam, lparam, &result);
+        result
     }
 
     fn OnTestKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        guard(|| {
+        let result = guard(|| {
             if let Ok(vk) = u16::try_from(wparam.0) {
                 let mut inner = self.inner.borrow_mut();
                 inner.resent.released(vk);
@@ -452,11 +457,13 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             let wanted =
                 key_target(&pic).is_some() && self.wanted_release(wparam, lparam).is_some();
             Ok(wanted.into())
-        })
+        });
+        probe::sink("試し離し", wparam, lparam, &result);
+        result
     }
 
     fn OnKeyDown(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        guard(|| {
+        let result = guard(|| {
             self.send_solo();
             let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
@@ -469,6 +476,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 return Ok(true.into());
             }
             if self.presses_solo(context, wparam, lparam) {
+                probe::guard_menu();
                 return Ok(true.into());
             }
             if self.holds_alt(wparam) {
@@ -500,11 +508,13 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 return Ok(self.resend(wparam, lparam, &modifiers).into());
             }
             Ok(eaten)
-        })
+        });
+        probe::sink("押す", wparam, lparam, &result);
+        result
     }
 
     fn OnKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        guard(|| {
+        let result = guard(|| {
             if let Some(key) = self.held_solo(wparam, lparam) {
                 let at = keyboard::message_time();
                 let tapped = self.inner.borrow_mut().solo.release(&key, at);
@@ -534,7 +544,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
                 }
             });
             Ok(true.into())
-        })
+        });
+        probe::sink("離す", wparam, lparam, &result);
+        result
     }
 
     fn OnPreservedKey(&self, pic: Ref<ITfContext>, rguid: *const GUID) -> Result<BOOL> {
@@ -670,6 +682,7 @@ impl TextService_Impl {
     fn filters_key(&self, wparam: WPARAM, lparam: LPARAM) -> bool {
         let released = (lparam.0 >> 31) & 1 != 0;
         let key = solo::alt_key(wparam.0 as u16, keyboard::is_extended(lparam));
+        let key_is_alt = key.is_some();
         let takes = !released && key.as_ref().is_some_and(|key| self.takes_alt(key));
         let filtered =
             self.inner
@@ -679,6 +692,10 @@ impl TextService_Impl {
         if let (Filtered::Tapped, Some(key)) = (filtered, key) {
             self.inner.borrow_mut().solo_tapped = Some((key, keyboard::now()));
             timer::defer(Deferred::Solo, on_solo);
+        }
+        if key_is_alt {
+            probe::line(&format!("Alt の扱い {filtered:?} 受け取るか={takes}"));
+            probe::guard_menu();
         }
         filtered != Filtered::Pass
     }
@@ -692,11 +709,21 @@ impl TextService_Impl {
                 && inner.privacy != Some(Privacy::Secure)
                 && !inner.refusal.passes_keys()
         };
-        wanted
-            && !keyboard::shift_or_control_pressed()
-            && self
-                .focused_context()
-                .is_some_and(|(context, ..)| context_switches(&context) == (false, false))
+        let combined = keyboard::shift_or_control_pressed();
+        let switches = self
+            .focused_context()
+            .map(|(context, ..)| context_switches(&context));
+        {
+            let inner = self.inner.borrow();
+            probe::line(&format!(
+                "受け取るかの中身 割り当て={} 状態あり={} 秘密={} 断り={} 組み合わせ={combined} 文脈={switches:?}",
+                filter::wants_solo(inner.state.as_ref(), key),
+                inner.state.is_some(),
+                inner.privacy == Some(Privacy::Secure),
+                inner.refusal.passes_keys(),
+            ));
+        }
+        wanted && !combined && switches == Some((false, false))
     }
 
     /// フックが見分けた，単独で押した Alt をエンジンに送る．次のキーが先に届いたら，そのキーより先に送る(モードの切り替えの順を保つ)
@@ -764,13 +791,6 @@ impl TextService_Impl {
                 inner.idle_chords = idle;
             }
             let chords = filter::chords_while(state.is_composing, &inner.idle_chords);
-            let hooks = filter::wants_solo(Some(&state), &Key::LeftAlt)
-                || filter::wants_solo(Some(&state), &Key::RightAlt);
-            if hooks && inner.hook.is_none() {
-                inner.hook = Some(KeyboardHook::install());
-            } else if !hooks {
-                inner.hook = None;
-            }
             inner.state = Some(state);
             (inner.thread_mgr.clone(), inner.client_id, chords)
         };
@@ -1489,6 +1509,7 @@ impl TextService_Impl {
 
     /// タスクバーの「あ」「A」と，入力モードの compartment(タッチキーボードなどが読む)を今のモードに合わせる
     fn show_mode(&self, mode: InputMode) {
+        probe::line(&format!("モード {mode:?}"));
         let (item, thread_mgr, client_id) = {
             let inner = self.inner.borrow();
             (
@@ -1894,9 +1915,11 @@ fn on_menu() {
 
 /// フックに届いたキー(hook)．アプリに渡さないなら true
 pub fn hooked_key(wparam: WPARAM, lparam: LPARAM) -> bool {
-    ACTIVE
-        .with(|active| active.borrow().clone())
-        .is_some_and(|service| service.filters_key(wparam, lparam))
+    let service = ACTIVE.with(|active| active.borrow().clone());
+    if service.is_none() {
+        probe::line("このスレッドのサービスが無い");
+    }
+    service.is_some_and(|service| service.filters_key(wparam, lparam))
 }
 
 /// フックが見分けた，単独で押した Alt を，フックの処理を終えてから送る
