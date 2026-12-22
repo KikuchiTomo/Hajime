@@ -548,7 +548,7 @@ final class HajimeInputController: IMKInputController {
     private var menuActions: InputMenuBuilder.Actions {
         .init(toggleLiveConversion: #selector(toggleLiveConversion(_:)), handwriting: #selector(openHandwriting(_:)),
               palette: #selector(openPalette(_:)), openSettings: #selector(showPreferences(_:)),
-              checkForUpdates: #selector(checkForUpdates(_:)), registerWord: #selector(registerWord(_:)),
+              openTour: #selector(openTour(_:)), checkForUpdates: #selector(checkForUpdates(_:)), registerWord: #selector(registerWord(_:)),
               openUserDictionary: #selector(openUserDictionary(_:)), toggleLearningPause: #selector(toggleLearningPause(_:)))
     }
 
@@ -557,6 +557,11 @@ final class HajimeInputController: IMKInputController {
         // パスワード欄では，選んでいる文字を読まずに登録の画面だけを開く
         let word = root.contextProvider.isSecureInput ? "" : client().flatMap(Self.selectedWord) ?? ""
         menuBuilder.handleRegisterWord(word: word, reading: word.isEmpty ? "" : root.transcriber.reading(of: word) ?? "")
+    }
+
+    /// 入力メニューの「機能の紹介…」
+    @MainActor @objc func openTour(_ sender: Any) {
+        menuBuilder.handleOpenTour()
     }
 
     /// 入力メニューの「ユーザー辞書…」

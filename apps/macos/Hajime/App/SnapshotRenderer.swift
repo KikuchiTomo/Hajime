@@ -13,13 +13,19 @@ import SwiftUI
 @MainActor
 enum SnapshotRenderer {
     static let argument = "--render-snapshots"
+    /// 初期設定ウィザードだけを書き出す
+    static let onboardingArgument = "--render-onboarding"
 
     static func runIfRequested() {
         let arguments = CommandLine.arguments
-        guard arguments.contains(argument) else { return }
+        guard arguments.contains(argument) || arguments.contains(onboardingArgument) else { return }
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-snapshots", isDirectory: true)
         print(output.path)
         try? FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        if arguments.contains(onboardingArgument) {
+            renderOnboarding(to: output)
+            exit(0)
+        }
         let sample = CustomTheme(id: "sample", name: "夕焼け", base: .automatic, surface: HexColor("#2B1B17")!, text: HexColor("#FFE8D6")!,
                                  textMuted: HexColor("#C9A68F")!, selection: HexColor("#FF7A3D")!, selectionText: HexColor("#1A0E0A")!,
                                  correction: HexColor("#FFD23F")!, line: HexColor("#6B4A3E")!, fontName: "HiraMaruProN-W4", cornerRadius: 4, branchStyle: .straight)
@@ -196,6 +202,66 @@ enum SnapshotRenderer {
         return FileSettingsStore(fileURL: url)
     }
 
+    /// 初期設定ウィザードの全ページ(ライトとダーク)．見本は動きを減らすときの場面で止めて写す．
+    /// 詳細設定のあるページは開いたところも，ほかに一覧・試し入力・キー操作・動いているところを写す
+    private static func renderOnboarding(to output: URL) {
+        _ = NSApplication.shared
+        guard let guide = try? OnboardingGuide.load() else { return print("初期設定のデータを読めません") }
+        for name in guide.places.keys where SettingsView.Page(place: name) == nil { print("設定の画面に無いページ: \(name)") }
+        func open(reducesMotion: Bool, appearance: NSAppearance.Name) -> (OnboardingModel, NSWindow) {
+            NSApp.appearance = NSAppearance(named: appearance)
+            let suite = "hajime-onboarding-snapshot"
+            let defaults = UserDefaults(suiteName: suite) ?? .standard
+            defaults.removePersistentDomain(forName: suite)
+            let model = OnboardingModel(guide: guide, store: SettingsFixture.make(name: "onboarding").store, progress: OnboardingProgress(defaults: defaults),
+                                        reducesMotion: reducesMotion, openSettings: { _ in })
+            let window = OnboardingWindowController.makeWindow(title: guide.text("windowTitle"))
+            window.contentView = OnboardingWindowController.makeContent(model: model)
+            window.orderFrontRegardless()
+            return (model, window)
+        }
+        func write(_ window: NSWindow, _ name: String, _ appearance: NSAppearance.Name) {
+            guard let frame = window.contentView?.superview else { return }
+            render(frame, name: "onboarding-\(name)-\(appearance == .aqua ? "light" : "dark")", to: output, appearance: NSAppearance(named: appearance))
+        }
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            let (model, window) = open(reducesMotion: true, appearance: appearance)
+            for (index, page) in guide.pages.enumerated() {
+                let name = String(format: "%02d", index + 1) + "-" + page.id
+                model.go(to: index)
+                SettingsFixture.settle(window)
+                write(window, name, appearance)
+                guard page.more?.isEmpty == false else { continue }
+                model.showsDetails = true
+                SettingsFixture.settle(window)
+                write(window, name + "-details", appearance)
+            }
+            model.showsContents = true
+            SettingsFixture.settle(window)
+            write(window, "contents", appearance)
+            model.go(to: 3)
+            for (mode, name) in [(OnboardingPlayback.Mode.trial, "trial"), (.keys, "keys")] {
+                model.play(mode)
+                SettingsFixture.settle(window)
+                write(window, name, appearance)
+            }
+            window.close()
+        }
+        // 動いているところ(0.5 秒ごと)
+        let (model, window) = open(reducesMotion: false, appearance: .aqua)
+        for id in ["live", "handwriting"] {
+            guard let index = guide.pageIndex(id) else { continue }
+            model.go(to: index)
+            for step in 0..<8 {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+                write(window, "motion-\(id)-\(step)", .aqua)
+            }
+        }
+        model.stop()
+        window.close()
+        NSApp.appearance = NSAppearance(named: .aqua)
+    }
+
     /// 設定の画面の各ページ(ライトとダーク)と，カスタムテーマの編集の画面．設定は一時ディレクトリに置き，利用者の設定に触れない．
     /// ウィンドウの枠(見出しと検索欄のあるツールバー)ごと写し，ページの中身がツールバーの下から始まるかも確かめられるようにする
     private static func renderSettings(to output: URL) {
@@ -231,37 +297,7 @@ enum SnapshotRenderer {
             }
             window.close()
         }
-        // 初期設定の各ページ(実演は最後の場面で止めて写す)
-        DemoStageView.showsLastFrameOnly = true
-        for (appearance, suffix) in [(NSAppearance.Name.aqua, ""), (.darkAqua, "-dark")] {
-            NSApp.appearance = NSAppearance(named: appearance)
-            let model = OnboardingModel(store: SettingsFixture.make(name: "onboarding").store)
-            let window = OnboardingWindowController.makeWindow()
-            window.contentView = OnboardingWindowController.makeContent(model: model)
-            window.orderFrontRegardless()
-            for page in OnboardingPage.allCases {
-                // ページを切り替える動きを止め，切り替えたあとの画面を写す
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { model.page = page }
-                SettingsFixture.settle(window)
-                guard let frame = window.contentView?.superview else { continue }
-                render(frame, name: "onboarding-\(page)\(suffix)", to: output, appearance: NSAppearance(named: appearance))
-                guard page == .modeIndicator else { continue }
-                // macOS の表示を止めたあとの見え方(止め方のカードにポインタを置いたとき)と，macOS の表示を使う選択
-                withTransaction(transaction) { model.hidesSystemIndicator = true }
-                SettingsFixture.settle(window)
-                render(frame, name: "onboarding-\(page)-hidden\(suffix)", to: output, appearance: NSAppearance(named: appearance))
-                withTransaction(transaction) {
-                    model.hidesSystemIndicator = false
-                    model.draft.showsModeIndicator = false
-                }
-                SettingsFixture.settle(window)
-                render(frame, name: "onboarding-\(page)-system\(suffix)", to: output, appearance: NSAppearance(named: appearance))
-                withTransaction(transaction) { model.draft.showsModeIndicator = true }
-            }
-            window.close()
-        }
+        renderOnboarding(to: output)
         NSApp.appearance = NSAppearance(named: .aqua)
         // 行の多い表を下までスクロールしたとき，行が列の見出しの下に潜らないか
         fixture.model.update { $0.profileRules = (0..<14).map { ProfileRule(applicationPrefix: "com.example.app\($0)", profile: .terminal) } }

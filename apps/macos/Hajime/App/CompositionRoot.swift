@@ -264,7 +264,7 @@ final class CompositionRoot {
                                                   previewLanguage: { preview.preview($0, precedingText: $1) },
                                                   previewMacros: { macroPreview.preview(text: $0, reading: $1, pattern: $2) })
         controller.noteSetAsideFile(settings.setAsideFile)
-        controller.setOpenOnboarding { [unowned self] in self.onboarding.show() }
+        controller.setOpenOnboarding { [unowned self] in self.onboarding.show(from: $0) }
         controller.setCheckForUpdates(Self.checkForUpdates)
         controller.setLinkedDictionaries(linkedDictionaries, bookmarks: linkedDictionaryBookmarks)
         controller.setExtraVocabulary(extraVocabulary)
@@ -275,10 +275,11 @@ final class CompositionRoot {
     }()
 
     /// 初期設定のウィンドウ．開くたびに作らず使い回す
-    private(set) lazy var onboarding = OnboardingWindowController(settings: settings)
+    private(set) lazy var onboarding = OnboardingWindowController(settings: settings, openSettings: { [unowned self] in self.settingsWindow.show($0) })
 
     /// 入力メニュー．入力欄ごとのコントローラで 1 つを共有する(InputMenuBuilder の説明)
     private(set) lazy var inputMenu = InputMenuBuilder(settings: settings, openSettings: { [unowned self] in self.settingsWindow.show() },
+                                                       openTour: { [unowned self] in self.onboarding.show(from: .tour) },
                                                        checkForUpdates: Self.checkForUpdates,
                                                        openWordRegistration: { [unowned self] in self.settingsWindow.showUserDictionary(word: $0, reading: $1) })
 
