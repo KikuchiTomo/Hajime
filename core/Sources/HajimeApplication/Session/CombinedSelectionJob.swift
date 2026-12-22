@@ -38,13 +38,16 @@ public struct CombinedSelectionJob {
         public var tableContext: String
         /// 利用者が前に直した語を含む候補に足す点数(直した変換の記録．R-33)．記録のデータだけで決まり，採点が間に合ったかで変わらない
         public var preference: @MainActor (Candidate) -> Double
+        /// 候補の語をその読みで読む割合の点(ReadingShares)
+        public var readingShare: @MainActor (Candidate) -> Double
         /// 文がここで終わる見込み(0〜1)．0 なら，終わったときの点を求めない(今までどおり)
         public var endProbability: Double
 
         public init(reading: String, leftContext: String, searchCandidates: @escaping @MainActor () -> [Searched]?,
                     models: [any SentenceScoring], table: CharacterNGramModel, tableContext: String, preference: @escaping @MainActor (Candidate) -> Double = { _ in 0 },
-                    endProbability: Double = 0) {
+                    readingShare: @escaping @MainActor (Candidate) -> Double = { _ in 0 }, endProbability: Double = 0) {
             self.preference = preference
+            self.readingShare = readingShare
             // 句点や記号・英字で終わる読みには，文末を足しても終わりの点にならない
             self.endProbability = reading.last.map(SentenceEndMixture.canEnd) == true ? endProbability : 0
             self.reading = reading
@@ -148,6 +151,7 @@ public struct CombinedSelectionJob {
             for index in items.indices {
                 items[index].entry.table = Self.tableScore(items[index].candidate.text, sources)
                 items[index].entry.preference = sources.preference(items[index].candidate)
+                items[index].entry.readingShare = sources.readingShare(items[index].candidate)
                 items[index].entry.models = Array(repeating: nil, count: models.count)
             }
             endProbability = sources.endProbability
@@ -315,7 +319,7 @@ public struct CombinedSelectionJob {
         let report = items.indices.map { index in
             let item = items[index]
             return CombinedSelectionReport(text: item.candidate.text, models: item.entry.models, table: item.entry.table, search: item.entry.search,
-                                           learned: item.entry.learned, total: totals[index], endedTotal: ended[index])
+                                           learned: item.entry.learned, readingShare: item.entry.readingShare, total: totals[index], endedTotal: ended[index])
         }
         return Outcome(ranking: ranking, arbitration: arbitration, report: report)
     }
@@ -330,18 +334,22 @@ public struct CombinedSelectionReport: Sendable, Equatable {
     public var search: Double?
     /// 学習した重みで求めた点数．選び直していないか，探索の候補に無ければ nil
     public var learned: Double?
+    /// 語をその読みで読む割合の点(ReadingShares)
+    public var readingShare: Double
     /// 足した点数．採点できなかった候補は nil
     public var total: Double?
     /// 後ろに文末を付けた文の，足した点数．求めなかった候補は nil
     public var endedTotal: Double?
 
-    public init(text: String, models: [Double?], table: Double, search: Double?, learned: Double? = nil, total: Double?, endedTotal: Double? = nil) {
+    public init(text: String, models: [Double?], table: Double, search: Double?, learned: Double? = nil, readingShare: Double = 0, total: Double?,
+                endedTotal: Double? = nil) {
         self.endedTotal = endedTotal
         self.text = text
         self.models = models
         self.table = table
         self.search = search
         self.learned = learned
+        self.readingShare = readingShare
         self.total = total
     }
 }

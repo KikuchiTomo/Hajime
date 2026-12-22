@@ -25,6 +25,14 @@ struct CombinedSelectionTests {
         #expect(CombinedSelection.totals(entries, weights: learnedWeights) == [-4, -7, -6])
     }
 
+    @Test("語をその読みで読む割合の点は，重みをかけずに足す")
+    func readingShare() {
+        let entries = [CombinedSelection.Entry(models: [-1, -1], table: 0, search: 0, readingShare: -7),
+                       CombinedSelection.Entry(models: [-2, -2], table: 0, search: 0)]
+        #expect(CombinedSelection.totals(entries, weights: weights) == [-8.5, -3])
+        #expect(CombinedSelection.order(entries, weights: weights) == [1, 0])
+    }
+
     @Test("学習した重みの 1 番目の漢字が多いときだけ，学習した重みの並びを使う")
     func gatedOrder() {
         let base = CombinedSelection.Weights(models: [1], table: 0, search: 0, missing: 0)

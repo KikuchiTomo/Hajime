@@ -302,7 +302,8 @@ func run() -> Int32 {
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: HostPaths.versionString, zenzai: zenzai,
                                             fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
                                             dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel,
-                                            searchModel: nil, readingIndexFile: resources.dictionary?.readingIndexURL)
+                                            searchModel: nil, readingIndexFile: resources.dictionary?.readingIndexURL,
+                                            readingShares: resources.dictionary?.readingShares)
     } catch {
         FileHandle.standardError.write(Data("変換エンジンを用意できません: \(error)\n".utf8))
         // 先に起動した候補ウィンドウは，つなぐ相手が無いまま残らないよう終える
