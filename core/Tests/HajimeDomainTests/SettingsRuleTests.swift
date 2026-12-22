@@ -369,6 +369,17 @@ struct ReadingCorrectionRuleTests {
         #expect(decide(typed: -.infinity, fixed: -.infinity) == .apply(fixed(16)))
     }
 
+    @Test("R-20: 手のずれは 1 回の誤りとみなす．直した読みをずらして打つと打った並びになるなら，ほかの誤りを数えない")
+    func handShift() {
+        let typed = ReadingCorrection(keys: "ohsyouhoxsimsdu", reading: "オhsヨウホxシmsヅ", score: -60, cost: 0)
+        var fixed = ReadingCorrection(keys: "ohayougozaimasu", reading: "オハヨウゴザイマス", score: -48, cost: 2)
+        fixed.shiftedKeys = "ohsyouhoxsimsdu"
+        #expect(rule.decision(among: [fixed, typed], reading: KanaWidth.hiragana(from: typed.reading)) == .apply(fixed))
+        // ずれただけでは説明できない打ち間違いが残れば，その分だけ確率が下がる
+        fixed.shiftedKeys = "ohsyouhoxsimsdi"
+        #expect(rule.decision(among: [fixed, typed], reading: KanaWidth.hiragana(from: typed.reading)) != .apply(fixed))
+    }
+
     @Test("左の文脈では直さないが，文脈を使わなければ直すものは，自動で直さず「もしかして」で示す．示さない設定では何もしない")
     func contextFreeSuggestion() {
         var typedInContext = typed

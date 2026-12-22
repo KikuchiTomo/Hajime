@@ -11,8 +11,8 @@ public struct ReadingCorrection: Sendable, Equatable {
     /// 前の行に直らないまま確定した同じ誤りがあると，それを手がかりに直さなくなる．文脈なしなら直すときは「もしかして」で示すのに使う
     public var contextFreeScore: Double?
 
-    /// 手の置き場所のずれ(HandShift)を戻して見つけた候補なら，戻したあとの，打ったままのキーの並び
-    public var unshiftedKeys: String?
+    /// 手の置き場所のずれ(HandShift)を戻して見つけた候補なら，手がずれたまま keys を打とうとしたときに打たれる並び(HandShift.typed)
+    public var shiftedKeys: String?
 
     public init(keys: String, reading: String, score: Double, cost: Double) {
         self.keys = keys
@@ -85,8 +85,8 @@ public struct ReadingCorrectionRule: Sendable {
         guard let base = typed?.languageModelScore ?? candidates.map(\.languageModelScore).min() else { return nil }
         // 同じ読みになる打ち方(kitte・kixtute)は，どれを打とうとしたのでもよいので，確率を足し合わせる
         var ways: [String: (total: Double, best: Double, correction: ReadingCorrection)] = [:]
-        var seen: Set<String> = []
-        for candidate in candidates where candidate.reading != typedReading && seen.insert(candidate.keys).inserted {
+        var seen: Set<[String]> = []
+        for candidate in candidates where candidate.reading != typedReading && seen.insert([candidate.keys, candidate.shiftedKeys ?? ""]).inserted {
             let gain = candidate.languageModelScore - base + logErrorRatio(of: candidate, typedKeys: keys, reading: reading)
             guard gain.isFinite else { continue }
             if let known = ways[candidate.reading] {
@@ -134,13 +134,13 @@ public struct ReadingCorrectionRule: Sendable {
 
     private func logErrorRatio(of candidate: ReadingCorrection, typedKeys: String, reading: String) -> Double {
         let intended = KanaWidth.hiragana(from: candidate.reading)
-        guard let unshifted = candidate.unshiftedKeys else {
+        guard let shifted = candidate.shiftedKeys else {
             return errors.logRatio(typed: typedKeys, intended: candidate.keys, typedReading: reading, intendedReading: intended)
         }
-        // 手のずれは，並びのどこかで 1 回起きる誤りとみなす
+        // 手のずれは，並びのどこかで 1 回起きる誤りとみなす．ずれたまま打つと打った並びになるなら，ほかに誤りは無い
         let shift = log(DefaultSettings.typingErrorRates.perKey)
-        guard unshifted != candidate.keys else { return shift }
-        return shift + errors.logRatio(typed: unshifted, intended: candidate.keys, typedReading: KeyEditSearch.rawReading(of: unshifted), intendedReading: intended)
+        guard shifted != typedKeys else { return shift }
+        return shift + errors.logRatio(typed: typedKeys, intended: shifted, typedReading: reading, intendedReading: KeyEditSearch.rawReading(of: shifted))
     }
 
     /// 左の文脈を使わない点数(contextFreeScore)で決め直したもの．その点数が無い候補は除く
