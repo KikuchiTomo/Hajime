@@ -24,6 +24,7 @@ pub mod search_alias {
     pub const INPUT: &[&str] = &["空白", "全角", "半角", "括弧", "バックスラッシュ"];
     pub const CONVERSION: &[&str] = &[
         "特殊変換",
+        "学習結果",
         "文脈学習",
         "校正支援",
         "Zenzai",
@@ -43,6 +44,8 @@ pub mod search_alias {
     pub const CORRECTION: &[&str] = &[
         "補正",
         "修正",
+        "うろ覚え",
+        "発音どおり",
         "自動補正",
         "修正の基準",
         "もしかして",
@@ -171,10 +174,10 @@ pub mod settings {
     pub const ZENZAI_COMBINED_NOTE: &str = "入力中は速度、変換時は精度が優先されます。";
     pub const CANDIDATE_RERANKING: &str = "2 番目以降の候補も文脈で並べ替え";
     pub const JINEN_MODEL: &str = "Jinen モデルを併用";
-    pub const RESET_LEARNING: &str = "学習結果を消去";
+    pub const RESET_LEARNING: &str = "学習した内容を消去";
     pub const SAVE_FAILED: &str = "設定を保存できませんでした";
     pub const RESTORE_DEFAULTS: &str = "すべての設定を既定に戻す";
-    pub const LEARNING_RESET: &str = "学習結果を消去しました";
+    pub const LEARNING_RESET: &str = "学習した内容を消去しました";
     pub const RECORDS_USAGE: &str = "統計を記録";
     pub const USAGE_NOTE: &str = "入力した文字は記録されません。";
     pub const FIRST_CANDIDATE_RATE: &str = "第 1 候補の確定率";
@@ -367,18 +370,18 @@ pub mod features {
 pub mod extras {
     pub const HAND_SHIFT: &str = "手の位置のずれを修正(試験的)";
     pub const HAND_SHIFT_NOTE: &str = "片手か両手が 1 キー横にずれた状態で入力した文を修正します。";
-    pub const LOOSE_READINGS: &str = "うろ覚えのカタカナ語の候補";
+    pub const LOOSE_READINGS: &str = "誤って記憶したカタカナ語の候補";
     pub const LOOSE_READINGS_NOTE: &str =
         "「しゃんぶー」から「シャンプー」のように、読みを誤って覚えている単語を候補に表示します。";
-    pub const PHONETIC_SPELLING: &str = "発音どおりに綴った英単語の候補";
+    pub const PHONETIC_SPELLING: &str = "発音から推定した英単語の候補";
     /// 項目名の横に出す，その設定で出る候補の見本(打った文字と候補)．core の DefaultSettings の同じ名前の見本と同じ値(make check で比べる)
     pub const LOOSE_READINGS_EXAMPLE: (&str, &str) = ("しゃんぶー", "シャンプー");
-    pub const PHONETIC_SPELLING_EXAMPLE: (&str, &str) = ("ここあ", "cocoa");
+    pub const PHONETIC_SPELLING_EXAMPLE: (&str, &str) = ("ここあ", "Cocoa");
     /// 両手が 1 キー右にずれたまま「arigatou」を打った並び
     pub const HAND_SHIFT_EXAMPLE: (&str, &str) = ("stohsypi", "ありがとう");
     pub const ENGLISH_TERM_CANDIDATES_EXAMPLE: (&str, &str) = ("api", "API");
     pub const PHONETIC_SPELLING_NOTE: &str =
-        "「ここあ」から「cocoa」のように、発音どおりに綴った英単語の正しい綴りを候補に表示します。";
+        "「ここあ」から「Cocoa」のように、発音どおりに綴った英単語の正しい綴りを候補に表示します。";
     pub const ENGLISH_TERM_CANDIDATES: &str = "英単語を候補に表示";
     pub const ENGLISH_WORD_CANDIDATES: &str = "文中の英単語も候補に表示";
     pub const COMMON_ENGLISH_WORD_POSITION: &str = "よく使う英単語の位置";

@@ -57,9 +57,9 @@ enum UIStrings {
         static let handShiftExample = DefaultSettings.handShiftExample
         static let englishTermCandidatesExample = DefaultSettings.englishTermCandidatesExample
         static let handShiftNote = "片手か両手が 1 キー横にずれた状態で入力した文を修正します。"
-        static let looseReadings = "うろ覚えのカタカナ語の候補"
+        static let looseReadings = "誤って記憶したカタカナ語の候補"
         static let looseReadingsNote = "「\(looseReadingsExample.reading)」から「\(looseReadingsExample.candidate)」のように、読みを誤って覚えている単語を候補に表示します。"
-        static let phoneticSpelling = "発音どおりに綴った英単語の候補"
+        static let phoneticSpelling = "発音から推定した英単語の候補"
         static let phoneticSpellingNote = "「\(phoneticSpellingExample.reading)」から「\(phoneticSpellingExample.candidate)」のように、発音どおりに綴った英単語の正しい綴りを候補に表示します。"
         static let englishTermCandidates = "英単語を候補に表示"
         static let englishWordCandidates = "文中の英単語も候補に表示"
@@ -744,8 +744,8 @@ enum UIStrings {
     /// 設定の検索で見つけるための，画面に出さない言葉．名前を変える前の呼び方と，よく使われるほかの呼び方
     enum SearchAlias {
         static let input = ["空白", "全角", "半角", "括弧", "バックスラッシュ"]
-        static let conversion = ["特殊変換", "文脈学習", "校正支援", "Zenzai", "Jinen", "精度を優先", "速さを優先", "本則", "許容", "タイプミスの修正", "予測変換", "表示項目を減らす", "入力を継続", "もしかして", "補正", "修正"]
-        static let correction = ["補正", "修正", "自動補正", "修正の基準", "もしかして", "打ち間違い", "入力ミス", "誤変換"]
+        static let conversion = ["特殊変換", "学習結果", "文脈学習", "校正支援", "Zenzai", "Jinen", "精度を優先", "速さを優先", "本則", "許容", "タイプミスの修正", "予測変換", "表示項目を減らす", "入力を継続", "もしかして", "補正", "修正"]
+        static let correction = ["補正", "修正", "うろ覚え", "発音どおり", "自動補正", "修正の基準", "もしかして", "打ち間違い", "入力ミス", "誤変換"]
         static let language = ["英単語辞書", "常に英語で入力する単語", "常に日本語に変換する単語"]
         static let palette = ["使用履歴", "パレットの外観", "パレットの倍率", "絵文字のパレットを開くキー", "記号のパレットを開くキー", "顔文字のパレットを開くキー", "漢字のパレットを開くキー"]
         static let keys = ["コマンド", "半角空白", "全角空白", "空白を入力", "ショートカット"]
@@ -891,7 +891,7 @@ enum UIStrings {
         static let zenzaiCombinedNote = "入力中は速度、変換時は精度が優先されます。"
         static let candidateReranking = "2 番目以降の候補も文脈で並べ替え"
         static let jinenModel = "Jinen モデルを併用"
-        static let resetLearning = "学習結果を消去"
+        static let resetLearning = "学習した内容を消去"
         static let reading = "読み"
         static let word = "単語"
         static let add = "追加"
@@ -927,7 +927,7 @@ enum UIStrings {
         static let restoreDefaults = "すべての設定を既定に戻す"
         static let saveFailed = "設定を保存できませんでした"
         static func setAside(_ name: String) -> String { "設定ファイルにエラーがあるため、既定の設定で起動し、元のファイルを「\(name)」に保存しました。" }
-        static let learningReset = "学習結果を消去しました"
+        static let learningReset = "学習した内容を消去しました"
         static let dictionaryFull = "ユーザー辞書に登録できるのは \(DefaultSettings.maximumUserDictionaryEntries.formatted()) 件までです"
         static let invalidEntry = "読みはひらがなで \(DefaultSettings.maximumUserDictionaryReadingLength) 文字まで、単語は \(DefaultSettings.maximumUserDictionaryWordLength) 文字までにしてください"
         static let importFailed = "ファイルのサイズまたは形式が正しくないため、インポートできませんでした。"
