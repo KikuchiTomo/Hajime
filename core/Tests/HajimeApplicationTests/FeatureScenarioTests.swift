@@ -222,9 +222,9 @@ struct FeatureScenarioTests {
         #expect(!off.handle(key, context: InputContext()).actions.contains(.showHandwriting))
         var settings = DefaultSettings.settings
         settings.handwriting = true
-        let on = InputSession(converter: FakeConverter(), lexicon: FakeLexicon(), settings: FakeSettings(settings))
+        let on = InputSession(converter: FakeConverter(), lexicon: FakeLexicon(), settings: FakeSettings(settings), takesToolKeysInDirectMode: true)
         #expect(on.handle(key, context: InputContext()).actions == [.showHandwriting])
-        // 英数のときも効く
+        // macOS では，英数のときも効く
         _ = on.setMode(.direct)
         #expect(on.handle(key, context: InputContext()).actions == [.showHandwriting])
     }
