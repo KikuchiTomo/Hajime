@@ -250,9 +250,14 @@ struct LatticeBuilder {
         }
     }
 
-    /// 文節の位置と長さと幹の文字．文節が 1 つにしかならなければ nil．
+    /// 文節の位置と長さと幹の文字．語の並びで分けて文節が 1 つにしかならなければ nil．
     /// 幹の文字をつなぐと，見えている文(sentence)になる(Space を押したときに，見えている字を変えない)
     private func clausePlan(of reading: String, sentence: Candidate?) -> [ClausePlan]? {
+        // 読み全体から作ったまとまり(計算の結果・郵便番号の住所．SupplementedConverter)は，字が読みのどこに当たるか決まらないので分けない．
+        // 読みの語の並びで分けると，字が意味の無い所で切れる(「1200*3=」の 3600 が「3｜600」)
+        if let sentence, sentence.origin == .symbol {
+            return [ClausePlan(start: 0, length: reading.count, preferred: sentence.text)]
+        }
         let fromSentence = sentence.map { ClauseSplitter.clauses(of: $0.words, reading: reading, modern: !usesBaselineClauses) } ?? []
         // 文の語の並びが，読みと字の全体を覆っているか
         let coversSentence = fromSentence.count > 1 && fromSentence.reduce(0, { $0 + $1.readingCount }) == reading.count
@@ -293,7 +298,7 @@ struct LatticeBuilder {
 
     /// 見えている文(sentence)が分かっているときの文節の位置と長さと字
     func clauses(of reading: String, sentence: Candidate?) -> [ClauseDisagreement.Clause]? {
-        guard let plan = clausePlan(of: reading, sentence: sentence) else { return nil }
+        guard let plan = clausePlan(of: reading, sentence: sentence), plan.count > 1 else { return nil }
         var result: [ClauseDisagreement.Clause] = []
         for clause in plan {
             guard let text = clause.preferred else { return nil }
@@ -796,6 +801,8 @@ struct LatticeBuilder {
             // 文全体の候補の一部はこの文節の候補に無いことがある．そのときも先頭に置く
             append(pool.first { $0.text == preferred } ?? Candidate(text: preferred, readingCount: length, origin: .sentencePart))
         }
+        // 計算の結果と式(R-11)のように，読み全体から作って先頭に置いた候補は，先頭の語を替えた候補(「1200＊三」)より先に並べる
+        pool.prefix { $0.origin == .symbol }.forEach(append)
         // 文節の先頭の語の候補に，残り(助詞・助動詞など)をつないだものも候補にする．
         // エンジンの文節全体の候補だけでは先頭の語を選び直せないことがある(ごくでしょうが → 語句でしょうが が無い)．
         // 先頭の語の候補の順(エンジンがその語をどれだけ確からしいとみたか)に先に並べ，そのあとに文節全体の候補を並べる．
