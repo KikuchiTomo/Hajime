@@ -451,6 +451,21 @@ public enum DefaultSettings {
     public static let typoCorrectionTopK = 32
     /// 再変換できる文字の長さの上限(選んだ文字と読み)．長い文を選んだまま押しても重くならないよう抑える
     public static let maximumReconversionLength = 64
+    /// 表記の索引(SurfaceIndex)に入れる語の，辞書の値の下限(漢字 1 字の語は値によらず入れる)．
+    /// 下げても読みの正答率はほとんど変わらず(文節で 0.5 ポイントまで)，大きさが何倍にもなる
+    public static let surfaceIndexMinimumValue: Float = -16
+    /// 確定済みの文字の読みを辞書から求めるとき(SurfaceReader)に，手がかりにする前の文字の数
+    public static let surfaceReadingContextLength = 10
+    /// 途中の位置ごとに残す読みの数と，求める読みの数
+    public static let surfaceReadingBeam = 8
+    public static let surfaceReadingPool = 5
+    /// 再変換で候補を出す読みの数の上限と，第 1 の読みとの点数の差の上限．開発用の文(日常・ウェブ・百科・ニュースの文節 8,000)で，
+    /// 正しい読みを含む割合が，第 1 だけの 92% から 97% になり，余分な読みは 1 回あたり 0.3 個で済む
+    public static let surfaceReadingLimit = 3
+    public static let surfaceReadingMargin: Float = 5
+    /// 1 つの名詞とみなすカタカナ・英字・数字の続きの値と，辞書に無い字の値
+    public static let surfaceReadingRunValue: Float = -12
+    public static let surfaceReadingUnknownValue: Float = -20
     /// Space で変換したあと，裏で求めている打ち間違いの訂正を待つ長さの上限(秒)．
     /// 変換はすぐに出し，訂正が届いたら(そのあいだにキーを押していなければ)直した変換に入れ替える
     public static let lateCorrectionTimeout = 5.0
@@ -854,6 +869,8 @@ public enum DefaultSettings {
     public static let termDictionaryFileName = "terms.tsv"
     /// 同梱の辞書の中の，予測に使う読みの索引(ReadingIndex)のファイルの名前
     public static let readingIndexFileName = "reading-index.bin"
+    /// 同梱の辞書の中の，再変換に使う表記の索引(SurfaceIndex)のファイルの名前
+    public static let surfaceIndexFileName = "surface-index.bin"
     /// 専門用語の辞書の語の点数．取り込んだ辞書の語(importedWordCost)より低くし，ふだんの語の変換に割り込まないようにする
     public static let termWordCost: Float = -10
     /// 読みが通常の辞書の語と重なる専門用語の語の点数(TermWord.Overlap)．同じ読みのふだんの語(「しかん」の 士官)を押しのけたり，
