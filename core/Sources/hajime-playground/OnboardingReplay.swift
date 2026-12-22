@@ -205,11 +205,11 @@ enum OnboardingReplay {
                     _ = probe.press(key, modifiers)
                 }
                 let current = probe
+                // 時間で打ち切らない．途中で止めると，動かす機械の混み具合で結果が変わる
                 waitFor {
-                    await current.waitUntilQuiet(limit: 3000)
+                    await current.waitUntilQuiet(limit: 600_000)
                     await current.finishPause(reviews: true)
-                    // 変換は求め終えている．止めた続きの処理を待ち続けないよう，短く切る
-                    await current.waitUntilQuiet(limit: 1000)
+                    await current.waitUntilQuiet(limit: 600_000)
                 }
                 var frame = screen.json
                 frame["committed"] = probe.takeCommitted()
