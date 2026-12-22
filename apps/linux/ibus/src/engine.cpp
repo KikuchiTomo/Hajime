@@ -584,7 +584,8 @@ bool apply(HajimeEngine *self, uint32_t display) {
     if (reconversion > 0) {
         const std::string selected = selectedText(self, reconversion);
         if (!selected.empty()) {
-            const Field field(self, 0, anchorFor(self, display));
+            // 選んだ文字の前の文字は，読みを決める手がかりにする(3 のあとの「月」)
+            const Field field(self, hajime_bridge_preceding_text_length(bridge, display), anchorFor(self, display));
             hajime_bridge_reconvert(bridge, display, selected.c_str(), &field.context);
             apply(self, display);
             return hajime_bridge_is_composing(bridge, display) != 0;

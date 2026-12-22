@@ -496,6 +496,10 @@ func run() -> Int32 {
     // 長い文のまとまりと先の枝の丸を描けるのは，候補ウィンドウと，候補ウィンドウと同じ画像を描く Fcitx 5 のアドオンのウィンドウ(Wayland の入力位置のウィンドウ)だけ．
     // Fcitx 5 の候補の一覧に出すセッション(drawsBranches が false)では
     // どちらも描けないので使わない(区切ると文節へ移るキーが見えている並びとずれ，丸を出すと見えない丸に入る)．パレットも候補ウィンドウのウィンドウなので渡さない
+    // 再変換で，OS が読みを教えない文字の読みを求めるもの．表記の索引の無い古い辞書では使わない
+    let surfaceReadings = resources.dictionary.flatMap { dictionary in
+        dictionary.surfaceIndexURL.flatMap { SurfaceReader(indexFile: $0, dictionaryDirectory: dictionary.url) }
+    }
     let makeInputSession: (_ drawsBranches: Bool) -> InputSession = { drawsBranches in
         // エンジンのセッションは，候補を文脈で並べ替える採点(検証木)も受け持つ．合議はこのプロセスの中で行う(ADR 0016)
         let engineSession = engine.makeSession()
@@ -504,7 +508,8 @@ func run() -> Int32 {
                                                              linkedDictionaries: linkedDictionaries, corrections: corrections),
                             lexicon: lexicon, settings: settings, usage: usage, typoService: typoService, associations: associations,
                             keyNames: .windows, branchStations: drawsBranches, groupsBranchSegments: drawsBranches, rejections: rejections, predictionHiding: predictionHiding, usageDictionary: usageDictionary,
-                            palette: drawsBranches ? palette : nil, calendar: calendar, scorer: engineSession, fusing: engineSession, corrections: corrections)
+                            palette: drawsBranches ? palette : nil, calendar: calendar, scorer: engineSession, fusing: engineSession, corrections: corrections,
+                            surfaceReadings: surfaceReadings)
     }
     #if os(Windows)
     let clientDisplay: EngineService.ClientDisplay? = nil

@@ -283,6 +283,26 @@ public protocol ReadingTranscribing: AnyObject {
     func reading(of text: String) -> String?
 }
 
+/// 確定済みの文字の読みのひとつ
+public struct SurfaceReading: Sendable, Equatable {
+    /// ひらがなの読み．英数字と記号は半角の字と記号のまま入る(「3月」→ 3がつ)
+    public var reading: String
+    /// 文字を作る語の並び．文節に分けるのに使う
+    public var words: [Candidate.Word]
+
+    public init(reading: String, words: [Candidate.Word] = []) {
+        self.reading = reading
+        self.words = words
+    }
+}
+
+/// 確定済みの文字の読みを，同梱の辞書から求める(再変換で，OS が読みを教えないとき)
+@MainActor
+public protocol SurfaceReadingLookup: AnyObject {
+    /// text の読みを，もっともらしい順に返す．読めない字があれば空．preceding は text の前の文字(手がかりにする)
+    func readings(of text: String, after preceding: String) -> [SurfaceReading]
+}
+
 /// 取り込んだ連想の辞書を語で引く(R-18)．辞書の中身(類語の辞書・利用者が作った辞書)は差し替えられる
 @MainActor
 public protocol AssociationLookup: AnyObject {

@@ -37,6 +37,8 @@ public struct BundledDictionary: Sendable, Equatable {
     public let termDictionaryURL: URL?
     /// 予測に使う読みの索引(ReadingIndex)のファイル．一覧にあって確かめたときだけ持つ(v0.6.0 より前の辞書には無い)
     public let readingIndexURL: URL?
+    /// 再変換に使う表記の索引(SurfaceIndex)のファイル．一覧にあって確かめたときだけ持つ(v0.6.1 より前の辞書には無い)
+    public let surfaceIndexURL: URL?
 
     /// ディレクトリを確かめてから作る．一覧かファイルのどれかが合わなければ使わない
     public static func verified(at directory: URL) throws(VerificationError) -> BundledDictionary {
@@ -79,7 +81,8 @@ public struct BundledDictionary: Sendable, Equatable {
             entries.contains { $0.path == name } ? directory.appendingPathComponent(name, isDirectory: false) : nil
         }
         return (BundledDictionary(url: directory, termDictionaryURL: listed(DefaultSettings.termDictionaryFileName),
-                                  readingIndexURL: listed(DefaultSettings.readingIndexFileName)), recording ? record : nil)
+                                  readingIndexURL: listed(DefaultSettings.readingIndexFileName),
+                                  surfaceIndexURL: listed(DefaultSettings.surfaceIndexFileName)), recording ? record : nil)
     }
 
     /// 一覧にあるすべてのファイルの属性をまとめた記録．属性を読めないファイルがあれば nil(記録を使わずに確かめる)．
