@@ -56,7 +56,6 @@ struct AboutPage: View {
             if model.checkForUpdates != nil {
                 Section {
                     ResettableToggle(model: model, title: UIStrings.More.checksForUpdates, keyPath: \.checksForUpdates)
-                    Text(UIStrings.More.checksForUpdatesNote).font(.caption).foregroundStyle(.secondary)
                 }
             }
             Section {
