@@ -151,15 +151,16 @@ struct ModelLoadFailureTests {
         #expect(engine.modelStatuses.second == .available)
     }
 
-    @Test("最後の要求よりあとに合議が進んでも，そこから数え直して，必ず手放す", .enabled(if: jinenPath != nil))
-    func releasesAfterLateFusion() throws {
+    /// countsFusion が false なら，合議から数え直さない前のつなぎ方．確認は 1 回きりで，そのとき「使ったばかり」とみなすので，手放さないまま残る
+    @Test("最後の要求よりあとに合議が進んでも，そこから数え直して，必ず手放す", .enabled(if: jinenPath != nil), arguments: [false, true])
+    func releasesAfterLateFusion(countsFusion: Bool) throws {
         let source = URL(fileURLWithPath: try #require(jinenPath))
         let probe = Probe()
         let engine = try engine(in: temporaryDirectory(), probe: probe) { _ in try ExperimentalJinen(modelURL: source) }
         var scheduled: [(due: ContinuousClock.Instant, body: @MainActor () -> Void)] = []
         let release = IdleAction(delay: DefaultSettings.jinenReleaseDelay, now: { probe.time }, schedule: { scheduled.append((probe.time + .seconds($0), $1)) },
                                  action: { _ = engine.releaseIdleJinen(after: .seconds(DefaultSettings.jinenReleaseDelay)) })
-        engine.onFusionActivity = { release.noteActivity() }
+        if countsFusion { engine.onFusionActivity = { release.noteActivity() } }
         #expect(engine.jinen != nil)
         release.noteActivity()
         // 要求の 1 秒あとに，裏で合議の 1 歩が終わる．そのあとは何も来ない
@@ -170,6 +171,6 @@ struct ModelLoadFailureTests {
             probe.time = next.due
             next.body()
         }
-        #expect(engine.loadedJinenVariant == nil)
+        #expect(engine.loadedJinenVariant == (countsFusion ? nil : .small))
     }
 }
