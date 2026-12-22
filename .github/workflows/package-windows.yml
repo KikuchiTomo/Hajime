@@ -33,6 +33,13 @@ jobs:
           Write-Host $msi
           $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait
           if ($process.ExitCode -notin 0, 3010) { throw "入りません $($process.ExitCode)" }
+          @'
+          $list = New-WinUserLanguageList ja-JP
+          $list[0].InputMethodTips.Add('0411:{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}{240DDA33-3137-46F6-86E5-B7EB79B110F4}')
+          Set-WinUserLanguageList $list -Force
+          '@ | Set-Content "$env:RUNNER_TEMP\language.ps1"
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\language.ps1" | Out-Host
           Start-Sleep 30
+          Get-Process hajime-* | Format-Table Name, Id, SessionId | Out-Host
           $results = tools/windows/check_wpf_clear.ps1 -Work "$env:RUNNER_TEMP\work" -Count 5 -Mode stall, stallenter, twice, normal, restart
           if ($results | Where-Object { $_.Crashed + $_.Returned + $_.Untested -gt 0 }) { throw '期待と違う結果があります' }
