@@ -28,6 +28,7 @@ impl Wizard {
         for (name, look) in looks {
             self.theme = look.theme(ffi::BASE_DPI);
             self.stage.reset();
+            self.write_preparing(directory, name);
             for index in 0..self.guide.pages.len() {
                 if name == "contrast" && self.guide.chapter_of(index) != CONTRAST_CHAPTER {
                     continue;
@@ -52,6 +53,14 @@ impl Wizard {
                 }
             }
         }
+    }
+
+    /// エンジンの準備が終わるまでの，最初のページ
+    fn write_preparing(&mut self, directory: &Path, name: &str) {
+        let model = self.model.take();
+        self.enter(0);
+        self.write_snapshot(&directory.join(format!("preparing-{name}.png")));
+        self.model = model;
     }
 
     fn write_snapshot(&mut self, path: &Path) {
