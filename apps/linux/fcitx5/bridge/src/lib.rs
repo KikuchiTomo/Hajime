@@ -13,7 +13,9 @@ mod ffi;
 use hajime_tsf::menu::Selection;
 use hajime_tsf::solo::{self, SoloTap};
 use ipc::client::EngineClient;
-use ipc::{FieldContext, InputMode, Key, KeyInput, Modifiers, Rect, RequestBody, ResponseBody};
+use ipc::{
+    FieldContext, InputMode, Key, KeyInput, MenuCommand, Modifiers, Rect, RequestBody, ResponseBody,
+};
 use repeat::RepeatTracker;
 use session::{Output, Preedit, Session};
 use std::ffi::CString;
@@ -36,6 +38,8 @@ const MENU_TIMEOUT: Duration = Duration::from_millis(ipc::timing::KEY_RESPONSE_M
 pub struct MenuItem {
     pub id: u32,
     pub label: CString,
+    /// 印を付け外しする項目か(今は付いていなくても)
+    pub checkable: bool,
     pub checked: bool,
 }
 
@@ -314,6 +318,7 @@ impl Bridge {
                 hajime_tsf::menu::Item::Separator => Some(MenuItem {
                     id: 0,
                     label: CString::default(),
+                    checkable: false,
                     checked: false,
                 }),
                 hajime_tsf::menu::Item::Command { id, .. }
@@ -324,6 +329,12 @@ impl Bridge {
                 hajime_tsf::menu::Item::Command { id, label, checked } => Some(MenuItem {
                     id,
                     label: c_string(label),
+                    checkable: matches!(
+                        hajime_tsf::menu::selection(id),
+                        Some(Selection::Command(
+                            MenuCommand::ToggleLiveConversion | MenuCommand::ToggleLearningPause
+                        ))
+                    ),
                     checked,
                 }),
             })

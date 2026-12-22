@@ -1195,7 +1195,9 @@ public final class EngineService {
         // 候補をアプリが描くときは，候補・予測・読み・モードのどのウィンドウも出さない(フルスクリーンのゲームの上に出さない)．
         // パレットは，開いているあいだキーをすべて受けるので，見えないまま開かないよう，いつものウィンドウに出す
         if sessions[session]?.appDrawsCandidates == true { return { [ui] in if $0.isForPalette { ui($0) } } }
-        return display(presentsInClient: sessions[session]?.presentsInClient ?? false)
+        // 手元側で候補を出すセッション(Linux の Wayland の入力欄)でも，パレットは候補ウィンドウのプロセスが出す(手元側は描かずに捨てる)
+        let display = display(presentsInClient: sessions[session]?.presentsInClient ?? false)
+        return { [ui] in if $0.isForPalette { ui($0) } else { display($0) } }
     }
 
     /// 入力先のアプリが候補を自分で描くかが変わった．描くようになったら，もう出しているウィンドウを消す

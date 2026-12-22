@@ -502,6 +502,16 @@ pub unsafe extern "C" fn hajime_bridge_menu_label(
 /// # Safety
 /// bridge は生きているブリッジ
 #[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_menu_checkable(bridge: *mut Bridge, index: usize) -> c_int {
+    // SAFETY: 呼ぶ側の約束どおり
+    unsafe { self::bridge(bridge) }
+        .and_then(|bridge| bridge.menu.get(index))
+        .map_or(0, |item| c_int::from(item.checkable))
+}
+
+/// # Safety
+/// bridge は生きているブリッジ
+#[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_menu_checked(bridge: *mut Bridge, index: usize) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
     unsafe { self::bridge(bridge) }

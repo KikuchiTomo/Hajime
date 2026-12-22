@@ -65,7 +65,8 @@ layout() {
   cp -R "$work/stage/." "$tree$prefix/"
   # ライセンスの表示は distro の決まった場所に置く
   mv "$tree$prefix/LICENSE.txt" "$tree$license_dir/LICENSE"
-  mv "$tree$prefix/THIRD_PARTY_NOTICES.md" "$tree$license_dir/"
+  # 謝辞は，設定の画面の「情報」が自分と同じフォルダから読むので，両方に置く
+  cp "$tree$prefix/THIRD_PARTY_NOTICES.md" "$tree$license_dir/"
   install -m 644 "$addon" "$tree$addon_dir/hajime.so"
   sed "s/@VERSION@/$version/" "$root/apps/linux/fcitx5/conf/addon.conf" > "$tree/usr/share/fcitx5/addon/hajime.conf"
   install -m 644 "$root/apps/linux/fcitx5/conf/inputmethod.conf" "$tree/usr/share/fcitx5/inputmethod/hajime.conf"
