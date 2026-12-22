@@ -13,21 +13,26 @@ permissions:
 jobs:
   slow-enter:
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { part: s-text, package: "51099944667", dll: 0c8e298da80a81b87a2afb00287fa5f65fdda883, count: "1", warm: "1", cases: "0:move-text:20 0:move-open-text:20 0:move-tab-text:20" }
-          - { part: o-text, package: release, warm: "1", cases: "0:move-text:20 0:move-open-text:20 0:move-tab-text:20" }
-          - { part: s-password, package: "51099944667", dll: 0c8e298da80a81b87a2afb00287fa5f65fdda883, count: "1", warm: "1", cases: "0:move-password:20 0:move-open-password:20 0:move-tab-password:20" }
-          - { part: o-password, package: release, warm: "1", cases: "0:move-password:20 0:move-open-password:20 0:move-tab-password:20" }
-          - { part: s-scope, package: "51099944667", dll: 0c8e298da80a81b87a2afb00287fa5f65fdda883, count: "1", warm: "1", cases: "0:move-scope:20 0:move-open-scope:20 0:move-tab-scope:20" }
-          - { part: o-scope, package: release, warm: "1", cases: "0:move-scope:20 0:move-open-scope:20 0:move-tab-scope:20" }
-          - { part: s-fast, package: "51099944667", dll: 0c8e298da80a81b87a2afb00287fa5f65fdda883, count: "1", warm: "1", cases: "0:fast-0-A:1 0:fast-0-B:1 0:fast-30-A:1 0:fast-30-B:1 0:fast-80-A:1 0:fast-80-B:1 0:enter-0-A:1 0:enter-0-B:1 0:enter-30-A:1 0:enter-30-B:1 0:enter-80-A:1 0:enter-80-B:1" }
-          - { part: o-fast, package: release, warm: "1", cases: "0:fast-0-A:1 0:fast-0-B:1 0:fast-30-A:1 0:fast-30-B:1 0:fast-80-A:1 0:fast-80-B:1 0:enter-0-A:1 0:enter-0-B:1 0:enter-30-A:1 0:enter-30-B:1 0:enter-80-A:1 0:enter-80-B:1" }
-          - { part: s-order, package: "51099944667", dll: 0c8e298da80a81b87a2afb00287fa5f65fdda883, count: "1", warm: "1", cases: "0:order-0:1 0:order-30:1 0:order-80:1 0:form-0:1 0:form-30:1 0:form-80:1 0:clear:1 0:keys-tab:10 0:keys-shifttab:10 0:keys-left:10 0:idle-on:2 0:idle-off:2" }
-          - { part: o-order, package: release, warm: "1", cases: "0:order-0:1 0:order-30:1 0:order-80:1 0:form-0:1 0:form-30:1 0:form-80:1 0:clear:1 0:keys-tab:10 0:keys-shifttab:10 0:keys-left:10 0:idle-on:2 0:idle-off:2" }
+          - { part: s-cold, package: "51138970689", dll: 74003915ff9c6bcc4d7882d6857a30390d8481ea, count: "1", cases: "0:move-text:5 0:move-password:5 0:move-scope:5 0:move-tab-text:5 0:move-tab-password:5 0:move-tab-scope:5 0:fast1-0-A:5 0:fast1-0-B:5 0:fast1-30-A:5 0:fast1-30-B:5 0:fast1-80-A:5 0:fast1-80-B:5" }
+          - { part: o-cold, package: release, cases: "0:move-text:5 0:move-password:5 0:move-scope:5 0:move-tab-text:5 0:move-tab-password:5 0:move-tab-scope:5 0:fast1-0-A:5 0:fast1-0-B:5 0:fast1-30-A:5 0:fast1-30-B:5 0:fast1-80-A:5 0:fast1-80-B:5" }
+          - { part: s-rest1, package: "51138970689", dll: 74003915ff9c6bcc4d7882d6857a30390d8481ea, count: "1", warm: "1", rest: "135", cases: "0:move-text:5 0:move-scope:5 0:move-tab-password:5 0:move-tab-scope:5" }
+          - { part: o-rest1, package: release, warm: "1", rest: "135", cases: "0:move-text:5 0:move-scope:5 0:move-tab-password:5 0:move-tab-scope:5" }
+          - { part: s-rest2, package: "51138970689", dll: 74003915ff9c6bcc4d7882d6857a30390d8481ea, count: "1", warm: "1", rest: "135", cases: "0:fast1-0-A:5 0:fast1-30-A:5 0:fast1-30-B:5 0:fast1-80-B:5" }
+          - { part: o-rest2, package: release, warm: "1", rest: "135", cases: "0:fast1-0-A:5 0:fast1-30-A:5 0:fast1-30-B:5 0:fast1-80-B:5" }
+          - { part: s-slow1, package: "51138970689", dll: 74003915ff9c6bcc4d7882d6857a30390d8481ea, count: "1", cases: "1:move-text:5 1:move-password:5 1:move-scope:5 1:move-open-text:5 1:move-open-password:5 1:move-open-scope:5" }
+          - { part: o-slow1, package: release, cases: "1:move-text:5 1:move-password:5 1:move-scope:5 1:move-open-text:5 1:move-open-password:5 1:move-open-scope:5" }
+          - { part: s-slow2, package: "51138970689", dll: 74003915ff9c6bcc4d7882d6857a30390d8481ea, count: "1", cases: "1:move-tab-text:5 1:move-tab-password:5 1:move-tab-scope:5 1:fast1-30-A:5 1:fast1-30-B:5 1:order-30:1" }
+          - { part: o-slow2, package: release, cases: "1:move-tab-text:5 1:move-tab-password:5 1:move-tab-scope:5 1:fast1-30-A:5 1:fast1-30-B:5 1:order-30:1" }
+          - { part: s-edge, package: "51138970689", dll: 74003915ff9c6bcc4d7882d6857a30390d8481ea, count: "1", warm: "1", cases: "0:edge-0:1 0:edge-30:1 0:edge-80:1" }
+          - { part: o-edge, package: release, warm: "1", cases: "0:edge-0:1 0:edge-30:1 0:edge-80:1" }
+          - { part: s-stop, package: "51138970689", dll: 74003915ff9c6bcc4d7882d6857a30390d8481ea, count: "1", cases: "0:stop:1 0:slow:2 0.5:slow:5 0.25:slow:3" }
+          - { part: o-stop, package: release, cases: "0:stop:1 0:slow:2 0.5:slow:5 0.25:slow:3" }
+          - { part: arrows, package: "51138970689", dll: 74003915ff9c6bcc4d7882d6857a30390d8481ea, cases: "" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,6 +76,8 @@ jobs:
           Get-FileHash "$folder\hajime_tsf.dll", "$folder\hajime_tsf.dll.orig" | Format-List Path, Hash | Out-Host
       - name: 打つ
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           $framework = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319"; $program = "$env:RUNNER_TEMP\slow.exe"
@@ -78,6 +85,16 @@ jobs:
           Write-Host "CPU の数 $env:NUMBER_OF_PROCESSORS"
           foreach ($i in 1..3) { Write-Host "=== IME が働くか $i"; & $program kana }
           function Restart-Engine { $old = Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue | Select-Object -First 1; $path = $old.Path; $old | Stop-Process -Force; Start-Sleep 1; Start-Process $path; Start-Sleep 25 }
+          if ('${{ matrix.part }}' -eq 'arrows') {
+            $sets = @("直し=$PWD\dll\apps\windows\target\release\hajime_tsf.dll")
+            foreach ($other in @(@('直す前', '7353a37412d2f6d9424f14094e9ccc450143f280'), @('0.4.4', '462f5d4923cd33fe153561ae79ff93a410e05bb3'))) {
+              git -C dll fetch -q --depth 1 https://x-access-token:$env:GH_TOKEN@github.com/${{ github.repository }} $other[1]; git -C dll checkout -q -f FETCH_HEAD
+              Push-Location dll\apps\windows; cargo build --locked --release -p tsf --target-dir "$env:RUNNER_TEMP\t-$($other[1].Substring(0,8))"; if ($LASTEXITCODE -ne 0) { throw '組み立てられません' }; Pop-Location
+              $sets += "$($other[0])=$env:RUNNER_TEMP\t-$($other[1].Substring(0,8))\release\hajime_tsf.dll"
+            }
+            tools/windows/arrows.ps1 -Program $program -Dll $sets
+            exit 0
+          }
           foreach ($entry in '${{ matrix.cases }}' -split ' ') {
             $percent, $mode, $count = $entry -split ':'
             foreach ($i in 1..[int]$count) {
