@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "design" / "onboarding" / "pages.json"
 DEFAULTS = ROOT / "apps" / "windows" / "crates" / "settings" / "fixtures" / "sample.json"
 NOW = datetime(2026, 10, 26, 14, 5)
-BUILT_IN = {"@dateSlash": f"{NOW:%Y/%m/%d}", "@dateHyphen": f"{NOW:%Y-%m-%d}", "@dateKanji": "2026年10月26日", "@os": "linux"}
+BUILT_IN = {"@dateSlash": f"{NOW:%Y/%m/%d}", "@dateHyphen": f"{NOW:%Y-%m-%d}", "@dateKanji": "2026年10月26日", "@os": "linux", "@keymapPreset": "standard"}
 TEMPLATES = {"{date}": "2026/10/26", "{date+3b}": "2026/10/29"}
 MODIFIERS = {"Ctrl", "Shift", "Opt"}
 PLACEHOLDER = re.compile(r"\{\{([\w@.]+)\}\}")
@@ -29,8 +29,8 @@ FULL = re.compile(r"^\{\{([\w@.]+)\}\}$")
 
 # 本物と比べないページと，その理由
 SKIPPED = {
-    "commands": "利用者が登録したコマンドが要る", "words": "利用者が登録した語が要る",
-    "exceptions": "利用者が登録した置き換えが要る", "linked": "利用者のファイルが要る", "learned": "設定の画面の絵", "ai": "変換の仕組みの絵",
+    "commands": "利用者が登録したコマンドが要る",
+    "exceptions": "利用者が登録した置き換えが要る", "linked": "利用者のファイルが要る", "ai": "変換の仕組みの絵",
     "switch": "入力モードの切り替え", "capslock": "入力モードの切り替え", "app-modes": "アプリの種類で変わる", "code": "アプリの種類で変わる",
     "games": "アプリの種類で変わる", "indicator": "入力モードの切り替え", "thumb": "親指シフトのキーの絵", "symbol-keys": "利用者が変えた記号のキーが要る",
     "romaji": "ほかの配列とローマ字の表", "handwriting": "手書き", "emoji-palette": "パレット", "symbol-palette": "パレット", "kanji-palette": "パレット",
@@ -108,7 +108,12 @@ class Scene:
 
     def product_settings(self) -> dict:
         """エンジンに渡す設定(場面の with に書いた，利用者が登録した単語やマクロを足す)"""
-        return {**{key: value for key, value in self.settings.items() if key[0] != "@"}, **self.scene.get("with", {})}
+        added = {key: value for key, value in self.scene.get("with", {}).items() if key != "imports"}
+        return {**{key: value for key, value in self.settings.items() if key[0] != "@"}, **added}
+
+    def run(self, name: str) -> dict:
+        """hajime-playground に渡す筋書き．with の imports は，取り込んだ辞書の語"""
+        return {"id": name, "settings": self.product_settings(), "imports": self.scene.get("with", {}).get("imports", []), "steps": self.script()[0]}
 
     def pressed(self, step: dict, keys: list[str]) -> list[str]:
         """見本で押すキー．一覧で書いた候補をツリー表示で見せるときは，OnboardingPlayer と同じく，文節から候補へ移る 1 回を足す"""
@@ -139,7 +144,8 @@ class Scene:
             if typed := step.get("type") or step.get("lit"):
                 # 見本は出る文字で書いてあるので，打つキーに戻す
                 add(number, text=typed.translate(str.maketrans("。、ー", ".,-")), fresh="pre" not in step)
-            elif keys:
+            # 設定の画面の絵の中で押すキー(割り当てるキー)は，エンジンには打たない
+            elif keys and not (isinstance(step.get("p"), dict) and step["p"].get("k") in ("rule", "form", "table")):
                 keys = self.pressed(step, keys if isinstance(keys, list) else [keys])
                 combinations = [keys] if keys[0] in MODIFIERS else [[key] for key in keys]
                 for index, combination in enumerate(combinations):
@@ -411,7 +417,7 @@ def main() -> int:
     defaults = json.loads(DEFAULTS.read_text(encoding="utf-8"))["defaults"]
     scenes = runs(guide, defaults)
     if command == "script":
-        plan = [{"id": name, "settings": scene.product_settings(), "steps": scene.script()[0]} for name, scene in scenes]
+        plan = [scene.run(name) for name, scene in scenes]
         plan += [{"id": f"plain/{keys}", "settings": {}, "steps": [{"text": keys, "fresh": True}]} for keys, _ in PLAIN]
         plan += [{"id": f"panel/{keys}", "settings": {}, "steps": keystrokes(keys)} for _, _, _, keys in PANELS]
         Path(script).write_text(json.dumps({"now": NOW.timestamp(), "runs": plan}, ensure_ascii=False), encoding="utf-8")
