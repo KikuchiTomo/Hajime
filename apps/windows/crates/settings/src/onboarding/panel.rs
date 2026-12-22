@@ -182,7 +182,7 @@ impl Context<'_> {
             "palette" => Panel::Palette(Box::new(self.palette(source))),
             "note" => Panel::Note(self.note(source)),
             "predict" => Panel::Prediction(Prediction {
-                typed: String::new(),
+                typed: text(source, "typed"),
                 completion: text(source, "text"),
                 key: Some(self.key("Tab")),
             }),
@@ -210,6 +210,7 @@ impl Context<'_> {
                 .map(|index| noted(source, name, index))
                 .collect()
         };
+        let edits = source.get("edit").and_then(Value::as_bool) == Some(true);
         let columns = texts(source.get("seg"))
             .into_iter()
             .enumerate()
@@ -229,7 +230,8 @@ impl Context<'_> {
                 }
                 .unwrap_or(segment);
                 BranchColumn {
-                    selected_alternative: (level != "variant" && total > 0)
+                    // 打ち直している文節では，前の候補を薄く出し，どれも選ばない
+                    selected_alternative: (level != "variant" && total > 0 && !edits)
                         .then_some(if level == "trunk" { 0 } else { selected }),
                     alternative_notes: notes("ann"),
                     alternative_details: Some(notes("det")),
@@ -240,10 +242,7 @@ impl Context<'_> {
                     is_uncertain,
                     homophone: self.meaning(source),
                     usage_note: source.get("use").map(key_text),
-                    is_editing: source
-                        .get("edit")
-                        .and_then(Value::as_bool)
-                        .filter(|edits| *edits),
+                    is_editing: edits.then_some(true),
                     ..sample::column(&shown)
                 }
             })

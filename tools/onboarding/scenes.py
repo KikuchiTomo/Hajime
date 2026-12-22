@@ -140,7 +140,8 @@ def runs(guide: dict, defaults: dict) -> list[tuple[str, Scene]]:
     for page in guide["pages"]:
         if page["id"] in SKIPPED or not any("type" in s or "lit" in s or "from" in scene for scene in page["scenes"] for s in scene["steps"]):
             continue
-        show = page.get("show", {})
+        # 一覧の動きを見せるページ(asList)は，候補の表示を一覧にして比べる
+        show = {**page.get("show", {}), **({"candidatePresentation": "list"} if page.get("asList") else {})}
         for index, scene in enumerate(page["scenes"]):
             patch = {**show, **{name: (value[0] if isinstance(value, list) else value) for name, value in scene.get("when", {}).items()}}
             built = Scene(page, patch, defaults)
@@ -173,6 +174,10 @@ def plain_text(marked: str) -> str:
 class Comparison:
     def __init__(self) -> None:
         self.differences: list[str] = []
+        # 前の行の候補(先の枝の中身を選んでいるあいだは，本物の候補の欄が中身に替わる)
+        self.candidates: dict | None = None
+        # 入力中の文字が見本と同じか
+        self.matches = True
 
     def report(self, name: str, number: int, what: str, sample: object, actual: object) -> None:
         self.differences.append(f"{name} の {number + 1} 行目: {what}\n    見本 {json.dumps(sample, ensure_ascii=False)}\n    本物 {json.dumps(actual, ensure_ascii=False)}")
@@ -194,11 +199,12 @@ class Comparison:
             shown = [segment for segment, _ in last["marked"]]
             # 読みのまま見せる行は，打鍵の途中の形なので比べない
             if marked and "_" not in marked and ("m" in step or number in by_step) and not (step.get("type") or step.get("lit")):
-                if plain_text(marked) != "".join(shown):
+                self.matches = plain_text(marked) == "".join(shown)
+                if not self.matches:
                     self.report(name, number, "入力中の文字", marked, "|".join(shown))
                 elif "|" in marked and [plain_text(part) for part in marked.split("|")] != shown:
                     self.report(name, number, "文節の区切り", marked, "|".join(shown))
-            if "c" in step and step.get("key") == "Enter" and last["committed"] and last["committed"] not in step["c"]:
+            if step.get("c") and step.get("key") == "Enter" and last["committed"] and last["committed"] not in step["c"]:
                 self.report(name, number, "確定した文字", step["c"], last["committed"])
             if isinstance(step.get("p"), dict):
                 self.panel(name, number, scene, raw, step["p"], last)
@@ -210,11 +216,29 @@ class Comparison:
             if not actual or (sample["title"], sample["text"]) != (actual["title"], actual["text"]):
                 self.report(name, number, "知らせ", sample, actual)
         elif kind == "predict":
-            if sample["text"] != frame.get("prediction"):
-                self.report(name, number, "予測", sample["text"], frame.get("prediction"))
+            real = frame.get("prediction")
+            shown = real and {"typed": real["typed"] or None, "text": real["completion"]}
+            if shown is None:
+                self.report(name, number, "予測", sample, None)
+            else:
+                for key in shown:
+                    if shown[key] != sample.get(key):
+                        self.apply(name, number, key, sample.get(key), shown[key], self.target(scene, raw))
+        elif kind == "grid":
+            real = frame.get("list")
+            entries = scene.page["grid"]
+            if not real or real.get("selected") != sample["s"]:
+                self.report(name, number, "表の選択", sample, real and real.get("selected"))
+            else:
+                # いちばん大きい表の候補を書いておき，描くときに設定の数だけ使う
+                size = min(len(real["entries"]), len(entries["a"]))
+                if real["entries"][:size] != entries["a"][:size] or real["total"] != entries["total"]:
+                    self.apply(name, number, "a", entries["a"], real["entries"], entries)
+                    self.apply(name, number, "total", entries["total"], real["total"], entries)
+                    self.follow_grid(scene.page)
         elif kind in ("tree", "list"):
             target = self.target(scene, raw)
-            wanted = real_panel(sample, frame)
+            wanted = real_panel(sample, frame, self.candidates)
             if wanted is None:
                 self.report(name, number, "候補のウィンドウ", sample, {key: frame[key] for key in frame if key != "committed"})
                 return
@@ -222,6 +246,7 @@ class Comparison:
                 # 表示項目を減らす設定で畳んでいる枝は，描くときに外す
                 for key in ("v", "st", "mean"):
                     wanted.pop(key, None)
+            self.candidates = wanted
             expected = dict(sample)
             if kind == "tree" and sample.get("lv") in ("cand", "variant"):
                 # 見本の seg は変換した直後の文節で，選んでいる候補は描くときに入れる
@@ -230,6 +255,9 @@ class Comparison:
             for key in wanted:
                 if wanted[key] != expected.get(key):
                     self.apply(name, number, key, sample.get(key), wanted[key], target)
+
+    def follow_grid(self, page: dict) -> None:
+        """表で右へ 1 列(g1)，下へ 1 つ(g2)移ったときに選ぶ文字を，表の候補から決める"""
 
     def target(self, scene: Scene, raw: dict) -> dict | None:
         """書き込む先(行の p か，設定の値ごとの p)"""
@@ -250,8 +278,13 @@ class Writer(Comparison):
         super().__init__()
         self.changed: list[str] = []
 
+    def follow_grid(self, page: dict) -> None:
+        for name, offset in (("g1", 0), ("g2", 1)):
+            page["vars"][name]["map"] = {rows: page["grid"]["a"][int(rows) + offset] for rows in page["vars"][name]["map"]}
+
     def apply(self, name: str, number: int, key: str, sample: object, actual: object, target: dict | None) -> None:
-        if key in ("s", "lv", "f", "seg", "pos") or target is None or "{{" in json.dumps(target.get(key, "")):
+        # 選んでいる位置は，選んでいる文字が見本と同じときだけ本物にそろえる
+        if key in ("f", "seg") or (key in ("s", "lv", "pos") and not self.matches) or target is None or "{{" in json.dumps(target.get(key, "")):
             return super().apply(name, number, key, sample, actual, target)
         if actual is None:
             target.pop(key, None)
@@ -308,7 +341,7 @@ def formatted(guide: dict, text: str) -> str:
     return text
 
 
-def real_panel(sample: dict, frame: dict) -> dict | None:
+def real_panel(sample: dict, frame: dict, previous: dict | None) -> dict | None:
     """本物のウィンドウを，見本の書き方にする．None の値は，見本に書かない項目"""
     tree, listing = frame.get("tree"), frame.get("list")
     if tree:
@@ -320,8 +353,7 @@ def real_panel(sample: dict, frame: dict) -> dict | None:
         real: dict = {"a": candidates, "v": tree["variants"] or None, "n": tree["total"], "pos": tree["position"] if tree["position"] > 1 else None, "st": detail["stations"] if detail else None}
         if sample["k"] == "tree":
             real.update(seg=tree["segments"], f=tree["focus"], u=tree["uncertain"][0] if tree["uncertain"] else None)
-            if level != "trunk":
-                real["s"] = selected
+            real["s"] = None if level == "trunk" else selected
             real["lv"] = None if level == "trunk" else level
             if sample.get("lv") == "trunk":
                 real["lv"] = "trunk" if level == "trunk" else level
@@ -329,10 +361,13 @@ def real_panel(sample: dict, frame: dict) -> dict | None:
             # t は出ている丸の中の位置，g と gn は意味のまとまりの位置と数，n は中身の全体の数
             real["d"] = {"t": detail["current"], "head": detail["label"], "items": detail["items"], "s": detail.get("selected", 0),
                          "g": detail["group"], "gn": detail["groups"], "n": detail["total"]}
-            real.pop("a")
+            if "selected" in detail and previous:
+                real.update({key: previous.get(key) for key in ("a", "v", "n", "pos", "s")})
         # use はら抜き言葉などの指摘
         real["use"] = tree.get("usage")
         real["edit"] = tree["editing"] or None
+        if tree["editing"]:
+            real["lv"] = real["s"] = None
         meaning, notes = tree.get("meaning"), tree
     elif listing:
         real = {"a": listing["entries"], "v": None, "n": listing["total"], "s": listing.get("selected", -1)}

@@ -17,6 +17,7 @@ Rust は同じ pages.json をビルドのときに埋め込む(settings::onboard
   link・where   編集する設定の画面のページ(places の名前．設定の画面の --page に渡す識別子と同じ)．文の中では {{place.名前}} と書くと，ページの名前になる
   os           補足の文(all・mac・win・linux．linux が無ければ win)
   only         機能が働く OS(mac・win・linux)．ほかの OS ではページを出さない
+  keepList・asList  一覧で書いた候補をツリー表示に置きかえない．asList は，候補の表示が一覧のときの動きを見せるページ(補足にそう書く)
   vars         設定の値で変わる文字やウィンドウ({"of": 設定, "map": {値: 中身}} か {"value": 中身})．{{名前}} で場面に入れる
   settings の extra  キーボードによって出す選択肢(Windows と Linux．settings::app::input_source が決める)
   scenes       場面．when の設定に合う最初のものを使う．変換した所から始まる場面は，そこまでに打ったキーを from に書く
