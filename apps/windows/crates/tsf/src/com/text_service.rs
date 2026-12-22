@@ -10,6 +10,7 @@ use super::preserved::{self, Preserved};
 use super::timer;
 use super::ui_element::UiElement;
 use crate::filter;
+use crate::handover::{self, Resent};
 use crate::key::{self, RawKey};
 use crate::plan::{Appearance, CompositionPlan, PanelAnchor};
 use crate::refusal::{self, Refusal};
@@ -28,7 +29,7 @@ use windows::Win32::Foundation::{LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Threading::GetCurrentThreadId;
-use windows::Win32::System::Variant::{VariantClear, VARIANT, VT_I4};
+use windows::Win32::System::Variant::{VariantClear, VARIANT, VT_I4, VT_UNKNOWN};
 use windows::Win32::UI::Shell::{
     SHQueryUserNotificationState, QUERY_USER_NOTIFICATION_STATE, QUNS_RUNNING_D3D_FULL_SCREEN,
 };
@@ -43,11 +44,11 @@ use windows::Win32::UI::TextServices::{
     ITfThreadFocusSink_Impl, ITfThreadMgr, ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl,
     ITfThreadMgrEx, GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED,
     GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION, GUID_COMPARTMENT_KEYBOARD_OPENCLOSE,
-    GUID_PROP_ATTRIBUTE, INSERT_TEXT_AT_SELECTION_FLAGS, TF_AE_NONE, TF_ANCHOR_END,
-    TF_ANCHOR_START, TF_CONVERSIONMODE_ALPHANUMERIC, TF_CONVERSIONMODE_FULLSHAPE,
-    TF_CONVERSIONMODE_NATIVE, TF_DEFAULT_SELECTION, TF_ES_ASYNCDONTCARE, TF_ES_READ,
-    TF_ES_READWRITE, TF_ES_SYNC, TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE,
-    TF_ST_CORRECTION,
+    GUID_COMPARTMENT_TRANSITORYEXTENSION_PARENT, GUID_PROP_ATTRIBUTE,
+    INSERT_TEXT_AT_SELECTION_FLAGS, TF_AE_NONE, TF_ANCHOR_END, TF_ANCHOR_START,
+    TF_CONVERSIONMODE_ALPHANUMERIC, TF_CONVERSIONMODE_FULLSHAPE, TF_CONVERSIONMODE_NATIVE,
+    TF_DEFAULT_SELECTION, TF_ES_ASYNCDONTCARE, TF_ES_READ, TF_ES_READWRITE, TF_ES_SYNC,
+    TF_IAS_QUERYONLY, TF_SELECTION, TF_SELECTIONSTYLE, TF_ST_CORRECTION,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowRect, GUITHREADINFO,
@@ -129,6 +130,8 @@ struct Inner {
     returns_to_direct: bool,
     /// 入力先が組み立てを断ったか．断られたら，注目が動くまでキーをアプリに渡す
     refusal: Refusal,
+    /// IMM32 のアプリに送り直した打鍵(handover)．TSF にも届くので，エンジンに送らずにアプリに渡すため
+    resent: Resent,
 }
 
 impl ITfTextInputProcessor_Impl for TextService_Impl {
@@ -271,6 +274,36 @@ fn context_switches(context: &ITfContext) -> (bool, bool) {
     )
 }
 
+/// OS が IMM32 のアプリの文書に付ける印(公開されていない compartment．VT_I4 の一番下の位)．Mozc の tip_transitory_extension.cc と同じ
+const IMM32_DOCUMENT: GUID = GUID::from_u128(0xa94c5fd2_c471_4031_9546_709c17300cb9);
+
+/// 入力先が IMM32 のアプリか(handover::is_imm32)．受け取ると答えたキーは，あとで受け取らないと答えても届かない
+fn is_imm32(context: &ITfContext) -> bool {
+    // SAFETY: context は TSF が渡した生きている文脈．どちらも状態を返すだけ
+    let status = unsafe { context.GetStatus() };
+    let Ok(flags) = status.map(|status| status.dwStaticFlags) else {
+        return false;
+    };
+    // TRANSITORY の旗の無い文脈(WPF など)では，compartment を読まない
+    if !handover::is_imm32(flags, true, true) {
+        return false;
+    }
+    // SAFETY: context は上と同じ
+    let document = unsafe { context.GetDocumentMgr() };
+    let compartments = document.and_then(|document| document.cast::<ITfCompartmentMgr>());
+    let compartment = |guid: &GUID| {
+        let compartments = compartments.as_ref().ok()?;
+        // SAFETY: guid は呼び出しのあいだ生きている．compartment は無ければ空の値で作られるだけで，入力先は変わらない
+        unsafe { compartments.GetCompartment(guid) }.ok()
+    };
+    let is_emulated = compartment(&IMM32_DOCUMENT)
+        .and_then(|value| compartment_i32(&value))
+        .is_some_and(|value| value & 1 != 0);
+    let has_extension = compartment(&GUID_COMPARTMENT_TRANSITORYEXTENSION_PARENT)
+        .is_some_and(|value| compartment_has_object(&value));
+    handover::is_imm32(flags, has_extension, is_emulated)
+}
+
 /// 入力先の種類を読む．前面のウィンドウのクラス名，文脈の状態，スレッドを有効にしたときの旗．どれも入力内容ではない
 fn target_info(thread_mgr: Option<&ITfThreadMgr>, context: Option<&ITfContext>) -> TargetInfo {
     let (keyboard_disabled, empty_context) = context.map_or((false, false), context_switches);
@@ -333,6 +366,20 @@ fn compartment_i32(compartment: &ITfCompartment) -> Option<i32> {
     }
 }
 
+/// compartment に COM のオブジェクトが入っているか
+fn compartment_has_object(compartment: &ITfCompartment) -> bool {
+    // SAFETY: GetValue が返した VARIANT は，型(vt)を確かめてから読み，読んだあと VariantClear で放す
+    unsafe {
+        let Ok(mut value) = compartment.GetValue() else {
+            return false;
+        };
+        let inner = &value.Anonymous.Anonymous;
+        let found = inner.vt == VT_UNKNOWN && inner.Anonymous.punkVal.is_some();
+        let _ = VariantClear(&mut value);
+        found
+    }
+}
+
 fn register_attributes() -> Result<Vec<(Appearance, u32)>> {
     let categories: ITfCategoryMgr =
         unsafe { CoCreateInstance(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER)? };
@@ -356,6 +403,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
             };
+            if self.is_resent(wparam) {
+                return Ok(false.into());
+            }
             if self.is_preserved_echo(wparam, false) {
                 return Ok(true.into());
             }
@@ -375,6 +425,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 
     fn OnTestKeyUp(&self, pic: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard(|| {
+            if let Ok(vk) = u16::try_from(wparam.0) {
+                self.inner.borrow_mut().resent.released(vk);
+            }
             if self.held_solo(wparam, lparam).is_some() || self.holds_alt(wparam) {
                 return Ok(true.into());
             }
@@ -390,6 +443,9 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             let Some(context) = key_target(&pic) else {
                 return Ok(false.into());
             };
+            if self.is_resent(wparam) {
+                return Ok(false.into());
+            }
             // 予約したキーで受け取った打鍵が，キーのシンクにも届いた．もう送ったので，送らずに受け取る
             if self.is_preserved_echo(wparam, true) {
                 return Ok(true.into());
@@ -412,7 +468,13 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
             let Some(input) = self.wants(wparam, lparam) else {
                 return Ok(false.into());
             };
-            self.send_key(context, input)
+            let modifiers = input.modifiers.clone();
+            let resendable = handover::can_resend(&input.key);
+            let eaten = self.send_key(context, input)?;
+            if !eaten.as_bool() && resendable && is_imm32(context) {
+                return Ok(self.resend(wparam, lparam, &modifiers).into());
+            }
+            Ok(eaten)
         })
     }
 
@@ -489,6 +551,32 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
 }
 
 impl TextService_Impl {
+    /// この打鍵は，IMM32 のアプリに送り直したものか
+    fn is_resent(&self, wparam: WPARAM) -> bool {
+        let Ok(vk) = u16::try_from(wparam.0) else {
+            return false;
+        };
+        let is_modifier = key::is_modifier_only(vk);
+        self.inner
+            .borrow_mut()
+            .resent
+            .matches(vk, is_modifier, Instant::now())
+    }
+
+    /// 受け取ると答えたのにエンジンが使わなかった打鍵を，IMM32 のアプリに送り直す(handover)．送れたら true．
+    /// 確定の文字列は，今の打鍵の処理が終わるときにアプリに届き，送り直した打鍵はそのあとに届く
+    fn resend(&self, wparam: WPARAM, lparam: LPARAM, modifiers: &ipc::Modifiers) -> bool {
+        let Ok(vk) = u16::try_from(wparam.0) else {
+            return false;
+        };
+        self.inner.borrow_mut().resent.record(vk, Instant::now());
+        let sent = keyboard::resend(wparam, lparam, modifiers);
+        if !sent {
+            self.inner.borrow_mut().resent.clear();
+        }
+        sent
+    }
+
     /// キーをエンジンに送り，返事を反映する．受け取った(アプリに渡さない)なら true
     fn send_key(&self, context: &ITfContext, input: ipc::KeyInput) -> Result<BOOL> {
         {
@@ -518,7 +606,7 @@ impl TextService_Impl {
             };
             let pending = engine.send(RequestBody::Key {
                 session,
-                input,
+                input: input.clone(),
                 context: field,
             });
             if !self.inner.borrow().late.is_empty() {
@@ -526,7 +614,15 @@ impl TextService_Impl {
                 return Ok(self.defer(pending).into());
             }
             match pending.outcome(timeout) {
-                Outcome::Reply(body) => Ok(self.apply_response(context, body).into()),
+                Outcome::Reply(body) => {
+                    // 確定してから渡す文字(英字入力の空白など)は，IMM32 のアプリでは確定の文字列に含める
+                    let body = if handover::can_join_commit(&body, &input) && is_imm32(context) {
+                        handover::join_commit(body, &input)
+                    } else {
+                        body
+                    };
+                    Ok(self.apply_response(context, body).into())
+                }
                 Outcome::TimedOut => {
                     // エンジンが固まっていたらキーを奪わずアプリに渡す(入力が消えないように)
                     if !self.defer(pending) {
