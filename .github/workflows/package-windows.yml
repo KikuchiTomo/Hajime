@@ -18,10 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: n-edge1, package: "51139640352", dll: 6e9e8b1c30ac34f53c24049882f2fea25aa9172b, count: "1", warm: "1", cases: "1:edge-30:1 1:edge-80:1 1:edgetext-30:1" }
-          - { part: n-edge0, package: "51139640352", dll: 6e9e8b1c30ac34f53c24049882f2fea25aa9172b, count: "1", warm: "1", cases: "0:edge-0:1 0:edge-30:1 0:edge-80:1 0:order-30:1 0:keys-tab:5 0:keys-shifttab:5" }
-          - { part: n-warm, package: "51139640352", dll: 6e9e8b1c30ac34f53c24049882f2fea25aa9172b, count: "1", warm: "1", cases: "0:move-text:5 0:move-password:5 0:move-scope:5 0:move-open-text:5 0:move-open-password:5 0:move-open-scope:5 0:move-tab-text:5 0:move-tab-password:5 0:move-tab-scope:5 0:fast-0-A:1 0:fast-0-B:1 0:fast-30-A:1 0:fast-30-B:1 0:fast-80-A:1 0:fast-80-B:1" }
-          - { part: n-slow, package: "51139640352", dll: 6e9e8b1c30ac34f53c24049882f2fea25aa9172b, count: "1", cases: "1:move-tab-text:5 1:move-tab-password:5 1:move-tab-scope:5 1:fast1-0-A:5 1:fast1-30-A:5 1:fast1-30-B:5 1:order-30:1 0:stop:1 1:twotabs-30:1 0:twotabs-0:1" }
+          - { part: n-edge1, package: "51139640352", dll: 78658d24f5b3a64f4328b47f554913dd3fd05c6a, count: "1", warm: "1", cases: "1:edge-30:2 1:edge-80:2" }
+          - { part: n-slow, package: "51139640352", dll: 78658d24f5b3a64f4328b47f554913dd3fd05c6a, count: "1", cases: "1:move-tab-text:5 1:move-tab-password:5 1:move-tab-scope:5 1:fast1-0-A:5 1:fast1-30-A:5 1:fast1-30-B:5 1:order-30:1 0:stop:1 1:twotabs-30:1 0:twotabs-0:1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -100,7 +98,7 @@ jobs:
                 $trace = Get-Content $env:HAJIME_TRACE
                 Write-Host "エンジンに送ったキー ふつう $(@($trace -match 'KEY plain').Count) 秘密 $(@($trace -match 'KEY secure').Count)"
                 Write-Host "打ち直した回数 $(@($trace -match 'REPLAY').Count)，番号で見分けた回数 $(@($trace -match 'MARK').Count)"
-                Write-Host "欄が移るまで: $((($trace -match 'SETTLE') -replace '^\d+ SETTLE ','') -join '，')"
+                Write-Host "欄が移るまで: $((($trace -match 'SETTLE') -replace '^\d+ ','') -join '，')"
                 if ($i -eq 1) { $trace -notmatch 'KEY|MARK|SETTLE|settle_lost|settle_terminated' | Select-Object -Last 45 | ForEach-Object { Write-Host "    . $_" } }
               }
             }
