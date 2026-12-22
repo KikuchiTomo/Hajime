@@ -131,6 +131,40 @@ fn is_text_service(value: &str) -> bool {
     trimmed.eq_ignore_ascii_case(&format!("{CLSID_TEXT_SERVICE:?}"))
 }
 
+/// 前の版の DLL を，消さずに tsf\.aside へ移す(読み込まれている DLL も移せる)．このあと古い版を消す Windows Installer がそのファイルを
+/// 見つけず，「アプリを終了する必要があります」のウィンドウを出さない．ここで消すと，上書きに失敗したときに前の版へ戻せない．
+/// 入れ終えたら remove_old_versions が消す
+pub fn set_aside_old_versions() -> Result<()> {
+    let module = std::path::PathBuf::from(module_path()?);
+    let Some((tsf, current)) = crate::install::version_folder(&module) else {
+        return Ok(());
+    };
+    let aside = tsf.join(crate::install::ASIDE_FOLDER);
+    let names = folder_names(&tsf)?;
+    for name in crate::install::versions_to_set_aside(&names, &current) {
+        crate::install::move_tree(&tsf.join(name), &aside.join(name));
+    }
+    Ok(())
+}
+
+/// set_aside_old_versions で移した DLL を，元の場所に戻す
+pub fn restore_old_versions() -> Result<()> {
+    let module = std::path::PathBuf::from(module_path()?);
+    if let Some((tsf, _)) = crate::install::version_folder(&module) {
+        crate::install::move_tree(&tsf.join(crate::install::ASIDE_FOLDER), &tsf);
+    }
+    Ok(())
+}
+
+fn folder_names(folder: &std::path::Path) -> Result<Vec<String>> {
+    Ok(std::fs::read_dir(folder)
+        .map_err(|_| windows_core::Error::from_thread())?
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
+        .collect())
+}
+
 /// 前の版の DLL を置いたフォルダ(インストール先\tsf\<前のバージョン>)を消す．動いているアプリが読み込んでいて消せないファイルは，
 /// 次の再起動で消えるよう頼む(MoveFileEx の MOVEFILE_DELAY_UNTIL_REBOOT．管理者の権限で呼ぶ)．
 /// 上書きで古い版の DLL を Windows Installer に消させると，ほぼすべてのアプリが読み込んでいるので「アプリを終了する必要があります」のウィンドウが出る．
@@ -140,12 +174,7 @@ pub fn remove_old_versions() -> Result<()> {
     let Some((tsf, current)) = crate::install::version_folder(&module) else {
         return Ok(());
     };
-    let names: Vec<String> = std::fs::read_dir(&tsf)
-        .map_err(|_| windows_core::Error::from_thread())?
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
-        .collect();
+    let names = folder_names(&tsf)?;
     let retired = tsf.join(crate::install::RETIRED_FOLDER);
     let mut moved = false;
     for name in crate::install::stale_versions(&names, &current) {
