@@ -18,7 +18,13 @@ struct ReconversionScenarioTests {
     func requestsSelection() {
         let session = InputSession(converter: FakeConverter(), lexicon: FakeLexicon(), settings: FakeSettings())
         #expect(session.handle(KeyEvent(.henkan), context: InputContext()).actions == [.requestReconversion])
-        #expect(session.handle(KeyEvent(.character("r"), modifiers: [.control, .shift]), context: InputContext()).actions == [.requestReconversion])
+        // ⌃⇧R は macOS だけ．Windows と Linux ではアプリに渡す(ブラウザーの再読み込みなど)
+        let shortcut = session.handle(KeyEvent(.character("r"), modifiers: [.control, .shift]), context: InputContext())
+        #if os(macOS)
+        #expect(shortcut.actions == [.requestReconversion])
+        #else
+        #expect(!shortcut.handled && shortcut.actions.isEmpty)
+        #endif
         _ = session.handle(KeyEvent(.character("k")), context: InputContext())
         #expect(!session.handle(KeyEvent(.henkan), context: InputContext()).actions.contains(.requestReconversion))
     }
