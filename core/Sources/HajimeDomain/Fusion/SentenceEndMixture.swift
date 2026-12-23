@@ -9,6 +9,19 @@ import Foundation
 public enum SentenceEndMixture {
     /// 後ろに付ける文末
     public static let mark = "。"
+    /// 1 語だけの入力の後ろに付ける文末の記号の候補
+    public static let marks = ["。", "？", "！"]
+
+    /// 候補のあとにいちばん続きやすい文末の記号．記号の続く見込み(対数)を，候補の点で重みを付けて足して比べる
+    public static func likelyMark(after candidates: [(text: String, total: Double)], follows: (_ mark: String, _ text: String) -> Double) -> String {
+        let highest = candidates.map(\.total).max() ?? 0
+        var best = (mark: mark, score: 0.0)
+        for option in marks {
+            let score = candidates.reduce(0) { $0 + exp($1.total - highest + follows(option, $1.text)) }
+            if score > best.score { best = (option, score) }
+        }
+        return best.mark
+    }
 
     public static func mixed(_ open: Double, ended: Double, probability: Double) -> Double {
         let first = log(probability) + ended, second = log(1 - probability) + open

@@ -60,6 +60,17 @@ struct ReadingSharesTests {
         #expect(shares.score(of: [no, word("氷", "ヒョウ", .standing), no], includesStanding: true, preceding: "") == -7)
     }
 
+    @Test("行の先頭での割合の行があれば，欄の先頭ではそれを使う(症により)．先頭でない語と，前に文字があるときは変わらない")
+    func lineStart() throws {
+        let shares = try ReadingShares(text: "ショウ\t症\t-9.82\nショウ\t症\tstart\t0\n")
+        let illness = word("症", "ショウ", .attaching)
+        #expect(shares.score(of: [illness, no], includesStanding: true, preceding: "") == 0)
+        // 1 字だけの入力には使わない
+        #expect(shares.score(of: [illness], includesStanding: true, preceding: "") < -4)
+        #expect(abs(shares.score(of: [no, illness, no], includesStanding: true, preceding: "") + 9.82) < 0.001)
+        #expect(abs(shares.score(of: [illness, no], includesStanding: true, preceding: "この") + 9.82) < 0.001)
+    }
+
     @Test("前が分からないときは，1 語で立つ品詞の語には前の体言の続きである割合で混ぜて足し，付く語の品詞の語には足さない．入力の途中の語は変わらない")
     func unknownPreceding() {
         let single = shares.score(of: [word("氷", "ヒョウ", .standing), no], includesStanding: true, preceding: nil)

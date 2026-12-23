@@ -54,6 +54,51 @@ struct CombinedSelectionJobTests {
         }
     }
 
+    @Test("1 語だけの入力は，語が切れる見込みと文がここで終わる見込みの両方が同じ候補を選んだときだけ 1 番目を替える(運 → うん)．名前と漢字で書く語は替えない")
+    func singleWord() throws {
+        func word(_ text: String, name: Bool = false) -> Candidate {
+            Candidate(text: text, readingCount: 2, origin: .engine(id: 0), words: [.init(text: text, readingCount: 2, startsWithNoun: true, nameKind: name ? .person : nil)])
+        }
+        func fake(_ first: String, _ kana: String, ended: Double = -9) -> Fake {
+            let fake = Fake()
+            fake.search = [(first, -10), (kana, -10)]
+            fake.main.table = [first: -1, kana: -1.2, first + "。": ended, kana + "。": -1.2]
+            fake.other.table = fake.main.table
+            // かなのあとには句読点が続き，漢字のあとには続かない
+            fake.table = [String(kana.suffix(2)) + "、": -0.1]
+            return fake
+        }
+        func first(_ current: Candidate, _ fake: Fake, reading: String) throws -> String? {
+            var job = CombinedSelectionJob(current: current, challenger: nil)
+            return try run(&job, fake, reading: reading, endProbability: 0.9).outcome.ranking.first?.text
+        }
+        #expect(try first(word("運"), fake("運", "うん"), reading: "うん") == "うん")
+        // 選んだ候補には印が付く(あとの決まりで替えないため)
+        var marked = CombinedSelectionJob(current: word("運"), challenger: nil)
+        #expect(try run(&marked, fake("運", "うん"), reading: "うん", endProbability: 0.9).outcome.ranking.map(\.isWordEndChoice) == [true, false])
+        // 見込みが割れたときは，どの候補にも付かない
+        var split = CombinedSelectionJob(current: word("運"), challenger: nil)
+        #expect(try run(&split, fake("運", "うん", ended: -0.5), reading: "うん", endProbability: 0.9).outcome.ranking.allSatisfy { !$0.isWordEndChoice })
+        // 文がここで終わる見込みが漢字の側なら替えない
+        #expect(try first(word("運"), fake("運", "うん", ended: -0.5), reading: "うん") == "運")
+        #expect(try first(word("運", name: true), fake("運", "うん"), reading: "うん") == "運")
+        // 1 語なら漢字で書くと決めてある語
+        #expect(try first(word("稲"), fake("稲", "いね"), reading: "いね") == "稲")
+        // 付ける記号は，候補のあとに続きやすいもの(どう？)
+        let question = fake("同", "どう", ended: -0.5)
+        (question.main.table["同？"], question.main.table["どう？"]) = (-9, -0.1)
+        question.other.table = question.main.table
+        question.table = ["どう？": -0.1, "どう。": -3]
+        #expect(try first(word("同"), question, reading: "どう") == "どう")
+        #expect(!question.calls.contains { $0.contains("。") })
+        // 語が切れる見込みで替わらなければ，文末を付けて採点しない
+        let settled = fake("運", "うん")
+        settled.table = ["は運、": -0.1]
+        settled.tableContext = "今日は"
+        #expect(try first(word("運"), settled, reading: "うん") == "運")
+        #expect(!settled.calls.contains { $0.contains("。") })
+    }
+
     @Test("1 番目が文を終われない形なら，文末を付けた文も採点し，続きの要る形を下げる．終われる形なら採点しない")
     func mixesSentenceEnd() throws {
         func sentence(_ text: String, inflected: Bool) -> Candidate {
