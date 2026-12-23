@@ -1,5 +1,5 @@
 name: Package Windows
-run-name: "エンジンが止まったときの試験 ${{ inputs.sign }}"
+run-name: "余分な改行の比べ ${{ inputs.sign }}"
 
 # 確認用の枝だけの中身: 組み立て済みのインストーラーを入れ，エンジンが止まったときに文字が失われないかを見る
 on:
@@ -17,7 +17,11 @@ permissions:
 jobs:
   stall:
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        place: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,5 +54,14 @@ jobs:
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\language.ps1" | Out-Host
           Start-Sleep 30
           Get-Process hajime-* | Format-Table Name, Id, SessionId | Out-Host
-          $results = tools/windows/check_wpf_clear.ps1 -Work "$env:RUNNER_TEMP\work" -Count 5 -Mode stall, stallenter, twice, normal, restart
-          if ($results | Where-Object { $_.Crashed + $_.Returned + $_.Untested -gt 0 }) { throw '期待と違う結果があります' }
+          # 直す前(3385f265)の DLL は，MSI を展開して取り出す．入っているエンジンはどちらの回も 0.4.24 のもの
+          Get-Package { gh run download 51197983046 -n package-windows -D "$env:RUNNER_TEMP\msi-before" } "$env:RUNNER_TEMP\msi-before"
+          $old = (Get-ChildItem "$env:RUNNER_TEMP\msi-before" -Recurse -Filter *.msi | Where-Object Name -notlike '*-fail.msi' | Select-Object -First 1).FullName
+          $dll = @{}
+          foreach ($pair in @(@('before', $old), @('after', $msi))) {
+            $out = "$env:RUNNER_TEMP\$($pair[0])"
+            $process = Start-Process msiexec.exe -ArgumentList '/a', "`"$($pair[1])`"", '/qn', "TARGETDIR=`"$out`"" -PassThru -Wait
+            if ($process.ExitCode -ne 0) { throw "展開できません $($process.ExitCode)" }
+            $dll[$pair[0]] = (Get-ChildItem $out -Recurse -Filter hajime_tsf.dll | Where-Object { $_.DirectoryName -notmatch 'x86$' } | Select-Object -First 1).FullName
+          }
+          tools/windows/compare_stallenter.ps1 -Work "$env:RUNNER_TEMP\work" -Before $dll.before -After $dll.after -Count 35

@@ -100,6 +100,16 @@ static class Program {
         try { var owner = System.Diagnostics.Process.GetProcessById((int)identifier); return owner.ProcessName + (owner.Id == System.Diagnostics.Process.GetCurrentProcess().Id ? "(自分)" : ""); }
         catch (Exception) { return "?" + identifier; }
     }
+    // このアプリが読み込んでいる TSF の DLL の場所と，中身の要約
+    static string Library() {
+        foreach (System.Diagnostics.ProcessModule module in System.Diagnostics.Process.GetCurrentProcess().Modules) {
+            if (!module.ModuleName.StartsWith("hajime_tsf", StringComparison.OrdinalIgnoreCase)) continue;
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            using (var file = new System.IO.FileStream(module.FileName, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete))
+                return BitConverter.ToString(hash.ComputeHash(file)).Replace("-", "") + " " + module.FileName;
+        }
+        return "なし";
+    }
     static string Foreground() {
         var name = new StringBuilder(128);
         GetClassNameW(GetForegroundWindow(), name, name.Capacity);
@@ -176,9 +186,9 @@ static class Program {
             var engine = Engine(); string path = engine.MainModule.FileName;
             NtSuspendProcess(engine.Handle);
             Press(0x20); Thread.Sleep(500); Log("Space を押した");
-            engine.Kill(); engine.WaitForExit();
-            Press(0x0D); Thread.Sleep(1000); Note("確定した", Text().Replace("\r", "\\r").Replace("\n", "\\n"));
-            System.Diagnostics.Process.Start(path); Thread.Sleep(8000);
+            var killed = System.Diagnostics.Stopwatch.StartNew(); engine.Kill(); engine.WaitForExit();
+            long gap = killed.ElapsedMilliseconds; Press(0x0D); Thread.Sleep(1000); Note("確定した", Text().Replace("\r", "\\r").Replace("\n", "\\n"));
+            Note("エンジンを落としてから Enter まで(ミリ秒)", gap.ToString()); Note("DLL", Library()); System.Diagnostics.Process.Start(path); Thread.Sleep(8000);
         } else if (mode == "normal") {
             Type("kyouhaiitenkidesune");
             string shown = Text(); int changes = 0;
