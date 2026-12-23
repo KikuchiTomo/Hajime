@@ -128,7 +128,7 @@
     <!-- 切り替えたあとで失敗したとき，新しい版を止めて，古い版(ログオンのときに起動する登録の値)を起動し直す．巻き戻しは並べた順と逆に動くので，
          起動を先に並べる．前の版が動き続けるのを確かめてから戻る -->
     <!-- 巻き戻しの 2 つの処理の DLL(apps/windows/crates/installer-actions)．インストーラーの中だけに入れ，PC には置かない．
-         前の版は，止めたエンジンが消え終わらないうちに始めるとすぐ終わることがあるので，消えるのを待ち，動き続けるまで始め直す -->
+         前の版は，始めてもすぐ終わることがあるので，動き続けるまで始め直す -->
     <Binary Id="InstallerActions" SourceFile="$(StageDir)\hajime_installer_actions.dll" />
     <!-- 巻き戻しの処理に渡す値(CustomActionData)は，処理と同じ名前のプロパティに入れる -->
     <SetProperty Id="RollbackStart" Value="[PREVIOUSENGINE]" Before="RollbackStart" Sequence="execute" Condition="WIX_UPGRADE_DETECTED AND PREVIOUSENGINE AND NOT REMOVE" />

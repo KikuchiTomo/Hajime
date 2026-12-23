@@ -17,13 +17,14 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
 use windows::Win32::System::Threading::{
     CreateProcessAsUserW, CreateProcessW, GetCurrentProcess, GetCurrentThread, OpenProcess,
-    OpenProcessToken, OpenThreadToken, TerminateProcess, WaitForSingleObject,
-    CREATE_UNICODE_ENVIRONMENT, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, PROCESS_SYNCHRONIZE,
-    PROCESS_TERMINATE, STARTUPINFOW,
+    OpenProcessToken, OpenThreadToken, QueryFullProcessImageNameW, TerminateProcess,
+    WaitForSingleObject, CREATE_UNICODE_ENVIRONMENT, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    STARTUPINFOW,
 };
 use windows_core::{w, Result, PCWSTR, PWSTR};
 
-/// 止めたプロセスが消え終わるのを待つ上限(ミリ秒)
+/// 止めたプロセスが終わるのを待つ上限(ミリ秒)
 const EXIT_WAIT: u32 = 10_000;
 /// 始めた前の版のエンジンが，これだけ動き続けたら，始まったとみなす(ミリ秒)．もう動いていると見たエンジンは，すぐ終わる
 const STAY: u32 = 3_000;
@@ -37,7 +38,7 @@ fn run(action: impl FnOnce() + std::panic::UnwindSafe) -> u32 {
     ERROR_SUCCESS.0
 }
 
-/// 新しい版のエンジンと候補ウィンドウを止め，消え終わるのを待つ
+/// 新しい版のエンジンと候補ウィンドウを止め，終わるのを待つ
 #[no_mangle]
 pub extern "system" fn StopEngine(_install: MSIHANDLE) -> u32 {
     run(|| stop(&names::ENGINE))
@@ -87,23 +88,46 @@ fn stays(identifier: u32) -> bool {
     }
 }
 
-/// path を始め，すぐ終わったら，動き続けるまで始め直す
+/// プロセスの実行ファイルの場所
+fn image_path(identifier: u32) -> Option<String> {
+    let mut buffer = vec![0u16; 1024];
+    let mut length = buffer.len() as u32;
+    // SAFETY: 開けたハンドルは Handle が閉じる．buffer と length は呼び出しのあいだ生きている
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, identifier).ok()?;
+        let process = Handle(process);
+        QueryFullProcessImageNameW(
+            process.0,
+            PROCESS_NAME_WIN32,
+            PWSTR(buffer.as_mut_ptr()),
+            &mut length,
+        )
+        .ok()?;
+    }
+    Some(String::from_utf16_lossy(buffer.get(..length as usize)?))
+}
+
+/// path を始め，すぐ終わったら，動き続けるまで始め直す．エンジンは 1 つしか動かないので，新しい版が残っていると前の版はすぐ終わる．
+/// 始め直す前に，新しい版をもう一度止める
 fn start_until_running(path: &str) {
     let began = Instant::now();
     loop {
         let is_last = began.elapsed() >= RETRY_LIMIT;
-        match start(path) {
+        let is_running = start(path).is_ok_and(|process| {
             // SAFETY: start が返した，まだ閉じていないハンドル
-            Ok(process) if unsafe { WaitForSingleObject(process.0, STAY) } != WAIT_OBJECT_0 => {
-                return;
-            }
-            // すぐ終わった．切り替える前に失敗したときのように，前の版がもう動いているなら，それでよい
-            Ok(_) if find(&[names::file_name(path)]).into_iter().any(stays) => return,
-            _ => {}
-        }
-        if is_last {
+            unsafe { WaitForSingleObject(process.0, STAY) != WAIT_OBJECT_0 }
+        });
+        // 切り替える前に失敗したときのように，前の版がもう動いているなら，それでよい(新しい版と名前が同じことがあるので，場所で見る)
+        let is_previous = |identifier: &u32| {
+            image_path(*identifier).is_some_and(|image| image.eq_ignore_ascii_case(path))
+        };
+        let mut others = find(&[names::file_name(path)])
+            .into_iter()
+            .filter(is_previous);
+        if is_running || others.any(stays) || is_last {
             return;
         }
+        stop(&names::ENGINE);
         std::thread::sleep(RETRY_INTERVAL);
     }
 }
