@@ -153,4 +153,4 @@ Established on October 30, 2026
 
 Revised on November 16, 2026
 
-Revised on the release date of the next version <!-- Replace this line with "Revised on <date>, 2026" on the day the next version is released -->
+Revised on December 24, 2026
