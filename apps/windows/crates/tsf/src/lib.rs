@@ -10,6 +10,7 @@ pub mod layout;
 pub mod menu;
 pub mod plan;
 pub mod refusal;
+pub mod remains;
 pub mod solo;
 pub mod window_anchor;
 
