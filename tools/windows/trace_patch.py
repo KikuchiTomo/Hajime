@@ -9,6 +9,7 @@ s = s.replace(a, a + """        if let RequestBody::Key { context, .. } = &body 
             trace(if context.is_secure { "KEY secure" } else { "KEY plain" });
         }
 """)
+s = s.replace("            connection = connect().map_err(FrameError::from).and_then(greet).ok();\n", "            connection = match connect().map_err(FrameError::from).and_then(greet) {\n                Ok(stream) => Some(stream),\n                Err(error) => {\n                    trace(&format!(\"CONNECT failed {error:?}\"));\n                    None\n                }\n            };\n            trace(\"CONNECT tried\");\n")
 s += """
 pub fn trace(step: &str) {
     if let Ok(path) = std::env::var("HAJIME_TRACE") {
@@ -36,4 +37,7 @@ if a in s:
             ipc::client::trace(&format!("SETTLE {} {}ms", if stays { "移らず" } else { "移った" }, at.elapsed().as_millis()));
         }
 """)
+for name in ['ensure_session', 'keep_holding', 'hold_key', 'release_held', 'send_held', 'on_wake', 'lose_session', 'survive_engine_loss']:
+    s = re.sub(r'(\n    fn ' + name + r'\((?:[^{;]*)\{\n)', lambda m: m[1] + f'        ipc::client::trace("{name}");\n', s)
+s = s.replace('            Outcome::Unavailable => return,\n        };\n        if let ResponseBody::SessionOpened', '            Outcome::Unavailable => {\n                ipc::client::trace("OPEN unavailable");\n                return;\n            }\n        };\n        ipc::client::trace("OPEN reply");\n        if let ResponseBody::SessionOpened')
 open(p, 'w', encoding='utf-8').write(s)

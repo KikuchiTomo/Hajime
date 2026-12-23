@@ -238,7 +238,7 @@ static class Program {
             }
             times.Sort();
             Console.WriteLine("まとめ\t" + mode + " 矢印 100 回: 中央 " + times[times.Count / 2].ToString("0.0") + " ms，99 番目 " + times[Math.Min(98, times.Count - 1)].ToString("0.0") + " ms，2 秒で動かない " + lost + " 回"); Console.Out.Flush();
-        } else if (mode.StartsWith("edge-") || mode.StartsWith("edgeplain-") || mode.StartsWith("edgetext-")) {
+        } else if (mode.StartsWith("edge-") || mode.StartsWith("edgeplain-") || mode.StartsWith("edgetext-") || mode.StartsWith("edgeq-")) {
             // Edge の欄でも，続けて打つ場面を見る．ページは，欄の中身を窓の題に出す(パスワードは，字数と打ったとおりかだけ)
             int interval = int.Parse(mode.Split('-')[1]); expected = "aabbbcdefgh"; int bad = 0;
             string page = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "edge_test.html");
@@ -249,7 +249,7 @@ static class Program {
             Thread.Sleep(12000);
             Func<System.Diagnostics.Process> find = () => { foreach (var process in System.Diagnostics.Process.GetProcessesByName("msedge")) if (process.MainWindowTitle.Contains("EDGETEST")) return process; return null; };
             window.Dispatcher.Invoke(new Action(() => window.Topmost = false));
-            for (int i = 1; i <= 20; i++) {
+            for (int i = 1; i <= (mode.StartsWith("edgeq-") ? 4 : 20); i++) {
                 var process = find(); if (process == null) { Console.WriteLine("まとめ\tedge の窓が見つかりません"); break; }
                 SetForegroundWindow(process.MainWindowHandle); Thread.Sleep(300); Press(0x74); Thread.Sleep(2500);
                 bool usesIme = !mode.StartsWith("edgeplain-");
