@@ -496,7 +496,8 @@ pub fn invalidate(window: HWND) {
         return;
     };
     let number = id(window);
-    runtime::after(u32::try_from(wait.as_millis()).unwrap_or(0), move || {
+    // 描く処理が続いても，GTK が画面に出す順番が回るようにする
+    runtime::after_presenting(u32::try_from(wait.as_millis()).unwrap_or(0), move || {
         let window = handle(number);
         if with_top(window, |top| {
             top.paint_pending.set(false);
@@ -546,6 +547,11 @@ pub fn to_screen(window: HWND, x: i32, y: i32) -> (i32, i32) {
 pub fn to_client(window: HWND, x: i32, y: i32) -> (i32, i32) {
     let (left, top) = with_top(window, |top| top.window.origin()).unwrap_or((0, 0));
     (x - left, y - top)
+}
+
+/// 枠を含むウィンドウの大きさは，出す前には分からない．置き場所はウィンドウマネージャーが決める(Wayland では選べない)
+pub fn outer_size(_window: HWND) -> Option<(i32, i32)> {
+    None
 }
 
 /// ウィンドウのある画面の作業領域(左・上・右・下)
