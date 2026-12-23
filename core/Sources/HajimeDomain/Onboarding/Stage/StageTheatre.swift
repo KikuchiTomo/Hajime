@@ -199,6 +199,8 @@ public final class StageTheatre {
     private var isVisible = true
     private var sky = StagePicture()
     private var halo = StagePicture()
+    /// 液体の窓の縁(backdrop で求め，縁の光を描くのに使う)
+    private var lines: [[StagePoint]] = []
     /// ページを見せ始めた時と，隠し始めた時
     private(set) var entered = 0.0
     public private(set) var left: Double?
@@ -872,27 +874,39 @@ public final class StageTheatre {
 
     // MARK: - 描く
 
-    /// 奥から，暗い舞台・光の面・白い面・大きい字・始まりの帯・「あ」・ページの中身．area は描く所の全体
-    public func paint(_ canvas: any StageCanvas, _ area: StageRect) {
+    /// 奥の光の面．小さい画像を引き伸ばすだけなので，画面に出す側は，字や部品とは別の層にして GPU に任せられる
+    public struct Backdrop {
+        /// 窓のまわりににじむ光
+        public var halo: (picture: StagePicture, area: StageRect)?
+        /// 光の面と，その範囲．shape があれば，その折れ線の中だけに見せる．nil なら範囲の全体
+        public var sky: (picture: StagePicture, area: StageRect, shape: [[StagePoint]]?)?
+    }
+
+    /// 奥の光の面を作る．paint より先に呼ぶ．area は描く所の全体
+    public func backdrop(_ area: StageRect) -> Backdrop {
         let night = clamped(self.night.value)
+        lines = []
+        guard isVisible else { return Backdrop() }
         // 始まりの場面では，画面の広さに合わせて色を置く．窓に集まるときに，窓の広さへ戻る
         let wide = 1 + (max(area.width / Self.size.width, 1) - 1) * night, tall = 1 + (max(area.height / Self.size.height, 1) - 1) * night
         let light = StageLight(time: time, seed: seed, day: day.value, centerX: lightX.value, width: lightWidth.value * wide, height: 330 * tall, flash: flash)
         let flood = flood.map { StageFlood(x: $0.x, y: $0.y, radius: -320 + 1900 * (1 - power(1 - min($0.age / 1.35, 1), 2.4)), to: $0.to) }
-        if isVisible, night > 0.5 {
-            canvas.fill(sky, in: sky.paintSky(area, cell: 24, light, ripples, colors, flood), shape: nil)
-        } else if isVisible {
-            let shape = StageShape(blobs: blobs, united: united.value, sway: sway, time: time, seed: seed, ripples: ripples, shift: StagePoint(shiftX.value, shiftY.value), zoom: zoom.value)
-            let glow = energy * 0.26 + (1 - united.value) * 0.12
-            if glow > 0.008 { paintHalo(canvas, area, shape, glow) }
-            let isSettled = united.value >= 0.999
-            let region = isSettled ? StageRect(130, 68, 940, 640) : StageRect(area.x - 20, area.y - 20, area.width + 40, area.height + 40)
-            let lines = shape.outline(region, cell: 11)
-            let covered = sky.paintSky(region, cell: isSettled ? 12 : 14, light, ripples, colors, flood)
-            for line in lines { canvas.fill(sky, in: covered, shape: line) }
-            let live = clamped(energy * 0.8 + (1 - united.value) * 0.75)
-            if live > 0.05 { for line in lines { paintRim(canvas, line, live) } }
+        if night > 0.5 {
+            let covered = sky.paintSky(area, cell: 24, light, ripples, colors, flood)
+            return Backdrop(sky: (sky, covered, nil))
         }
+        let shape = StageShape(blobs: blobs, united: united.value, sway: sway, time: time, seed: seed, ripples: ripples, shift: StagePoint(shiftX.value, shiftY.value), zoom: zoom.value)
+        let glow = energy * 0.26 + (1 - united.value) * 0.12, isSettled = united.value >= 0.999
+        let region = isSettled ? StageRect(130, 68, 940, 640) : StageRect(area.x - 20, area.y - 20, area.width + 40, area.height + 40)
+        lines = shape.outline(region, cell: 11)
+        let covered = sky.paintSky(region, cell: isSettled ? 12 : 14, light, ripples, colors, flood)
+        return Backdrop(halo: glow > 0.008 ? paintHalo(area, shape, glow) : nil, sky: (sky, covered, lines))
+    }
+
+    /// 光の面の上に載せるもの: 縁の光・白い面・大きい字・始まりの帯・「あ」・ページの中身
+    public func paint(_ canvas: any StageCanvas, _ area: StageRect) {
+        let live = clamped(energy * 0.8 + (1 - united.value) * 0.75)
+        if live > 0.05 { for line in lines { paintRim(canvas, line, live) } }
         let halfWidth = card[2].value, halfHeight = card[3].value
         if united.value > 0.6, halfWidth > 14, halfHeight > 14 {
             let rect = StageRect(card[0].value - halfWidth, card[1].value - halfHeight, halfWidth * 2, halfHeight * 2)
@@ -917,7 +931,7 @@ public final class StageTheatre {
     }
 
     /// 窓のまわりににじむ光
-    private func paintHalo(_ canvas: any StageCanvas, _ area: StageRect, _ shape: StageShape, _ glow: Double) {
+    private func paintHalo(_ area: StageRect, _ shape: StageShape, _ glow: Double) -> (picture: StagePicture, area: StageRect) {
         let cell = 26.0, columns = Int((area.width / cell).rounded(.up)) + 1, rows = Int((area.height / cell).rounded(.up)) + 1
         halo.resize(columns, rows)
         for row in 0..<rows {
@@ -928,7 +942,7 @@ public final class StageTheatre {
                 halo.set(column, row, color.red, color.green, color.blue, strength)
             }
         }
-        canvas.fill(halo, in: StageRect(area.x, area.y, Double(columns) * cell, Double(rows) * cell), shape: nil)
+        return (halo, StageRect(area.x, area.y, Double(columns) * cell, Double(rows) * cell))
     }
 
     /// 縁の，光の当たる側を細く明るくする

@@ -46,6 +46,8 @@ struct StageTheatreTests {
             now += 1000 / 60
             theatre.step(now)
             let canvas = Counter()
+            let backdrop = theatre.backdrop(Self.area)
+            if let sky = backdrop.sky { canvas.fill(sky.picture, in: sky.area, shape: sky.shape?.first) }
             theatre.paint(canvas, Self.area)
             #expect(!canvas.isBroken && canvas.depth == 0)
         }
