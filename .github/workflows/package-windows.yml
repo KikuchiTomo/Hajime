@@ -40,6 +40,7 @@ jobs:
           Set-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows\Installer' Logging 'voicewarmupx'
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\work" | Out-Null
           Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-STA', '-File', "$pwd\tools\windows\watch_restart.ps1", '-Work', "$env:RUNNER_TEMP\work"
+          Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "$pwd\tools\windows\watch_beat.ps1", '-Work', "$env:RUNNER_TEMP\work"
           Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-File', "$pwd\tools\windows\watch_machine.ps1"
           Start-Process pwsh -WindowStyle Hidden -WorkingDirectory $pwd -ArgumentList '-NoProfile', '-File', "$pwd\tools\windows\check_public_logged.ps1"
       - shell: pwsh
