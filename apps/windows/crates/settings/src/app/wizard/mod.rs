@@ -383,8 +383,17 @@ impl Wizard {
         self.guide.chapter_of(self.page)
     }
 
-    /// 中の大きさがトークンの大きさになるよう，ウィンドウの大きさを決める
-    fn fit_window(&self) {
+    /// 中の大きさがトークンの大きさになるよう，ウィンドウの大きさを決める．画面に入り切らないときは，全体を同じ割合で縮める
+    fn fit_window(&mut self) {
+        let dpi = placement::fitting_dpi(
+            ffi::dpi(self.window),
+            ffi::work_area(self.window),
+            ffi::frame_size(self.window),
+            (board::WIDTH, board::HEIGHT),
+        );
+        if dpi != self.theme.dpi {
+            self.reload_theme(dpi);
+        }
         let width = self.theme.px(board::WIDTH);
         let height = self.theme.px(board::HEIGHT);
         ffi::resize(self.window, width, height);
@@ -403,6 +412,18 @@ impl Wizard {
         };
         let (x, y) = placement::centered(ffi::work_area(self.window), (width, height));
         ffi::place(self.window, x, y, width, height);
+    }
+
+    /// 使える範囲からはみ出していれば，入る所まで動かす．入っていれば，利用者の置いた場所のままにする
+    fn keep_inside(&self) {
+        let Some((width, height)) = ffi::outer_size(self.window) else {
+            return;
+        };
+        let corner = ffi::outer_corner(self.window);
+        let (x, y) = placement::inside(ffi::work_area(self.window), corner, (width, height));
+        if (x, y) != corner {
+            ffi::place(self.window, x, y, width, height);
+        }
     }
 
     fn apply_theme(&mut self) {
@@ -1522,7 +1543,12 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 .then_some(LRESULT(0))
         }
         WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_THEMECHANGED => {
-            with_wizard(|wizard| wizard.reload_theme(wizard.theme.dpi));
+            with_wizard(|wizard| {
+                wizard.reload_theme(wizard.theme.dpi);
+                // タスクバーや画面の大きさ，拡大率が変わったときも，収まる大きさにして，はみ出していれば戻す
+                wizard.fit_window();
+                wizard.keep_inside();
+            });
             None
         }
         WM_DPICHANGED => {
@@ -1531,6 +1557,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             if let Some((x, y, width, height)) = ffi::suggested_rect(lparam) {
                 ffi::place(window, x, y, width, height);
             }
+            with_wizard(Wizard::fit_window);
             Some(LRESULT(0))
         }
         WM_GETOBJECT => uia::get_object(window, wparam, lparam),
