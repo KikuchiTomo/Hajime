@@ -47,12 +47,15 @@ test: test-debug
 test-debug:
 	env -u HAJIME_ZENZAI_MODEL swift test --package-path core
 
-# 本物の Zenzai のテストと処理時間(R-01)を Release で動かす．モデルが無ければ失敗する(CI はこちらを使う)
+# 本物の Zenzai のテストと処理時間(R-01)を Release で動かす．モデルが無ければ失敗する(CI はこちらを使う)．
+# CI の macOS は，長いテストを別の仕事に分ける(ci.yml の core-ai-macos)．分けるときは ZENZAI_TESTS に swift test の絞り込みを渡す
+ZENZAI_TESTS ?= --filter HajimeEngineTests
+
 test-zenzai:
 	@test -f "$(ZENZAI_MODEL)" || { echo "Zenzai モデルがありません: $(ZENZAI_MODEL)．make fetch-models で取得してください" >&2; exit 1; }
 	@dictionary=; if [ -d "$(BUNDLED_DICTIONARY)" ]; then dictionary="HAJIME_BUNDLED_DICTIONARY=$(abspath $(BUNDLED_DICTIONARY))"; fi; \
 	jinen=; if [ -f "$(JINEN_MODEL)" ]; then jinen="HAJIME_JINEN_MODEL=$(abspath $(JINEN_MODEL))"; fi; \
-	env HAJIME_ZENZAI_MODEL="$(abspath $(ZENZAI_MODEL))" $$dictionary $$jinen swift test --package-path core -c release --filter HajimeEngineTests
+	env HAJIME_ZENZAI_MODEL="$(abspath $(ZENZAI_MODEL))" $$dictionary $$jinen swift test --package-path core -c release $(ZENZAI_TESTS)
 
 # Linux 版(docs/dev/adr/0012-linux.md)．Linux の機械か，tools/linux/dev.sh の中で動かす．
 # Zenzai が使う llama.cpp は tools/linux/build_llama.sh でビルドし，リンクと実行のときにその場所を探させる
