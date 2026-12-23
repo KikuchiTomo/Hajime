@@ -2,7 +2,7 @@
 
 //! 入力メニュー(タスクバーの「あ」「A」を右クリックしたときと，キーで入力位置に出すときのメニュー)の項目．macOS の入力メニューと同じ項目にする．
 //! 項目は「ライブ変換」「手書き入力」「絵文字と記号」(この 2 つは使う設定のときだけ)「再変換」「学習を一時停止」，区切りの線，「単語の登録…」「ユーザー辞書…」
-//! 「設定を開く…」「更新を確認」にし，入力方式などほかの設定は設定の画面とキーで変える
+//! 「更新を確認…」「設定を開く…」(いちばん下)にし，入力方式などほかの設定は設定の画面とキーで変える
 
 use ipc::{InputMode, MenuCommand, SettingsSnapshot};
 
@@ -117,13 +117,13 @@ pub fn items(settings: Option<&SettingsSnapshot>) -> Vec<Item> {
             checked: false,
         },
         Item::Command {
-            id: ID_OPEN_SETTINGS,
-            label: OPEN_SETTINGS,
+            id: ID_CHECK_FOR_UPDATES,
+            label: CHECK_FOR_UPDATES,
             checked: false,
         },
         Item::Command {
-            id: ID_CHECK_FOR_UPDATES,
-            label: CHECK_FOR_UPDATES,
+            id: ID_OPEN_SETTINGS,
+            label: OPEN_SETTINGS,
             checked: false,
         },
     ]);
@@ -205,8 +205,8 @@ mod tests {
     const FIXED: [(&str, bool); 4] = [
         (REGISTER_WORD, false),
         (USER_DICTIONARY, false),
-        (OPEN_SETTINGS, false),
         (CHECK_FOR_UPDATES, false),
+        (OPEN_SETTINGS, false),
     ];
 
     /// head のあとにいつも出す項目を続けた並び
@@ -219,7 +219,7 @@ mod tests {
     }
 
     #[test]
-    fn 項目はライブ変換と単語の登録とユーザー辞書と設定を開くと更新を確認() {
+    fn 項目はライブ変換と単語の登録とユーザー辞書と更新を確認と設定を開く() {
         assert_eq!(
             labels(&items(Some(&snapshot(true)))),
             then_fixed(&[(LIVE_CONVERSION, true)])

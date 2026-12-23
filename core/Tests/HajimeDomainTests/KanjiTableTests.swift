@@ -75,6 +75,9 @@ struct KanjiTableTests {
         #expect(found("さば") == ["鯖"])
         // 「さ」は 作 の音読みと同じ．鮭・魚・鯖 は訓読みが「さ」で始まる(画数の少ない順)
         #expect(found("さ") == ["作", "魚", "鮭", "鯖"])
+        // 読みの区切りに使う字では当たらない．濁点を分けて書いた読みは，1 字の読みと同じに扱う
+        #expect(found("|").isEmpty && found("\t").isEmpty && found("さば|").isEmpty)
+        #expect(found("さは\u{3099}") == ["鯖"])
         // 同じ当たり方なら画数の少ない順，同じ画数ならデータの順
         #expect(found("い") == ["鮪"])
         #expect(found("き") == ["休", "鱚"])

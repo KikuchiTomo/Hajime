@@ -482,9 +482,11 @@ final class HajimeInputController: IMKInputController {
         // Space で初めに注目する文節の点数は，ほかの先読みより先に求める
         guard await fuse(), await score(focusedOnly: true) else { return }
         startPrefetch()
+        // 要る変換は裏で求め，そろってから 1 歩進める(メインスレッドで求めると，そのあいだに来たキーを待たせる)
+        guard await waitUntilPrepared({ self.session.preparesWarmingSteps() }) else { return }
         for step in session.latticeWarmingSteps {
             await Task.yield()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, await waitUntilPrepared({ self.session.preparesWarming(step) }) else { return }
             InputSignposts.signposter.withIntervalSignpost("warmingStep") { step() }
         }
         _ = await score()
@@ -554,7 +556,7 @@ final class HajimeInputController: IMKInputController {
     private var menuActions: InputMenuBuilder.Actions {
         .init(toggleLiveConversion: #selector(toggleLiveConversion(_:)), handwriting: #selector(openHandwriting(_:)),
               palette: #selector(openPalette(_:)), reconvert: #selector(reconvertSelection(_:)), openSettings: #selector(showPreferences(_:)),
-              openTour: #selector(openTour(_:)), checkForUpdates: #selector(checkForUpdates(_:)), registerWord: #selector(registerWord(_:)),
+              checkForUpdates: #selector(checkForUpdates(_:)), registerWord: #selector(registerWord(_:)),
               openUserDictionary: #selector(openUserDictionary(_:)), toggleLearningPause: #selector(toggleLearningPause(_:)))
     }
 
@@ -563,11 +565,6 @@ final class HajimeInputController: IMKInputController {
         // パスワード欄では，選んでいる文字を読まずに登録の画面だけを開く
         let word = root.contextProvider.isSecureInput ? "" : client().flatMap(Self.selectedWord) ?? ""
         menuBuilder.handleRegisterWord(word: word, reading: word.isEmpty ? "" : root.transcriber.reading(of: word) ?? "")
-    }
-
-    /// 入力メニューの「機能の紹介…」
-    @MainActor @objc func openTour(_ sender: Any) {
-        menuBuilder.handleOpenTour()
     }
 
     /// 入力メニューの「ユーザー辞書…」

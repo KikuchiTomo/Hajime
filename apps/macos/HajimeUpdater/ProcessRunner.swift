@@ -1,6 +1,6 @@
 import Foundation
 
-/// OS のコマンド(spctl・osascript)を動かし，終わるのを待つ．時間の上限を過ぎたら止める
+/// 別のプロセス(OS の spctl と，自分自身の InstallCommand)を動かし，終わるのを待つ．時間の上限を過ぎたら止める
 @MainActor
 enum ProcessRunner {
     struct Outcome: Sendable {

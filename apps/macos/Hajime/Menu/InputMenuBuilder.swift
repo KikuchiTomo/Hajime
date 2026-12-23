@@ -17,7 +17,6 @@ final class InputMenuBuilder {
         var palette: Selector
         var reconvert: Selector
         var openSettings: Selector
-        var openTour: Selector
         var checkForUpdates: Selector
         var registerWord: Selector
         var openUserDictionary: Selector
@@ -26,18 +25,15 @@ final class InputMenuBuilder {
 
     private let settings: any SettingsStoring
     private let openSettings: () -> Void
-    /// 初期設定ウィザードを，機能の紹介の前に閉じたページから開く
-    private let openTour: () -> Void
     private let checkForUpdates: () -> Void
     /// 設定のユーザー辞書の画面を開き，語と読みを登録の欄に入れる(空なら入れない)
     private let openWordRegistration: (_ word: String, _ reading: String) -> Void
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "settings")
 
-    init(settings: any SettingsStoring, openSettings: @escaping () -> Void, openTour: @escaping () -> Void, checkForUpdates: @escaping () -> Void,
+    init(settings: any SettingsStoring, openSettings: @escaping () -> Void, checkForUpdates: @escaping () -> Void,
          openWordRegistration: @escaping (_ word: String, _ reading: String) -> Void) {
         self.settings = settings
         self.openSettings = openSettings
-        self.openTour = openTour
         self.checkForUpdates = checkForUpdates
         self.openWordRegistration = openWordRegistration
     }
@@ -118,14 +114,13 @@ final class InputMenuBuilder {
         return item
     }
 
-    /// 区切りの線より下の項目(単語の登録・ユーザー辞書・設定・機能の紹介・更新)．ほかは Windows の入力メニューと同じ順に並べる
+    /// 区切りの線より下の項目(単語の登録・ユーザー辞書・更新・設定)．設定を開く項目はいちばん下に置く．Windows の入力メニューと同じ順に並べる
     private func toolItems(actions: Actions) -> [NSMenuItem] {
         [
             NSMenuItem(title: UIStrings.Menu.registerWord, action: actions.registerWord, keyEquivalent: ""),
             NSMenuItem(title: UIStrings.Menu.userDictionary, action: actions.openUserDictionary, keyEquivalent: ""),
-            NSMenuItem(title: UIStrings.Menu.openSettings, action: actions.openSettings, keyEquivalent: ""),
-            NSMenuItem(title: UIStrings.Menu.tour, action: actions.openTour, keyEquivalent: ""),
             NSMenuItem(title: UIStrings.Menu.checkForUpdates, action: actions.checkForUpdates, keyEquivalent: ""),
+            NSMenuItem(title: UIStrings.Menu.openSettings, action: actions.openSettings, keyEquivalent: ""),
         ]
     }
 
@@ -177,11 +172,6 @@ final class InputMenuBuilder {
     func handleCheckForUpdates() {
         logger.notice("入力メニュー: 更新を確認します")
         checkForUpdates()
-    }
-
-    func handleOpenTour() {
-        logger.notice("入力メニュー: 機能の紹介を開きます")
-        openTour()
     }
 
     func handleOpenSettings() {
