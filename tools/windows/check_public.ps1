@@ -105,8 +105,6 @@ Write-Host "    /download/windows: $(($head | Where-Object { $_ -match '^(HTTP|l
 Check ("$head" -match [regex]::Escape("v$Expected/$($github.Name)")) 'ダウンロードのボタンの行き先が新しい版'
 Write-Host "署名: $((Get-AuthenticodeSignature $github.FullName).Status)"
 
-Write-Host "常駐の画面を最小にした: $([Dialogs]::Minimize('hosted-compute-agent'))，手前: $([Dialogs]::Front())"
-
 # 前の版を入れる
 gh release download $From -p '*.msi' -D "$Work\base"; if ($LASTEXITCODE -ne 0) { throw '前の版を取れません' }
 $base = (Get-ChildItem "$Work\base" -Filter *.msi | Select-Object -First 1).FullName
@@ -122,6 +120,8 @@ Start-Sleep 20
 if (-not (Wait-Typing)) { throw '前の版で打てません' }
 $old = Get-Installed; Write-Host "入れた版: $($old.DisplayName) $($old.DisplayVersion)，エンジン $(Get-Engine)"
 
+# 打てることを確かめてから，常駐の画面を手前から外す(先に外すと，試験のアプリが手前に出られない)
+Write-Host "常駐の画面を最小にした: $([Dialogs]::Minimize('hosted-compute-agent'))，手前: $([Dialogs]::Front())"
 # 入力メニューの「更新を確認」と同じ引数で開く
 $updates = Join-Path $env:LOCALAPPDATA 'haji.men\IME\updates'
 $app = Start-Process "$install\hajime-settings.exe" -ArgumentList '--check-for-updates' -PassThru
@@ -158,7 +158,6 @@ while ($clock.Elapsed.TotalMinutes -lt 25 -and -not $failure) {
     if ($running) { if (-not $started) { $started = $true; Write-Host "    インストーラーが始まった $([int]$clock.Elapsed.TotalSeconds) 秒: $($running[0].CommandLine)" }; $gone = 0 }
     elseif ($started -and ++$gone -ge 6) { $gui = $true; break }
 }
-$null = [Dialogs]::Minimize('hosted-compute-agent')
 if ($victim) {
     Write-Host "    手前: $([Dialogs]::Front())，黒い画面のプロセス: $(if ($victim.HasExited) { "終わった($($victim.ExitCode))" } else { '動いている' })"
     $times = @(Get-Content "$Work\victim.log" -ErrorAction SilentlyContinue | ForEach-Object { [DateTimeOffset]::Parse($_) })
