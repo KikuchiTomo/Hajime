@@ -37,7 +37,9 @@ public struct CharacterNGramModel: Sendable {
     static let start: Unicode.Scalar = "^"
     private static let end: Unicode.Scalar = "$"
 
-    public init(data: Data) throws {
+    /// - Parameter checksOrder: HJLM1 の並びが昇順かを，全部の項目を読んで確かめるか．ハッシュを確かめたファイルでは確かめない
+    ///   (ファイルのまま引くデータの全体を読むと，使わない所までメモリーに載る)
+    public init(data: Data, checksOrder: Bool = true) throws {
         guard data.count >= Self.headerSize else { throw FormatError.invalid }
         func read<T>(_ offset: Int, as type: T.Type) -> T { data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: type) } }
         func number(_ offset: Int) -> Int { Int(UInt32(littleEndian: read(offset, as: UInt32.self))) }
@@ -78,6 +80,7 @@ public struct CharacterNGramModel: Sendable {
         fingerprintBits = 0
         minimum = 0
         step = 0
+        guard checksOrder else { return }
         var sorted = true
         data.withUnsafeBytes { bytes in
             var previous: UInt64 = 0
