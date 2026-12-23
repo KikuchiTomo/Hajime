@@ -197,7 +197,7 @@ extension OnboardingModel {
             demo = StageDemo(art: demoArt, line: hidesLine ? nil : StageLine(frame, correction: correction), camera: demoCamera,
                              frame: index, textChange: playback.textChange, commitChange: playback.commitChange)
         }
-        stage.perform { $0.show(demo, restarts: restarts, $1) }
+        stage.perform { [demo] in $0.show(demo, restarts: restarts, $1) }
     }
 
     func hoverChapter(_ index: Int?) {
@@ -298,7 +298,7 @@ extension StageColor {
 extension StageLook {
     /// 製品の候補ウィンドウの配色から
     init(_ theme: ResolvedTheme) {
-        let color = StageColor.init(_:)
+        let color = { (color: NSColor) in StageColor(color) }
         var surface = color(theme.surface)
         // すりガラスのテーマは後ろが透けるので，見本では後ろの色を足しておく
         if theme.kind == .glass { surface.alpha = 1 }

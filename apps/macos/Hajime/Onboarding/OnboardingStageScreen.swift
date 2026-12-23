@@ -420,7 +420,7 @@ private struct OnboardingDemoKeys: View {
     var body: some View {
         HStack(spacing: Part.keyPillGap) {
             if let app = frame.app {
-                Text(app).font(StageLettering.bold(15)).foregroundStyle(StageInkColor.white).fixedSize().padding(.horizontal, 15).frame(height: 34)
+                Text(app).font(StageLettering.bold(15)).foregroundStyle(StageInkColor.white).fixedSize().padding(.horizontal, Part.keyPillPaddingX).frame(height: 34)
                     .overlay(Capsule().strokeBorder(StageInkColor.white.opacity(0.5), lineWidth: 1.5))
                     .padding(.trailing, Space.group)
             }

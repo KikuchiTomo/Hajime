@@ -175,7 +175,7 @@ extension StageTheatre {
             }
             draw(segment.text, edge.left, middle + (1 - shown) * size * 0.16, color.opacity(shown))
             let isStrong = segment.style == .focused || segment.style == .uncertain
-            bar(StageRect(edge.left + 0.4, rule, max(edge.right - edge.left - 1.6, 1), isStrong ? 1.7 : 0.7), segment.style == .uncertain ? StageTokens.caret : white)
+            bar(StageRect(edge.left + 0.4, rule, max(edge.right - edge.left - StageLine.gap, 1), isStrong ? 1.7 : 0.7), segment.style == .uncertain ? StageTokens.caret : white)
         }
         draw(line.after, right, middle, white)
         if !line.segments.contains(where: { $0.style == .focused }) {

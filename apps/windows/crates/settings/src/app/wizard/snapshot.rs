@@ -83,6 +83,8 @@ impl Wizard {
         const EVERY: usize = 6;
         /// 終わりの場面は，動画にできるように細かく書き出す
         const FINE: usize = 2;
+        /// 終わりの場面の前に，ページを見せておく長さ
+        const STAY: f64 = 1200.0;
         /// 終わりの場面を動かす長さ
         const ENDING: f64 = 8300.0;
         /// 始まりの場面のあと，ページを見せておく長さ(ミリ秒)と，そのあいだに選ぶもの(時刻と選択肢)
@@ -175,7 +177,7 @@ impl Wizard {
         }
         let ready = clock;
         self.go(PAGES.len() - 1);
-        play(self, 1200.0, None, &mut clock);
+        play(self, STAY, None, &mut clock);
         self.leave();
         play(self, ENDING, None, &mut clock);
         // 機能の紹介の終わり
@@ -187,7 +189,7 @@ impl Wizard {
             show.step(clock);
             show.settle(scene);
         }
-        play(self, 1200.0, None, &mut clock);
+        play(self, STAY, None, &mut clock);
         self.leave();
         play(self, ENDING, None, &mut clock);
         let mut report = String::new();
@@ -197,8 +199,8 @@ impl Wizard {
             (9000.0, tour, "基本の設定"),
             (tour, ready, "機能の紹介"),
             (
-                clock - ENDING * 2.0 - 1200.0,
-                clock - ENDING - 1200.0,
+                clock - ENDING * 2.0 - STAY,
+                clock - ENDING - STAY,
                 "終わり",
             ),
             (clock - ENDING, clock, "機能の紹介の終わり"),
