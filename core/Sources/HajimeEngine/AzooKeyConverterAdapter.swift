@@ -409,6 +409,24 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         return true
     }
 
+    /// 確定したあと，時計で始めて，次の文の左の文脈を前もって言語モデルに読ませるか(AzooKeyConverterSession.warmUp)．
+    /// 評価の道具だけが false にする．次の文の計算に割り込むかが速さで変わり，点数の端数が変わるため
+    public var warmsLeftContext = true
+
+    /// 前の文の計算の使い回しを捨てる．評価の道具が文ごとに呼び，前に流した文で結果が変わらないようにする．アプリでは使わない．
+    /// 言語モデルは，前の計算のうち先頭が同じ分を使い回す．答えは同じはずだが，一度に計算する量が変わると点数の端数が変わり，僅差の候補が入れ替わる．
+    /// Zenzai の計算の文脈は外から空にできないので，覚えた結果を捨ててから，いつも同じ短い読みを変換して，使い回せる分をいつも同じにする
+    public func forgetPreviousInference() {
+        jinenRunner = nil
+        // 裏で読み込むと，間に合うかが速さで変わるので，ここで読み終える
+        _ = jinen
+        gate.use { $0.purgeZenzaiMemoizationCache() }
+        let session = makeSession()
+        _ = session.candidates(for: "ぬるぽんず")
+        session.endComposition()
+        gate.use { $0.purgeZenzaiMemoizationCache() }
+    }
+
     /// 言語モデルを CPU で推論する環境か(Windows と Linux の llama.cpp は CPU のライブラリだけを入れている)
     static var infersOnCPU: Bool {
         #if os(Windows) || os(Linux)
@@ -2548,7 +2566,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 打鍵が止まっているときだけ動かす．確定してから contextWarmupDelay のあいだキーが来なければ始め，始めたあとにキーが来たら，
     /// 物理バッチの区切りの境目で止める．同じ文脈は 2 回読ませない
     func warmUp(leftContext text: String?) {
-        guard engine.usesZenzai, let text, !text.isEmpty, text != warmedContext else { return }
+        guard engine.warmsLeftContext, engine.usesZenzai, let text, !text.isEmpty, text != warmedContext else { return }
         warmedContext = text
         let options = engine.options(leftContext: text)
         let gate = engine.converterGate

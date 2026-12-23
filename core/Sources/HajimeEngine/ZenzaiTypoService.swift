@@ -156,6 +156,16 @@ public actor ZenzaiTypoService: TypoCorrecting {
     /// 前に 1 か所の打ち間違いを探したキーの並び(見直しで求め終えたもの)
     private var lastSearchedKeys: String?
 
+    /// 前の文で覚えたことと，計算の使い回しを捨てる(AzooKeyConverterEngine.forgetPreviousInference と同じ理由)．評価の道具だけが文ごとに呼ぶ．
+    /// 探した位置(lastSearchedKeys)も捨てる．残すと，前の文と頭が同じ文で，頭の部分の打ち間違いを探さない
+    public func forgetPreviousInference() {
+        lastSearchedKeys = nil
+        memoized = [:]
+        converter.purgeZenzaiMemoizationCache()
+        _ = languageModelScores(forKeys: ["nurupo"], leftContext: nil)
+        converter.purgeZenzaiMemoizationCache()
+    }
+
     private func languageModelScores(forKeys keys: [String], leftContext: String?) -> [Double?] {
         guard !Task.isCancelled else { return keys.map { _ in nil } }
         let inputs = keys.map { key -> ComposingText in

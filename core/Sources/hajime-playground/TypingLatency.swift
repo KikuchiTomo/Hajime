@@ -45,6 +45,9 @@ final class TypingLatencyProbe {
     var leftContext = ""
     /// 打鍵が止まってから合議を求め始めるまでの時間(秒)
     var fusionStartDelay = DefaultSettings.fusionStartDelay
+    /// 打鍵が止まったあとの処理を，アプリと同じく時計で始めるか．false なら時計では何も始めず，道具が finishPause で順に最後まで進める．
+    /// 時計で始めると，機械が混んで変換が遅れたときに，文の途中で「止まった」扱いになったり，合議の途中で確定したりして，結果が変わる
+    var followsClock = true
 
     private func record(_ actions: [ClientAction], source: String) {
         observer?(actions)
@@ -176,7 +179,7 @@ final class TypingLatencyProbe {
 
     /// 打ち間違いの訂正を前もって求め始める(合議を終えてから)
     private func startPrefetch() {
-        guard prefetchTask == nil, let service, let request = session.prefetchRequest else { return }
+        guard followsClock, prefetchTask == nil, let service, let request = session.prefetchRequest else { return }
         prefetchTask = Task { await service.prefetch(forKeys: request.keys, leftContext: request.leftContext) }
     }
 
@@ -196,6 +199,11 @@ final class TypingLatencyProbe {
         settleTask = nil
         prefetchTask?.cancel()
         prefetchTask = nil
+        guard followsClock else {
+            // 裏へ回した変換は，待っている waitUntilQuiet のために済ませる
+            if session.awaitsDeferredConversion { measure("追いかける変換") { session.performDeferredConversion() } }
+            return
+        }
         let settles = session.awaitsSettle
         guard settles || session.awaitsReview else { return }
         let settleDelay = settings.liveConversionDelay
