@@ -146,6 +146,8 @@ public struct WordLanguageJudge: Sendable {
         public var plausibilityPerCharacter: Double?
         /// 読みか第 1 候補が不適切な語か(「しね」→「死ね」)
         public var isOffensive: Bool
+        /// 読みが，日本語の書き方としてありえないか(「file」→ ふぃぇ)
+        public var hasImpossibleReading = false
 
         public init(keys: String, isEnglishWord: Bool, reading: String?, plausibilityPerCharacter: Double?, isOffensive: Bool) {
             self.keys = keys
@@ -170,6 +172,11 @@ public struct WordLanguageJudge: Sendable {
     public var mode: Mode
     /// 英単語にしない読みの長さ(設定)．ローマ字として読んだかながこの文字数以下の語は，前が英語でなければ日本語にする
     public var japaneseReadingLength: Int
+    /// 打ったもの全体がこの語で，かなとして最後まで読めるか．ローマ字入力では，前後に日本語が無いので，読みのもっともらしさだけでは英語にせず，
+    /// 日本語の書き方としてありえない読み(「file」→ ふぃぇ)だけを英語にする(「mate」→ 待て，「fuse」→ 伏せ．短い読みは，ふつうの日本語でも
+    /// 1 文字あたりのもっともらしさが低い)．変換・確定では，このあと英単語の点とも比べる(EnglishWordCorrector.outweighsWholeReading)．
+    /// 日本語にした語も，英単語を候補に並べる
+    public var isWholeInput = false
 
     public init(settings: WordLanguageSettings, mode: Mode, japaneseReadingLength: Int = DefaultSettings.englishSkipLength) {
         self.settings = settings
@@ -181,7 +188,7 @@ public struct WordLanguageJudge: Sendable {
     /// 1. 利用者が足した「いつも英語」「いつも日本語」の語(英字入力のライブ変換では 3 のあと，英語の辞書の語は英語)
     /// 2. 利用者が足した見分け方の決まり(語と前の手がかり)
     /// 3. ローマ字として読めなければ英語
-    /// 3z. ローマ字入力では，英語の辞書にあって読みが日本語らしくない語(「file」→ ふぃぇ)は英語
+    /// 3z. ローマ字入力では，英語の辞書にあって読みが日本語らしくない語(「file」→ ふぃぇ)は英語．打ったもの全体がその語のとき(isWholeInput)は，日本語の書き方としてありえない読みだけ
     /// 3a. 読みが短い語(設定の英単語にしない文字数以下．「make」→ まけ)は，前が英語でなければ日本語．
     ///     ローマ字入力では，2 文字以下の語と，英字の語のあとによく続く日本語の語(「から」「まで」)は前が英語でも日本語
     /// 4. 英語の辞書にない語は，英字入力(自動)では日本語らしければ日本語(読みのもっともらしさ)，ローマ字入力では日本語
@@ -203,7 +210,7 @@ public struct WordLanguageJudge: Sendable {
         }
         // ローマ字入力でも，英語の辞書にあって，読みが日本語として読めない語(「file」→ ふぃぇ，「hello」→ へっぉ，「midi」→ みぢ)は英語にする．
         // 読みが短くても同じ．日本語として読める語(「make」→ まけ)は下で読みの長さと前の語から見分ける
-        if mode == .japaneseFirst, evidence.isEnglishWord, let plausibility = evidence.plausibilityPerCharacter,
+        if mode == .japaneseFirst, !isWholeInput || evidence.hasImpossibleReading, evidence.isEnglishWord, let plausibility = evidence.plausibilityPerCharacter,
            (evidence.reading?.count ?? 0) >= DefaultSettings.minimumUnlikeJapaneseReadingLength,
            Self.readsUnlikeJapanese(plausibilityPerCharacter: plausibility, readingCount: evidence.reading?.count ?? 0) { return .english }
         // 読みが短い語(「make」→ まけ)は，前が英語でなければ日本語にする(設定)．前が英語なら下の前の語の見分けに任せる
