@@ -139,6 +139,8 @@ public struct OnboardingGuide: Sendable, Equatable, Decodable {
             public let of: String?
             public let map: [String: JSONValue]?
             public let value: JSONValue?
+            /// 単語や変換マクロの書式(「日報 {date}」)を，今の値にしたもの
+            public let template: String?
         }
 
         public struct Scene: Sendable, Equatable, Decodable {
@@ -151,7 +153,10 @@ public struct OnboardingGuide: Sendable, Equatable, Decodable {
         public let id: String
         public let chapter: String
         public let title: String
+        /// 何のページか．画面には出さず，読み上げに使う
         public let body: String
+        /// 画面に出す文．通信のように，選ぶ前に知らせる必要があることだけ
+        public let notice: String?
         public let kind: Kind?
         public let look: Look?
         /// 入力欄の上に出す，相手の発言

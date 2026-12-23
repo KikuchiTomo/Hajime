@@ -54,6 +54,8 @@ pub struct Values {
     /// 今のキー設定の表と同じプリセット．どれとも違えば None(読むのに時間がかかるので，呼ぶ側が調べて入れる)
     pub preset: Option<String>,
     pub today: Today,
+    /// 書式と，その今の値(エンジンに求めてもらい，呼ぶ側が入れる)
+    pub templates: BTreeMap<String, String>,
 }
 
 impl Values {
@@ -88,6 +90,9 @@ impl Values {
     /// 見本で使う値．既定がオフの機能は，設定に触れるまでページの show の値を仮に見せる
     pub fn shown(&self, read: &dyn Read, page: &Page, name: &str) -> Option<Value> {
         let today = self.today;
+        if let Some(template) = name.strip_prefix(super::player::TEMPLATE) {
+            return self.templates.get(template).map(|text| json!(text));
+        }
         match name {
             "@os" => return Some(json!(if cfg!(windows) { "win" } else { "linux" })),
             "@dateSlash" => {

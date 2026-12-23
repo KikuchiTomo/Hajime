@@ -18,12 +18,15 @@ struct OnboardingDrawingView: View {
     /// 入力欄を出さず，絵だけを真ん中に見せるか
     let isAlone: Bool
 
-    private var stageText: Color { OnboardingStageColors(model.chapter.color).text }
+    /// 舞台の上の文字と線の色
+    private var stageText: Color { Color(nsColor: .labelColor) }
 
     var body: some View {
         Group {
             switch drawing.kind {
             case .form: form
+            case .rule: OnboardingRuleEditor(drawing: drawing)
+            case .settings: OnboardingSettingsPreview(view: model.preview(ofPlace: drawing.text("page"))).id(model.playCount)
             case .table: table
             case .file: file
             case .keyboard: keyboard
@@ -45,7 +48,7 @@ struct OnboardingDrawingView: View {
     /// 上下も真ん中に置くか
     private var isCentered: Bool {
         switch drawing.kind {
-        case .toast, .privacy, .model, .switchKeys, .thumbKeys: false
+        case .rule, .settings, .toast, .privacy, .model, .switchKeys, .thumbKeys: false
         case .form, .table, .keyboard: isAlone
         case .file, .chips, .handwriting, .game, .calculator, .sync: true
         }
@@ -75,26 +78,18 @@ struct OnboardingDrawingView: View {
         }
     }
 
+    /// 本物の設定の画面と同じ部品で出す
     @ViewBuilder private func formValue(_ value: String, isHot: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Size.badgeRadius, style: .continuous)
-        let ring = shape.strokeBorder(isHot ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: isHot ? Space.fine : Part.stroke)
         if value == "(on)" {
-            MiniSwitch()
+            Toggle("", isOn: .constant(true)).toggleStyle(.switch).labelsHidden()
             Spacer(minLength: 0)
         } else if value.hasPrefix("["), value.hasSuffix("]") {
-            Text(value.dropFirst().dropLast())
-                .padding(.horizontal, Size.cardPadding)
-                .frame(height: Part.fieldHeight)
-                .background(shape.fill(Color.primary.opacity(Shade.cardIdle)))
-                .overlay(ring)
+            Button(String(value.dropFirst().dropLast())) {}
+                .overlay(RoundedRectangle(cornerRadius: Size.badgeRadius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine))
             Spacer(minLength: 0)
         } else {
-            Text(value)
-                .lineLimit(1)
-                .padding(.horizontal, Part.fieldPaddingX)
-                .frame(maxWidth: .infinity, minHeight: Part.fieldHeight, alignment: .leading)
-                .background(shape.fill(Color(nsColor: .textBackgroundColor)))
-                .overlay(ring)
+            OnboardingSampleField(text: value)
+                .overlay(RoundedRectangle(cornerRadius: Part.tagRadius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine))
         }
     }
 
@@ -276,11 +271,7 @@ struct OnboardingDrawingView: View {
     @ViewBuilder private var toast: some View {
         let isOn = drawing.isOn("on")
         HStack(spacing: Size.cardPadding) {
-            Text(UIStrings.ModeIndicator.label(for: InputMode.japanese))
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(OnboardingStageColors("indigo").text)
-                .frame(width: Size.rowHeight, height: Size.rowHeight)
-                .background(RoundedRectangle(cornerRadius: Size.keycapRadius, style: .continuous).fill(OnboardingStageColors("indigo").ground))
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: Size.rowHeight, height: Size.rowHeight)
             VStack(alignment: .leading, spacing: Space.stack) {
                 Text(drawing.text("title")).font(.headline)
                 Text(drawing.text("text")).foregroundStyle(.secondary)
@@ -468,15 +459,6 @@ private struct MiniWindow<Content: View>: View {
     }
 }
 
-/// オンのスイッチの絵
-private struct MiniSwitch: View {
-    var body: some View {
-        Capsule().fill(Color.accentColor)
-            .frame(width: Size.cellSize, height: Size.checkSize)
-            .overlay(alignment: .trailing) { Circle().fill(.white).padding(Space.fine) }
-    }
-}
-
 /// 白い板(絵の中のキー)と真ん中の文字
 private struct Plate: View {
     let label: String
@@ -561,4 +543,115 @@ private struct HandwritingDrawing: View {
         .background(frame.fill(Color(nsColor: theme.surface.withAlphaComponent(1))))
         .overlay(frame.strokeBorder(Color(nsColor: theme.frame), lineWidth: Part.stroke))
     }
+}
+
+/// 設定の画面の見本を，舞台の幅に縮めて出す
+private struct OnboardingSettingsPreview: NSViewRepresentable {
+    let view: NSView?
+
+    private static var size: CGSize {
+        let width = Size.stageWidth - Size.stagePadding * 2
+        return CGSize(width: width, height: (width * SettingsView.size.height / SettingsView.size.width).rounded())
+    }
+
+    func makeNSView(context: Context) -> ScaledHost {
+        let host = ScaledHost()
+        host.set(view, natural: SettingsView.size)
+        host.wantsLayer = true
+        host.layer?.cornerRadius = Size.fieldRadius
+        host.layer?.masksToBounds = true
+        return host
+    }
+
+    func updateNSView(_ host: ScaledHost, context: Context) {}
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ScaledHost, context: Context) -> CGSize? { Self.size }
+}
+
+/// 単語の登録と変換マクロの登録の見本．設定の画面(RuleListEditor)と同じ欄・「{ }」のボタン・チップ・追加のボタンで描く
+private struct OnboardingRuleEditor: View {
+    let drawing: OnboardingDrawing
+    @FocusState private var focus: String?
+
+    private var isMacro: Bool { drawing.isOn("macro") }
+    private var pressed: String { drawing.text("hot") }
+
+    var body: some View {
+        let chips = drawing.texts("chips")
+        let reference = isMacro ? UIStrings.Templates.macro : UIStrings.Templates.word
+        MiniWindow(title: drawing.text("title"), width: Size.stageWidth - Size.stagePadding * 2) {
+            VStack(alignment: .leading, spacing: Size.cardGap) {
+                HStack {
+                    if !isMacro {
+                        field(drawing.text("key"), name: "key")
+                        Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                    }
+                    field(drawing.text("value"), name: "value")
+                    Toggle(isOn: .constant(!chips.isEmpty)) { Image(systemName: "curlybraces") }
+                        .toggleStyle(FieldAccessoryToggleStyle())
+                        .overlay(outline(Part.fieldRadius, isHot: pressed == "braces"))
+                    Button(UIStrings.Settings.add) {}
+                        .overlay(outline(Part.tagRadius, isHot: pressed == "add"))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                if !drawing.text("result").isEmpty {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.inline) {
+                        Image(systemName: "arrow.turn.down.right")
+                        Text(drawing.text("result"))
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                if !chips.isEmpty {
+                    let matches = reference.groups.flatMap { group in
+                        group.items.filter { chips.contains($0.code) }.map { TemplateReference.Match(item: $0, kind: group.kind) }
+                    }
+                    TemplatePalette(reference: reference, sample: isMacro ? (drawing.text("text"), drawing.text("reading")) : nil, matches: matches,
+                                    focus: $focus, pressed: pressed, insert: { _, _ in })
+                }
+                if isMacro { shortcut }
+            }
+            .padding(Size.cardPadding)
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// マクロに割り当てたキー(設定の画面の MacroShortcutsView と同じ部品)．文は「{Ctrl+Shift+Y}」の形
+    private var shortcut: some View {
+        let keys = drawing.text("shortcut").trimmingCharacters(in: CharacterSet(charactersIn: "{}")).split(separator: "+").joined(separator: " ")
+        return HStack {
+            Text(UIStrings.Extras.macroShortcuts)
+            Spacer(minLength: Size.cardGap)
+            KeyField(stroke: KeyStroke(notation: keys), isRecording: false, onRecord: { _ in }, onChange: { _ in })
+                .frame(width: DesignTokens.Size.Settings.keymapKeyWidth)
+                .overlay(outline(Part.tagRadius, isHot: pressed == "shortcut"))
+        }
+    }
+
+    private func field(_ text: String, name: String) -> some View {
+        OnboardingSampleField(text: text).overlay(outline(Part.tagRadius, isHot: pressed == name))
+    }
+
+    private func outline(_ radius: CGFloat, isHot: Bool) -> some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine)
+    }
+}
+
+/// 見本の文字の欄．設定の画面の欄と同じ見た目で，文字を選べず，キーボードの選択も受けない
+private struct OnboardingSampleField: NSViewRepresentable {
+    let text: String
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField(string: text)
+        field.bezelStyle = .roundedBezel
+        field.isEditable = false
+        field.isSelectable = false
+        field.refusesFirstResponder = true
+        field.drawsBackground = true
+        field.lineBreakMode = .byTruncatingTail
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) { field.stringValue = text }
 }

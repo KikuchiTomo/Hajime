@@ -157,29 +157,14 @@ mod tests {
 
     /// 画面に出る文(名前，文，字の大きさ，幅)．キーの名前は，Windows と macOS の両方で調べる
     fn texts(guide: &Guide) -> Vec<(String, String, f32, f32)> {
-        let mac = |text: &str| {
-            [
-                ("{Ctrl+", "⌃+"),
-                ("Opt+", "⌥+"),
-                ("Shift+", "⇧+"),
-                ("{", ""),
-                ("}", ""),
-            ]
-            .iter()
-            .fold(text.to_string(), |text, (from, to)| text.replace(from, to))
-        };
         let mut texts = Vec::new();
         for page in &guide.pages {
             texts.push((page.id.clone(), page.title.clone(), TITLE_SIZE, SIDE));
-            for body in [guide.plain(&page.body), mac(&page.body)] {
-                texts.push((page.id.clone(), body, BODY_SIZE, SIDE));
-            }
-            for note in page.os.values() {
-                texts.push((page.id.clone(), guide.plain(note), NOTE_SIZE, NOTE));
-                texts.push((page.id.clone(), mac(note), NOTE_SIZE, NOTE));
+            if let Some(notice) = &page.notice {
+                texts.push((page.id.clone(), notice.clone(), BODY_SIZE, SIDE));
             }
         }
-        for text in [&guide.ui.quick_note, &guide.ui.save_failed] {
+        for text in [&guide.ui.input_needs_login, &guide.ui.save_failed] {
             texts.push(("ui".into(), text.clone(), NOTE_SIZE, NOTE));
         }
         texts

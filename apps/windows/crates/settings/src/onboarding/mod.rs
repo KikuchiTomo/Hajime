@@ -52,6 +52,12 @@ pub struct Texts {
     pub pages: String,
     pub seen: String,
     pub quick: String,
+    /// 基本の設定の，控えめなボタン(ここで終える)
+    pub later: String,
+    /// 推奨の選択肢に付けるタグ
+    pub recommended: String,
+    /// 設定の画面で編集する行のボタン
+    pub edit: String,
     pub quick_note: String,
     /// 入力ソースに無いときに出すボタンと，その説明
     pub add_input: String,
@@ -76,6 +82,8 @@ pub struct Texts {
     pub scene: String,
     pub demo: String,
     pub loading: String,
+    /// 設定を読むまで押せないものに添える．読み上げだけに使う
+    pub preparing: String,
     pub save_failed: String,
 }
 
@@ -219,7 +227,10 @@ pub struct Page {
     pub id: String,
     pub chapter: String,
     pub title: String,
+    /// 何のページか．画面には出さず，読み上げに使う
     pub body: String,
+    /// 画面に出す文．通信のように，選ぶ前に知らせる必要があることだけ
+    pub notice: Option<String>,
     pub kind: Option<PageKind>,
     #[serde(default)]
     pub look: Look,
@@ -282,8 +293,17 @@ pub struct Grid {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(untagged)]
 pub enum Variable {
-    Map { of: String, map: Map<String, Value> },
-    Fixed { value: Value },
+    Map {
+        of: String,
+        map: Map<String, Value>,
+    },
+    Fixed {
+        value: Value,
+    },
+    /// 単語や変換マクロの書式(「日報 {date}」)を，今の値にしたもの
+    Template {
+        template: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -376,7 +396,11 @@ impl Guide {
             };
             let inside = &rest[start + 1..start + length];
             out.push_str(&rest[..start]);
-            if inside.contains('+') || inside == "Opt" {
+            // 修飾キーで始まるものだけがキー({date+3b} は書式)
+            let is_key = ["Ctrl", "Shift", "Opt"]
+                .iter()
+                .any(|modifier| inside.split('+').next() == Some(modifier));
+            if is_key {
                 let names: Vec<&str> = inside
                     .split('+')
                     .map(|key| self.key_label(key, values::SWITCH_SEPARATE))
@@ -581,6 +605,7 @@ mod tests {
         assert_eq!(guide.plain("{Ctrl+Opt+E} で起動"), "Ctrl+Alt+E で起動");
         assert_eq!(guide.plain("{Shift+Left} と {Opt}"), "Shift+← と Alt");
         assert_eq!(guide.plain("{date} などの書式"), "{date} などの書式");
+        assert_eq!(guide.plain("{date+3b} まで"), "{date+3b} まで");
     }
 
     #[test]
