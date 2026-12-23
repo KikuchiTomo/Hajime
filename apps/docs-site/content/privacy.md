@@ -151,4 +151,4 @@ English: [Privacy Policy and Disclaimer](privacy.en.md)
 
 2026 年 11 月 16 日 改定
 
-2026 年 12 月 24 日 改定
+2026 年 12 月 23 日 改定
