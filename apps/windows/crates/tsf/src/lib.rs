@@ -14,6 +14,7 @@ pub mod plan;
 pub mod refusal;
 pub mod remains;
 pub mod solo;
+pub mod wake;
 pub mod window_anchor;
 
 #[cfg(windows)]
