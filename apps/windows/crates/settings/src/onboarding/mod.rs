@@ -500,8 +500,9 @@ mod tests {
         let guide = Guide::load().unwrap();
         assert_eq!(guide.chapters.len(), 11);
         assert_eq!(guide.pages.len(), 76);
-        assert_eq!(guide.chapter_pages(0), 0..8);
-        assert_eq!(guide.chapter_of(8), 1);
+        assert_eq!(guide.chapter_pages(0), 0..9);
+        assert_eq!(guide.contents(), Some(8));
+        assert_eq!(guide.chapter_of(9), 1);
         assert_eq!(guide.key_label("toJa", values::SWITCH_SEPARATE), "変換");
         assert_eq!(guide.key_label("toJa", values::SWITCH_SINGLE), "半角/全角");
         assert_eq!(guide.key_label("toJa", values::SWITCH_ALT), "右 Alt");

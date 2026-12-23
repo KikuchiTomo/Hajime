@@ -2084,7 +2084,40 @@ mod tests {
             assert_eq!(theatre.content(), (1.0, 0.0));
         }
         theatre.finish((1100.0, 8.0), now);
-        run(&mut theatre, now, 5000.0);
+        run(&mut theatre, now, 6000.0);
+        assert_eq!(theatre.phase, Phase::Closed);
+    }
+
+    #[test]
+    fn 終わりの案内は動きを飛ばしても減らしても見せる() {
+        for calm in [false, true] {
+            let mut theatre = Theatre::new(7, calm).unwrap();
+            theatre.set_sheer(true);
+            theatre.settle(Scene::Done);
+            theatre.finish((1100.0, 8.0), 0.0);
+            theatre.announce("案内");
+            assert_eq!(theatre.phase, Phase::Ending);
+            assert_eq!(theatre.hint().is_some(), calm);
+            let now = run(&mut theatre, 0.0, 300.0);
+            // 1 回目は動きを飛ばして案内だけにし，2 回目で閉じる
+            theatre.hurry(now);
+            if calm {
+                assert_eq!(theatre.phase, Phase::Closed);
+                continue;
+            }
+            assert_eq!(theatre.phase, Phase::Ending);
+            assert_eq!(theatre.hint().map(|(text, ..)| text), Some("案内"));
+            assert_eq!(theatre.backdrop().alpha, 0.0);
+            theatre.hurry(now);
+            assert_eq!(theatre.phase, Phase::Closed);
+        }
+        // 押さなければ，読める長さのあとで閉じる
+        let mut theatre = Theatre::new(7, true).unwrap();
+        theatre.finish((1100.0, 8.0), 0.0);
+        theatre.announce("案内");
+        let now = run(&mut theatre, 0.0, 3000.0);
+        assert_eq!(theatre.phase, Phase::Ending);
+        run(&mut theatre, now, 1500.0);
         assert_eq!(theatre.phase, Phase::Closed);
     }
 

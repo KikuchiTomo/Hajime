@@ -14,7 +14,7 @@ from fontTools import subset
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "design/onboarding/fonts"
 # 動きの中で見せる文と，どの文でも使う英数字・記号・かな
-SHOWN = "いろはにほへとちりぬるをわかよたれそつねならむうゐのおくやまけふこえてあさきゆめみしゑひもせすはじめる始める完了朝は雨昼は晴れ夜は星"
+SHOWN = "いろはにほへとちりぬるをわかよたれそつねならむうゐのおくやまけふこえてあさきゆめみしゑひもせすはじめる始める完了朝は雨昼は晴れ夜は星ようこそ÷×WASD"
 RANGES = [(0x20, 0x7E), (0x3041, 0x3096), (0x30A1, 0x30FC), (0x3001, 0x3002), (0x300C, 0x300F)]
 
 
