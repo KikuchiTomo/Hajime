@@ -14,7 +14,9 @@ Recommends:     hunspell-en-US
 # 手書き入力の認識に使う(無ければ，手書きのウィンドウに案内が出る)
 Recommends:     zinnia
 Recommends:     zinnia-tomoe-ja
-Recommends:     google-noto-sans-cjk-fonts
+# 候補ウィンドウの日本語の書体．Fedora の標準は可変フォントのほう．それがあるときにもう 1 つ入れると，Hajime IME を削除したときに一緒に消え，
+# 開いているアプリの日本語が表示されなくなる
+Recommends:     (google-noto-sans-cjk-vf-fonts or google-noto-sans-cjk-fonts)
 Recommends:     google-noto-color-emoji-fonts
 # 更新の自動の確認(設定でオンにしたときだけ使う．無ければ，その確認だけが動かない)
 Recommends:     curl
