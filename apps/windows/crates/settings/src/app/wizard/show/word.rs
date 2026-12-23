@@ -424,7 +424,14 @@ mod tests {
         let values = distances(&faces, "始める", Place::Hero);
         let inside = values.iter().filter(|value| **value < 0.0).count();
         assert!(inside > 4000 && inside < 20000, "{inside}");
-        assert_eq!(values[0], REACH - 0.5);
+        // 字から遠い所は上限で，隣り合う目の差は 1 目の長さほどに収まる(段があると，形を変えるあいだに縁がぎざぎざになる)
+        assert_eq!(values[0], REACH);
+        for row in 0..ROWS {
+            for column in 1..COLUMNS {
+                let at = row * COLUMNS + column;
+                assert!((values[at] - values[at - 1]).abs() < 1.3, "{row} {column}");
+            }
+        }
         assert!(distances(&faces, "", Place::Hero)
             .iter()
             .all(|value| *value == REACH));
