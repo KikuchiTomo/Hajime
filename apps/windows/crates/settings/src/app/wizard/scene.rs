@@ -31,6 +31,10 @@ const PILL_HEIGHT: f32 = 46.0;
 const FOOT: f32 = 506.0;
 const FOOT_CHOICES: f32 = 508.0;
 const LEFT: f32 = 42.0;
+/// 押したキーの札の高さ
+const KEY_PILL: f32 = 34.0;
+/// 動きを減らす設定で見せる絵の時刻(ミリ秒．動き回るものが，左右に釣り合う時)
+const STILL_ART: f64 = 42_550.0;
 /// 選ぶボタンの左に出す，設定の名前の字の大きさ
 const CHOICE_NAME: f32 = 15.0;
 /// 開いた帯と閉じた帯の幅
@@ -218,6 +222,38 @@ fn tile_rect(index: usize) -> Rect {
         width,
         HEIGHT,
     )
+}
+
+/// 案内の文を，読点のあとで 2 行に分ける
+fn hint_lines(text: &str) -> Vec<&str> {
+    match text.split_once('、') {
+        Some((head, tail)) => vec![&text[..head.len() + '、'.len_utf8()], tail],
+        None => vec![text],
+    }
+}
+
+/// 終わりの案内の場所(舞台の座標)．「あ」が着いた所の近くに出す
+pub(super) fn hint_rect(show: &Theatre, area: Rect) -> Rect {
+    let bold = Text {
+        face: &show.faces.bold,
+        size: 15.0,
+        spacing: 0.0,
+    };
+    let text = show.hint().map_or("", |(text, ..)| text);
+    let lines = hint_lines(text);
+    let widest = lines
+        .iter()
+        .map(|line| bold.width(line))
+        .fold(0.0, f32::max);
+    let (width, height) = (widest + 112.0, 84.0);
+    let target = show.target();
+    let y = if target.1 < area.y + area.height / 2.0 {
+        area.y + 132.0
+    } else {
+        area.max_y() - 132.0 - height
+    };
+    let x = (target.0 - width / 2.0).min(area.max_x() - width - 24.0);
+    Rect::new(x, y, width, height)
 }
 
 impl Wizard {
@@ -526,7 +562,7 @@ impl Wizard {
         // 基本の設定の終わりでは，機能の紹介へ進むほかに，ここで終えられる
         let start = done.then(|| {
             let width = pill(self.close_label(), 15.0, part::PILL_PADDING_X);
-            right -= space::INLINE + width;
+            right -= space::GROUP + space::INLINE + width;
             (Target::Finish, Rect::new(right, FOOT, width, PILL_HEIGHT))
         });
         if self.page > 0 {
@@ -568,7 +604,7 @@ impl Wizard {
     pub(super) fn mode_place(&self) -> (f32, f32) {
         let area = self.stage_area();
         if cfg!(windows) {
-            (area.max_x() - 190.0, area.max_y() + 10.0)
+            (area.max_x() - 237.0, area.max_y() + 10.0)
         } else {
             (area.max_x() - 150.0, area.y - 10.0)
         }
@@ -763,28 +799,15 @@ impl Wizard {
             size: 15.0,
             spacing: 0.0,
         };
-        let lines: Vec<&str> = match text.split_once('、') {
-            Some((head, tail)) => vec![&text[..head.len() + '、'.len_utf8()], tail],
-            None => vec![text],
-        };
-        let widest = lines
-            .iter()
-            .map(|line| bold.width(line))
-            .fold(0.0, f32::max);
-        let (width, height) = (widest + 112.0, 84.0);
-        let target = show.target();
+        let lines = hint_lines(text);
+        let place = hint_rect(show, area);
+        let (width, height) = (place.width, place.height);
         let slide = if show.calm() {
             0.0
         } else {
             (1.0 - SPRINGY.apply((elapsed / 700.0).min(1.0))) * 60.0
         };
-        let x = (target.0 - width / 2.0).min(area.max_x() - width - 24.0) + slide;
-        let y = if target.1 < area.y + area.height / 2.0 {
-            area.y + 132.0
-        } else {
-            area.max_y() - 132.0 - height
-        };
-        let rect = Rect::new(x, y, width, height);
+        let rect = Rect::new(place.x + slide, place.y, width, height);
         let shown = if show.calm() {
             alpha
         } else {
@@ -837,7 +860,7 @@ impl Wizard {
             .and_then(|frame| self.art(frame))
         {
             let (elapsed, open) = if self.is_still() {
-                (1.0e6, 1300.0)
+                (1.0e6, STILL_ART)
             } else {
                 (now - self.frame_started, now)
             };
@@ -861,6 +884,7 @@ impl Wizard {
             self.paint_demo_keys(canvas, show, layout);
         }
         canvas.translate(-from.0 * left_over, -from.1 * left_over);
+        self.paint_pretense(canvas, show, layout);
         canvas.set_opacity(1.0);
         if layout != show::Layout::Open {
             let mut lettering = show::lettering::Lettering {
@@ -882,6 +906,42 @@ impl Wizard {
             show::Layout::Right => (40.0, 40.0),
         };
         self.paint_grand_keys(canvas, show, frame, left, top);
+    }
+
+    /// 設定がオフのまま，オンにしたときの動きを見せているか(既定がオフの機能のページ)
+    fn pretends(&self) -> bool {
+        let page = self.current_page();
+        page.set.iter().chain(&page.more).any(|name| {
+            page.show.contains_key(name.as_str())
+                && self.ready()
+                && self.value(name) != self.shown(name)
+        })
+    }
+
+    /// 見本が，今の設定ではなく，オンにしたときの動きであることを知らせる
+    fn paint_pretense(&self, canvas: &mut dyn Canvas, show: &Theatre, layout: show::Layout) {
+        if !self.pretends() {
+            return;
+        }
+        let label = Text {
+            face: &show.faces.bold,
+            size: 13.5,
+            spacing: 0.0,
+        };
+        let (right, top) = match layout {
+            show::Layout::Open => (852.0, 88.0),
+            show::Layout::Left => (880.0, 40.0),
+            show::Layout::Right => (416.0, 40.0),
+        };
+        let text = &self.guide.ui.as_on;
+        let middle = top + KEY_PILL / 2.0;
+        label.paint(
+            canvas,
+            text,
+            right - label.width(text),
+            middle,
+            WHITE.with_alpha(0.86),
+        );
     }
 
     /// 舞台の上で描く絵(製品に部品の無いこと)．無ければ None

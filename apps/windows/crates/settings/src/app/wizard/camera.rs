@@ -30,6 +30,8 @@ pub(super) enum Shot {
 pub(super) const LENGTH: f32 = 560.0;
 /// ウィンドウのコマに挟まれた，文だけの場面がこれより短ければ，寄り直さない(ミリ秒)
 const PAUSE: f64 = 3200.0;
+/// 文に寄ったときに，左右に残す幅
+const LINE_MARGIN: f32 = 6.0;
 /// 文に寄ったときの，文の上下の真ん中
 const LINE_MIDDLE: f32 = 282.0;
 /// 文に寄る倍率と，ウィンドウを収める倍率の上限
@@ -76,10 +78,10 @@ fn line(bounds: Rect, layout: Layout) -> Camera {
     } else {
         LINE_LARGEST_NARROW
     };
-    let scale = ((room.width - 12.0) / bounds.width.max(1.0)).min(largest);
+    let scale = ((room.width - LINE_MARGIN * 2.0) / bounds.width.max(1.0)).min(largest);
     Camera {
         scale,
-        x: room.x + 6.0 - bounds.x * scale,
+        x: room.x + LINE_MARGIN - bounds.x * scale,
         y: LINE_MIDDLE - (bounds.y + bounds.height / 2.0) * scale,
     }
 }

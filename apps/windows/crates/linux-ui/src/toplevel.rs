@@ -827,6 +827,23 @@ impl Window {
         }
     }
 
+    /// (x, y) から width × height(デバイスのピクセル)のほかでは，押したことを受け取らない(後ろのウィンドウに届く)
+    pub fn take_input_only(&self, x: i32, y: i32, width: i32, height: i32) {
+        let factor = self.scale_factor();
+        let area = sys::GdkRectangle {
+            x: x / factor,
+            y: y / factor,
+            width: width / factor,
+            height: height / factor,
+        };
+        // SAFETY: widget はこのウィンドウ．region は GTK が写して持つので，渡したあとに放す
+        unsafe {
+            let region = sys::cairo_region_create_rectangle(&area);
+            sys::gtk_widget_input_shape_combine_region(self.widget, region);
+            sys::cairo_region_destroy(region);
+        }
+    }
+
     /// 枠とタイトルバーを外し，パネルを除いた画面いっぱいに広げる(初期設定の舞台)．
     /// 透けるウィンドウにするので，画面に出す前(GDK のウィンドウを作る前)に呼ぶ
     pub fn fill_screen(&self) {

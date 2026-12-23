@@ -17,6 +17,8 @@ final class OnboardingStageRenderer: @unchecked Sendable {
         var isChanging = false
         /// 届く通知の見本を見せているか
         var isNotifying = false
+        /// 終わりの動きが済み，案内だけを出しているか
+        var showsHintOnly = false
     }
 
     let layer = CALayer()
@@ -145,7 +147,7 @@ final class OnboardingStageRenderer: @unchecked Sendable {
         CATransaction.commit()
         // 自分の輪(RunLoop)の無いスレッドなので，ここで画面に渡す
         CATransaction.flush()
-        let next = Status(phase: theatre.phase, scene: theatre.scene, isChanging: theatre.left != nil, isNotifying: theatre.isNotifying)
+        let next = Status(phase: theatre.phase, scene: theatre.scene, isChanging: theatre.left != nil, isNotifying: theatre.isNotifying, showsHintOnly: theatre.showsHintOnly)
         if next != status {
             status = next
             report(next)

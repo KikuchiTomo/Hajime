@@ -2,6 +2,18 @@ import AppKit
 import HajimeApplication
 import HajimeDomain
 
+/// 実演で測ったウィンドウの見分け
+struct DemoWindow: Equatable {
+    let panel: JSONValue?
+    let mode: String?
+    let marked: String
+    let committed: String
+}
+
+private extension StageRect {
+    init(_ rect: CGRect) { self.init(Double(rect.minX), Double(rect.minY), Double(rect.width), Double(rect.height)) }
+}
+
 /// 初期設定の舞台(光の面の画面)に渡す値と，舞台の上のボタン
 extension OnboardingModel {
     /// 窓の下に並べる選択肢の 1 つ
@@ -127,6 +139,11 @@ extension OnboardingModel {
 
     // MARK: - 実演
 
+    /// 設定がオフのまま，オンにしたときの動きを見せているか(既定がオフの機能のページ)
+    var pretends: Bool {
+        ((page.set ?? []) + (page.more ?? [])).contains { page.show?[$0] != nil && value($0) != shown($0) }
+    }
+
     /// 実演の中の，ウィンドウを収める範囲の下の端(実演の座標)
     static func demoFloor(_ layout: StageLayout) -> CGFloat { layout == .open ? (490 - demoOrigin(layout).y) / demoScale(layout) : 528 }
     /// 絵を写す倍率と位置
@@ -146,17 +163,35 @@ extension OnboardingModel {
     /// 今のコマの，舞台が描く絵
     var demoArt: StageArt? { playback.frame.flatMap { StageArt($0, guide: guide) } }
 
-    /// コマごとの構図を決め直す(ページか設定が変わったとき)
+    /// コマごとの構図を決め直す(ページか設定が変わったとき)．
+    /// ウィンドウの大きさを測るのは 1 つに数十ミリ秒かかることがある．このプロセスはほかのアプリの入力も処理しているので，
+    /// まとめて測らず，1 つ測るたびに，たまっている入力を先に処理させる
     func planDemo() {
         demoCameras = []
+        demoPlan += 1
         guard stage != nil, let layout = guide.stageScene(of: pageIndex).layout, !isGrandPage else { return }
+        measureDemo([], layout, plan: demoPlan)
+    }
+
+    private func measureDemo(_ shots: [(shot: StageCamera.Shot, length: Double)], _ layout: StageLayout, plan: Int) {
+        guard plan == demoPlan else { return }
+        var shots = shots
+        while shots.count < playback.frames.count {
+            let index = shots.count, measured = demoShot(index, layout)
+            shots.append((measured.shot, playback.frames[index].duration))
+            if measured.isCostly {
+                let next = shots
+                DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.measureDemo(next, layout, plan: plan) } }
+                return
+            }
+        }
         let origin = Self.demoOrigin(layout), drawing = StageCamera(scale: Double(Self.demoScale(layout)), x: Double(origin.x), y: Double(origin.y))
-        let shots = playback.frames.indices.map { (shot: demoShot($0, layout), length: playback.frames[$0].duration) }
         demoCameras = StageCamera.plan(shots, layout: layout, drawing: drawing)
+        showDemo(restarts: playback.index == 0)
     }
 
     /// index のコマに写っているもの
-    private func demoShot(_ index: Int, _ layout: StageLayout) -> StageCamera.Shot {
+    private func demoShot(_ index: Int, _ layout: StageLayout) -> (shot: StageCamera.Shot, isCostly: Bool) {
         let frame = playback.frames[index], stage = OnboardingStageLayout(frame: frame, floor: Self.demoFloor(layout), measure: demoMeasure)
         let isEmpty = frame.committed.isEmpty && frame.marked.isEmpty && frame.after.isEmpty
         let space = DesignTokens.Size.Space.group
@@ -164,16 +199,25 @@ extension OnboardingModel {
                                                              height: stage.paper.height - space * 2)
         if case .drawing? = panel(for: frame) {
             // キーの絵は，打つ文と合わせて真ん中に収める
-            guard let height = keysHeight(frame) else { return .drawing }
-            let keys = CGRect(x: stage.paper.minX, y: stage.paper.maxY + DesignTokens.Size.Onboarding.cardGap * 2, width: stage.paper.width, height: height)
+            guard let height = keysHeight(frame) else { return (.drawing, false) }
+            // 親指キーの絵は，欄より狭い
+            typealias Size = DesignTokens.Size.Onboarding
+            let width = frame.panelKind == "thumb" ? Size.sliderWidth * 2 + Size.cardGap * 2 : stage.paper.width
+            let keys = CGRect(x: stage.paper.midX - width / 2, y: stage.paper.maxY + Size.cardGap * 2, width: width, height: height)
             let whole = line.map(keys.union) ?? keys
-            return .window(StageRect(Double(whole.minX), Double(whole.minY), Double(whole.width), Double(whole.height)))
+            return (.window(StageRect(whole)), false)
         }
-        demoWindows.show(OnboardingStageView.windows(self, frame: frame, mode: playback.modeLabel(at: index), layout: stage))
+        let mode = playback.modeLabel(at: index)
+        guard frame.panel != nil || mode != nil else { return (.line(line.map(StageRect.init)), false) }
+        // 同じウィンドウが続くコマでは，測り直さない
+        let key = DemoWindow(panel: frame.panel, mode: mode, marked: frame.marked, committed: frame.committed)
+        if let known = demoWindow, known.key == key { return (known.shot, false) }
+        demoWindows.show(OnboardingStageView.windows(self, frame: frame, mode: mode, layout: stage))
         let windows = demoWindows.shownFrames
         let whole = (windows + (line.map { [$0] } ?? [])).reduce(CGRect.null) { $0.union($1) }
-        let bounds = StageRect(Double(whole.minX), Double(whole.minY), Double(whole.width), Double(whole.height))
-        return windows.isEmpty ? .line(line == nil ? nil : bounds) : .window(bounds)
+        let shot: StageCamera.Shot = windows.isEmpty ? .line(line.map(StageRect.init)) : .window(StageRect(whole))
+        demoWindow = (key, shot)
+        return (shot, true)
     }
 
     /// キーの絵の高さ．ほかの絵では nil
@@ -197,7 +241,7 @@ extension OnboardingModel {
             demo = StageDemo(art: demoArt, line: hidesLine ? nil : StageLine(frame, correction: correction), camera: demoCamera,
                              frame: index, textChange: playback.textChange, commitChange: playback.commitChange)
         }
-        stage.perform { $0.show(demo, restarts: restarts, $1) }
+        stage.perform { [demo] in $0.show(demo, restarts: restarts, $1) }
     }
 
     func hoverChapter(_ index: Int?) {
@@ -298,7 +342,7 @@ extension StageColor {
 extension StageLook {
     /// 製品の候補ウィンドウの配色から
     init(_ theme: ResolvedTheme) {
-        let color = StageColor.init(_:)
+        let color = { (color: NSColor) in StageColor(color) }
         var surface = color(theme.surface)
         // すりガラスのテーマは後ろが透けるので，見本では後ろの色を足しておく
         if theme.kind == .glass { surface.alpha = 1 }

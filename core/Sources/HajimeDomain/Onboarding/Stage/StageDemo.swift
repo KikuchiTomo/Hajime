@@ -127,7 +127,7 @@ extension StageTheatre {
         canvas.translate(from.0 * rest, from.1 * rest)
         if let art = demo.value.art {
             let artist = StageArtist(faces: faces, canvas: canvas, room: StageCamera.room(layout))
-            artist.paint(art, elapsed: isCalm ? 1e6 : now - demo.started, now: isCalm ? 1300 : now)
+            artist.paint(art, elapsed: isCalm ? 1e6 : now - demo.started, now: isCalm ? 42_550 : now)
         } else if let line = demo.value.line {
             paintLine(canvas, line, demo)
         }
@@ -175,7 +175,7 @@ extension StageTheatre {
             }
             draw(segment.text, edge.left, middle + (1 - shown) * size * 0.16, color.opacity(shown))
             let isStrong = segment.style == .focused || segment.style == .uncertain
-            bar(StageRect(edge.left + 0.4, rule, max(edge.right - edge.left - 1.6, 1), isStrong ? 1.7 : 0.7), segment.style == .uncertain ? StageTokens.caret : white)
+            bar(StageRect(edge.left + 0.4, rule, max(edge.right - edge.left - StageLine.gap, 1), isStrong ? 1.7 : 0.7), segment.style == .uncertain ? StageTokens.caret : white)
         }
         draw(line.after, right, middle, white)
         if !line.segments.contains(where: { $0.style == .focused }) {

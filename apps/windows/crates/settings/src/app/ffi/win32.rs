@@ -458,6 +458,32 @@ pub fn see_through(window: HWND) -> bool {
     }
 }
 
+/// ウィンドウを [左, 上, 幅, 高さ](ウィンドウの中のピクセル)の所だけにし，ほかの所を押すと後ろのアプリに届くようにする．
+/// キーの入力も，後ろのウィンドウへ返す
+pub fn keep_only(window: HWND, [left, top, width, height]: [i32; 4]) {
+    use windows::Win32::Graphics::Gdi::SetWindowRgn;
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsWindowVisible};
+    // SAFETY: このスレッドのウィンドウ．範囲は，渡したあとは OS が持つ．次のウィンドウは読むだけで，前に出すのは見えているものだけ
+    unsafe {
+        let region = CreateRectRgn(left, top, left + width, top + height);
+        SetWindowRgn(window, Some(region), true);
+        if GetForegroundWindow() != window {
+            return;
+        }
+        let mut next = GetWindow(window, GW_HWNDNEXT);
+        while let Ok(behind) = next {
+            if IsWindowVisible(behind).as_bool()
+                && GetWindowTextLengthW(behind) > 0
+                && !IsIconic(behind).as_bool()
+            {
+                let _ = SetForegroundWindow(behind);
+                return;
+            }
+            next = GetWindow(behind, GW_HWNDNEXT);
+        }
+    }
+}
+
 /// ウィンドウを画面に出さずに隠しておく(true)・出す(false)．出したあと最初に描くまでの白いフレームを見せないため，
 /// 隠したまま見せて 1 枚描いてから出す
 pub fn cloak(window: HWND, on: bool) {

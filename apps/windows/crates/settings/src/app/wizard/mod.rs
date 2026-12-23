@@ -183,6 +183,8 @@ struct Wizard {
     cameras: Vec<Camera>,
     camera_from: Camera,
     camera_changed: f64,
+    /// 終わりの案内だけのウィンドウにしたか
+    is_hint: bool,
     /// ページを替える動き
     fade: Tween,
     /// スイッチのつまみの動き(行の番号ごと．0 はオフ，1 はオン)
@@ -319,6 +321,7 @@ pub fn open(
             y: 0.0,
         },
         camera_changed: f64::NEG_INFINITY,
+        is_hint: false,
         fade: Tween::fixed(1.0),
         knobs: Vec::new(),
         hovers: Vec::new(),
@@ -1712,6 +1715,24 @@ impl Wizard {
             }
         });
         self.surface = surface;
+        // 案内だけになったら，そのほかの所は後ろのアプリに返す(押しても打っても，ウィザードが受け取らない)
+        if let Some(show) = show.as_ref().filter(|show| show.shows_hint_only()) {
+            if !self.is_hint {
+                self.is_hint = true;
+                let (area, card) = (self.stage_area(), scene::hint_rect(show, self.stage_area()));
+                let margin = board::CARD_PADDING * 3.0;
+                let place = Rect::new(
+                    card.x - area.x - margin,
+                    card.y - area.y - margin,
+                    card.width + margin * 2.0,
+                    card.height + margin * 2.0,
+                );
+                ffi::keep_only(
+                    self.window,
+                    [place.x, place.y, place.width, place.height].map(|value| self.theme.px(value)),
+                );
+            }
+        }
         let closed = show
             .as_ref()
             .is_some_and(|show| show.phase == show::Phase::Closed);
