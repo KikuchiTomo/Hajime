@@ -205,12 +205,15 @@ jobs:
           bin="$app/Contents/MacOS/$(basename "$app" .app)"
           mkdir -p settings-pages
           system_profiler SPDisplaysDataType | head -30
+          defaults write com.apple.universalaccess reduceTransparency -bool false || true
+          defaults write com.apple.Accessibility EnhancedBackgroundContrastEnabled -bool false || true
+          open -a TextEdit README.md; sleep 6
           "$bin" --play-onboarding > settings-pages/play.log 2>&1 &
           pid=$!
           i=0
-          while kill -0 $pid 2>/dev/null && [ $i -lt 700 ]; do
+          while kill -0 $pid 2>/dev/null && [ $i -lt 420 ]; do
             screencapture -x -t jpg "settings-pages/$(printf %04d $i)-$(python3 -c 'import time; print(int(time.time()*1000)%1000000)').jpg" || true
-            i=$((i+1))
+            i=$((i+1)); sleep 0.12
             ps -o %cpu=,rss= -p $pid >> settings-pages/cpu.log || true
           done
           kill $pid 2>/dev/null || true
