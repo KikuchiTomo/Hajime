@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3]
+        machine: ${{ fromJSON(inputs.first == 'ws' && '[1]' || '[1, 2, 3]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,7 +47,7 @@ jobs:
             $exe = (Get-ChildItem $target -Recurse -Include hajime-engine.exe, hajime-engine-host.exe | Select-Object -First 1).FullName; if (-not $exe) { Get-ChildItem $target -Recurse | Select-Object -First 40 FullName | Out-Host; throw "$name のエンジンがありません" }
             Write-Host "$name $exe"; $list += "$name=$exe"; Remove-Item $folder -Recurse -Force
           }
-          python tools/tmp/enter.py @list
+          if ($env:FIRST -eq 'ws') { python tools/tmp/ws.py @list } else { python tools/tmp/enter.py @list }
           if ($LASTEXITCODE -ne 0) { throw '測れません' }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
