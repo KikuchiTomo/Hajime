@@ -1401,8 +1401,10 @@ impl Wizard {
                 .as_ref()
                 .is_some_and(|menu| menu.opened.running(now))
             || self.scroll.animating(now)
-            || self.stage_moves(now);
-        if tweens || !self.ready() {
+            || self.stage_moves(now)
+            // 準備中というだけでは描き直さない．見える輪が回っているあいだだけ
+            || self.shows_loading();
+        if tweens {
             ffi::wait_for_compositor();
             ffi::invalidate(self.window);
             return;

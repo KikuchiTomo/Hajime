@@ -415,9 +415,12 @@ impl Wizard {
             return false;
         }
         let since = |started: f64, milliseconds: f32| now - started < f64::from(milliseconds);
-        since(self.text_changed, pace::CORRECT)
+        let frame = &self.frames[self.frame];
+        since(self.text_changed, text_motion(frame))
             || since(self.commit_changed, pace::COMMIT)
-            || since(self.panel_changed, pace::SCREEN_OPEN)
+            || frame.panel.is_some() && since(self.panel_changed, pace::SCREEN_OPEN)
+            // 手書きの線は，コマごとに少しずつ引く
+            || frame.panel_kind() == Some("hand") && since(self.frame_started, pace::CONVERT)
     }
 
     // MARK: - 描く
@@ -711,6 +714,19 @@ fn rgb(text: &str) -> Option<Rgb> {
     })
 }
 
+/// 入力中の文字が替わったときの動きの長さ．かなを打っているあいだは動かないので 0(1 字ごとに描き続けない)
+fn text_motion(frame: &Frame) -> f32 {
+    frame
+        .segments()
+        .iter()
+        .map(|segment| match segment.style {
+            Style::Reading => 0.0,
+            Style::Corrected => pace::CORRECT,
+            _ => pace::CONVERT,
+        })
+        .fold(0.0, f32::max)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -726,5 +742,17 @@ mod tests {
             })
         );
         assert_eq!(rgb("0E7C86"), None);
+    }
+
+    #[test]
+    fn かなを打っているあいだは文字を動かさない() {
+        let frame = |marked: &str| Frame {
+            marked: marked.into(),
+            ..Frame::default()
+        };
+        assert_eq!(text_motion(&frame("")), 0.0);
+        assert_eq!(text_motion(&frame("_きょうは")), 0.0);
+        assert_eq!(text_motion(&frame("今日は|_いい")), pace::CONVERT);
+        assert_eq!(text_motion(&frame("~今日は")), pace::CORRECT);
     }
 }
