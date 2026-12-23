@@ -854,6 +854,7 @@ enum DesignTokens {
             static let stageButton: CGFloat = 0.16
             static let keycapOld: CGFloat = 0.45
             static let keycapShadow: CGFloat = 0.32
+            static let stageKey: CGFloat = 0.2
             static let selection: CGFloat = 0.35
             static let sky: CGFloat = 0.85
         }

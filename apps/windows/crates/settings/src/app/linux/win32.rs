@@ -593,6 +593,18 @@ pub fn set_mica(_window: HWND, _on: bool) -> bool {
     false
 }
 
+/// 透明に描いた所に，後ろの画面がそのまま見えるウィンドウか(初期設定の舞台)．画面を重ね合わせないデスクトップでは偽
+pub fn see_through(window: HWND) -> bool {
+    !high_contrast() && with_top(window, |top| top.window.is_sheer()).unwrap_or(false)
+}
+
+/// ウィンドウの [左, 上, 幅, 高さ](ウィンドウの中のピクセル)のほかを押すと，後ろのアプリに届くようにする
+pub fn keep_only(window: HWND, [left, top, width, height]: [i32; 4]) {
+    with_top(window, |top_window| {
+        top_window.window.take_input_only(left, top, width, height)
+    });
+}
+
 /// ウィンドウを隠したまま見せる仕組み(DWM の cloak)は無い．最初の画像は，見せる前に描いたものが出る
 pub fn cloak(_window: HWND, _on: bool) {}
 

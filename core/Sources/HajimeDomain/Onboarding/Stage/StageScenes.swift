@@ -16,6 +16,36 @@ extension StageTheatre {
         return StageRect(46 + Double(index) * (slatWidths.closed + 6) + after, 104, index == chosen ? slatWidths.open : slatWidths.closed, 374)
     }
 
+    /// 章の一覧の札の並び
+    private static let tileColumns = 5
+
+    /// index 番目の章の札の場所(窓の座標)
+    public static func tile(_ index: Int) -> StageRect {
+        let gap = 14.0, height = 186.0, width = (window.width - 84 - gap * Double(tileColumns - 1)) / Double(tileColumns)
+        return StageRect(42 + Double(index % tileColumns) * (width + gap), 100 + Double(index / tileColumns) * (height + gap), width, height)
+    }
+
+    /// 機能の紹介の章の一覧．章の光の色の札を並べる．見たページの割合を，足元の線で示す
+    private func paintContents(_ canvas: any StageCanvas, _ facts: StageFacts, _ elapsed: Double) {
+        let shown = content.alpha
+        for (index, chapter) in facts.chapters.enumerated() {
+            let delay = 60 + Double(index % Self.tileColumns) * 45 + Double(index / Self.tileColumns) * 70, t = clamped((elapsed - delay) / 620)
+            let isHovered = facts.hoveredChapter == index
+            var rect = Self.tile(index)
+            rect.y += (1 - StageEasing(0.16, 1.18, 0.3, 1)(t)) * 46 - (isHovered ? 5 : 0)
+            canvas.opacity = shown * min(t / 0.35, 1)
+            canvas.softShadow(rect, corner: 18, blur: 16, drop: 8, strength: isHovered ? 0.36 : 0.22)
+            canvas.paintSlat(rect, StageTokens.chapters[index % StageTokens.chapters.count])
+            for (row, line) in chapter.name.enumerated() {
+                StageType(face: faces.heavy, size: 20, spacing: -0.02).draw(canvas, line, left: rect.x + 16, middle: rect.y + 30 + Double(row) * 27, StageTokens.white)
+            }
+            let bar = StageRect(rect.x + 16, rect.maxY - 18, rect.width - 32, 4)
+            canvas.fillRound(bar, radius: 2, StageTokens.white.opacity(0.28))
+            if chapter.seen > 0 { canvas.fillRound(StageRect(bar.x, bar.y, max(bar.width * chapter.seen, 4), bar.height), radius: 2, StageTokens.white) }
+        }
+        canvas.opacity = shown
+    }
+
     func paintScene(_ canvas: any StageCanvas, _ area: StageRect) {
         let content = content
         guard phase == .open, content.alpha > 0 else { return }
@@ -42,6 +72,10 @@ extension StageTheatre {
         case .theme: paintSlats(canvas, facts, elapsed)
         case .updates: paintVersion(canvas, facts, elapsed)
         case .done: paintSummary(canvas, facts, elapsed)
+        case .contents: paintContents(canvas, facts, elapsed)
+        case .tour(_, let page, let layout):
+            // 替わり目には，次のページの実演を出さない
+            if let demo, left == nil { paintDemo(canvas, demo, layout: layout, page: page, elapsed: elapsed) }
         default: break
         }
         canvas.translate(-Self.window.x - content.shift, -Self.window.y)

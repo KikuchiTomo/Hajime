@@ -87,6 +87,9 @@ final class OnboardingWindowsView: NSView {
         }
     }
 
+    /// 出しているウィンドウとモード表示の場所
+    var shownFrames: [CGRect] { [host, mode].filter { !$0.isHidden && $0.frame.width > 0 }.map(\.frame) }
+
     /// 出す部品と，縮める前の大きさ
     private func configure(_ content: OnboardingWindows) -> (NSView?, NSSize) {
         let fontSize = content.fontSize ?? DesignTokens.Size.Candidate.fontSize

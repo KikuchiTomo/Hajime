@@ -39,7 +39,7 @@ struct OnboardingPlayerTests {
     func framesMatchRust() throws {
         let golden = try JSONDecoder().decode(Golden.self, from: Self.data("frames.json"))
         let guide = try OnboardingGuide.load()
-        #expect(Set(golden.cases.map(\.page)) == Set(guide.pages.map(\.id)))
+        #expect(Set(golden.cases.map(\.page)) == Set(guide.pages.filter { !$0.scenes.isEmpty }.map(\.id)))
         for item in golden.cases {
             let page = try #require(guide.pages.first { $0.id == item.page })
             let frames = OnboardingPlayer(page: page, pace: golden.pace).frames { item.values[$0] }
@@ -60,8 +60,8 @@ struct OnboardingPlayerTests {
     func guideLoads() throws {
         let guide = try OnboardingGuide.load()
         #expect(guide.chapters.count == 11)
-        #expect(guide.pages.count == 75)
-        #expect(guide.pages(in: guide.chapters[0]) == 0..<8)
+        #expect(guide.pages.count == 76)
+        #expect(guide.pages(in: guide.chapters[0]) == 0..<9 && guide.contentsPage == 8)
         #expect(guide.macKeyLabel("Opt", single: false) == "⌥")
         #expect(guide.macKeyLabel("Enter", single: false) == "Enter")
     }

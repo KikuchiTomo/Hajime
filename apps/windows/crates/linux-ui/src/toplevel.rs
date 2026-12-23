@@ -816,10 +816,45 @@ impl Window {
         }
     }
 
-    /// 枠とタイトルバーを外し，パネルを除いた画面いっぱいに広げる(初期設定の舞台)
-    pub fn fill_screen(&self) {
-        // SAFETY: widget はこのウィンドウ
+    /// 透明に描いた所に，後ろの画面が見えるか(fill_screen のあとに，画面を重ね合わせるデスクトップで見せたとき)
+    pub fn is_sheer(&self) -> bool {
+        // SAFETY: widget はこのウィンドウ．画面と見え方は GTK が持つ
         unsafe {
+            let screen = sys::gtk_widget_get_screen(self.widget);
+            sys::gdk_screen_is_composited(screen) != 0
+                && sys::gtk_widget_get_visual(self.widget)
+                    == sys::gdk_screen_get_rgba_visual(screen)
+        }
+    }
+
+    /// (x, y) から width × height(デバイスのピクセル)のほかでは，押したことを受け取らない(後ろのウィンドウに届く)
+    pub fn take_input_only(&self, x: i32, y: i32, width: i32, height: i32) {
+        let factor = self.scale_factor();
+        let area = sys::GdkRectangle {
+            x: x / factor,
+            y: y / factor,
+            width: width / factor,
+            height: height / factor,
+        };
+        // SAFETY: widget はこのウィンドウ．region は GTK が写して持つので，渡したあとに放す
+        unsafe {
+            let region = sys::cairo_region_create_rectangle(&area);
+            sys::gtk_widget_input_shape_combine_region(self.widget, region);
+            sys::cairo_region_destroy(region);
+        }
+    }
+
+    /// 枠とタイトルバーを外し，パネルを除いた画面いっぱいに広げる(初期設定の舞台)．
+    /// 透けるウィンドウにするので，画面に出す前(GDK のウィンドウを作る前)に呼ぶ
+    pub fn fill_screen(&self) {
+        // SAFETY: widget はこのウィンドウ．layout はその子
+        unsafe {
+            let visual = sys::gdk_screen_get_rgba_visual(sys::gtk_widget_get_screen(self.widget));
+            if !visual.is_null() {
+                sys::gtk_widget_set_visual(self.widget, visual);
+            }
+            // テーマの背景を塗らせない(中身は，全部を自分で描く)
+            sys::gtk_widget_set_app_paintable(self.widget, 1);
             sys::gtk_window_set_resizable(self.widget, sys::gboolean::from(true));
             sys::gtk_window_set_decorated(self.widget, sys::gboolean::from(false));
             sys::gtk_window_maximize(self.widget);

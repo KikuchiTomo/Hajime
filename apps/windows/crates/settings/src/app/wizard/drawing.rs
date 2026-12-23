@@ -106,6 +106,11 @@ fn item(code: &str) -> Option<&'static Item> {
         .find(|item| item.code == code)
 }
 
+/// 光の面の上の白
+fn light() -> Color {
+    Color::token(tokens::onboarding_sky::WHITE, 1.0)
+}
+
 impl Wizard {
     fn label(&self, name: &str) -> &str {
         self.guide.panel.labels.get(name).map_or("", String::as_str)
@@ -189,8 +194,26 @@ impl Wizard {
         );
     }
 
+    /// 板の上の字の色
+    fn plate_ink(&self, hit: bool) -> Color {
+        match (self.staged(), hit) {
+            (true, false) => light(),
+            (true, true) => Color::token(tokens::onboarding_sky::INK, 1.0),
+            (false, true) => Color::from(parts::HIGHLIGHT_TEXT),
+            (false, false) => Color::from(parts::KEYCAP_TEXT),
+        }
+    }
+
     /// 白い板(絵の中のキー・札)と真ん中の文字
     fn plate(&self, canvas: &mut dyn Canvas, rect: Rect, label: &str, hit: bool, style: TextStyle) {
+        if self.staged() {
+            // 光の面の上では，透ける白いキーにし，押したキーを白く光らせる
+            let ink = self.plate_ink(hit);
+            let strength = if hit { 1.0 } else { shade::STAGE_KEY };
+            canvas.fill_round(rect, part::ROW_RADIUS, light().with_alpha(strength));
+            canvas.text(rect, label, style, ink, TextLayout::CENTER);
+            return;
+        }
         let depth = if hit { 0.0 } else { space::FINE };
         let radius = part::ROW_RADIUS;
         canvas.fill_round(
@@ -938,13 +961,14 @@ impl Wizard {
                 is_hit("R"),
             ),
         ];
+        let ink = self.plate_ink(is_hit("S"));
         for (legend, rect, on) in legends {
             let alpha = if on { 1.0 } else { shade::KEYCAP_OLD };
             canvas.text(
                 rect,
                 legend,
                 TextStyle::Section,
-                Color::from(parts::KEYCAP_TEXT).with_alpha(alpha),
+                ink.with_alpha(alpha),
                 TextLayout::CENTER,
             );
         }
@@ -971,7 +995,7 @@ impl Wizard {
                 board::ROW_HEIGHT,
             );
             self.plate(canvas, rect, "", is_hit(side), TextStyle::Caption);
-            let color = Color::from(parts::KEYCAP_TEXT);
+            let color = self.plate_ink(is_hit(side));
             let half = (rect.height - space::INSET * 2.0) / 2.0;
             for (line, text) in [names.get(index).copied().unwrap_or(""), self.label(name)]
                 .into_iter()

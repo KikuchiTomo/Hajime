@@ -6,12 +6,13 @@ use windows::Win32::Foundation::{
     SYSTEMTIME, WPARAM,
 };
 use windows::Win32::Graphics::Dwm::{
-    DwmExtendFrameIntoClientArea, DwmGetWindowAttribute, DwmSetWindowAttribute, DWMSBT_MAINWINDOW,
-    DWMSBT_NONE, DWMWA_EXTENDED_FRAME_BOUNDS, DWMWA_SYSTEMBACKDROP_TYPE,
-    DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmGetWindowAttribute,
+    DwmSetWindowAttribute, DWMSBT_MAINWINDOW, DWMSBT_NONE, DWMWA_EXTENDED_FRAME_BOUNDS,
+    DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
+    DWMWCP_ROUND,
 };
 use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, CreateFontIndirectW, DeleteObject, GetMonitorInfoW, GetSysColor,
+    ClientToScreen, CreateFontIndirectW, CreateRectRgn, DeleteObject, GetMonitorInfoW, GetSysColor,
     InvalidateRect, MonitorFromWindow, ScreenToClient, UpdateWindow, ANTIALIASED_QUALITY,
     FONT_QUALITY, FW_NORMAL, HFONT, HGDIOBJ, LOGFONTW, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     SYS_COLOR_INDEX,
@@ -435,6 +436,52 @@ pub fn set_mica(window: HWND, on: bool) -> bool {
     // SAFETY: margins はこの関数の中の値
     let _ = unsafe { DwmExtendFrameIntoClientArea(window, &margins) };
     extend
+}
+
+/// 透明に描いた所に，後ろの画面がそのまま見えるウィンドウにする(初期設定の舞台)．
+/// 「透明効果」を切っているときと，使えないときは偽を返す(不透明に描く)
+pub fn see_through(window: HWND) -> bool {
+    use windows::Win32::Graphics::Dwm::{DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND};
+    let on = !high_contrast() && registry_dword(w!("EnableTransparency")) != Some(0);
+    // SAFETY: 空の範囲を渡すと，ぼかさずに，描いたアルファのとおりに後ろと重なる．範囲は呼び出しのあとに消す
+    unsafe {
+        let region = CreateRectRgn(0, 0, -1, -1);
+        let blur = DWM_BLURBEHIND {
+            dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
+            fEnable: BOOL::from(on),
+            hRgnBlur: region,
+            ..Default::default()
+        };
+        let applied = DwmEnableBlurBehindWindow(window, &blur).is_ok();
+        let _ = DeleteObject(HGDIOBJ(region.0));
+        on && applied
+    }
+}
+
+/// ウィンドウを [左, 上, 幅, 高さ](ウィンドウの中のピクセル)の所だけにし，ほかの所を押すと後ろのアプリに届くようにする．
+/// キーの入力も，後ろのウィンドウへ返す
+pub fn keep_only(window: HWND, [left, top, width, height]: [i32; 4]) {
+    use windows::Win32::Graphics::Gdi::SetWindowRgn;
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsWindowVisible};
+    // SAFETY: このスレッドのウィンドウ．範囲は，渡したあとは OS が持つ．次のウィンドウは読むだけで，前に出すのは見えているものだけ
+    unsafe {
+        let region = CreateRectRgn(left, top, left + width, top + height);
+        SetWindowRgn(window, Some(region), true);
+        if GetForegroundWindow() != window {
+            return;
+        }
+        let mut next = GetWindow(window, GW_HWNDNEXT);
+        while let Ok(behind) = next {
+            if IsWindowVisible(behind).as_bool()
+                && GetWindowTextLengthW(behind) > 0
+                && !IsIconic(behind).as_bool()
+            {
+                let _ = SetForegroundWindow(behind);
+                return;
+            }
+            next = GetWindow(behind, GW_HWNDNEXT);
+        }
+    }
 }
 
 /// ウィンドウを画面に出さずに隠しておく(true)・出す(false)．出したあと最初に描くまでの白いフレームを見せないため，
