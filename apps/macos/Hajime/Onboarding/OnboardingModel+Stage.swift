@@ -51,6 +51,7 @@ extension OnboardingModel {
         facts.look = StageLook(ResolvedTheme.resolve(theme))
         facts.variants = ScriptVariant.allCases.map(\.label)
         facts.hoveredTheme = hoveredTheme
+        facts.version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         return facts
     }
 

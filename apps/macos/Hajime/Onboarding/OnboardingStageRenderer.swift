@@ -46,7 +46,7 @@ final class OnboardingStageRenderer: @unchecked Sendable {
         guard let faces = Self.faces() else { return nil }
         theatre = StageTheatre(faces: faces, seed: UInt64.random(in: 1...UInt64.max), isCalm: isCalm)
         self.report = report
-        layer.backgroundColor = Self.color(StageTheatre.backdrop)
+        layer.backgroundColor = Self.color(StageTokens.backdrop)
         for part in [halo, sky, ink] {
             part.contentsGravity = .resize
             part.magnificationFilter = .linear

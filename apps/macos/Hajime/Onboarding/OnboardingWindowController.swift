@@ -201,7 +201,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             let window = OnboardingStageWindow(contentRect: NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1200, height: 760), styleMask: [.borderless], backing: .buffered, defer: false)
             window.title = title
             window.isOpaque = true
-            window.backgroundColor = NSColor(srgbRed: StageTheatre.backdrop.red, green: StageTheatre.backdrop.green, blue: StageTheatre.backdrop.blue, alpha: 1)
+            window.backgroundColor = NSColor(srgbRed: StageTokens.backdrop.red, green: StageTokens.backdrop.green, blue: StageTokens.backdrop.blue, alpha: 1)
             window.isMovable = false
             // 舞台は明るさの設定によらず同じ色なので，その上の部品も明るい外観にそろえる
             window.appearance = NSAppearance(named: .aqua)

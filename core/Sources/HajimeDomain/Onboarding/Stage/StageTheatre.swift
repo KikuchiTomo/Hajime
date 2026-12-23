@@ -76,8 +76,25 @@ public struct StageFacts: Sendable, Equatable {
     /// 一覧の上の文字種と，足元の案内(キーと名前)
     public var variants: [String] = []
     public var hoveredTheme: Int?
+    /// 今の版(更新のページで，次の版へ回して見せる)
+    public var version = ""
 
     public init() {}
+
+    /// 版の数字の，替わる前・替わったあと・回る回数(0 は回らない)と，見本に出す次の版
+    var versionDigits: (digits: [(before: String, after: String, turns: Int)], next: String) {
+        let current = version.split(separator: ".").prefix(3).map { Int($0) ?? 0 } + [0, 0, 0]
+        let next = [current[0], current[1] + 1, 0], turns = [1, 2, 3, 2]
+        var digits: [(before: String, after: String, turns: Int)] = []
+        for (part, pair) in zip(current, next).enumerated() {
+            let before = String(pair.0).map(String.init), after = String(pair.1).map(String.init)
+            if part > 0 { digits.append((".", ".", 0)) }
+            for index in 0..<max(before.count, after.count) {
+                digits.append((index < before.count ? before[index] : "", index < after.count ? after[index] : "", turns[(part + index) % turns.count]))
+            }
+        }
+        return (digits, next.map(String.init).joined(separator: "."))
+    }
 }
 
 public enum StagePhase: Sendable, Equatable {
@@ -92,29 +109,6 @@ public final class StageTheatre {
     public static let size = (width: 1200.0, height: 760.0)
     public static let window = StageRect(150, 88, 900, 600)
     static let center = StagePoint(600, 388)
-    public static let backdrop = StageColor(0.0235, 0.0275, 0.102)
-    static let paper = StageColor(0.996, 0.992, 0.982)
-    static let white = StageColor(1, 0.992, 0.976)
-    static let inkColor = StageColor(0x17151F)
-    static let quietInk = StageColor(0x6A6558)
-
-    private static func palette(_ colors: Int...) -> StagePalette { colors.map { StageColor($0) } }
-
-    /// テーマごとの光の面の色(テーマの選択肢の順)
-    static let themes: [StagePalette] = [
-        palette(0x2B1FC4, 0x7A63FF, 0xFF6B7E, 0xFFC7A0), palette(0x1E33D6, 0x5F86FF, 0xA6D0FF, 0xF0DBFF), palette(0x141A4A, 0x3E49B0, 0x98A2FF, 0xFF9E85),
-        palette(0x5B6B86, 0x93A3B8, 0xCDD3DB, 0xF2E6D8), palette(0x2A0A5E, 0x7A2A9E, 0xFF3F9B, 0xFFC766), palette(0xA8323C, 0xE8705A, 0xF6B07C, 0xFCE6BC),
-        palette(0x45109A, 0xC527B0, 0xFF5A9D, 0x74E8EE), palette(0x0A5A45, 0x2FA06C, 0xA9DD86, 0xF8EA94), palette(0x2F5880, 0x78A9C8, 0xCFE0E0, 0xFAD5B8),
-        palette(0x101014, 0x4A4A55, 0x00A5B8, 0xFFE600),
-    ]
-    /// 章ごとの光の面の色(機能の紹介)
-    static let chapters: [StagePalette] = [
-        themes[0], palette(0x0F2F9E, 0x2F7BFF, 0x6FD0F5, 0xD9F4E6), palette(0x4A1D9E, 0x9A5BEE, 0xF58BC2, 0xFFDDB8), palette(0x06505A, 0x159C94, 0x8FDDB0, 0xF6EFAE),
-        palette(0xB2331B, 0xF2753A, 0xFFB55E, 0xFFE7B0), palette(0x7E1140, 0xE0426A, 0xFF9486, 0xFFDDB4), palette(0x0C1B4D, 0x2C4FA8, 0x7C9BE8, 0xF2C7D8),
-        palette(0x0C5136, 0x3C9A5E, 0xB3DB82, 0xFAEFA6), palette(0x2A2393, 0x6A6BF0, 0xB9A6FF, 0xFFD2CC), palette(0x82205E, 0xE2568F, 0xFFA17E, 0xFFE3A6),
-        palette(0x14324F, 0x3B78A2, 0x9FCFD2, 0xF7E0BE),
-    ]
-    private static let still = palette(0x3C3C49, 0x63636F, 0x8B8B97, 0xB4B4BE)
 
     /// ライブ変換のページで打つ文．かなのままの並びと，変換した並び・その意味の色・日の高さ
     private struct Sentence {
@@ -124,13 +118,13 @@ public final class StageTheatre {
     }
 
     private static let sentences = [
-        Sentence(world: palette(0x173A9E, 0x4A7FE0, 0x8FB9EC, 0xC9DDF2), day: 0.42, flash: 0, zoom: 0,
+        Sentence(world: StageTokens.rain, day: 0.42, flash: 0, zoom: 0,
                  plain: ["あ", "あs", "あさ", "あさh", "あさは", "あさはあ", "あさはあm", "あさはあめ"],
                  live: ["あ", "あs", "あさ", "あさh", "朝は", "朝はあ", "朝はあm", "朝はあめ", "朝は雨"]),
-        Sentence(world: palette(0xE8472B, 0xFF8A3A, 0xFFBE55, 0xFFE9AE), day: 0.8, flash: 0.9, zoom: 0.55,
+        Sentence(world: StageTokens.sun, day: 0.8, flash: 0.9, zoom: 0.55,
                  plain: ["ひ", "ひr", "ひる", "ひるh", "ひるは", "ひるはh", "ひるはは", "ひるははr", "ひるははれ"],
                  live: ["ひ", "ひr", "ひる", "ひるh", "昼は", "昼はh", "昼はは", "昼ははr", "昼ははれ", "昼は晴れ"]),
-        Sentence(world: palette(0x080C38, 0x242A85, 0x5B4FC0, 0xB7A2F0), day: 0.2, flash: 0, zoom: -0.3,
+        Sentence(world: StageTokens.night, day: 0.2, flash: 0, zoom: -0.3,
                  plain: ["よ", "よr", "よる", "よるh", "よるは", "よるはh", "よるはほ", "よるはほs", "よるはほし"],
                  live: ["よ", "よr", "よる", "よるh", "夜は", "夜はh", "夜はほ", "夜はほs", "夜はほし", "夜は星"]),
     ]
@@ -190,7 +184,7 @@ public final class StageTheatre {
     private let seed: Double
     private var blobs = [StageBlob](repeating: StageBlob(), count: 10)
     private var ripples: [StageRipple] = []
-    private var colors = StageTheatre.themes[0]
+    private var colors = StageTokens.themes[0]
     private var flood: (x: Double, y: Double, age: Double, to: StagePalette)?
     private var word = StageWord()
     private var ribbon: StageRibbon?
@@ -296,7 +290,7 @@ public final class StageTheatre {
         notified = nil
         if scene == .live {
             let sentence = Self.sentences[0]
-            colors = facts.isLive ? sentence.world : Self.still
+            colors = facts.isLive ? sentence.world : StageTokens.still
             word.set(faces, (facts.isLive ? sentence.live : sentence.plain).last ?? "", .live)
         }
     }
@@ -310,8 +304,8 @@ public final class StageTheatre {
     }
 
     private func colors(of scene: StageScene) -> StagePalette {
-        if case .tour(let chapter, _, _) = scene { return Self.chapters[chapter % Self.chapters.count] }
-        return Self.themes[min(facts.theme, Self.themes.count - 1)]
+        if case .tour(let chapter, _, _) = scene { return StageTokens.chapters[max(chapter - 1, 0) % StageTokens.chapters.count] }
+        return StageTokens.themes[min(facts.theme, StageTokens.themes.count - 1)]
     }
 
     private var slotX: Double { 46 + Double(facts.theme) * 54 }
@@ -408,7 +402,7 @@ public final class StageTheatre {
         case .setupSwitch: after(1300, .flip)
         case .style: typeKeys(900)
         case .live:
-            wash(Self.still, 330, 380)
+            wash(StageTokens.still, 330, 380)
             after(700, .tell(0))
         case .view, .theme: sow()
         case .updates where facts.checksUpdates: renew(750)
@@ -465,7 +459,7 @@ public final class StageTheatre {
         case .live where before.isLive != facts.isLive:
             agenda.clear()
             word.say(faces, "", word.place, slowly: true)
-            wash(Self.still, at.x, at.y)
+            wash(StageTokens.still, at.x, at.y)
             day.goal = 0.26
             after(600, .tell(0))
         case .view where before.view != facts.view:
@@ -628,7 +622,7 @@ public final class StageTheatre {
             ripple(380, 380, 1)
             flash = max(flash, sentence.flash)
             shove(0, 0, sentence.zoom)
-        case .calm: wash(Self.still, 330, 380)
+        case .calm: wash(StageTokens.still, 330, 380)
         case .hush: word.say(faces, "", .live, slowly: true)
         case .candidates: tree.growCandidates()
         case .scripts: tree.growScripts()
@@ -911,7 +905,7 @@ public final class StageTheatre {
         if united.value > 0.6, halfWidth > 14, halfHeight > 14 {
             let rect = StageRect(card[0].value - halfWidth, card[1].value - halfHeight, halfWidth * 2, halfHeight * 2)
             canvas.softShadow(rect, corner: 18, blur: 18, drop: 4, strength: 0.3)
-            canvas.fillRound(rect, radius: 18, Self.paper)
+            canvas.fillRound(rect, radius: 18, StageTokens.paper)
         }
         if phase != .closed { word.paint(canvas, faces, time: time) }
         ribbon?.paint(canvas)

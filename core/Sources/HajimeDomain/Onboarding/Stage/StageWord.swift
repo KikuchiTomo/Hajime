@@ -37,7 +37,6 @@ struct StageWord {
     /// 縁までの距離を数える上限(格子の数)
     private static let reach: Float = 15
     private static let spacing = -0.055
-    private static let ink = StageColor(1, 0.994, 0.984)
 
     private(set) var text = ""
     private(set) var place = Place.hero
@@ -76,7 +75,7 @@ struct StageWord {
     mutating func paint(_ canvas: any StageCanvas, _ faces: StageFaces, time: Double) {
         let area = place.area
         guard isMoving else {
-            StageType(face: faces.heavy, size: place.size, spacing: Self.spacing).draw(canvas, text, left: area.x + place.left, middle: area.midY, Self.ink)
+            StageType(face: faces.heavy, size: place.size, spacing: Self.spacing).draw(canvas, text, left: area.x + place.left, middle: area.midY, StageTokens.white)
             return
         }
         let share = clamped(self.share.value)
@@ -94,7 +93,7 @@ struct StageWord {
                         }
                         let before = Self.sample(from, x, y), after = Self.sample(to, x, y)
                         let distance = (before + (after - before) * share) * Self.cell - shake * 5
-                        picture.set(column, row, Self.ink.red, Self.ink.green, Self.ink.blue, smoothstep(1, -1, distance))
+                        picture.set(column, row, StageTokens.white.red, StageTokens.white.green, StageTokens.white.blue, smoothstep(1, -1, distance))
                     }
                 }
             }

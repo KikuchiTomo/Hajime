@@ -22,6 +22,7 @@ use crate::app::paint::{Affine, Canvas, Picture};
 use crate::app::theme::Color;
 use crate::layout::Rect;
 use std::rc::Rc;
+use tokens::{onboarding_sky as sky, Rgb};
 
 /// 舞台の大きさ
 pub const STAGE: (f32, f32) = (1200.0, 760.0);
@@ -33,18 +34,8 @@ pub const WINDOW: Rect = Rect {
     height: 600.0,
 };
 /// 暗い舞台の色
-pub const BACKDROP: Color = Color {
-    red: 0.0235,
-    green: 0.0275,
-    blue: 0.102,
-    alpha: 1.0,
-};
-const PAPER: Color = Color {
-    red: 0.996,
-    green: 0.992,
-    blue: 0.982,
-    alpha: 1.0,
-};
+pub const BACKDROP: Color = Color::token(sky::BACKDROP, 1.0);
+const PAPER: Color = Color::token(sky::PAPER, 1.0);
 
 /// 絵文字・矢印・キーの記号のように，OS の書体で描く字か(書体に無い字を調べるテストで使う)
 #[cfg(test)]
@@ -135,40 +126,41 @@ impl Scene {
     }
 }
 
-const fn rgb(value: u32) -> field::Rgb3 {
+/// トークンの 4 色を，光の面の計算に使う形にする
+const fn palette(colors: [Rgb; 4]) -> Palette {
+    const fn part(value: Rgb) -> field::Rgb3 {
+        [
+            value.red as f32 / 255.0,
+            value.green as f32 / 255.0,
+            value.blue as f32 / 255.0,
+        ]
+    }
     [
-        ((value >> 16) & 255) as f32 / 255.0,
-        ((value >> 8) & 255) as f32 / 255.0,
-        (value & 255) as f32 / 255.0,
+        part(colors[0]),
+        part(colors[1]),
+        part(colors[2]),
+        part(colors[3]),
     ]
 }
 
-const fn palette(colors: [u32; 4]) -> Palette {
-    [
-        rgb(colors[0]),
-        rgb(colors[1]),
-        rgb(colors[2]),
-        rgb(colors[3]),
-    ]
+const fn palettes<const N: usize>(colors: [[Rgb; 4]; N]) -> [Palette; N] {
+    let mut made = [[[0.0; 3]; 4]; N];
+    let mut index = 0;
+    while index < N {
+        made[index] = palette(colors[index]);
+        index += 1;
+    }
+    made
 }
 
 /// テーマごとの光の面の色(テーマの選択肢の順)
-pub const THEMES: [Palette; 10] = [
-    palette([0x2B1FC4, 0x7A63FF, 0xFF6B7E, 0xFFC7A0]),
-    palette([0x1E33D6, 0x5F86FF, 0xA6D0FF, 0xF0DBFF]),
-    palette([0x141A4A, 0x3E49B0, 0x98A2FF, 0xFF9E85]),
-    palette([0x5B6B86, 0x93A3B8, 0xCDD3DB, 0xF2E6D8]),
-    palette([0x2A0A5E, 0x7A2A9E, 0xFF3F9B, 0xFFC766]),
-    palette([0xA8323C, 0xE8705A, 0xF6B07C, 0xFCE6BC]),
-    palette([0x45109A, 0xC527B0, 0xFF5A9D, 0x74E8EE]),
-    palette([0x0A5A45, 0x2FA06C, 0xA9DD86, 0xF8EA94]),
-    palette([0x2F5880, 0x78A9C8, 0xCFE0E0, 0xFAD5B8]),
-    palette([0x101014, 0x4A4A55, 0x00A5B8, 0xFFE600]),
-];
-const RAIN: Palette = palette([0x173A9E, 0x4A7FE0, 0x8FB9EC, 0xC9DDF2]);
-const SUN: Palette = palette([0xE8472B, 0xFF8A3A, 0xFFBE55, 0xFFE9AE]);
-const NIGHT: Palette = palette([0x080C38, 0x242A85, 0x5B4FC0, 0xB7A2F0]);
-const STILL: Palette = palette([0x3C3C49, 0x63636F, 0x8B8B97, 0xB4B4BE]);
+pub const THEMES: [Palette; sky::THEMES.len()] = palettes(sky::THEMES);
+/// 機能の紹介の章ごとの光の面の色(2 番目の章から)
+const CHAPTERS: [Palette; sky::CHAPTERS.len()] = palettes(sky::CHAPTERS);
+const RAIN: Palette = palette(sky::RAIN);
+const SUN: Palette = palette(sky::SUN);
+const NIGHT: Palette = palette(sky::NIGHT);
+const STILL: Palette = palette(sky::STILL);
 
 /// ライブ変換のページで打つ文．かなのままの並びと，変換した並び・その意味の色・日の高さ
 struct Sentence {
@@ -569,7 +561,7 @@ impl Theatre {
 
     fn scene_colors(&self, scene: Scene) -> Palette {
         match scene {
-            Scene::Tour { chapter, .. } => CHAPTERS[chapter % CHAPTERS.len()],
+            Scene::Tour { chapter, .. } => CHAPTERS[chapter.saturating_sub(1) % CHAPTERS.len()],
             _ => THEMES[self.facts.theme.min(THEMES.len() - 1)],
         }
     }
@@ -1517,21 +1509,6 @@ impl Theatre {
         }
     }
 }
-
-/// 章ごとの光の面の色(機能の紹介)
-const CHAPTERS: [Palette; 11] = [
-    THEMES[0],
-    palette([0x0F2F9E, 0x2F7BFF, 0x6FD0F5, 0xD9F4E6]),
-    palette([0x4A1D9E, 0x9A5BEE, 0xF58BC2, 0xFFDDB8]),
-    palette([0x06505A, 0x159C94, 0x8FDDB0, 0xF6EFAE]),
-    palette([0xB2331B, 0xF2753A, 0xFFB55E, 0xFFE7B0]),
-    palette([0x7E1140, 0xE0426A, 0xFF9486, 0xFFDDB4]),
-    palette([0x0C1B4D, 0x2C4FA8, 0x7C9BE8, 0xF2C7D8]),
-    palette([0x0C5136, 0x3C9A5E, 0xB3DB82, 0xFAEFA6]),
-    palette([0x2A2393, 0x6A6BF0, 0xB9A6FF, 0xFFD2CC]),
-    palette([0x82205E, 0xE2568F, 0xFFA17E, 0xFFE3A6]),
-    palette([0x14324F, 0x3B78A2, 0x9FCFD2, 0xF7E0BE]),
-];
 
 /// 窓のまわりににじむ光
 fn paint_halo(

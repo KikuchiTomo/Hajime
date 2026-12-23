@@ -88,8 +88,6 @@ enum Target {
     Dot(usize),
     Back,
     Next,
-    /// 推奨設定で開始
-    Quick,
     /// 入力ソースに追加
     AddInput,
     /// 章の一覧(章の番号)
@@ -947,17 +945,11 @@ impl Wizard {
     /// 閉じる．基本の設定を終えたときは，窓が「あ」になって入力モードの表示の所へ飛ぶ
     fn leave(&mut self) {
         let now = self.now();
-        let area = self.stage_area();
+        let target = self.mode_place();
         let done = self.scene_id(self.page) == show::Scene::Done;
         let Some(show) = self.show.as_mut().filter(|show| done && !show.calm()) else {
             ffi::destroy(self.window);
             return;
-        };
-        // 入力モードの表示は，Windows ではタスクバーの右の端，GNOME などでは上のバーの右の端にある
-        let target = if cfg!(windows) {
-            (area.max_x() - 190.0, area.max_y() + 10.0)
-        } else {
-            (area.max_x() - 150.0, area.y - 10.0)
         };
         show.step(now);
         show.finish(target, now);
@@ -1201,13 +1193,6 @@ impl Wizard {
             Target::Finish => self.finish(),
             Target::Back => self.go(self.page.saturating_sub(1)),
             Target::Next => self.advance_page(),
-            Target::Quick => {
-                if let Some(model) = &self.model {
-                    self.values
-                        .choose_recommended(model, &self.guide, self.recommended_switch);
-                    self.finish();
-                }
-            }
             Target::AddInput => self.add_input(),
             Target::Chapter(chapter) => self.go(self.guide.chapter_pages(chapter).start),
             Target::Choice(row, index) | Target::Theme(row, index) => self.choose(row, index),
@@ -1251,8 +1236,7 @@ impl Wizard {
             Target::Back => self.page > 0,
             Target::Next => self.ready() || !needs_settings(self.current_page()),
             // 値を読むまでは，設定は選べない(ページは送れる)
-            Target::Quick
-            | Target::Choice(..)
+            Target::Choice(..)
             | Target::Theme(..)
             | Target::Switch(_)
             | Target::Slider(_)

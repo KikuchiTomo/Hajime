@@ -9,51 +9,18 @@ use super::show::real::{Look, Pen, ROWS};
 use super::show::{self, field, Facts, Phase, Scene, Theatre, THEMES, WINDOW};
 use super::*;
 use crate::app::paint::{Affine, TextLayout};
+use tokens::onboarding_sky as sky;
+use tokens::size::{part, space};
 
 /// 白い字と，白い面の上の字
-const WHITE: Color = Color {
-    red: 1.0,
-    green: 0.992,
-    blue: 0.976,
-    alpha: 1.0,
-};
-const INK: Color = Color {
-    red: 0.09,
-    green: 0.082,
-    blue: 0.122,
-    alpha: 1.0,
-};
-const QUIET_INK: Color = Color {
-    red: 0.416,
-    green: 0.396,
-    blue: 0.345,
-    alpha: 1.0,
-};
-const RULE: Color = Color {
-    red: 0.91,
-    green: 0.89,
-    blue: 0.855,
-    alpha: 1.0,
-};
-const CARET: Color = Color {
-    red: 1.0,
-    green: 0.86,
-    blue: 0.84,
-    alpha: 1.0,
-};
+const WHITE: Color = Color::token(sky::WHITE, 1.0);
+const INK: Color = Color::token(sky::INK, 1.0);
+const QUIET_INK: Color = Color::token(sky::QUIET_INK, 1.0);
+const RULE: Color = Color::token(sky::RULE, 1.0);
+const CARET: Color = Color::token(sky::CARET, 1.0);
 /// 選んでいないボタンの地(明るい面でも暗い面でも，白い字が読める濃さ)
-const CHIP: Color = Color {
-    red: 0.36,
-    green: 0.34,
-    blue: 0.44,
-    alpha: 0.3,
-};
-const NOTICE_INK: Color = Color {
-    red: 0.75,
-    green: 0.14,
-    blue: 0.2,
-    alpha: 1.0,
-};
+const CHIP: Color = Color::token(sky::CHIP, 0.3);
+const NOTICE_INK: Color = Color::token(sky::NOTICE, 1.0);
 /// 出てくる動き(行き過ぎてから戻る)
 const SPRINGY: Easing = Easing::new(0.16, 1.18, 0.3, 1.0);
 const FLIP: Easing = Easing::new(0.2, 1.5, 0.4, 1.0);
@@ -88,15 +55,27 @@ const LEGENDS: [[&str; 3]; 5] = [
     ],
 ];
 
-/// 版の数字の，替わる前・替わったあと・回る回数(0 は回らない)
-const VERSION: [(&str, &str, usize); 6] = [
-    ("0", "0", 1),
-    (".", ".", 0),
-    ("4", "5", 2),
-    (".", ".", 0),
-    ("2", "0", 3),
-    ("0", "", 2),
-];
+/// 版の数字の，替わる前・替わったあと・回る回数(0 は回らない)と，見本に出す次の版
+fn version_digits(version: &str) -> (Vec<(String, String, usize)>, String) {
+    const TURNS: [usize; 4] = [1, 2, 3, 2];
+    let mut current = [0_u32; 3];
+    for (place, part) in current.iter_mut().zip(version.split('.')) {
+        *place = part.parse().unwrap_or(0);
+    }
+    let next = [current[0], current[1] + 1, 0];
+    let mut digits = Vec::new();
+    for (part, (before, after)) in current.iter().zip(&next).enumerate() {
+        let (before, after) = (before.to_string(), after.to_string());
+        if part > 0 {
+            digits.push((".".to_owned(), ".".to_owned(), 0));
+        }
+        for index in 0..before.len().max(after.len()) {
+            let digit = |text: &str| text.get(index..=index).unwrap_or("").to_owned();
+            digits.push((digit(&before), digit(&after), TURNS[(part + index) % 4]));
+        }
+    }
+    (digits, next.map(|part| part.to_string()).join("."))
+}
 
 /// 置いた乱れ(字や部品ごとの遅れ．同じ番号なら同じ値)
 fn scatter(index: usize, kind: usize) -> f32 {
@@ -418,12 +397,12 @@ impl Wizard {
             Scene::Style => {
                 let (mut x, mut y) = (LEFT, 98.0);
                 for (index, label) in self.scene_choices().iter().enumerate() {
-                    let width = pill(label, 14.0, 18.0);
+                    let width = pill(label, 14.0, part::PILL_PADDING_X_SMALL);
                     if x + width > LEFT + 480.0 {
                         (x, y) = (LEFT, y + 52.0);
                     }
                     targets.push((Target::Choice(0, index), Rect::new(x, y, width, 44.0)));
-                    x += width + 8.0;
+                    x += width + space::GROUP;
                 }
             }
             Scene::Tour {
@@ -433,9 +412,9 @@ impl Wizard {
             Scene::Hero | Scene::Done => {}
             _ => {
                 let (size, padding, height) = match scene {
-                    Scene::Switch => (14.0, 20.0, 44.0),
-                    Scene::View => (15.0, 20.0, PILL_HEIGHT),
-                    _ => (15.0, 28.0, PILL_HEIGHT),
+                    Scene::Switch => (14.0, part::PILL_PADDING_X_CHOICE, 44.0),
+                    Scene::View => (15.0, part::PILL_PADDING_X_CHOICE, PILL_HEIGHT),
+                    _ => (15.0, part::PILL_PADDING_X, PILL_HEIGHT),
                 };
                 let mut x = LEFT;
                 let edits = self
@@ -454,7 +433,7 @@ impl Wizard {
                         },
                         Rect::new(x, FOOT_CHOICES, width, height),
                     ));
-                    x += width + 8.0;
+                    x += width + space::GROUP;
                 }
                 if self.current_page().link.is_some() && !edits {
                     targets.push((
@@ -475,7 +454,7 @@ impl Wizard {
                 Rect::new(
                     436.0,
                     446.0,
-                    pill(&self.guide.ui.add_input, 14.0, 18.0),
+                    pill(&self.guide.ui.add_input, 14.0, part::PILL_PADDING_X_SMALL),
                     40.0,
                 ),
             ));
@@ -494,14 +473,14 @@ impl Wizard {
             _ => 858.0,
         };
         let forward = if done { Target::Finish } else { Target::Next };
-        let width = pill(self.forward_label(done), 15.0, 28.0);
+        let width = pill(self.forward_label(done), 15.0, part::PILL_PADDING_X);
         right -= width;
         let next = (forward, Rect::new(right, FOOT, width, PILL_HEIGHT));
         if self.page > 0 {
-            let width = pill(&self.guide.ui.back, 15.0, 28.0);
+            let width = pill(&self.guide.ui.back, 15.0, part::PILL_PADDING_X);
             targets.push((
                 Target::Back,
-                Rect::new(right - 4.0 - width, FOOT, width, PILL_HEIGHT),
+                Rect::new(right - space::INLINE - width, FOOT, width, PILL_HEIGHT),
             ));
         }
         targets.push(next);
@@ -527,6 +506,16 @@ impl Wizard {
             &self.guide.ui.start
         } else {
             self.next_label()
+        }
+    }
+
+    /// 終わりに「あ」が飛んでいく所．入力モードの表示は，Windows ではタスクバーの右の端，GNOME などでは上のバーの右の端にある
+    pub(super) fn mode_place(&self) -> (f32, f32) {
+        let area = self.stage_area();
+        if cfg!(windows) {
+            (area.max_x() - 190.0, area.max_y() + 10.0)
+        } else {
+            (area.max_x() - 150.0, area.y - 10.0)
         }
     }
 
@@ -560,7 +549,7 @@ impl Wizard {
             .map(|index| {
                 let width = if index == self.page { 24.0 } else { 7.0 };
                 let rect = Rect::new(x, y, width, 7.0);
-                x += width + 7.0;
+                x += width + part::PAGE_DOT_GAP;
                 (index, rect)
             })
             .collect()
@@ -1262,11 +1251,18 @@ impl Wizard {
 
     /// 更新を自動で確認: 大きな版の数字が回って，新しい版になる
     fn paint_version(&self, canvas: &mut dyn Canvas, show: &Theatre, elapsed: f32) {
-        const TOP: f32 = 150.0;
-        const HEIGHT: f32 = 262.0;
+        let (digits, _) = version_digits(env!("CARGO_PKG_VERSION"));
+        let natural: f32 = digits
+            .iter()
+            .map(|digit| if digit.2 == 0 { 62.0 } else { 166.0 })
+            .sum();
+        // 桁の多い版では，窓に収まるまで縮める
+        let fit = (830.0 / natural).min(1.0);
+        let height = 262.0 * fit;
+        let top = 281.0 - height / 2.0;
         let face = Text {
             face: &show.faces.heavy,
-            size: DIGIT,
+            size: DIGIT * fit,
             spacing: 0.0,
         };
         let shown = (elapsed / 400.0).min(1.0) * if self.facts().updates { 1.0 } else { 0.38 };
@@ -1287,30 +1283,31 @@ impl Wizard {
                 WHITE.with_alpha(0.9 * (elapsed / 400.0).min(1.0)),
             );
         }
-        for (index, (before, after, turns)) in VERSION.into_iter().enumerate() {
+        for (index, (before, after, turns)) in digits.into_iter().enumerate() {
             let gone = after.is_empty();
             // 無くなる桁は，回りながら幅が縮む
             let shrink = since.filter(|_| gone).map_or(0.0, |since| {
                 Easing::new(0.2, 1.0, 0.3, 1.0).apply((since - 500.0) / 800.0)
             });
-            let width = if turns == 0 {
-                62.0
-            } else {
-                166.0 * (1.0 - shrink)
-            };
+            let width = fit
+                * if turns == 0 {
+                    62.0
+                } else {
+                    166.0 * (1.0 - shrink)
+                };
             let alpha = shown
                 * (1.0
                     - since
                         .filter(|_| gone)
                         .map_or(0.0, |since| ((since - 400.0) / 500.0).clamp(0.0, 1.0)));
             if width > 1.0 && alpha > 0.0 {
-                canvas.push_clip(Rect::new(x - 8.0, TOP, width + 16.0, HEIGHT));
+                canvas.push_clip(Rect::new(x - 8.0, top, width + 16.0, height));
                 if turns == 0 {
                     face.centered(
                         canvas,
-                        before,
+                        &before,
                         x + width / 2.0,
-                        TOP + HEIGHT / 2.0,
+                        top + height / 2.0,
                         WHITE.with_alpha(alpha),
                     );
                 } else {
@@ -1325,10 +1322,10 @@ impl Wizard {
                     let base = at.floor();
                     for step in 0..=1 {
                         let digit = (base as i32 + step).rem_euclid(10);
-                        let y = TOP + HEIGHT / 2.0 + (base + step as f32 - at) * HEIGHT;
+                        let y = top + height / 2.0 + (base + step as f32 - at) * height;
                         // 上と下の端で薄くする
                         let edge = 1.0
-                            - ((y - TOP - HEIGHT / 2.0).abs() / (HEIGHT * 0.9))
+                            - ((y - top - height / 2.0).abs() / (height * 0.9))
                                 .min(1.0)
                                 .powi(2);
                         face.centered(
@@ -1480,7 +1477,10 @@ impl Wizard {
         }
         .paint(
             canvas,
-            "Hajime IME v0.5.0",
+            &format!(
+                "Hajime IME v{}",
+                version_digits(env!("CARGO_PKG_VERSION")).1
+            ),
             rect.x + 76.0,
             rect.y + 50.0,
             QUIET_INK,

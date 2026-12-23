@@ -4,6 +4,9 @@ import HajimeApplication
 import HajimeDomain
 import SwiftUI
 
+private typealias Space = DesignTokens.Size.Space
+private typealias Part = DesignTokens.Size.Part
+
 /// 舞台の書体(LINE Seed JP)．このプロセスだけで使えるようにして，ボタンと題にも使う
 enum StageLettering {
     private static let isRegistered: Bool = ["LINESeedJP-ExtraBold.subset", "LINESeedJP-Bold.subset"].allSatisfy { name in
@@ -20,11 +23,13 @@ enum StageLettering {
 
 /// 舞台の上の色
 enum StageInkColor {
-    static let white = Color(red: 1, green: 0.992, blue: 0.976)
-    static let ink = Color(red: 0.09, green: 0.082, blue: 0.122)
-    static let caret = Color(red: 1, green: 0.86, blue: 0.84)
+    static let white = color(StageTokens.white)
+    static let ink = color(StageTokens.ink)
+    static let caret = color(StageTokens.caret)
     /// 選んでいないボタンの地(明るい面でも暗い面でも，白い字が読める濃さ)
-    static let chip = Color(red: 0.36, green: 0.34, blue: 0.44).opacity(0.3)
+    static let chip = color(StageTokens.chip).opacity(0.3)
+
+    private static func color(_ color: StageColor) -> Color { Color(.sRGB, red: color.red, green: color.green, blue: color.blue) }
 }
 
 /// 舞台を置く，画面いっぱいの枠の無いウィンドウ
@@ -152,8 +157,8 @@ struct OnboardingStageScreen: View {
         let lines = model.stageTitle.count
         return ScrollView {
             OnboardingPageContent(model: model)
-                .padding(.vertical, DesignTokens.Size.Space.inset)
-                .padding(.horizontal, 2)
+                .padding(.vertical, Space.inset)
+                .padding(.horizontal, Space.fine)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.automatic)
@@ -168,18 +173,18 @@ struct OnboardingStageScreen: View {
     @ViewBuilder private var choices: some View {
         switch scene {
         case .theme: slats
-        case .style: OnboardingFlow(spacing: 8, lineSpacing: 8) { options(size: 14, padding: 18, height: 44) }.frame(width: 480, alignment: .leading).offset(x: 42, y: 98)
+        case .style: OnboardingFlow(spacing: Space.group, lineSpacing: Space.group) { options(size: 14, padding: Part.pillPaddingXSmall, height: 44) }.frame(width: 480, alignment: .leading).offset(x: 42, y: 98)
         case .hero, .tour(_, _, .left), .tour(_, _, .right): EmptyView()
         case .done:
             if model.inputState == .missing {
                 Button(model.guide.text("addInput")) { model.addInput() }
-                    .buttonStyle(StagePill(fill: StageInkColor.ink.opacity(0.08), ink: StageInkColor.ink, size: 14, padding: 18, height: 40))
+                    .buttonStyle(StagePill(fill: StageInkColor.ink.opacity(0.08), ink: StageInkColor.ink, size: 14, padding: Part.pillPaddingXSmall, height: 40))
                     .accessibilityHint(model.guide.text(model.inputFailed ? "addInputFailed" : "addInputNote"))
                     .offset(x: 436, y: 446)
             }
-        case .setupSwitch: HStack(spacing: 8) { options(size: 14, padding: 20, height: 44) }.offset(x: 42, y: 508)
-        case .view: HStack(spacing: 8) { options(size: 15, padding: 20, height: 46) }.offset(x: 42, y: 508)
-        default: HStack(spacing: 8) { options(size: 15, padding: 28, height: 46) }.offset(x: 42, y: 508)
+        case .setupSwitch: HStack(spacing: Space.group) { options(size: 14, padding: Part.pillPaddingXChoice, height: 44) }.offset(x: 42, y: 508)
+        case .view: HStack(spacing: Space.group) { options(size: 15, padding: Part.pillPaddingXChoice, height: 46) }.offset(x: 42, y: 508)
+        default: HStack(spacing: Space.group) { options(size: 15, padding: Part.pillPaddingX, height: 46) }.offset(x: 42, y: 508)
         }
         if model.saveFailed {
             Text(model.guide.text("saveFailed")).font(StageLettering.bold(13)).foregroundStyle(scene.layout == nil || scene.layout == .open ? StageInkColor.white : .red)
@@ -217,7 +222,7 @@ struct OnboardingStageScreen: View {
 
     private var navigation: some View {
         let right: CGFloat = scene == .done ? 60 : scene.layout == .right ? 48 : scene.layout == .left ? 476 : 42
-        return HStack(spacing: 4) {
+        return HStack(spacing: Space.inline) {
             if model.pageIndex > 0 {
                 Button(model.guide.text("back")) { model.back() }
                     .buttonStyle(StagePill(fill: .clear, ink: isDark ? StageInkColor.ink : StageInkColor.white))
@@ -239,7 +244,7 @@ struct OnboardingStageScreen: View {
         case .tour(_, _, .left): CGPoint(x: 496, y: 554)
         default: CGPoint(x: 852 - length, y: 50)
         }
-        return HStack(spacing: 7) {
+        return HStack(spacing: Part.pageDotGap) {
             ForEach(pages, id: \.self) { index in
                 Capsule().fill(StageInkColor.white.opacity(index == model.pageIndex ? 1 : 0.42)).frame(width: index == model.pageIndex ? 24 : 7, height: 7)
             }
@@ -262,7 +267,7 @@ struct StagePill: ButtonStyle {
     let fill: Color
     let ink: Color
     var size: CGFloat = 15
-    var padding: CGFloat = 28
+    var padding: CGFloat = Part.pillPaddingX
     var height: CGFloat = 46
 
     func makeBody(configuration: Configuration) -> some View { Pill(style: self, configuration: configuration) }
@@ -419,13 +424,13 @@ private struct OnboardingGrandText: View {
     }
 
     private func keys(_ frame: OnboardingFrame) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Part.keyPillGap) {
             ForEach(Array(frame.keys.enumerated()), id: \.offset) { _, key in
                 Text(model.guide.macKeyLabel(key, single: model.usesSingleKey))
                     .font(StageLettering.bold(15))
                     .foregroundStyle(frame.isDown ? StageInkColor.ink : StageInkColor.white)
                     .fixedSize()
-                    .padding(.horizontal, 13)
+                    .padding(.horizontal, Part.keyPillPaddingX)
                     .frame(height: 34)
                     .background(Capsule().fill(StageInkColor.white.opacity(frame.isDown ? 1 : 0.2)))
             }
@@ -437,7 +442,7 @@ private struct OnboardingGrandText: View {
         let stage = OnboardingStageLayout(frame: frame, floor: DesignTokens.Size.Onboarding.height)
         let scale = Self.noticeScale, isAbove = frame.panelKind == "reading"
         let x = stage.anchorX - DesignTokens.Size.Onboarding.cardPadding
-        let y = isAbove ? stage.paper.minY - DesignTokens.Size.Space.stack : stage.paper.maxY + DesignTokens.Size.Onboarding.demoGap
+        let y = isAbove ? stage.paper.minY - Space.stack : stage.paper.maxY + DesignTokens.Size.Onboarding.demoGap
         let target = isAbove ? middle - size * 0.72 - 14 : rule + 26
         return OnboardingStageView(model: model, floor: DesignTokens.Size.Onboarding.height, showsPanelOnly: true)
             .scaleEffect(scale, anchor: .topLeading)

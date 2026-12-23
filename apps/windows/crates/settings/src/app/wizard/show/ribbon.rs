@@ -247,30 +247,10 @@ impl Ribbon {
     }
 
     pub fn paint(&self, canvas: &mut dyn Canvas) {
-        const FRONT: Color = Color {
-            red: 0.957,
-            green: 0.945,
-            blue: 1.0,
-            alpha: 1.0,
-        };
-        const BACK: Color = Color {
-            red: 1.0,
-            green: 0.612,
-            blue: 0.576,
-            alpha: 1.0,
-        };
-        const INK: Color = Color {
-            red: 1.0,
-            green: 0.992,
-            blue: 0.98,
-            alpha: 1.0,
-        };
-        const CARET: Color = Color {
-            red: 1.0,
-            green: 0.498,
-            blue: 0.529,
-            alpha: 1.0,
-        };
+        const FRONT: Color = Color::token(tokens::onboarding_sky::RIBBON, 1.0);
+        const BACK: Color = Color::token(tokens::onboarding_sky::RIBBON_BACK, 1.0);
+        const INK: Color = Color::token(tokens::onboarding_sky::WHITE, 1.0);
+        const CARET: Color = Color::token(tokens::onboarding_sky::RIBBON_CARET, 1.0);
         for piece in &self.pieces {
             if piece.alpha < 0.01 {
                 continue;

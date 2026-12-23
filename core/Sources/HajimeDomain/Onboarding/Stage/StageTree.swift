@@ -46,7 +46,7 @@ struct StagePen {
     }
 
     func badge(_ left: Double, _ top: Double, _ side: Double, _ corner: Double, _ look: StageLook, isOn: Bool, _ shown: Double) {
-        block(left, top, side, side, corner, (isOn ? StageColor(1, 1, 1, 0.26) : StageColor(0.5, 0.5, 0.59, 0.22)).opacity(shown))
+        block(left, top, side, side, corner, (isOn ? StageTokens.white.opacity(0.26) : StageTokens.key.opacity(0.22)).opacity(shown))
         if !isOn, corner < 8 { frame(left, top, side, side, corner, look.line.opacity(shown)) }
     }
 

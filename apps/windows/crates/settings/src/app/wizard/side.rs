@@ -33,8 +33,6 @@ pub(super) struct Layout {
 /// ページに並べるもの
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Kind {
-    /// 推奨設定で開始
-    Quick,
     /// 入力ソースに追加
     AddInput,
     /// 基本の設定の項目(番号)
@@ -200,9 +198,6 @@ impl Wizard {
             ));
             y + card_height + gap
         };
-        if page.kind == Some(PageKind::Welcome) {
-            y = action(Kind::Quick, Target::Quick, y);
-        }
         if page.kind == Some(PageKind::Ready) && self.input_state == InputState::Missing {
             y = action(Kind::AddInput, Target::AddInput, y);
         }
@@ -879,9 +874,6 @@ impl Wizard {
             .target
             .map_or(State::enabled(), |target| self.state(target, now));
         match &part.kind {
-            Kind::Quick => {
-                self.paint_option(canvas, rect, &self.guide.ui.quick, true, false, state)
-            }
             Kind::AddInput => {
                 self.paint_option(canvas, rect, &self.guide.ui.add_input, true, false, state);
             }

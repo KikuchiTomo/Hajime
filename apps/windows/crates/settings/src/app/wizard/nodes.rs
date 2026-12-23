@@ -17,7 +17,6 @@ fn id(target: Target) -> i32 {
         Target::Finish => (1, 2),
         Target::Back => (1, 3),
         Target::Next => (1, 4),
-        Target::Quick => (1, 5),
         Target::EditPlace => (1, 6),
         Target::Details => (1, 7),
         Target::AddInput => (1, 14),
@@ -107,7 +106,6 @@ impl Wizard {
             Target::Finish => self.close_label().to_string(),
             Target::Back => ui.back.clone(),
             Target::Next => self.next_label().to_string(),
-            Target::Quick => format!("{} {}", ui.quick, ui.quick_note),
             Target::AddInput if self.input_failed => {
                 format!("{} {}", ui.add_input, ui.add_input_failed)
             }
@@ -332,7 +330,6 @@ mod tests {
             Target::Finish,
             Target::Back,
             Target::Next,
-            Target::Quick,
             Target::AddInput,
             Target::EditPlace,
             Target::Details,
