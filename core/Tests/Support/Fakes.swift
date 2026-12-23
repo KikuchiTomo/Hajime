@@ -86,12 +86,6 @@ public final class FakeConverter: KanaKanjiConverting {
     }
     public func setArrivalObserver(_ observer: (@MainActor () -> Void)?) { arrivalObserver = observer }
 
-    /// 固まり防止の上限(DefaultSettings.inputWaitLimit)を，いつも過ぎることにするか．まだ届いていない読みは typingTable で答える
-    public var isOverdue = false
-    /// 操作の始まり(true)と終わり(false)の知らせの記録
-    public private(set) var urgencies: [Bool] = []
-    public func setUrgent(_ urgent: Bool) { urgencies.append(urgent) }
-
     /// 打鍵が止まったあとに使う変換を裏で求めるよう頼まれた読み(prefetchCandidates)
     public private(set) var prefetched: [String] = []
     public func prefetchCandidates(for reading: String) -> Bool {
@@ -130,11 +124,6 @@ public final class FakeConverter: KanaKanjiConverting {
         guard !reading.isEmpty else {
             requests.append((reading, typing))
             return []
-        }
-        if isOverdue, supportsDeferring, !deferring, !delivered.contains(reading) {
-            return (typingTable[reading] ?? []).enumerated().map { index, entry in
-                Candidate(text: entry.text, readingCount: entry.readingCount ?? reading.count, origin: .engine(id: 5000 + index))
-            }
         }
         if defers(reading) { return [] }
         requests.append((reading, typing))

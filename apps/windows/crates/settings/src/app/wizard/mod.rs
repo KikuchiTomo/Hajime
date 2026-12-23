@@ -1503,12 +1503,17 @@ impl Wizard {
             ffi::invalidate(self.window);
             return;
         }
-        if !self.plays() {
-            return;
-        }
-        let remaining = self.frame_length() - (now - self.frame_started);
-        if remaining > 0.0 {
-            ffi::set_timer(self.window, DEMO_TIMER, remaining.ceil().max(1.0) as u32);
+        // 実演の次のフレームか，スクロールバーを消し始めるときまで描き直さない
+        let frame = self
+            .plays()
+            .then(|| self.frame_length() - (now - self.frame_started))
+            .filter(|remaining| *remaining > 0.0);
+        let wait = [frame, self.scroll.bar_rest(now)]
+            .into_iter()
+            .flatten()
+            .reduce(f64::min);
+        if let Some(wait) = wait {
+            ffi::set_timer(self.window, DEMO_TIMER, wait.ceil().max(1.0) as u32);
         }
     }
 }
