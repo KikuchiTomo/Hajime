@@ -121,6 +121,8 @@ struct OnboardingStageScreen: View {
         .ignoresSafeArea()
         .environment(\.colorScheme, .light)
         .tint(StageInkColor.ink)
+        // 設定の行は，選んでいることを Color.accentColor で描く
+        .accentColor(StageInkColor.ink)
         .onChange(of: model.pageIndex) { isTitleFocused = true }
     }
 

@@ -94,6 +94,16 @@ impl Wizard {
             (4200.0, Some((900.0, 0))),
             (2600.0, None),
         ];
+        /// 基本の設定のあとに見せる，機能の紹介のページと長さ
+        const TOUR: [(&str, f64); 7] = [
+            ("english", 2400.0),
+            ("both", 2400.0),
+            ("typo", 3000.0),
+            ("tree", 2400.0),
+            ("segment", 3000.0),
+            ("kanji-palette", 2400.0),
+            ("privacy", 2400.0),
+        ];
         if std::fs::create_dir_all(directory).is_err() {
             return;
         }
@@ -141,13 +151,24 @@ impl Wizard {
             }
             play(self, length, press, &mut clock);
         }
+        let tour = clock;
+        for (id, length) in TOUR {
+            if let Some(index) = self.guide.page_index(id) {
+                self.go(index);
+                play(self, length, None, &mut clock);
+            }
+        }
+        let ready = clock;
+        self.go(PAGES.len() - 1);
+        play(self, 1200.0, None, &mut clock);
         self.leave();
         play(self, ENDING, None, &mut clock);
         let mut report = String::new();
         for (from, to, name) in [
             (0.0, 3200.0, "始まりの帯"),
             (6300.0, 7600.0, "窓に集まる"),
-            (9000.0, clock - ENDING, "ページ"),
+            (9000.0, tour, "基本の設定"),
+            (tour, ready, "機能の紹介"),
             (clock - ENDING, clock, "終わり"),
         ] {
             let mut part: Vec<f64> = costs
@@ -168,6 +189,9 @@ impl Wizard {
     }
 
     fn film_frame(&mut self, path: Option<&Path>, now: f64) {
+        self.advance(now);
+        self.update_overlay();
+        self.measure_scroll();
         let mut show = self.show.take();
         if let Some(show) = &mut show {
             show.step(now);
