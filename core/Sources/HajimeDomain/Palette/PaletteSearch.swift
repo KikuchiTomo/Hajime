@@ -79,21 +79,34 @@ public struct PaletteSearch: Sendable {
         static func < (lhs: Tier, rhs: Tier) -> Bool { lhs.rawValue < rhs.rawValue }
     }
 
+    /// 照らし合わせる欄の 1 つ．中身は scalars の start から count 文字
     private struct Key: Sendable {
-        var scalars: [Unicode.Scalar]
+        var start: UInt32
+        var count: UInt32
         var field: Field
     }
 
+    /// 項目の欄の，keys の中の場所．ショートコード，打った英数字とだけ照らし合わせる欄，両方と照らし合わせる欄(日本語の名前)，読みとだけ照らし合わせる欄の順に置く
     private struct Entry: Sendable {
-        var item: PaletteItem
+        var start: UInt32
+        var shortcodesEnd: UInt32
+        var kanaStart: UInt32
+        var typedEnd: UInt32
+        var end: UInt32
+
         /// 打った英数字と照らし合わせる欄
-        var typedKeys: [Key]
+        var typedKeys: Range<Int> { Int(start)..<Int(typedEnd) }
         /// 読みと照らし合わせる欄
-        var kanaKeys: [Key]
-        var shortcodes: [Key]
+        var kanaKeys: Range<Int> { Int(kanaStart)..<Int(end) }
+        var shortcodes: Range<Int> { Int(start)..<Int(shortcodesEnd) }
     }
 
+    private let items: [PaletteItem]
+    /// items と同じ並び
     private let entries: [Entry]
+    private let keys: [Key]
+    /// すべての欄の文字(FuzzyMatch.normalized の形)を続けて置いたもの．欄ごとに配列を持つと，中身より配列の管理の分が大きくなる
+    private let scalars: [Unicode.Scalar]
     /// 絵文字の名前の読みと読み(normalized の形)ごとの，項目の位置と名前の読みで当たったか(emoji(reading:) が引く)
     private let emojiByReading: [String: [(index: Int, isName: Bool)]]
     /// 絵文字の文字ごとの項目の位置と，同じ意味の語の一覧(emoji(reading:word:) が名前の照らし合わせを通さずに出す)
@@ -114,18 +127,33 @@ public struct PaletteSearch: Sendable {
         self.emojiByReading = emojiByReading
         self.emojiByText = emojiByText
         self.synonyms = synonyms
-        entries = catalog.items.map { item in
-            func keys(_ texts: [String], _ field: Field) -> [Key] {
-                texts.filter { !$0.isEmpty }.map { Key(scalars: FuzzyMatch.normalized($0), field: field) }
+        var entries: [Entry] = [], keys: [Key] = [], scalars: [Unicode.Scalar] = []
+        /// 欄を足し，その後ろの位置を返す
+        func add(_ texts: [String], _ field: Field) -> UInt32 {
+            for text in texts where !text.isEmpty {
+                let normalized = FuzzyMatch.normalized(text)
+                keys.append(Key(start: UInt32(scalars.count), count: UInt32(normalized.count), field: field))
+                scalars += normalized
             }
-            let isASCII: (String) -> Bool = { $0.unicodeScalars.allSatisfy(\.isASCII) }
-            let shortcodes = keys(item.shortcodes, .name)
-            return Entry(
-                item: item,
-                typedKeys: shortcodes + keys([item.text, item.englishName, item.japaneseName], .name) + keys(item.keywords.filter(isASCII), .keyword),
-                kanaKeys: keys([item.nameReading, item.japaneseName], .name) + keys(item.readings, .reading) + keys(item.keywords.filter { !isASCII($0) }, .keyword),
-                shortcodes: shortcodes)
+            return UInt32(keys.count)
         }
+        for item in catalog.items {
+            let isASCII: (String) -> Bool = { $0.unicodeScalars.allSatisfy(\.isASCII) }
+            let start = UInt32(keys.count)
+            let shortcodesEnd = add(item.shortcodes, .name)
+            _ = add([item.text, item.englishName], .name)
+            let kanaStart = add(item.keywords.filter(isASCII), .keyword)
+            let typedEnd = add([item.japaneseName], .name)
+            _ = add([item.nameReading], .name)
+            _ = add(item.readings, .reading)
+            let end = add(item.keywords.filter { !isASCII($0) }, .keyword)
+            entries.append(Entry(start: start, shortcodesEnd: shortcodesEnd, kanaStart: kanaStart, typedEnd: typedEnd, end: end))
+        }
+        self.items = catalog.items
+        self.entries = entries
+        // 伸ばしながら足した配列は余りを持つので，ちょうどの大きさに写す
+        self.keys = keys.withUnsafeBufferPointer { Array($0) }
+        self.scalars = scalars.withUnsafeBufferPointer { Array($0) }
     }
 
     /// query に当たる項目を並べて返す．shape を渡すと，そのマスの形の種類だけを探す(顔文字と絵文字・記号を同じ結果に混ぜない)
@@ -143,13 +171,14 @@ public struct PaletteSearch: Sendable {
             var preferred: Bool
         }
         var ranked: [Ranked] = []
-        for (index, entry) in entries.enumerated() where shape.map({ entry.item.kind.cellShape == $0 }) ?? true {
+        for (index, entry) in entries.enumerated() where shape.map({ items[index].kind.cellShape == $0 }) ?? true {
             var best: (tier: Tier, quality: Int)?
-            func consider(_ pattern: [Unicode.Scalar], _ keys: [Key], allowsScattered: Bool) {
+            func consider(_ pattern: [Unicode.Scalar], _ range: Range<Int>, allowsScattered: Bool) {
                 guard !pattern.isEmpty else { return }
-                for key in keys {
-                    guard let match = FuzzyMatch.match(pattern, in: key.scalars),
-                          let candidate = Self.rank(match, field: key.field, pattern: pattern, key: key.scalars, allowsScattered: allowsScattered) else { continue }
+                for key in keys[range] {
+                    let place = Int(key.start)..<Int(key.start + key.count)
+                    guard let match = scalars.withUnsafeBufferPointer({ FuzzyMatch.match(pattern, in: UnsafeBufferPointer(rebasing: $0[place])) }),
+                          let candidate = Self.rank(match, field: key.field, pattern: pattern, keyLength: place.count, allowsScattered: allowsScattered) else { continue }
                     if best.map({ ($0.tier, $0.quality) < (candidate.tier, candidate.quality) }) ?? true { best = candidate }
                 }
             }
@@ -160,14 +189,14 @@ public struct PaletteSearch: Sendable {
                 consider(typed, entry.typedKeys, allowsScattered: typed.count >= DefaultSettings.minimumScatteredPaletteQueryLength)
                 consider(kana, entry.kanaKeys, allowsScattered: false)
             }
-            let text = entry.item.text
+            let text = items[index].text
             if ranking.learned.contains(text) {
                 best = (.exact, max(best?.quality ?? 0, 0))
             }
             guard let best else { continue }
             let points = Double(best.quality) + Self.usageBonus(ranking.usage[text] ?? 0)
                 + (ranking.pinned.contains(text) ? DefaultSettings.palettePinnedBonus : 0)
-            ranked.append(Ranked(index: index, tier: best.tier, points: points, preferred: entry.item.kind == ranking.preferredKind))
+            ranked.append(Ranked(index: index, tier: best.tier, points: points, preferred: items[index].kind == ranking.preferredKind))
         }
         ranked.sort { lhs, rhs in
             if lhs.tier != rhs.tier { return lhs.tier > rhs.tier }
@@ -175,7 +204,7 @@ public struct PaletteSearch: Sendable {
             if lhs.preferred != rhs.preferred { return lhs.preferred }
             return lhs.index < rhs.index
         }
-        return ranked.prefix(limit).map { entries[$0.index].item }
+        return ranked.prefix(limit).map { items[$0.index] }
     }
 
     /// 読みと同じ読み(名前の読みか読み)を持つ絵文字．かな漢字変換の候補に足すのに使う．前方一致では出さない(関係の薄い絵文字を出さないため)．
@@ -191,11 +220,11 @@ public struct PaletteSearch: Sendable {
             if let index = emojiByText[text], !listed.contains(index) { listed.append(index) }
         }
         let relevant = word.map { word in
-            hits.filter { !listed.contains($0.index) && EmojiRelevance.matches(entries[$0.index].item, reading: reading, word: word) }
+            hits.filter { !listed.contains($0.index) && EmojiRelevance.matches(items[$0.index], reading: reading, word: word) }
         } ?? hits
         let candidates = listed.map { (index: $0, isName: false) } + relevant
         let ranked = candidates.map { hit -> (index: Int, learned: Bool, order: Int, points: Double) in
-            let text = entries[hit.index].item.text
+            let text = items[hit.index].text
             let points = (hit.isName ? Double(DefaultSettings.paletteNameMatchBonus) : 0) + Self.usageBonus(ranking.usage[text] ?? 0)
                 + (ranking.pinned.contains(text) ? DefaultSettings.palettePinnedBonus : 0)
             return (hit.index, ranking.learned.contains(text), listed.firstIndex(of: hit.index) ?? listed.count, points)
@@ -205,11 +234,11 @@ public struct PaletteSearch: Sendable {
             if lhs.order != rhs.order { return lhs.order < rhs.order }
             if lhs.points != rhs.points { return lhs.points > rhs.points }
             return lhs.index < rhs.index
-        }.prefix(limit).map { entries[$0.index].item }
+        }.prefix(limit).map { items[$0.index] }
     }
 
     /// 当たりを段と当たりのよさにする．出さない当たりなら nil
-    private static func rank(_ match: FuzzyMatch.Match, field: Field, pattern: [Unicode.Scalar], key: [Unicode.Scalar],
+    private static func rank(_ match: FuzzyMatch.Match, field: Field, pattern: [Unicode.Scalar], keyLength: Int,
                              allowsScattered: Bool) -> (tier: Tier, quality: Int)? {
         let tier: Tier
         switch match.kind {
@@ -222,7 +251,7 @@ public struct PaletteSearch: Sendable {
             return (.scattered, match.score)
         }
         // 余った文字が少ないほど，探した語そのものに近い
-        let quality = pattern.count - key.count + (field == .name ? DefaultSettings.paletteNameMatchBonus : 0)
+        let quality = pattern.count - keyLength + (field == .name ? DefaultSettings.paletteNameMatchBonus : 0)
         return (tier, quality)
     }
 
