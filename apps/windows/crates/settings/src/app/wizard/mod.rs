@@ -92,6 +92,10 @@ enum Target {
     AddInput,
     /// 章の一覧(章の番号)
     Chapter(usize),
+    /// 機能の紹介の章の一覧に戻る
+    Contents,
+    /// 前に閉じたページから続ける
+    Resume,
     /// 選択肢(カードか，並べたボタン)
     Choice(usize, usize),
     Theme(usize, usize),
@@ -160,6 +164,8 @@ struct Wizard {
     page: usize,
     values: Values,
     seen: BTreeSet<usize>,
+    /// 前に閉じたか，一覧に戻る前に見ていたページ
+    resume: Option<usize>,
     details_open: bool,
     /// 見本のコマと，動きを減らすときに見せるコマの番号
     frames: Vec<Frame>,
@@ -258,17 +264,18 @@ pub fn open(
             .collect()
     };
     let tour = guide.chapter_pages(0).end;
+    // 前に閉じた，機能の紹介のページ(終わりのページは除く)
+    let resume = marked(LAST)
+        .into_iter()
+        .find(|index| *index >= tour && index + 1 < guide.pages.len());
     let page = options
         .page
         .as_deref()
         .and_then(|id| guide.page_index(id))
         .or_else(|| {
-            options.tour.then(|| {
-                marked(LAST)
-                    .into_iter()
-                    .find(|index| *index >= tour && index + 1 < guide.pages.len())
-                    .unwrap_or(tour)
-            })
+            // 機能の紹介は，章の一覧から始める
+            let contents = guide.contents();
+            options.tour.then(|| contents.unwrap_or(tour))
         })
         .unwrap_or(0);
     let wizard = Wizard {
@@ -287,6 +294,7 @@ pub fn open(
         loaded: Arc::new(Mutex::new(None)),
         loading: false,
         seen: marked(SEEN),
+        resume,
         guide,
         page,
         values: Values::new(today()),
@@ -898,7 +906,9 @@ impl Wizard {
             return;
         }
         // 基本の設定から機能の紹介へ移るときに，選んだ値を書いて初期設定を済ませたことにする
-        if self.chapter() == 0 && self.guide.chapter_of(index) > 0 {
+        let leaves = self.guide.chapter_of(index) > 0
+            || self.guide.pages[index].kind == Some(PageKind::Contents);
+        if self.chapter() == 0 && leaves {
             if !self.save() {
                 return;
             }
@@ -949,13 +959,17 @@ impl Wizard {
         let now = self.now();
         let target = self.mode_place();
         let kind = self.current_page().kind;
-        let Some(show) = self.show.as_mut().filter(|show| !show.calm()) else {
+        let Some(show) = &mut self.show else {
             ffi::destroy(self.window);
             return;
         };
         show.step(now);
         match kind {
-            Some(PageKind::Ready) => show.finish(target, now),
+            // 機能の紹介を見ずに終える人には，どこから見られるかを知らせる
+            Some(PageKind::Ready) => {
+                show.finish(target, now);
+                show.announce(&self.guide.ui.tour_place);
+            }
             Some(PageKind::End) => show.farewell(now),
             _ => {
                 ffi::destroy(self.window);
@@ -978,6 +992,7 @@ impl Wizard {
         let ui = &self.guide.ui;
         match self.current_page().kind {
             Some(PageKind::Ready) => &ui.start,
+            Some(PageKind::Contents) => &ui.finish,
             _ if self.chapter() == 0 => &ui.later,
             _ => &ui.finish,
         }
@@ -986,6 +1001,8 @@ impl Wizard {
     fn next_label(&self) -> &str {
         match self.current_page().kind {
             Some(PageKind::End) => &self.guide.ui.start,
+            Some(PageKind::Ready) if self.staged() => &self.guide.ui.see_tour,
+            Some(PageKind::Contents) => &self.guide.ui.from_first,
             _ => &self.guide.ui.next,
         }
     }
@@ -1204,6 +1221,17 @@ impl Wizard {
             Target::Next => self.advance_page(),
             Target::AddInput => self.add_input(),
             Target::Chapter(chapter) => self.go(self.guide.chapter_pages(chapter).start),
+            Target::Contents => {
+                if let Some(contents) = self.guide.contents() {
+                    self.resume = Some(self.page);
+                    self.go(contents);
+                }
+            }
+            Target::Resume => {
+                if let Some(page) = self.resume {
+                    self.go(page);
+                }
+            }
             Target::Choice(row, index) | Target::Theme(row, index) => self.choose(row, index),
             Target::Switch(row) => self.toggle(row),
             Target::Slider(_) => {}
@@ -1635,6 +1663,7 @@ impl Wizard {
         canvas.translate(-area.x, -area.y);
         show.paint(canvas, area);
         self.paint_notice(canvas, show, area);
+        self.paint_hint(canvas, show, area);
         canvas.translate(show::WINDOW.x, show::WINDOW.y);
         self.paint_scene(canvas, show);
         canvas.translate(area.x - show::WINDOW.x, area.y - show::WINDOW.y);

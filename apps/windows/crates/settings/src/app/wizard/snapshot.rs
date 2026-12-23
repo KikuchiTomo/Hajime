@@ -84,7 +84,7 @@ impl Wizard {
         /// 終わりの場面は，動画にできるように細かく書き出す
         const FINE: usize = 2;
         /// 終わりの場面を動かす長さ
-        const ENDING: f64 = 5600.0;
+        const ENDING: f64 = 8300.0;
         /// 始まりの場面のあと，ページを見せておく長さ(ミリ秒)と，そのあいだに選ぶもの(時刻と選択肢)
         const PAGES: [(f64, Option<(f64, usize)>); 8] = [
             (9000.0, None),
@@ -97,7 +97,8 @@ impl Wizard {
             (2600.0, None),
         ];
         /// 基本の設定のあとに見せる，機能の紹介のページと長さ
-        const TOUR: [(&str, f64); 7] = [
+        const TOUR: [(&str, f64); 8] = [
+            ("contents", 2000.0),
             ("english", 2400.0),
             ("both", 2400.0),
             ("typo", 3000.0),

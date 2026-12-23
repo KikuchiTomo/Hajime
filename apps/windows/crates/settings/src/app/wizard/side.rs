@@ -230,7 +230,10 @@ impl Wizard {
                 y = self.card_parts(0, values::SWITCH, y, width, &mut parts);
             }
         }
-        if matches!(page.kind, Some(PageKind::Ready | PageKind::End)) {
+        if matches!(
+            page.kind,
+            Some(PageKind::Ready | PageKind::Contents | PageKind::End)
+        ) {
             let columns = 2;
             let tile = (width - gap) / columns as f32;
             for chapter in 1..self.guide.chapters.len() {

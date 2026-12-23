@@ -57,6 +57,23 @@ mod ending {
     pub const SMALL: f32 = 0.5;
 }
 
+/// 終わりに出す案内の時刻(秒)
+mod hint {
+    /// 「あ」が着いてから，出し始める時
+    pub const DELAY: f32 = 0.5;
+    /// 出てから，消え終わるまで
+    pub const LENGTH: f32 = 4.2;
+    pub const FADE: f32 = 0.35;
+}
+
+/// 終わりに出す案内
+#[derive(Debug, Clone)]
+struct Hint {
+    text: String,
+    /// 出てからの秒．まだ出していなければ None
+    age: Option<f32>,
+}
+
 /// 機能の紹介を終えたときの場面の時刻(秒)
 mod farewell {
     /// 窓が画面いっぱいに広がり始める時と，広がり切るまで
@@ -88,6 +105,8 @@ pub enum Scene {
     Theme,
     Updates,
     Done,
+    /// 機能の紹介の章の一覧
+    Contents,
     /// 機能の紹介(章とページの番号と，組み立て)
     Tour {
         chapter: usize,
@@ -117,6 +136,7 @@ impl Scene {
             "theme" => Scene::Theme,
             "updates" => Scene::Updates,
             "ready" => Scene::Done,
+            "contents" => Scene::Contents,
             _ => Scene::Tour {
                 chapter,
                 page: index,
@@ -136,6 +156,7 @@ impl Scene {
             Scene::Theme => 0.44,
             Scene::Updates => 0.16,
             Scene::Done => 0.9,
+            Scene::Contents => 0.24,
             // 同じ章でも，ページごとに日の高さを変える
             Scene::Tour { page, .. } => [0.3, 0.52, 0.2, 0.66, 0.4, 0.12, 0.58, 0.34][page % 8],
         }
@@ -189,7 +210,7 @@ const fn palettes<const N: usize>(colors: [[Rgb; 4]; N]) -> [Palette; N] {
 /// テーマごとの光の面の色(テーマの選択肢の順)
 pub const THEMES: [Palette; sky::THEMES.len()] = palettes(sky::THEMES);
 /// 機能の紹介の章ごとの光の面の色(2 番目の章から)
-const CHAPTERS: [Palette; sky::CHAPTERS.len()] = palettes(sky::CHAPTERS);
+pub const CHAPTERS: [Palette; sky::CHAPTERS.len()] = palettes(sky::CHAPTERS);
 const RAIN: Palette = palette(sky::RAIN);
 const SUN: Palette = palette(sky::SUN);
 const NIGHT: Palette = palette(sky::NIGHT);
@@ -407,6 +428,7 @@ pub struct Theatre {
     target: (f32, f32),
     /// 機能の紹介を終えてからの秒
     farewell: Option<f32>,
+    hint: Option<Hint>,
     /// 後ろのデスクトップが透けるか
     sheer: bool,
     visible: bool,
@@ -478,6 +500,7 @@ impl Theatre {
             letter: None,
             target: (1048.0, 17.0),
             farewell: None,
+            hint: None,
             sheer: false,
             visible: true,
             sky: Picture::default(),
@@ -509,7 +532,9 @@ impl Theatre {
 
     /// 窓のまわりの暗い舞台の色．透けるウィンドウでは，終わりの「あ」が飛ぶあいだに消えて，デスクトップへ戻る
     pub fn backdrop(&self) -> Color {
-        let opacity = if self.sheer && self.phase == Phase::Closed {
+        // 閉じる前の 1 枚と，案内だけを出しているあいだは，デスクトップをそのまま見せる
+        let bare = self.phase == Phase::Closed || self.shows_hint_only();
+        let opacity = if self.sheer && bare {
             0.0
         } else if self.sheer {
             let cleared = self
@@ -567,7 +592,20 @@ impl Theatre {
         self.now = now;
         match self.phase {
             Phase::Intro => self.arrive(),
-            Phase::Ending => self.phase = Phase::Closed,
+            Phase::Ending => match &mut self.hint {
+                // 案内は，動きを飛ばした人にも見せる
+                Some(hint) if self.letter.is_some() || hint.age.is_none() => {
+                    hint.age.get_or_insert(0.0);
+                    self.agenda.clear();
+                    self.letter = None;
+                    self.visible = false;
+                    self.energy = 0.0;
+                    self.word.set(&self.faces, "", Place::Hero);
+                    self.card[2].set(0.0);
+                    self.card[3].set(0.0);
+                }
+                _ => self.phase = Phase::Closed,
+            },
             Phase::Open | Phase::Closed => {}
         }
     }
@@ -633,6 +671,7 @@ impl Theatre {
 
     fn scene_colors(&self, scene: Scene) -> Palette {
         match scene {
+            Scene::Contents => palette(sky::NIGHT),
             Scene::Tour { chapter, .. } => CHAPTERS[chapter.saturating_sub(1) % CHAPTERS.len()],
             _ => THEMES[self.facts.theme.min(THEMES.len() - 1)],
         }
@@ -886,6 +925,56 @@ impl Theatre {
                 }
             }
         }
+    }
+
+    /// 終わりの場面(finish)のあとに，text を案内として出す．動きを減らす設定でも，案内だけは見せる
+    pub fn announce(&mut self, text: &str) {
+        self.hint = Some(Hint {
+            text: text.to_owned(),
+            age: None,
+        });
+        if self.phase == Phase::Closed {
+            self.phase = Phase::Ending;
+            self.hurry(self.now);
+        }
+    }
+
+    /// 案内の文と，出てからのミリ秒・濃さ．出していなければ None
+    pub fn hint(&self) -> Option<(&str, f32, f32)> {
+        let hint = self.hint.as_ref()?;
+        let age = hint.age?;
+        let alpha = ((hint::LENGTH - age) / hint::FADE).clamp(0.0, 1.0);
+        Some((&hint.text, age * 1000.0, alpha))
+    }
+
+    fn shows_hint_only(&self) -> bool {
+        self.phase == Phase::Ending && self.letter.is_none() && !self.visible
+    }
+
+    /// 案内の時計を進める．「あ」が着いて少ししてから出し，読める長さのあとで閉じる
+    fn step_hint(&mut self, seconds: f32) {
+        let landed = self
+            .letter
+            .and_then(|letter| letter.flight)
+            .is_some_and(|time| time > ending::ARRIVAL + hint::DELAY);
+        let Some(hint) = &mut self.hint else {
+            return;
+        };
+        match &mut hint.age {
+            Some(age) => {
+                *age += seconds;
+                if *age >= hint::LENGTH {
+                    self.phase = Phase::Closed;
+                }
+            }
+            None if landed => hint.age = Some(0.0),
+            None => {}
+        }
+    }
+
+    /// 終わりの場面の着く所(案内を，その近くに出す)
+    pub fn target(&self) -> (f32, f32) {
+        self.target
     }
 
     /// 機能の紹介の終わりの場面．窓の光が，見てきた章の色を通りながら画面いっぱいに広がり，デスクトップへ溶ける
@@ -1297,6 +1386,9 @@ impl Theatre {
             self.perform(cue);
         }
         self.now = now;
+        if self.phase == Phase::Ending {
+            self.step_hint(real);
+        }
         if self.calm {
             return;
         }
@@ -1428,7 +1520,9 @@ impl Theatre {
             if time >= ending::ARRIVAL + LANDING {
                 self.letter = None;
                 self.visible = false;
-                self.phase = Phase::Closed;
+                if self.hint.is_none() {
+                    self.phase = Phase::Closed;
+                }
             }
             return;
         }
@@ -1622,24 +1716,25 @@ impl Theatre {
 
     /// 時間で動くものがあるか(光の面は，止まっているときもゆっくり流れる)
     pub fn lively(&self) -> bool {
-        !self.calm
-            && (self.phase != Phase::Open
-                || self.left.is_some()
-                || self.now - self.entered < 1600.0
-                || self.now - self.flipped < 1200.0
-                || self.renewed.is_some_and(|at| self.now - at < 2200.0)
-                || self.notified.is_some_and(|at| self.now - at < 1000.0)
-                || self.energy > 0.02
-                || self.flash > 0.02
-                || !self.ripples.is_empty()
-                || self.flood.is_some()
-                || self.word.moving()
-                || matches!(self.scene, Scene::View | Scene::Theme)
-                || self
-                    .card
-                    .iter()
-                    .chain([&self.day, &self.zoom, &self.united])
-                    .any(Spring::moving))
+        self.phase == Phase::Ending
+            || !self.calm
+                && (self.phase != Phase::Open
+                    || self.left.is_some()
+                    || self.now - self.entered < 1600.0
+                    || self.now - self.flipped < 1200.0
+                    || self.renewed.is_some_and(|at| self.now - at < 2200.0)
+                    || self.notified.is_some_and(|at| self.now - at < 1000.0)
+                    || self.energy > 0.02
+                    || self.flash > 0.02
+                    || !self.ripples.is_empty()
+                    || self.flood.is_some()
+                    || self.word.moving()
+                    || matches!(self.scene, Scene::View | Scene::Theme)
+                    || self
+                        .card
+                        .iter()
+                        .chain([&self.day, &self.zoom, &self.united])
+                        .any(Spring::moving))
     }
 
     /// 次に起こすことまでの時間(ミリ秒)

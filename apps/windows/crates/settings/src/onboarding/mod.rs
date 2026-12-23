@@ -43,6 +43,10 @@ pub struct Texts {
     pub next: String,
     pub next_chapter: String,
     pub start: String,
+    pub see_tour: String,
+    pub from_first: String,
+    pub resume: String,
+    pub tour_place: String,
     pub details: String,
     pub operations: String,
     pub related: String,
@@ -203,6 +207,8 @@ pub enum PageKind {
     Welcome,
     /// 基本の設定の終わり
     Ready,
+    /// 機能の紹介の章の一覧
+    Contents,
     /// 機能の紹介の終わり
     End,
 }
@@ -369,6 +375,13 @@ impl Guide {
             .unwrap_or(0)
     }
 
+    /// 機能の紹介の章の一覧のページ
+    pub fn contents(&self) -> Option<usize> {
+        self.pages
+            .iter()
+            .position(|page| page.kind == Some(PageKind::Contents))
+    }
+
     /// 章のページの番号の範囲(ページは章の順に並ぶ)
     pub fn chapter_pages(&self, chapter: usize) -> std::ops::Range<usize> {
         let Some(id) = self.chapters.get(chapter).map(|chapter| &chapter.id) else {
@@ -486,7 +499,7 @@ mod tests {
     fn 埋め込んだデータを読める() {
         let guide = Guide::load().unwrap();
         assert_eq!(guide.chapters.len(), 11);
-        assert_eq!(guide.pages.len(), 75);
+        assert_eq!(guide.pages.len(), 76);
         assert_eq!(guide.chapter_pages(0), 0..8);
         assert_eq!(guide.chapter_of(8), 1);
         assert_eq!(guide.key_label("toJa", values::SWITCH_SEPARATE), "変換");

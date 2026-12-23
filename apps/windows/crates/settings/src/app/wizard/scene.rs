@@ -202,6 +202,22 @@ fn look(index: usize) -> Look {
     }
 }
 
+/// 章の一覧の札の並び
+const TILE_COLUMNS: usize = 5;
+
+fn tile_rect(index: usize) -> Rect {
+    const GAP: f32 = 14.0;
+    const TOP: f32 = 100.0;
+    const HEIGHT: f32 = 186.0;
+    let width = (900.0 - LEFT * 2.0 - GAP * (TILE_COLUMNS - 1) as f32) / TILE_COLUMNS as f32;
+    Rect::new(
+        LEFT + (index % TILE_COLUMNS) as f32 * (width + GAP),
+        TOP + (index / TILE_COLUMNS) as f32 * (HEIGHT + GAP),
+        width,
+        HEIGHT,
+    )
+}
+
 impl Wizard {
     pub(super) fn scene_id(&self, index: usize) -> Scene {
         Scene::of(
@@ -409,6 +425,18 @@ impl Wizard {
                 layout: show::Layout::Left | show::Layout::Right,
                 ..
             } => targets.extend(self.part_targets()),
+            Scene::Contents => {
+                for chapter in 1..self.guide.chapters.len() {
+                    targets.push((Target::Chapter(chapter), tile_rect(chapter - 1)));
+                }
+                if self.resume.is_some_and(|page| page != self.page) {
+                    let width = pill(&self.guide.ui.resume, 15.0, part::PILL_PADDING_X);
+                    targets.push((
+                        Target::Resume,
+                        Rect::new(LEFT, FOOT_CHOICES, width, PILL_HEIGHT),
+                    ));
+                }
+            }
             Scene::Hero | Scene::Done => {}
             _ => {
                 let (size, padding, height) = match scene {
@@ -504,6 +532,15 @@ impl Wizard {
         if !done {
             targets.push((Target::Finish, self.close_rect()));
         }
+        if matches!(scene, Scene::Tour { .. }) {
+            // 章の一覧へは，どのページからも戻れる(閉じるボタンの左)
+            let width = pill(&self.guide.ui.list, 14.0, part::PILL_PADDING_X_SMALL);
+            let close = self.close_rect();
+            targets.push((
+                Target::Contents,
+                Rect::new(close.x - space::GROUP - width, close.y, width, close.height),
+            ));
+        }
         targets
     }
 
@@ -529,6 +566,9 @@ impl Wizard {
     }
 
     fn scene_dots(&self) -> Vec<(usize, Rect)> {
+        if self.current_page().kind == Some(PageKind::Contents) {
+            return Vec::new();
+        }
         let pages = self.guide.chapter_pages(self.chapter());
         let length = pages.len() as f32 * 14.0 + 10.0;
         let (mut x, y) = match self.scene_id(self.page) {
@@ -544,6 +584,8 @@ impl Wizard {
             _ => (852.0 - length, 50.0),
         };
         pages
+            // 章の一覧は，ページの並びに数えない
+            .filter(|index| self.guide.pages[*index].kind != Some(PageKind::Contents))
             .map(|index| {
                 let width = if index == self.page { 24.0 } else { 7.0 };
                 let rect = Rect::new(x, y, width, 7.0);
@@ -637,6 +679,7 @@ impl Wizard {
             Scene::Theme => self.paint_slats(canvas, show, elapsed),
             Scene::Updates => self.paint_version(canvas, show, elapsed),
             Scene::Done => self.paint_summary(canvas, show, elapsed),
+            Scene::Contents => self.paint_contents(canvas, show, elapsed),
             _ => {}
         }
         canvas.translate(-shift, 0.0);
@@ -645,6 +688,104 @@ impl Wizard {
         if show.left.is_none() {
             self.paint_controls(canvas, show, scene);
         }
+    }
+
+    /// 機能の紹介の章の一覧．章の光の色の札を並べる．見たページの割合を，足元の線で示す
+    fn paint_contents(&self, canvas: &mut dyn Canvas, show: &Theatre, elapsed: f32) {
+        let now = self.now();
+        let heavy = Text {
+            face: &show.faces.heavy,
+            size: 20.0,
+            spacing: -0.02,
+        };
+        for chapter in 1..self.guide.chapters.len() {
+            let index = chapter - 1;
+            let state = self.state(Target::Chapter(chapter), now);
+            let delay =
+                60.0 + (index % TILE_COLUMNS) as f32 * 45.0 + (index / TILE_COLUMNS) as f32 * 70.0;
+            let t = ((elapsed - delay) / 620.0).clamp(0.0, 1.0);
+            let rise = (1.0 - SPRINGY.apply(t)) * 46.0 - state.hover * 5.0
+                + if state.pressed { 3.0 } else { 0.0 };
+            let place = tile_rect(index);
+            let rect = Rect::new(place.x, place.y + rise, place.width, place.height);
+            canvas.set_opacity(show.content().0 * (t / 0.35).min(1.0));
+            show::soft_shadow(canvas, rect, 18.0, 16.0, 8.0, 0.22 + state.hover * 0.14);
+            paint_slat(canvas, rect, &show::CHAPTERS[index % show::CHAPTERS.len()]);
+            let name = self.broken(&self.guide.chapters[chapter].name, TextStyle::Title, 128.0);
+            let lines: Vec<&str> = name.lines().collect();
+            for (at, line) in lines.iter().enumerate() {
+                let middle = rect.y + 30.0 + at as f32 * 27.0;
+                heavy.paint(canvas, line, rect.x + 16.0, middle, WHITE);
+            }
+            let pages = self.guide.chapter_pages(chapter);
+            let seen = pages
+                .clone()
+                .filter(|page| self.seen.contains(page))
+                .count();
+            let bar = Rect::new(rect.x + 16.0, rect.max_y() - 18.0, rect.width - 32.0, 4.0);
+            canvas.fill_round(bar, 2.0, WHITE.with_alpha(0.28));
+            if seen > 0 {
+                let share = seen as f32 / pages.len().max(1) as f32;
+                let done = Rect::new(bar.x, bar.y, (bar.width * share).max(4.0), bar.height);
+                canvas.fill_round(done, 2.0, WHITE);
+            }
+        }
+        canvas.set_opacity(1.0);
+    }
+
+    /// 終わりに，機能の紹介を見られる場所を知らせる．「あ」が着いた所の近くに，届く通知と同じ形で出す
+    pub(super) fn paint_hint(&self, canvas: &mut dyn Canvas, show: &Theatre, area: Rect) {
+        let Some((text, elapsed, alpha)) = show.hint() else {
+            return;
+        };
+        let bold = Text {
+            face: &show.faces.bold,
+            size: 15.0,
+            spacing: 0.0,
+        };
+        let lines: Vec<&str> = match text.split_once('、') {
+            Some((head, tail)) => vec![&text[..head.len() + '、'.len_utf8()], tail],
+            None => vec![text],
+        };
+        let widest = lines
+            .iter()
+            .map(|line| bold.width(line))
+            .fold(0.0, f32::max);
+        let (width, height) = (widest + 112.0, 84.0);
+        let target = show.target();
+        let slide = if show.calm() {
+            0.0
+        } else {
+            (1.0 - SPRINGY.apply((elapsed / 700.0).min(1.0))) * 60.0
+        };
+        let x = (target.0 - width / 2.0).min(area.max_x() - width - 24.0) + slide;
+        let y = if target.1 < area.y + area.height / 2.0 {
+            area.y + 132.0
+        } else {
+            area.max_y() - 132.0 - height
+        };
+        let rect = Rect::new(x, y, width, height);
+        let shown = if show.calm() {
+            alpha
+        } else {
+            alpha * (elapsed / 180.0).min(1.0)
+        };
+        canvas.set_opacity(shown);
+        show::soft_shadow(canvas, rect, 20.0, 25.0, 14.0, 0.34);
+        canvas.fill_round(rect, 20.0, WHITE);
+        let icon = Rect::new(rect.x + 18.0, rect.y + 18.0, 48.0, 48.0);
+        paint_slat(canvas, icon, &THEMES[self.facts().theme]);
+        Text {
+            face: &show.faces.heavy,
+            size: 26.0,
+            spacing: 0.0,
+        }
+        .centered(canvas, "あ", icon.x + 24.0, icon.y + 25.0, WHITE);
+        let first = rect.y + height / 2.0 - (lines.len() - 1) as f32 * 12.0;
+        for (at, line) in lines.iter().enumerate() {
+            bold.paint(canvas, line, rect.x + 84.0, first + at as f32 * 24.0, INK);
+        }
+        canvas.set_opacity(1.0);
     }
 
     /// 機能の紹介の実演と，白い面の設定．実演は，ページごとに違う向きから入ってくる
@@ -943,6 +1084,17 @@ impl Wizard {
                         );
                     }
                 }
+                Target::Contents => {
+                    let ink = WHITE.with_alpha(0.75 + state.hover * 0.25);
+                    let shade = WHITE.with_alpha(state.hover * 0.12);
+                    canvas.fill_round(rect, rect.height / 2.0, shade);
+                    bold(14.0).centered(canvas, &self.guide.ui.list, center, middle, ink);
+                }
+                Target::Resume => {
+                    let fill = CHIP.mix(WHITE, state.hover * 0.2);
+                    canvas.fill_round(rect, rect.height / 2.0, fill);
+                    bold(15.0).centered(canvas, &self.guide.ui.resume, center, middle, WHITE);
+                }
                 Target::AddInput => {
                     ring = INK;
                     canvas.fill_round(
@@ -996,8 +1148,8 @@ impl Wizard {
                     rect.width + 8.0,
                     rect.height + 8.0,
                 );
-                let corner = if matches!(target, Target::Theme(..)) {
-                    18.0
+                let corner = if matches!(target, Target::Theme(..) | Target::Chapter(_)) {
+                    22.0
                 } else {
                     out.height / 2.0
                 };
