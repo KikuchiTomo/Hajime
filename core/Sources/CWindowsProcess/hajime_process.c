@@ -39,7 +39,52 @@ void hajime_process_release(hajime_process *process) {
     CloseHandle((HANDLE)process);
 }
 
+// 終わるように頼む合図と，エンジンが動いているあいだ持つ印．どちらもサインインしている利用者のセッションの中だけの名前
+#define HAJIME_EXIT_EVENT L"Local\\haji.men.IME.engine-exit"
+#define HAJIME_ALIVE_MUTEX L"Local\\haji.men.IME.engine-alive"
+
+bool hajime_exit_request_wait(void) {
+    // 印は，このスレッドが持ったままプロセスが終わると「捨てられた」状態になり，頼んだ側の待ちが終わる
+    HANDLE alive = CreateMutexW(NULL, TRUE, HAJIME_ALIVE_MUTEX);
+    HANDLE request = CreateEventW(NULL, FALSE, FALSE, HAJIME_EXIT_EVENT);
+    if (alive == NULL || request == NULL) return false;
+    // 前のエンジンに向けた合図が残っていれば捨てる
+    ResetEvent(request);
+    return WaitForSingleObject(request, INFINITE) == WAIT_OBJECT_0;
+}
+
+uint32_t hajime_exit_request_send(uint32_t milliseconds) {
+    HANDLE request = OpenEventW(EVENT_MODIFY_STATE, FALSE, HAJIME_EXIT_EVENT);
+    if (request == NULL) return HAJIME_EXIT_NOT_RUNNING;
+    HANDLE alive = OpenMutexW(SYNCHRONIZE, FALSE, HAJIME_ALIVE_MUTEX);
+    uint32_t result = HAJIME_EXIT_NOT_RUNNING;
+    if (alive != NULL) {
+        SetEvent(request);
+        DWORD waited = WaitForSingleObject(alive, milliseconds);
+        result = waited == WAIT_ABANDONED || waited == WAIT_OBJECT_0 ? HAJIME_EXIT_DONE : HAJIME_EXIT_TIMED_OUT;
+        if (result == HAJIME_EXIT_DONE) ReleaseMutex(alive);
+        CloseHandle(alive);
+    }
+    CloseHandle(request);
+    return result;
+}
+
+void hajime_exit_now(void) {
+    TerminateProcess(GetCurrentProcess(), 0);
+}
+
 #else
+
+bool hajime_exit_request_wait(void) {
+    return false;
+}
+
+uint32_t hajime_exit_request_send(uint32_t milliseconds) {
+    (void)milliseconds;
+    return HAJIME_EXIT_NOT_RUNNING;
+}
+
+void hajime_exit_now(void) {}
 
 hajime_process *hajime_process_start(const uint16_t *application, uint16_t *line, uint32_t *code) {
     (void)application;

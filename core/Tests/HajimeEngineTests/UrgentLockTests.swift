@@ -84,4 +84,30 @@ struct UrgentLockTests {
         #expect(during == .timedOut)
         #expect(after == .success)
     }
+
+    @Test("待つ時刻の上限を過ぎたら，取らずにあきらめる．あとで空けば取れる", .timeLimit(.minutes(1)))
+    func acquireGivesUpAtDeadline() async {
+        let lock = UrgentLock()
+        let held = DispatchSemaphore(value: 0), releases = DispatchSemaphore(value: 0), released = DispatchSemaphore(value: 0)
+        let (first, second, taken) = await onThread {
+            Thread.detachNewThread {
+                lock.acquire()
+                held.signal()
+                releases.wait()
+                lock.release()
+                released.signal()
+            }
+            held.wait()
+            var taken = 0
+            let first = lock.acquire(until: .now + .milliseconds(30), whenTaken: { taken += 1 })
+            releases.signal()
+            released.wait()
+            let second = lock.acquire(until: .now + .seconds(30), whenTaken: { taken += 1 })
+            if second { lock.release() }
+            return (first, second, taken)
+        }
+        #expect(!first)
+        #expect(second)
+        #expect(taken == 1)
+    }
 }
