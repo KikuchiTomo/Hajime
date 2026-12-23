@@ -36,6 +36,21 @@ struct EnglishWordListLexiconTests {
         #expect(EnglishWordListLexicon(FakeLexicon(), words: Words(["game"])).logRatio(of: "game") == DefaultSettings.uncountedEnglishWordLogRatio)
     }
 
+    @Test("R-02: 日本語としても読める語は，OS のスペルチェッカーだけが知っていても英単語にしない(「ルミナを」の rumina)")
+    func ignoresWordKnownOnlyToSystem() {
+        func committed(listed: [String]) -> String {
+            let words = Words(listed)
+            let converter = FakeConverter()
+            converter.scores = ["るみなを": -40, "でーたを": -15, "るみな": -30]
+            let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["rumina"]), wrapLexicon: { lexicon, _ in EnglishWordListLexicon(lexicon, words: words) })
+            harness.type("ruminawo")
+            harness.press(.enter)
+            return harness.committed
+        }
+        #expect(committed(listed: ["game"]) == "るみなを")
+        #expect(committed(listed: ["rumina"]) == "ruminaを")
+    }
+
     @Test("R-24: 同梱のデータを読めなければ，OS のスペルチェッカーだけで答える")
     func withoutList() {
         let lexicon = EnglishWordListLexicon(FakeLexicon(words: ["python"]), words: Words(nil))
