@@ -2,6 +2,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <aclapi.h>
 #include <bcrypt.h>
 
 /// SHA-256 のアルゴリズムのハンドル．開くのに時間がかかるので，最初に使うときに 1 度だけ開いて使い回す(BCrypt のハンドルはスレッドをまたいで使える)
@@ -111,6 +112,25 @@ int32_t hajime_directory_stamps(const uint16_t *directory, void *context, hajime
     return result;
 }
 
+int32_t hajime_file_is_owned_by_system(const uint16_t *path) {
+    if (path == NULL) return 0;
+    HANDLE file = CreateFileW((LPCWSTR)path, READ_CONTROL | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    if (file == INVALID_HANDLE_VALUE) return 0;
+    int32_t result = 0;
+    BY_HANDLE_FILE_INFORMATION information;
+    PSID owner = NULL;
+    PSECURITY_DESCRIPTOR descriptor = NULL;
+    if (GetFileInformationByHandle(file, &information)
+        && (information.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) == 0
+        && GetSecurityInfo(file, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &owner, NULL, NULL, NULL, &descriptor) == ERROR_SUCCESS) {
+        if (owner != NULL && (IsWellKnownSid(owner, WinLocalSystemSid) || IsWellKnownSid(owner, WinBuiltinAdministratorsSid))) result = 1;
+        LocalFree(descriptor);
+    }
+    CloseHandle(file);
+    return result;
+}
+
 #else
 
 hajime_sha256 *hajime_sha256_begin(void) { return NULL; }
@@ -141,6 +161,11 @@ int32_t hajime_directory_stamps(const uint16_t *directory, void *context, hajime
     (void)context;
     (void)visitor;
     return -1;
+}
+
+int32_t hajime_file_is_owned_by_system(const uint16_t *path) {
+    (void)path;
+    return 0;
 }
 
 #endif
