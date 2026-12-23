@@ -57,6 +57,14 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         self.openSettings = openSettings
         self.settingsPreview = settingsPreview
         progress = OnboardingProgress(defaults: defaults)
+        super.init()
+        // 画面の大きさか，Dock の場所と大きさが変わった
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.model != nil, let window = self.window else { return }
+                self.fit(window)
+            }
+        }
     }
 
     /// まだ済んでいなければ開く
@@ -84,6 +92,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         window.contentView = Self.makeContent(model: model)
         self.window = window
         self.model = model
+        fit(window, opening: true)
         watchKeys()
         ForegroundWindow.present(window)
     }
@@ -108,6 +117,32 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         model?.reload()
     }
 
+    /// 別の画面に移った．動かしている途中かもしれないので，大きさだけを合わせる
+    func windowDidChangeScreen(_ notification: Notification) {
+        guard model != nil, let window else { return }
+        fit(window, moves: false)
+    }
+
+    /// 画面の使える範囲(メニューバーと Dock を除いた所)に入り切らないときだけ，全体を同じ割合で縮め，はみ出していれば中へ動かす．
+    /// 入る画面では，大きさも位置も変えない(Windows の wizard/placement.rs と同じ決まり)
+    private func fit(_ window: NSWindow, opening: Bool = false, moves: Bool = true) {
+        guard let area = (window.screen ?? NSScreen.main)?.visibleFrame, area.width > 0, area.height > 0 else { return }
+        let natural = OnboardingView.size
+        let scale = min(1, area.width / natural.width, area.height / natural.height)
+        let height = (natural.height * scale).rounded(.down)
+        let size = CGSize(width: (height * natural.width / natural.height).rounded(.down), height: height)
+        var frame = window.frame
+        if frame.size != size {
+            frame = CGRect(origin: CGPoint(x: frame.minX, y: frame.maxY - size.height), size: size)
+            if opening { frame.origin = CGPoint(x: (area.midX - size.width / 2).rounded(), y: (area.midY - size.height / 2).rounded()) }
+        }
+        if moves {
+            frame.origin.x = max(area.minX, min(frame.minX, area.maxX - size.width))
+            frame.origin.y = max(area.minY, min(frame.minY, area.maxY - size.height))
+        }
+        if frame != window.frame { window.setFrame(frame, display: true) }
+    }
+
     /// ⌘ と組み合わせるキー(前後のページ・閉じる)を受け取る
     private func watchKeys() {
         guard keyMonitor == nil else { return }
@@ -122,7 +157,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
     /// ウィンドウの中身．ウィンドウの大きさは変えない(画面の中身の大きさに合わせてウィンドウが伸びないようにする)
     static func makeContent(model: OnboardingModel) -> NSView {
-        let hosting = NSHostingView(rootView: OnboardingView(model: model))
+        let hosting = NSHostingView(rootView: OnboardingFittedView(model: model))
         hosting.sizingOptions = []
         return hosting
     }
@@ -155,5 +190,20 @@ private final class OnboardingWindow: NSWindow {
             view = next
         }
         return super.makeFirstResponder(view)
+    }
+}
+
+/// ウィザードの中身を，元の大きさのまま並べ，ウィンドウの大きさに合わせて縮めて見せる．
+/// SwiftUI の中で縮めるので，押す場所と，読み上げに伝わる部品の場所も，見えている場所と同じになる
+private struct OnboardingFittedView: View {
+    let model: OnboardingModel
+
+    var body: some View {
+        GeometryReader { proxy in
+            OnboardingView(model: model)
+                .frame(width: OnboardingView.size.width, height: OnboardingView.size.height)
+                .scaleEffect(min(1, proxy.size.width / OnboardingView.size.width), anchor: .topLeading)
+        }
+        .ignoresSafeArea()
     }
 }
