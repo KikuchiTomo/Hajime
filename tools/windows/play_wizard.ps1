@@ -6,12 +6,14 @@ Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class Mouse {
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern bool SystemParametersInfoW(uint action, uint first, IntPtr second, uint flags);
+    public static bool Animate() { return SystemParametersInfoW(0x1043, 0, (IntPtr)1, 3); }
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, uint data, IntPtr extra);
     public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(60); mouse_event(2, 0, 0, 0, IntPtr.Zero); System.Threading.Thread.Sleep(40); mouse_event(4, 0, 0, 0, IntPtr.Zero); }
 }
 '@
-$null = [Mouse]::SetProcessDPIAware()
+$null = [Mouse]::SetProcessDPIAware(); Write-Host "動きの設定を入れた: $([Mouse]::Animate())"
 # 描くのにかかる時間(絵を書き出さないコマの時間)
 $film = Join-Path $Output 'film'; $p = Start-Process $Program -ArgumentList '--setup', '--offline', '--film', '--render-snapshots', $film -PassThru -Wait
 Get-Content "$film\film.txt" -ErrorAction SilentlyContinue | Tee-Object "$Output\film.txt"; Remove-Item -Recurse -Force $film -ErrorAction SilentlyContinue
@@ -29,7 +31,7 @@ function Save-Frames([double]$Seconds) {
         Start-Sleep -Milliseconds 60
     }
 }
-$middle = $bounds.Width / 2; $height = $bounds.Height / 2
+$area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $middle = $area.X + $area.Width / 2; $height = $area.Y + $area.Height / 2; Write-Host "使える範囲 $area"
 Save-Frames 10
 foreach ($page in 1..7) { [Mouse]::Click($middle + 365, $height + 237); Save-Frames $(if ($page -eq 3) { 7 } elseif ($page -eq 4) { 7 } else { 3.5 }); $usage = Get-Process -Id $app.Id -ErrorAction SilentlyContinue; if ($usage) { Write-Host "ページ $page : CPU $([Math]::Round($usage.CPU, 1)) 秒 / $([Math]::Round($clock.Elapsed.TotalSeconds, 1)) 秒，メモリー $([int]($usage.WorkingSet64 / 1MB)) MB" } }
 # 「使用を開始」
