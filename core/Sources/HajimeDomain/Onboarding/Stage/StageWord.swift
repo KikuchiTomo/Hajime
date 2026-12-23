@@ -36,6 +36,10 @@ struct StageWord {
     private static let rows = 125
     /// 縁までの距離を数える上限(格子の数)
     private static let reach: Float = 15
+    /// 描くときに，格子の 1 目を縦横に分ける数．縁までの距離を補ってから縁を決めるので，縁が格子の段にならない
+    private static let fine = 2
+    /// 字の中に入っている割合を数えるときに，格子の 1 行を分ける数
+    private static let scans = 4
     private static let spacing = -0.055
 
     private(set) var text = ""
@@ -44,6 +48,8 @@ struct StageWord {
     private var to = [Float](repeating: reach, count: columns * rows)
     private var share = StageSpring(1, 260, 27)
     private var jitter = 1.0
+    /// 今の形の，縁までの距離
+    private var now = [Float](repeating: reach, count: columns * rows)
     private var picture = StagePicture()
 
     /// 動かさずに見せる
@@ -80,7 +86,6 @@ struct StageWord {
         }
         let share = clamped(self.share.value)
         let shake = max(4 * share * (1 - share), 0) * jitter
-        picture.resize(Self.columns, Self.rows)
         from.withUnsafeBufferPointer { from in
             to.withUnsafeBufferPointer { to in
                 for row in 0..<Self.rows {
@@ -92,13 +97,41 @@ struct StageWord {
                             y += (stageNoise(px - time * 1.1 + 4, py - time * 1.1 + 4) - 0.5) * shake * 0.1 * Double(Self.rows)
                         }
                         let before = Self.sample(from, x, y), after = Self.sample(to, x, y)
-                        let distance = (before + (after - before) * share) * Self.cell - shake * 5
-                        picture.set(column, row, StageTokens.white.red, StageTokens.white.green, StageTokens.white.blue, smoothstep(1, -1, distance))
+                        now[row * Self.columns + column] = Float((before + (after - before) * share) * Self.cell - shake * 5)
                     }
                 }
             }
         }
+        drawEdges()
         canvas.fill(picture, in: area, shape: nil)
+    }
+
+    /// 縁までの距離を細かく補い，縁の前後 1 をなめらかに塗る
+    private mutating func drawEdges() {
+        let width = Self.columns * Self.fine, height = Self.rows * Self.fine, white = StageTokens.white
+        picture.resize(width, height)
+        picture.clear()
+        // 細かい格子の真ん中が，元の格子のどこに当たるか
+        func place(_ at: Int, _ count: Int) -> (first: Int, share: Float) {
+            let at = min(max((Float(at) + 0.5) / Float(Self.fine) - 0.5, 0), Float(count - 1)), first = min(Int(at), count - 2)
+            return (first, at - Float(first))
+        }
+        let columns = (0..<width).map { place($0, Self.columns) }
+        var line = [Float](repeating: 0, count: Self.columns)
+        for y in 0..<height {
+            let row = place(y, Self.rows)
+            var nearest = Float.greatestFiniteMagnitude
+            for column in 0..<Self.columns {
+                let above = now[row.first * Self.columns + column], below = now[(row.first + 1) * Self.columns + column]
+                line[column] = above + (below - above) * row.share
+                nearest = min(nearest, line[column])
+            }
+            guard nearest < 1 else { continue }
+            for x in 0..<width {
+                let column = columns[x], distance = line[column.first] + (line[column.first + 1] - line[column.first]) * column.share
+                if distance < 1 { picture.set(x, y, white.red, white.green, white.blue, smoothstep(1, -1, Double(distance))) }
+            }
+        }
     }
 
     private static func sample(_ values: UnsafeBufferPointer<Float>, _ x: Double, _ y: Double) -> Double {
@@ -116,14 +149,15 @@ struct StageWord {
         var x = place.left / cell
         let scale = place.size / cell, middle = Double(rows) / 2 + faces.heavy.middle * scale
         // 輪郭を短い線に分け，行ごとに横切る所を集める(巻いた数が 0 でない所が字の中)
-        var crossings = [[(x: Double, winding: Int)]](repeating: [], count: rows)
+        var crossings = [[(x: Double, winding: Int)]](repeating: [], count: rows * scans)
+        let parts = Double(scans)
         func edge(_ from: StagePoint, _ to: StagePoint) {
             let (top, bottom, winding) = from.y < to.y ? (from, to, 1) : (to, from, -1)
-            var row = Int(max((top.y - 0.5).rounded(.up), 0))
-            while row < rows, Double(row) + 0.5 < bottom.y {
-                let t = (Double(row) + 0.5 - top.y) / (bottom.y - top.y)
-                crossings[row].append((top.x + (bottom.x - top.x) * t, winding))
-                row += 1
+            var scan = Int(max((top.y * parts - 0.5).rounded(.up), 0))
+            while scan < rows * scans, (Double(scan) + 0.5) / parts < bottom.y {
+                let t = ((Double(scan) + 0.5) / parts - top.y) / (bottom.y - top.y)
+                crossings[scan].append((top.x + (bottom.x - top.x) * t, winding))
+                scan += 1
             }
         }
         for character in text {
@@ -153,27 +187,29 @@ struct StageWord {
             }
             x += (glyph.advance + spacing) * scale
         }
-        var inside = [Bool](repeating: false, count: columns * rows)
-        for row in 0..<rows {
-            let found = crossings[row].sorted { $0.x < $1.x }
+        // 格子の 1 目ずつの，字の中に入っている割合
+        var covered = [Double](repeating: 0, count: columns * rows)
+        for scan in crossings.indices {
+            let found = crossings[scan].sorted { $0.x < $1.x }, row = scan / scans
             var winding = 0
             for index in found.indices.dropLast() {
                 winding += found[index].winding
                 guard winding != 0 else { continue }
-                let from = Int(max((found[index].x - 0.5).rounded(.up), 0)), to = min(Int(max((found[index + 1].x - 0.5).rounded(.up), 0)), columns)
-                for column in from..<max(from, to) { inside[row * columns + column] = true }
+                let limit = Double(columns), from = min(max(found[index].x, 0), limit), to = min(max(found[index + 1].x, 0), limit)
+                for column in Int(from)..<max(Int(from), min(Int(to.rounded(.up)), columns)) {
+                    covered[row * columns + column] += max(min(Double(column) + 1, to) - max(Double(column), from), 0) / parts
+                }
             }
         }
-        let outer = spread(inside, to: true), inner = spread(inside, to: false)
-        return outer.indices.map { index in
-            let far = min(outer[index].squareRoot(), reach) - min(inner[index].squareRoot(), reach)
-            return far + (outer[index] > 0 ? -0.5 : 0.5)
-        }
+        // 縁が通る目では，入っている割合から縁の場所を細かく決める
+        func start(_ share: Double) -> Float { share <= 0.001 ? 1e6 : Float(max(0.5 - share, 0) * max(0.5 - share, 0)) }
+        let outer = spread(covered.map(start)), inner = spread(covered.map { start(1 - $0) })
+        return outer.indices.map { min(outer[$0].squareRoot(), reach) - min(inner[$0].squareRoot(), reach) }
     }
 
-    /// いちばん近い，値が target の格子までの距離の 2 乗(縦と横に 1 回ずつ，放物線の下側をたどる)
-    private static func spread(_ inside: [Bool], to target: Bool) -> [Float] {
-        var values = inside.map { $0 == target ? Float(0) : 1e6 }
+    /// 始めの値(縁までの距離の 2 乗)から，どの格子からも，いちばん近い縁までの距離の 2 乗を求める(縦と横に 1 回ずつ，放物線の下側をたどる)
+    private static func spread(_ start: [Float]) -> [Float] {
+        var values = start
         func pass(_ count: Int, _ length: Int, _ index: (Int, Int) -> Int) {
             var line = [Float](repeating: 0, count: length), roots = [Int](repeating: 0, count: length), bounds = [Float](repeating: 0, count: length + 1)
             for item in 0..<count {
