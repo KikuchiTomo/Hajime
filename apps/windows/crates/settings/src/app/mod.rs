@@ -223,6 +223,9 @@ const FILM: &str = "--film";
 /// 情報のページで開き，「更新を確認」を押したときと同じ確認を始める(入力メニューの「更新を確認」．
 /// macOS の入力メニューと情報のページが同じ更新用のアプリを起動するのと同じく，両方を同じ流れにする)
 pub const CHECK_FOR_UPDATES: &str = "--check-for-updates";
+/// 更新を入れ終えたときに，再起動するかを尋ねて終える(Windows のインストーラーが渡す．hajime.wxs の AskRestart)
+#[cfg(windows)]
+const UPDATED: &str = "--updated";
 /// 単語の登録で開く(EngineService.settingsRegistrationArgument)．つながったら，エンジンが持っている語と読みを
 /// ユーザー辞書の登録の欄に入れる．語と読みは入力内容なので引数では受け取らない
 const REGISTER_WORD: &str = "--register-word";
@@ -301,6 +304,11 @@ pub fn run() {
             auto_update::run(&catalog);
             return;
         }
+    }
+    #[cfg(windows)]
+    if arguments.iter().any(|argument| argument == UPDATED) {
+        update::ask_restart();
+        return;
     }
     // ログオンのたびの起動で，利用者の入力方式に Hajime IME を一度だけ加える(見本の値で開くときは加えない)
     if arguments.iter().any(|argument| argument == SETUP_IF_NEEDED)

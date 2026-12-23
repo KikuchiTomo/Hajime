@@ -2,7 +2,8 @@
 //!
 //! 1. 別のスレッドで latest.json を取り，今のバージョンより新しい配布物があるかを決める(crate::update)
 //! 2. あれば確かめるウィンドウで変更点を見せて尋ね，はいなら別のスレッドで MSI を %LOCALAPPDATA%\haji.men\IME\updates に取る
-//! 3. latest.json の SHA-256 と同じなら msiexec で入れる(/passive /promptrestart．UAC は msiexec が出し，終わったら再起動を尋ねる)
+//! 3. latest.json の SHA-256 と同じなら msiexec で入れる(/passive /norestart．UAC は msiexec が出す)
+//! 4. 入れ終えると，インストーラーが新しい版のこのアプリを --updated で起動し，再起動するかを尋ねる(ask_restart)
 //!
 //! MSI にはまだ署名していないので，確かめられるのは HTTPS で取った latest.json の SHA-256 と同じかだけ．
 //! 署名するようになったら WinVerifyTrust で発行元も確かめる．
@@ -291,6 +292,20 @@ pub(super) fn receive(window: Window) {
                 }
             }
         }
+    }
+}
+
+/// 更新を入れ終えた．再起動するかを尋ねる(尋ねるまでは再起動しない)
+pub(super) fn ask_restart() {
+    let restart = ffi::choose(
+        text::TITLE,
+        &text::updated(env!("CARGO_PKG_VERSION")),
+        text::RESTART_NOTE,
+        text::RESTART,
+        text::RESTART_LATER,
+    );
+    if restart {
+        ffi::restart_computer();
     }
 }
 
