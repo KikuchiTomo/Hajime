@@ -386,15 +386,6 @@ func run() -> Int32 {
         FileHandle.standardError.write(Data("\(model)を読み込めません: \(reason)\n".utf8))
     }
     engine.apply(settings.current)
-    // 回数だけを書く(読みや表記は書かない)
-    engine.onOverdue = { count in
-        let message = "変換の計算が \(DefaultSettings.inputWaitLimit) 秒で終わらなかったので，AI を使わない変換で答えました(起動してから \(count) 回目)"
-        #if os(Windows)
-        EngineProcess.debugLog(message)
-        #else
-        FileHandle.standardError.write(Data("\(message)\n".utf8))
-        #endif
-    }
     // 探索のデータは裏で確かめて読み，読み終えたらその場で探索のデータを使う変換に切り替える
     engine.loadSearchTablesInBackground(at: resources.searchTables.directory, records: resources.searchTables.records,
                                         appVersion: resources.searchTables.appVersion) { error in

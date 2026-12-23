@@ -113,13 +113,20 @@ impl Scroller {
     pub fn animating(&self, now: f64) -> bool {
         self.position.running(now)
             || self.width.running(now)
-            || (self.can_scroll() && self.bar_opacity(now) > 0.0 && !self.bar_steady(now))
+            || (self.bar_opacity(now) > 0.0 && self.bar_idle(now).is_some_and(|idle| idle >= 0.0))
     }
 
-    /// スクロールバーの濃さが変わらない状態か(出しきっているか，消えきっている)
-    fn bar_steady(&self, now: f64) -> bool {
-        let opacity = self.bar_opacity(now);
-        opacity == 0.0 || (opacity == 1.0 && (self.hover || self.grab.is_some()))
+    /// スクロールバーを消し始める時刻からたった時間(まだなら負)．ポインターが載っているあいだは消さないので None
+    fn bar_idle(&self, now: f64) -> Option<f64> {
+        (self.can_scroll() && !self.hover && self.grab.is_none())
+            .then(|| now - self.active_at - f64::from(motion::SCROLLBAR_IDLE))
+    }
+
+    /// スクロールバーが出たまま変わらないとき，消し始めるまでの時間．そのあいだは描き直さず，消し始めるときに一度だけ描き直す
+    pub fn bar_rest(&self, now: f64) -> Option<f64> {
+        self.bar_idle(now)
+            .filter(|idle| *idle < 0.0)
+            .map(|idle| -idle)
     }
 
     /// スクロールバーの濃さ(0〜1)．操作が止まって motion::SCROLLBAR_IDLE たつと消し始める
@@ -145,10 +152,13 @@ impl Scroller {
 
     /// 送れる場所の上でポインターが動いた．細いスクロールバーを出して，送れることを知らせる
     /// (WinUI の ScrollViewer はポインターが中で動くと細い印を出し，止まると消す)
-    pub fn reveal_bar(&mut self, now: f64) {
+    /// 出しきっていなければ true を返す(呼ぶ側が描き直す)
+    pub fn reveal_bar(&mut self, now: f64) -> bool {
+        let shown = self.bar_opacity(now) >= 1.0;
         if self.can_scroll() {
             self.active_at = now;
         }
+        self.can_scroll() && !shown
     }
 
     /// ポインターがスクロールバーの上に来た・離れた
@@ -285,6 +295,11 @@ mod tests {
         let gone = f64::from(motion::SCROLLBAR_IDLE + motion::SCROLLBAR_FADE) + 1.0;
         assert_eq!(scroller.bar_opacity(gone), 0.0);
         assert!(!scroller.animating(gone));
+        // 出たまま変わらないあいだは，消し始めるまで描き直さない
+        let resting = f64::from(motion::SCROLLBAR_IDLE) - 100.0;
+        assert!(!scroller.animating(resting));
+        assert_eq!(scroller.bar_rest(resting), Some(100.0));
+        assert_eq!(scroller.bar_rest(fading), None);
         // ポインターを載せているあいだは消さない
         scroller.set_hover(true, gone);
         assert_eq!(scroller.bar_opacity(gone + 10_000.0), 1.0);
