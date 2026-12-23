@@ -37,11 +37,11 @@ struct SettingsEffectScenarioTests {
         #expect(off.marked.text == "ありがとおう")
     }
 
-    /// 「you」を「yoi」に直す差が，標準では示すだけ，積極的なら直す大きさになる変換器(SettingsRuleTests の sensitivity と同じ点数)
+    /// 「you」を「yoi」に直す差が，標準では示すだけ，積極的なら直す大きさになる変換器(SettingsRuleTests の sensitivity と同じ点数．直した読みの確率はおよそ 95%)
     private func borderlineConverter() -> FakeConverter {
         let converter = FakeConverter()
         converter.corrections["youdesu"] = [
-            ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: 0.5, cost: 2.5),
+            ReadingCorrection(keys: "yoidesu", reading: "ヨイデス", score: -1.4, cost: 2.5),
             ReadingCorrection(keys: "youdesu", reading: "ヨウデス", score: -9, cost: 0),
         ]
         return converter
@@ -50,7 +50,7 @@ struct SettingsEffectScenarioTests {
     @Test("R-02: 修正の基準で，直すか「もしかして」と示すだけかが変わる", arguments: [
         (CorrectionSensitivity.aggressive, "よいです", false),
         (CorrectionSensitivity.standard, "ようです", true),
-        (CorrectionSensitivity.cautious, "ようです", false),
+        (CorrectionSensitivity.cautious, "ようです", true),
     ])
     func correctionSensitivity(sensitivity: CorrectionSensitivity, marked: String, suggests: Bool) {
         let harness = harness(borderlineConverter()) { $0.correctionSensitivity = sensitivity }

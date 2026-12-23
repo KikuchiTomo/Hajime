@@ -10,17 +10,17 @@ import HajimeDomain
 public final class EnglishWordListLexicon: EnglishLexicon {
     private let base: any EnglishLexicon
     private let words: any EnglishWordProviding
-    /// 日本語の文の中でもよく使う英単語のデータ(data/english/common-words.txt)．無ければ，どの語もよく使う語とは答えない
-    private let commonWords: (any EnglishWordProviding)?
+    /// 日本語の文の中に英単語が出る回数のデータ(data/english/word-counts.txt)．無ければ，どの語も同じ割合とみなす
+    private let frequencies: (any EnglishWordFrequencyProviding)?
 
-    public init(_ base: any EnglishLexicon, words: any EnglishWordProviding, commonWords: (any EnglishWordProviding)? = nil) {
+    public init(_ base: any EnglishLexicon, words: any EnglishWordProviding, frequencies: (any EnglishWordFrequencyProviding)? = nil) {
         self.base = base
         self.words = words
-        self.commonWords = commonWords
+        self.frequencies = frequencies
     }
 
-    public func isCommonWord(_ word: String) -> Bool {
-        (commonWords?.englishWords?.contains(word) ?? false) || base.isCommonWord(word)
+    public func logRatio(of word: String) -> Double {
+        frequencies?.englishWordFrequencies?.logRatio(of: word) ?? base.logRatio(of: word)
     }
 
     public func isWord(_ text: String) -> Bool {

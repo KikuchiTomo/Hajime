@@ -73,9 +73,7 @@ public actor ZenzaiTypoService: TypoCorrecting {
         guard !Task.isCancelled else { return nil }
         let kanaCorrections = KanaEditSearch.scoredCorrections(ranked: kanaEdits) { self.languageModelScores(forKeys: $0, leftContext: leftContext) }
         guard !Task.isCancelled else { return nil }
-        let merged = await plausibility.withPlausibility(KeyEditSearch.merge(beam, keyCorrections, kanaCorrections), typedKeys: key)
-        guard !Task.isCancelled else { return nil }
-        let result = withContextFreeScores(merged, leftContext: leftContext)
+        let result = withContextFreeScores(KeyEditSearch.merge(beam, keyCorrections, kanaCorrections), leftContext: leftContext)
         guard !Task.isCancelled else { return nil }
         if memoized.count >= DefaultSettings.maximumMemoizedCorrections { memoized.removeAll() }
         memoized[memoKey] = result
@@ -111,7 +109,7 @@ public actor ZenzaiTypoService: TypoCorrecting {
     /// 言語モデルの採点を 1 回だけ足す(候補ごとに探し直さない)．文脈が無ければ何もしない
     private func withContextFreeScores(_ corrections: [ReadingCorrection], leftContext: String?) -> [ReadingCorrection] {
         guard let leftContext, !leftContext.isEmpty, !Task.isCancelled else { return corrections }
-        let top = corrections.filter { !$0.isUnchanged }.sorted { $0.rank > $1.rank }.prefix(DefaultSettings.contextFreeCandidateCount)
+        let top = corrections.filter { !$0.isUnchanged }.sorted { $0.score > $1.score }.prefix(DefaultSettings.contextFreeCandidateCount)
         let targets = corrections.filter(\.isUnchanged).prefix(1) + top
         guard targets.count > 1 else { return corrections }
         let scores = languageModelScores(forKeys: targets.map(\.keys), leftContext: nil)

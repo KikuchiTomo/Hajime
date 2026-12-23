@@ -139,7 +139,7 @@ public enum KanaEditSearch {
         let scores = languageModel(ranked.map(\.keys))
         return zip(ranked, scores).compactMap { item, score in
             score.map { ReadingCorrection(keys: item.keys, reading: KanaWidth.katakana(from: item.edit.reading),
-                                          score: $0 - item.edit.cost * costScale, cost: item.edit.cost * costScale, isReadingEdit: true) }
+                                          score: $0 - item.edit.cost * costScale, cost: item.edit.cost * costScale) }
         }
     }
 }

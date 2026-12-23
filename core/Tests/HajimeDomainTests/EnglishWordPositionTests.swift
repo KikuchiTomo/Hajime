@@ -8,15 +8,15 @@ struct EnglishWordPositionTests {
         try JSONDecoder().decode(Settings.self, from: Data(json.utf8))
     }
 
-    @Test("R-02: 既定はよく使う英単語が 2 番目，ほかの語が 5 番目(5 文字から)")
+    @Test("R-02: 既定は日本語の文との差が小さい英単語が 2 番目，ほかの語が 3 番目(3 文字から)")
     func defaults() throws {
         let settings = try decoded("{}")
         #expect(settings.commonEnglishWordPosition == DefaultSettings.commonEnglishWordPosition)
         #expect(settings.otherEnglishWordPosition == DefaultSettings.otherEnglishWordPosition)
         #expect(settings.otherEnglishWordMinimumLength == DefaultSettings.otherEnglishWordMinimumLength)
         #expect(settings.commonEnglishWordOffset == 1)
-        #expect(settings.otherEnglishWordOffset == 4)
-        #expect(settings.otherEnglishWordMinimumLength == 5)
+        #expect(settings.otherEnglishWordOffset == 2)
+        #expect(settings.otherEnglishWordMinimumLength == 3)
     }
 
     @Test("R-02: 範囲の外の値は読むときに範囲に収める(第 1 候補にはしない)")
