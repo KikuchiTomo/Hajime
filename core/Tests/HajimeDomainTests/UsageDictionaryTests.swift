@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import HajimeDomain
 
@@ -125,5 +126,21 @@ struct UsageDictionaryTests {
     func fallsBackToBuiltIn() {
         #expect(UsageGuide.homophoneNote(for: "講演", reading: "こうえん", dictionary: dictionary)?.word == "講演")
         #expect(UsageGuide.homophoneNote(for: "撮った", reading: "とった", dictionary: dictionary)?.senses.first?.meaning == "写真を写す")
+    }
+
+    @Test("いくつかの中身を続けて読んだ辞書は，つないだ 1 つの中身と同じ答えを返す．後ろの中身の「上書き」の行は，前の中身の行を並びを変えずに置き換える")
+    func severalTexts() {
+        let first = "とる\t撮る\t五段・ラ行\t写真を写す。\nとる\t取る\t五段・ラ行\t手に持つ。\r\n# とる\t摂る\t五段・ラ行\t読まない行。"
+        let second = "とる\t採る\t五段・ラ行\t選び出す。\nとる\t撮る\t五段・ラ行\t映像を記録する。\t動詞\t上書き\nない\t無い\t*\t存在しない。\t形容詞\t上書き"
+        let whole = UsageDictionary(text: first + "\n" + second)
+        let split = UsageDictionary(texts: [Data(first.utf8), Data([0xFF, 0xFE]), Data(second.utf8)])
+        for (text, reading) in [("撮った", "とった"), ("取る", "とる"), ("採れば", "とれば"), ("摂る", "とる"), ("無い", "ない"), ("", ""), ("撮", "と")] {
+            #expect(whole.note(for: text, reading: reading) == split.note(for: text, reading: reading), "\(text)")
+        }
+        #expect(split.note(for: "撮る", reading: "とる") == HomophoneNote(word: "撮る", partOfSpeech: .verb, senses: [.init(meaning: "映像を記録する")], others: ["取る", "採る"]))
+        #expect(split.note(for: "取る", reading: "とる")?.others == ["撮る", "採る"])
+        // 置き換える相手の無い「上書き」の行は，ふつうの行として足す
+        #expect(split.note(for: "無い", reading: "ない")?.word == "無い")
+        #expect(UsageDictionary(texts: [Data([0xFF])]).isEmpty)
     }
 }

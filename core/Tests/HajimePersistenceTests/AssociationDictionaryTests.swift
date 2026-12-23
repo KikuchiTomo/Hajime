@@ -121,6 +121,19 @@ struct BundledAssociationDictionaryTests {
         #expect(groups.allSatisfy { !$0.words.contains("美しい") })
     }
 
+    @Test("同梱の辞書は，引くときにファイルの行を読んでも，取り込むときと同じまとまりを返す(空白・重なる語・説明の無い行・使わない行)")
+    func bundledLines() throws {
+        let text = "# 見出し\n美しい\tきれい\t美しい\t麗しい\r\n説明 \t きれい\tきれい\t清潔　\t\n\n\t山\t岳\n一つ\t語\n海、山,川\nきれい\t花"
+        let groups = try AssociationFileReader.parse(Data(text.utf8))
+        let index = BundledIndex(text: Data(text.utf8))
+        #expect(index.groupCount == groups.count)
+        for word in Set(groups.flatMap(\.words)).union(["", "無い語", "美しい\t", "説明"]) {
+            let expected = groups.filter { $0.words.contains(word) }.map { AssociationGroup(label: $0.label, words: $0.words.filter { $0 != word }) }
+            #expect(index.groups(for: word) == expected, "\(word)")
+        }
+        #expect(index.groups(for: "きれい").map(\.words) == [["美しい", "麗しい"], ["清潔"]])
+    }
+
     @Test("同梱のファイルを読み終えたら，設定の同梱の辞書の意味の数を読んだ数にする(設定の画面が 0 件と出さない)")
     func bundledGroupCount() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
