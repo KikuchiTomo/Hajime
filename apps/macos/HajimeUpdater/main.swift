@@ -34,6 +34,8 @@ MainActor.assumeIsolated {
     let application = NSApplication.shared
     // Dock に出さない．ウィンドウと警告だけを出す
     application.setActivationPolicy(.accessory)
+    // 管理者の権限で配布物を入れるために，自分自身から起動された(PackageInstaller)
+    if let status = InstallCommand.run(CommandLine.arguments) { exit(status.rawValue) }
     let installedVersion = ReleaseVersion(UpdaterIdentity.version)
     let client = UpdateClient(version: UpdaterIdentity.version)
     let delegate: UpdaterDelegate
