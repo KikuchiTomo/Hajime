@@ -60,6 +60,9 @@ const LIVE_ASSERTIVE = 2;
 
 export default class HajimeExtension extends Extension {
     enable() {
+        // 拡張の一覧が続けて変わると，GNOME Shell は，有効にし終える前にもう一度 enable を呼ぶことがある
+        if (this._exported)
+            return;
         // 画像を貼る板．板の上のマウスの操作は GNOME Shell が受ける(下のウィンドウには渡らない)．押した場所が候補かどうかはエンジンが決める
         this._picture = new St.Widget({visible: false, reactive: true});
         this._picture.connect('button-press-event', (_actor, event) => this._pressed(event));
@@ -88,6 +91,8 @@ export default class HajimeExtension extends Extension {
     }
 
     disable() {
+        if (!this._exported)
+            return;
         Gio.bus_unown_name(this._name);
         this._exported.unexport();
         this._exported = null;
