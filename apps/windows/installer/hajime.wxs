@@ -16,11 +16,12 @@
     <!-- 上書きのときに，TSF の DLL を読み込んでいるアプリ(ほぼすべてのアプリ)を閉じさせない．
          古い DLL は読み込まれたまま残り，次の再起動で消える(下の TSFVERSIONFOLDER の説明) -->
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
-    <!-- 利用者に尋ねずに入れるとき(msiexec /qn と /passive．Microsoft Store・winget・配布の道具)は，入れ終わっても PC を再起動しない．
-         下の ScheduleReboot は，ふつうの画面のときは再起動を尋ねるが，画面の無いとき(UILevel = 2)と，再起動の問いを省く指定のとき
-         (REBOOTPROMPT)は，尋ねずに再起動してしまう．REBOOT=ReallySuppress にすると再起動せず，終了コード 3010(再起動が要る)を返すので，
-         呼んだ側が利用者に伝えられる．呼んだ側が REBOOT を決めているとき(/norestart・/forcerestart)は，その指定のままにする -->
-    <SetProperty Id="REBOOT" Value="ReallySuppress" Sequence="execute" Before="CostInitialize" Condition="(UILevel = 2 OR REBOOTPROMPT) AND NOT REBOOT" />
+    <!-- 画面を出さないか，進み具合だけを出して入れるとき(msiexec /qn と /passive．アプリの「更新を確認」・Microsoft Store・winget・配布の道具)は，
+         入れ終わっても PC を再起動しない．下の ScheduleReboot は，ふつうの画面のとき(UILevel = 5)は再起動を尋ねるが，それより少ない画面では，
+         尋ねずに，保存していない書類があっても再起動してしまう(/passive は，/promptrestart を付けても尋ねない．2026-12-23 に確かめた)．
+         REBOOT=ReallySuppress にすると再起動せず，終了コード 3010(再起動が要る)を返すので，呼んだ側が利用者に伝えられる．
+         呼んだ側が REBOOT を決めているとき(/norestart・/forcerestart)は，その指定のままにする -->
+    <SetProperty Id="REBOOT" Value="ReallySuppress" Sequence="execute" Before="CostInitialize" Condition="(UILevel &lt; 5 OR REBOOTPROMPT) AND NOT REBOOT" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Hajime">
@@ -151,6 +152,9 @@
     <CustomAction Id="RetireOldVersions" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s /n /i:SetAsideOldVersions &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
     <CustomAction Id="RemoveOldVersions" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s /n /i:RemoveOldVersions &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
     <CustomAction Id="RemoveOldVersionsOnRemove" Directory="INSTALLFOLDER" ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s /n /i:RemoveOldVersions &quot;[TSFVERSIONFOLDER]hajime_tsf.dll&quot;" Execute="deferred" Impersonate="no" Return="ignore" />
+    <!-- アプリの「更新を確認」から入れたとき(取ってきた .msi の場所で分かる．v0.4.4 からの版は，どれも同じ場所に取る)は，入れ終えてから
+         設定の画面のアプリが，再起動するかを尋ねる -->
+    <CustomAction Id="AskRestart" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]hajime-settings.exe&quot; --updated" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
     <CustomAction Id="StartEngine" Directory="INSTALLFOLDER" ExeCommand="&quot;[APPVERSIONFOLDER]hajime-engine.exe&quot;" Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
 
     <InstallExecuteSequence>
@@ -187,10 +191,11 @@
       <Custom Action="RemoveOldVersionsOnRemove" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <!-- 初めて入れたときに起動する．上書きではもう動いているので，あとから起動したほうはすぐに終わる -->
       <Custom Action="StartEngine" After="InstallFinalize" Condition="NOT REMOVE" />
-      <!-- 入れたあと(初めて入れたときも上書きのときも)，Windows Installer の標準の確認で再起動を求める．
+      <!-- 入れたあと(初めて入れたときも上書きのときも)，再起動を求める(ふつうの画面では Windows Installer の標準の確認，アプリからの更新では AskRestart)．
            起動中のアプリには新しい文字入力のサービスが読み込まれないので，再起動してから使う -->
       <Custom Action="RestoreProfile" After="StartEngine" Condition="NOT REMOVE" />
-      <ScheduleReboot After="RestoreProfile" Condition="NOT REMOVE" />
+      <Custom Action="AskRestart" After="RestoreProfile" Condition="NOT REMOVE AND UILevel &lt; 5 AND OriginalDatabase ~&gt;&lt; &quot;\haji.men\IME\updates\&quot;" />
+      <ScheduleReboot After="AskRestart" Condition="NOT REMOVE" />
     </InstallExecuteSequence>
   </Package>
 </Wix>
