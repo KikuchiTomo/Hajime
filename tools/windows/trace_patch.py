@@ -41,3 +41,16 @@ for name in ['ensure_session', 'keep_holding', 'hold_key', 'release_held', 'send
     s = re.sub(r'(\n    fn ' + name + r'\((?:[^{;]*)\{\n)', lambda m: m[1] + f'        ipc::client::trace("{name}");\n', s)
 s = s.replace('            Outcome::Unavailable => return,\n        };\n        if let ResponseBody::SessionOpened', '            Outcome::Unavailable => {\n                ipc::client::trace("OPEN unavailable");\n                return;\n            }\n        };\n        ipc::client::trace("OPEN reply");\n        if let ResponseBody::SessionOpened')
 open(p, 'w', encoding='utf-8').write(s)
+
+p = root + '/apps/windows/crates/ipc/src/liveness.rs'
+s = open(p, encoding='utf-8').read()
+a = 'Outcome::Reply(ResponseBody::Progress { value }) => self.clock.answered(value),'
+assert s.count(a) == 1
+s = s.replace(a, """Outcome::Reply(ResponseBody::Progress { value }) => {
+                    crate::client::trace(&format!("LIVE {value} quiet {}", self.clock.quiet.as_millis()));
+                    self.clock.answered(value)
+                }""")
+a = '        self.quiet >= STALL\n'
+assert s.count(a) == 1
+s = s.replace(a, '        if self.quiet >= STALL {\n            crate::client::trace("LIVE stalled");\n        }\n' + a)
+open(p, 'w', encoding='utf-8').write(s)

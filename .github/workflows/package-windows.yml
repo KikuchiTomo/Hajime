@@ -18,13 +18,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: p-scenes, package: "51220682006", warm: "1", cases: "0:move-text:5 0:move-password:5 0:move-scope:5 0:move-open-text:5 0:move-open-password:5 0:move-open-scope:5 0:move-tab-text:5 0:move-tab-password:5 0:move-tab-scope:5" }
-          - { part: p-edge1, package: "51220682006", cases: "1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1" }
-          - { part: p-stay, package: "51220682006", cases: "0:stay-wpf-30:1 0:stay-note-30:1" }
-          - { part: p-quarter, package: "51220682006", cases: "0.25:slow:12" }
-          - { part: p-zero, package: "51220682006", warm: "1", cases: "0:edge-30:5" }
-          - { part: q-quarter, package: "51197983046", cases: "0.25:slow:12" }
-          - { part: q-zero, package: "51197983046", warm: "1", cases: "0:edge-30:5" }
+          - { part: t-new1, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0.25:slow:14" }
+          - { part: t-new2, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0.25:slow:14" }
+          - { part: t-new3, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0.25:slow:14" }
+          - { part: t-old1, package: "51197983046", dll: 3385f265f2a0ddb4ddc6a4fb93bc790a7a0b17a0, count: "1", cases: "0.25:slow:14" }
+          - { part: t-old2, package: "51197983046", dll: 3385f265f2a0ddb4ddc6a4fb93bc790a7a0b17a0, count: "1", cases: "0.25:slow:14" }
+          - { part: t-old3, package: "51197983046", dll: 3385f265f2a0ddb4ddc6a4fb93bc790a7a0b17a0, count: "1", cases: "0.25:slow:14" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -115,6 +114,7 @@ jobs:
                 $trace = Get-Content $env:HAJIME_TRACE
                 Write-Host "エンジンに送ったキー ふつう $(@($trace -match 'KEY plain').Count) 秘密 $(@($trace -match 'KEY secure').Count)"
                 Write-Host "打ち直した回数 $(@($trace -match 'REPLAY').Count)，番号で見分けた回数 $(@($trace -match 'MARK').Count)"
+                Write-Host "生きているか $(@($trace -match 'LIVE stalled').Count) 回の打ち切り，つなぎ直し $(@($trace -match ' recover$').Count)，セッションを忘れた $(@($trace -match 'forget_session').Count)，進みの答え: $((($trace -match 'LIVE \d') -replace '^\d+ LIVE ','') -join '，')"
                 Write-Host "欄が移るまで: $((($trace -match 'SETTLE') -replace '^\d+ ','') -join '，')"
                 if (@($lines -match 'a=kyouhaii').Count -ge 2) {
                   Write-Host "#### つながらない回 $((Get-Date).ToString('HH:mm:ss'))"; $trace | Select-Object -First 200 | ForEach-Object { Write-Host "    . $_" }
