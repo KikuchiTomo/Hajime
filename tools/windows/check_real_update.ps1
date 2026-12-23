@@ -4,7 +4,7 @@
 #   - DLL の登録のあと・エンジンの切り替えのあと・古い版を消したあとで失敗したとき，前の版のまま打てるか
 #   - 前の版の DLL が無くなった PC(-Broken)でも，上書きで打てるようになり，新しい版の DLL が無くなっても削除できるか
 #   - ふつうに打って確定できるか(-Typing．check_wpf_clear.ps1)
-param([Parameter(Mandatory = $true)][string]$Base, [Parameter(Mandatory = $true)][string]$Next, [int]$Count = 15, [string]$Place = 'Switched', [Parameter(Mandatory = $true)][string]$Work)
+param([Parameter(Mandatory = $true)][string]$Base, [Parameter(Mandatory = $true)][string]$Next, [switch]$Broken, [switch]$Typing, [Parameter(Mandatory = $true)][string]$Work)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 New-Item -ItemType Directory -Force $Work | Out-Null
@@ -133,25 +133,10 @@ function Invoke-Typing([string]$Msi, [string]$Name) {
     $process.ExitCode
 }
 
+$failing = [ordered]@{}
+if (-not $Broken) { foreach ($place in 'Registered', 'Switched', 'Removed') { $failing[$place] = New-FailingMsi $Next $place } }
 
-# 起きたプロセスと終わったプロセスを，終わりの値と一緒に覚える
-$events = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new())
-$names = "ProcessName='hajime-engine.exe' OR ProcessName='hajime-engine-host.exe' OR ProcessName='taskkill.exe'"
-$null = Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStartTrace WHERE $names" -SourceIdentifier started
-$null = Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStopTrace WHERE ProcessName LIKE 'hajime-engin%' OR ProcessName LIKE 'taskkill%'" -SourceIdentifier stopped
-function Show-Events([datetime]$Since) {
-    Start-Sleep -Milliseconds 700
-    Get-Event | Where-Object { $_.SourceIdentifier -in 'started', 'stopped' } | ForEach-Object {
-        $new = $_.SourceEventArgs.NewEvent
-        $at = [datetime]::FromFileTime([long]$new.TIME_CREATED)
-        if ($at -ge $Since) { [pscustomobject]@{ At = $at; Text = "$($at.ToString('HH:mm:ss.fff')) $($new.ProcessName) $($new.ProcessID) $(if ($_.SourceIdentifier -eq 'started') { '始まり' } else { "終わり 値 $($new.ExitStatus)" })" } }
-    } | Sort-Object At | ForEach-Object { Write-Host "        $($_.Text)" }
-    Get-Event | Remove-Event -ErrorAction SilentlyContinue
-}
-function Get-Pipes { @([IO.Directory]::GetFiles('\\.\pipe\') | Where-Object { $_ -match 'hajime|haji' } | ForEach-Object { $_ -replace '^\\\\\.\\pipe\\', '' }) }
-function Stop-Engine { Get-Process -Name ($engines + 'hajime-candidate-ui' + 'hajime-candidates') -ErrorAction SilentlyContinue | Stop-Process -Force }
-
-$failing = New-FailingMsi $Next $Place
+# 前の版を入れて，打てるようにする
 $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$Base`"", '/qn', '/norestart' -PassThru -Wait
 if ($process.ExitCode -notin 0, 3010) { throw "前の版が入りません ($($process.ExitCode))" }
 @"
@@ -162,41 +147,102 @@ Set-WinUserLanguageList `$list -Force
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Work\language.ps1" | Out-Host
 Start-Sleep 20
 if (-not (Wait-Typing '前の版を入れて')) { throw '前の版で打てません' }
-$before = Get-Engine
-Write-Host "前の版のエンジン: $before"
-Write-Host "パイプ: $(Get-Pipes)"
+$before = Get-State; $before | Format-List | Out-Host
 
-# (2) 切り替えたすぐあとの失敗を，打ちながらくり返す
-$lost = 0
-foreach ($attempt in 1..$Count) {
-    $stop = Join-Path $Work "loop-$attempt.stop"; $output = Join-Path $Work "loop-$attempt.typing.txt"
-    if (-not (Get-Engine)) { Start-Process $before; Start-Sleep 4 }
-    $app = Start-Process $program -ArgumentList 'stream', "`"$stop`"" -RedirectStandardOutput $output -NoNewWindow -PassThru
-    Start-Sleep 8
-    Get-Event | Remove-Event -ErrorAction SilentlyContinue
-    $since = Get-Date
-    $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$failing`"", '/qn', '/norestart', '/l*v', "`"$Work\loop-$attempt.log`"" -PassThru
-    $null = $process.Handle; $process.WaitForExit()
-    Start-Sleep 5
-    $now = Get-Engine
-    Set-Content $stop 1; if (-not $app.WaitForExit(20000)) { Stop-Process $app -Force }
+$null = Show-Dictionary '更新の前'
+$learned = Invoke-App 'learn', 'kisha'
+$word = $learned['選んだ候補']
+Check ($word -and $word -ne $learned['1 回目の候補']) "学習させた($($learned['1 回目の候補']) → $word)"
+$seen = (Invoke-App 'first', 'kisha')['候補']
+Write-Host "上書きの前の 1 番目の候補: $seen"
+
+if ($Broken) {
+    # 前の版の DLL が無く，登録の先も無い DLL になった状態にする(前の版のインストーラーが途中で失敗した形)
+    foreach ($path in $before.Dll64, $before.Dll32) {
+        try { Remove-Item $path -Force } catch { Rename-Item $path "$([IO.Path]::GetFileName($path)).gone"; Write-Host "読み込まれていて消せないので名前を変えた: $path" }
+    }
     $class = 'CLSID\{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}\InprocServer32'
-    $dlls = @((Get-Item "HKLM:\Software\Classes\$class").GetValue(''), (Get-Item "HKLM:\Software\Classes\WOW6432Node\$class").GetValue(''))
-    $typed = ''
-    # 公開中の v0.4.4 は，つながる前に打った頭の 1 字が英字のまま残ることがあるので，1 度だけ打ち直す
-    if ($now) { foreach ($try in 1, 2) { $typed = (Invoke-App 'kana')['確定した']; if ($typed -match '今日') { break } } }
-    $good = $now -eq $before -and $typed -match '今日' -and @($dlls | Where-Object { $_ -like '*\tsf\0.4.4\*' -and (Test-Path $_) }).Count -eq 2
-    Write-Host "$(if ($good) { 'ok' } else { 'だめ' }): $attempt 回目 終了コード $($process.ExitCode)，5 秒後のエンジン [$now]，打てるか [$typed]，パイプ [$(Get-Pipes)]"
-    Show-Events $since
-    if (-not $good) {
-        $lost++
-        Start-Sleep 20
-        Write-Host "    さらに 20 秒後のエンジン [$(Get-Engine)]"
-        # サインインし直したときと同じく，登録の値を始める
-        $run = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').Hajime
-        Start-Process cmd.exe -ArgumentList '/c', "start `"`" $run" -WindowStyle Hidden; Start-Sleep 4
-        Write-Host "    登録の値を始めたあとのエンジン [$(Get-Engine)]，打てるか $((Invoke-App 'kana')['確定した'])"
+    Set-Item "HKLM:\Software\Classes\$class" "$install\tsf\0.9.99\hajime_tsf.dll"
+    Set-Item "HKLM:\Software\Classes\WOW6432Node\$class" "$install\tsf\0.9.99\x86\hajime_tsf.dll"
+    $text = (Invoke-App 'kana')['確定した']
+    Write-Host "壊れた状態で，新しく開いたアプリに打った結果: [$text]"
+    Check ($text -notmatch '今日') '壊れた状態では打てない(壊せている)'
+} else {
+    foreach ($place in 'Registered', 'Switched', 'Removed') {
+        $code = Invoke-Typing $failing[$place] "fail-$place"
+        Check ($tail -match '今日') "$place で失敗のあと，同じアプリで打ち続けられた(最後に打ったもの: $tail)"
+        Check ($code -eq 1603) "$place で失敗した ($code)"
+        $after = Get-State; $after | Format-List | Out-Host
+        foreach ($name in 'Engine', 'Dll64', 'Dll32', 'Run') { Check ($after.$name -eq $before.$name) "$place で失敗のあと，$name が前の版に戻った" }
+        foreach ($path in $before.Dll64, $before.Dll32) { Check ($path -and (Test-Path $path)) "前の版の DLL がある ($path)" }
+        Check (Wait-Typing "$place で失敗のあと") "$place で失敗のあと，新しく開いたアプリで打てる"
+        Check ((Invoke-App 'first', 'kisha')['候補'] -in $seen, $word) "$place で失敗のあとの 1 番目の候補が，上書きの前と同じか，学習したもの"
     }
 }
-Write-Host "結果 loop ${Place}: $Count 回のうち，前の版のエンジンに戻らなかった $lost"
-if ($lost) { throw "戻らなかった回が $lost あります" }
+
+if ($Broken) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$Next`"", '/qn', '/norestart', '/l*v', "`"$Work\update.log`"" -PassThru
+    $null = $process.Handle
+    if (-not $process.WaitForExit(900000)) {
+        Get-CimInstance Win32_Process -Filter "Name='rundll32.exe' OR Name='regsvr32.exe' OR Name='msiexec.exe'" | ForEach-Object { Write-Host "    $($_.Name): $($_.CommandLine)" }
+        throw 'だめ: 壊れた版からの上書きが終わらない'
+    }
+    $code = $process.ExitCode
+    Write-Host "壊れた版からの上書き: $([int]$clock.Elapsed.TotalSeconds) 秒"
+    Start-Sleep 5
+} else { $code = Invoke-Typing $Next 'update' }
+if (-not $Broken) { Check ($tail -match '今日') "上書きのあと，同じアプリで打ち続けられた(最後に打ったもの: $tail)" }
+Check ($code -in 0, 3010) "上書きできた ($code)"
+$after = Get-State; $after | Format-List | Out-Host
+$versions = @(Get-ChildItem "$install\app" -Directory -ErrorAction SilentlyContinue)
+Check ($versions.Count -eq 1 -and $after.Engine -eq "$($versions[0].FullName)\hajime-engine.exe" -and $after.Engine -ne $before.Engine) "新しいエンジンだけが動いていて，app には新しい版だけがある ($($versions.Name -join ' '))"
+$dictionaries = @(Show-Dictionary '更新のあと')
+$old = @($dictionaries | ForEach-Object { Get-ChildItem $_.FullName -Recurse -File -Force } | Where-Object Extension -match '^\.(louds|loudschars2|loudstxt3)$')
+Check (-not (Test-Path "$install\Dictionary") -and $dictionaries.Count -eq 1 -and $old.Count -eq 0) "古い辞書は残っていない(辞書のフォルダー $($dictionaries.Count) つ，古い形のファイル $($old.Count) 個)"
+Check ($dictionaries.Count -eq 1 -and (Get-ChildItem $dictionaries[0].FullName -Recurse -Filter dictionary.pack)) '新しい形の辞書がある'
+foreach ($path in $after.Dll64, $after.Dll32) { Check ($path -and $path -ne $before.Dll64 -and $path -ne $before.Dll32 -and (Test-Path $path)) "新しい DLL が登録されている ($path)" }
+Check (Wait-Typing '上書きのあと') '上書きのあと，新しく開いたアプリで打てる'
+Check ((Invoke-App 'first', 'kisha')['候補'] -eq $word) '上書きのあとも学習が残っている'
+foreach ($folder in 'app', 'tsf', 'data') { Write-Host "${folder}: $(@(Get-ChildItem "$install\$folder" -Force -ErrorAction SilentlyContinue).Name -join ' ')" }
+
+if ($Typing) {
+    $results = & (Join-Path $PSScriptRoot 'check_wpf_clear.ps1') -Work "$Work\typing" -Count 5
+    foreach ($item in $results) { Check ($item.Crashed + $item.Returned + $item.Untested -eq 0) "打つ試験 $($item.Mode): 落ちた $($item.Crashed)，期待と違う $($item.Returned)，数えない $($item.Untested)" }
+    Check (@($results).Count -eq 5) "打つ試験を 5 種類とも流した ($(@($results).Count))"
+}
+
+# 学習した直後に，頼んで終わらせる
+$engine = $after.Engine
+$learned = Invoke-App 'learn', 'kouen'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$stopped = Start-Process $engine -ArgumentList '--stop-running' -PassThru -Wait
+Check ($stopped.ExitCode -eq 0) "--stop-running は 0 で終わった ($($stopped.ExitCode)，$($clock.ElapsedMilliseconds) ミリ秒)"
+$again = Start-Process $engine -ArgumentList '--stop-running' -PassThru -Wait
+Write-Host "続けて頼んだときの --stop-running: $($again.ExitCode)(動いていなければ 2．打つアプリが無いので起動し直されていないはず)"
+if (-not (Get-Engine)) { Start-Process $engine }
+$null = Wait-Typing '頼んで終わらせたあと'
+Check ((Invoke-App 'first', 'kouen')['候補'] -eq $learned['選んだ候補']) "--stop-running の直前の学習が残っている ($($learned['1 回目の候補']) → $($learned['選んだ候補']))"
+
+if ($Broken) {
+    foreach ($path in $after.Dll64, $after.Dll32) { try { Remove-Item $path -Force } catch { Rename-Item $path "$([IO.Path]::GetFileName($path)).gone" } }
+    Write-Host '新しい版の DLL を無くしてから削除する'
+}
+$process = Start-Process msiexec.exe -ArgumentList '/x', "`"$Next`"", '/qn', '/norestart', '/l*v', "`"$Work\uninstall.log`"" -PassThru
+$null = $process.Handle
+if (-not $process.WaitForExit(300000)) {
+    Get-CimInstance Win32_Process -Filter "Name='rundll32.exe' OR Name='regsvr32.exe' OR Name='msiexec.exe'" | ForEach-Object { Write-Host "    $($_.Name): $($_.CommandLine)" }
+    throw 'だめ: 削除が終わらない'
+}
+Check ($process.ExitCode -in 0, 3010) "削除した ($($process.ExitCode))"
+Check (-not (Get-Engine)) '削除のあと，エンジンは止まっている'
+$left = @(Get-ChildItem $install -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$install\tsf\.old\*" -and $_.Name -notlike '*.gone' })
+# 読み込まれていて消せず，Windows Installer が再起動で消すよう登録したものは，分けて書く
+$pending = @((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -ErrorAction SilentlyContinue).PendingFileRenameOperations)
+$pending | Where-Object { $_ -like '*Hajime*' } | ForEach-Object { Write-Host "    再起動での処理の登録: $_" }
+$later = @($left | Where-Object { $file = $_.FullName; $pending | Where-Object { "$_".EndsWith($file.Substring(2), [StringComparison]::OrdinalIgnoreCase) } })
+if ($later) { Write-Host "再起動で消える: $($later.FullName -join ', ')" }
+$left = @($left | Where-Object { $_ -notin $later })
+Check ($left.Count -eq 0) "ファイルは残っていない ($($left.FullName -join ', '))"
+if ($bad) { throw "だめ $($bad.Count) 件: $($bad -join '，')" }
+Write-Host 'ok: 本物の上書きの確かめを終えました'

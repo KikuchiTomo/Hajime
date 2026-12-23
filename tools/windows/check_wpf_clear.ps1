@@ -12,10 +12,10 @@ $framework = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319"
 if ($LASTEXITCODE -ne 0) { throw 'wpf_clear.cs を組み立てられませんでした' }
 
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-function Invoke-Case([string]$Name) {
-    $lines = @(& $program $Name)
+function Invoke-Case([string]$Name, [string]$Argument) {
+    $lines = @(& $program $Name $Argument)
     $code = $LASTEXITCODE
-    Write-Host "--- $Name 終了コード 0x$('{0:X8}' -f $code)"
+    Write-Host "--- $Name $Argument 終了コード 0x$('{0:X8}' -f $code)"
     $lines | ForEach-Object { Write-Host "    $_" }
     $steps = @{}
     foreach ($line in $lines) { $parts = $line -split "`t", 2; $steps[$parts[0]] = $parts[1] }
@@ -42,6 +42,33 @@ if ('normal' -in $Mode) {
     }
     Write-Host "結果 normal: $Count 回のうち，落ちた $crashed，組み立てが途中で終わったか確定の文字が違う $broken，待つあいだの変化 $($changes -join ' ')"
     [pscustomobject]@{ Mode = 'normal'; Crashed = $crashed; Returned = $broken; Untested = 0 }
+}
+
+# エンジンが止まっても，出ていた文と，そのあと打った字が失われないこと．Enter がアプリの改行にならないこと
+foreach ($current in 'stall', 'stallenter' | Where-Object { $_ -in $Mode }) {
+    $crashed = 0; $lost = 0
+    foreach ($attempt in 1..$Count) {
+        $case = Invoke-Case $current
+        if (-not $case.Finished) { $crashed++; continue }
+        $before = $case.Steps['打った']; $final = $case.Steps['確定した']
+        $good = if ($current -eq 'stall') { $before -and $final.StartsWith($before) -and $final -match '(だ|da|ｄａ)$' } else { $final -and $final -notmatch '\\[rn]' }
+        if (-not $good) { $lost++ }
+    }
+    Write-Host "結果 ${current}: $Count 回のうち，落ちた $crashed，文字が失われたか余分な改行が入った $lost"
+    [pscustomobject]@{ Mode = $current; Crashed = $crashed; Returned = $lost; Untested = 0 }
+}
+
+# つながって溜めたキーを送った直後に，もう一度エンジンが落ちても，同じ文字が 2 度入らず，失われもしないこと．
+# 落とす瞬間は決められないので，起動からの時間を少しずつ変えて試す
+if ('twice' -in $Mode) {
+    $crashed = 0; $wrong = 0; $delays = @(300, 350) + @(0..24 | ForEach-Object { 380 + $_ * 10 }) + @(700, 900)
+    foreach ($delay in $delays) {
+        $case = Invoke-Case 'twice' $delay
+        if (-not $case.Finished) { $crashed++; continue }
+        if ($case.Steps['確定した'] -notmatch '^(今日は|きょうは|kyouha)$') { $wrong++; Write-Host "    だめ: $delay ミリ秒で [$($case.Steps['確定した'])]" }
+    }
+    Write-Host "結果 twice: $($delays.Count) 回のうち，落ちた $crashed，文字が失われたか重なった $wrong"
+    [pscustomobject]@{ Mode = 'twice'; Crashed = $crashed; Returned = $wrong; Untested = 0 }
 }
 
 # 窓を開いてすぐ・エンジンが起動し直してすぐに打った文に，英字が残らないこと
