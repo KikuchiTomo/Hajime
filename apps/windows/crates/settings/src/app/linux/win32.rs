@@ -549,6 +549,11 @@ pub fn to_client(window: HWND, x: i32, y: i32) -> (i32, i32) {
     (x - left, y - top)
 }
 
+/// 枠を含むウィンドウの大きさは，出す前には分からない．置き場所はウィンドウマネージャーが決める(Wayland では選べない)
+pub fn outer_size(_window: HWND) -> Option<(i32, i32)> {
+    None
+}
+
 /// ウィンドウのある画面の作業領域(左・上・右・下)
 pub fn work_area(window: HWND) -> (i32, i32, i32, i32) {
     with_top(window, |top| top.window.work_area())

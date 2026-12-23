@@ -318,6 +318,14 @@ pub fn to_client(window: HWND, x: i32, y: i32) -> (i32, i32) {
     (point.x, point.y)
 }
 
+/// 枠とタイトルバーを含む，ウィンドウの大きさ
+pub fn outer_size(window: HWND) -> Option<(i32, i32)> {
+    let mut rect = RECT::default();
+    // SAFETY: rect はこの関数の中の値
+    unsafe { GetWindowRect(window, &mut rect) }.ok()?;
+    Some((rect.right - rect.left, rect.bottom - rect.top))
+}
+
 /// ウィンドウのある画面の作業領域(左・上・右・下)
 pub fn work_area(window: HWND) -> (i32, i32, i32, i32) {
     let mut info = MONITORINFO {
