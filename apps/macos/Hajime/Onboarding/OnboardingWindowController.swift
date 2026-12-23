@@ -114,9 +114,23 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let isHandled = MainActor.assumeIsolated {
                 guard let self, let model = self.model, event.window === self.window else { return false }
+                // Tab で移ったあと，見本の中にいれば，その先のボタンまで進める
+                if event.specialKey == .tab || event.specialKey == .backTab {
+                    let goesBack = event.modifierFlags.contains(.shift)
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self.leaveSample(goesBack: goesBack) } }
+                }
                 return model.handle(event)
             }
             return isHandled ? nil : event
+        }
+    }
+
+    /// 見本の中の部品は見せるだけなので，キーボードの選択が見本の中にあれば，見本を出るまで次へ(goesBack なら前へ)進める
+    private func leaveSample(goesBack: Bool) {
+        guard let window else { return }
+        var passed: Set<ObjectIdentifier> = []
+        while let view = window.firstResponder as? NSView, view !== window.contentView, ScaledHost.isSample(view), passed.insert(ObjectIdentifier(view)).inserted {
+            if goesBack { window.selectPreviousKeyView(nil) } else { window.selectNextKeyView(nil) }
         }
     }
 

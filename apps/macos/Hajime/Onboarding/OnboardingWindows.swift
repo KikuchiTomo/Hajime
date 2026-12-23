@@ -153,18 +153,18 @@ final class ScaledHost: NSView {
         return NSSize(width: (natural.width * scale).rounded(), height: (natural.height * scale).rounded())
     }
 
+    /// 見本なので，押しても何も起こさない
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// view が見本の中の部品か，見本を入れる器か
+    static func isSample(_ view: NSView) -> Bool {
+        func holds(_ view: NSView) -> Bool { view is ScaledHost || view.subviews.contains(where: holds) }
+        return sequence(first: view, next: \.superview).contains { $0 is ScaledHost } || holds(view)
+    }
+
     override func layout() {
         super.layout()
         bounds = NSRect(origin: .zero, size: natural)
-        Self.refuseFocus(in: self)
-    }
-
-    /// 見本の中の部品は，キーボードの選択を受けない(Tab で，ウィザードのボタンの前に見本の中へ移らないように)
-    private static func refuseFocus(in view: NSView) {
-        for child in view.subviews {
-            (child as? NSControl)?.refusesFirstResponder = true
-            refuseFocus(in: child)
-        }
     }
 }
 
