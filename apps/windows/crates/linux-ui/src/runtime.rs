@@ -37,8 +37,18 @@ type Delayed = Box<dyn FnOnce()>;
 
 /// milliseconds のあとに，action を UI のスレッドで 1 度呼ぶ．UI のスレッドから呼ぶ
 pub fn after(milliseconds: u32, action: impl FnOnce() + 'static) {
+    schedule(milliseconds, sys::G_PRIORITY_DEFAULT, action);
+}
+
+/// after と同じだが，GTK がウィンドウを並べて画面に出す処理(優先度 110 と 120)に先を譲る．続けて描くときに使う．
+/// 描くのに 1 フレームより長くかかる PC でも，描いたものが画面に出る
+pub fn after_presenting(milliseconds: u32, action: impl FnOnce() + 'static) {
+    schedule(milliseconds, sys::G_PRIORITY_DEFAULT_IDLE, action);
+}
+
+fn schedule(milliseconds: u32, priority: std::ffi::c_int, action: impl FnOnce() + 'static) {
     unsafe extern "C" fn run(data: sys::gpointer) -> sys::gboolean {
-        // SAFETY: data は after が渡した Cell<Option<Delayed>>．時計が生きているあいだ有効
+        // SAFETY: data は schedule が渡した Cell<Option<Delayed>>．時計が生きているあいだ有効
         let slot = unsafe { &*(data as *const Cell<Option<Delayed>>) };
         if let Some(action) = slot.take() {
             guarded(action);
@@ -46,14 +56,14 @@ pub fn after(milliseconds: u32, action: impl FnOnce() + 'static) {
         0
     }
     unsafe extern "C" fn free(data: sys::gpointer) {
-        // SAFETY: data は after が Box::into_raw で渡したもの．GLib が時計を消すときに 1 度だけ呼ぶ
+        // SAFETY: data は schedule が Box::into_raw で渡したもの．GLib が時計を消すときに 1 度だけ呼ぶ
         drop(unsafe { Box::from_raw(data as *mut Cell<Option<Delayed>>) });
     }
     let slot: Box<Cell<Option<Delayed>>> = Box::new(Cell::new(Some(Box::new(action))));
     // SAFETY: UI のスレッドで呼ぶ(action は Send でなくてよい)．data は free で解放する
     unsafe {
         sys::g_timeout_add_full(
-            sys::G_PRIORITY_DEFAULT,
+            priority,
             milliseconds,
             run,
             Box::into_raw(slot).cast(),
