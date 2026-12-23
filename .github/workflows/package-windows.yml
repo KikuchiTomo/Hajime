@@ -52,6 +52,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -65,6 +66,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -78,6 +80,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -91,6 +94,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -104,6 +108,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -117,6 +122,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -130,6 +136,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -143,6 +150,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -156,6 +164,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -169,6 +178,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -182,6 +192,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -195,6 +206,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -208,6 +220,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -221,6 +234,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -234,6 +248,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -247,6 +262,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -260,6 +276,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -273,6 +290,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -286,6 +304,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -299,6 +318,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -312,6 +332,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -325,6 +346,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -338,6 +360,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -351,6 +374,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -364,6 +388,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -377,6 +402,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -390,6 +416,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -403,6 +430,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -416,6 +444,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -429,6 +458,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -442,6 +472,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -455,6 +486,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -468,6 +500,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -481,6 +514,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -494,6 +528,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -507,6 +542,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -520,6 +556,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -533,6 +570,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -546,6 +584,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -559,6 +598,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -572,6 +612,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -585,6 +626,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -598,6 +640,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -611,6 +654,7 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
@@ -624,3 +668,4 @@ jobs:
           compression-level: 1
           path: |
             ${{ runner.temp }}\work\*.log
+            ${{ runner.temp }}\work\restart-question.png

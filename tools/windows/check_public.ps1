@@ -151,7 +151,13 @@ while ($clock.Elapsed.TotalMinutes -lt 25 -and -not $failure) {
             else { $failure = $dialog.Text; $null = [Dialogs]::Press($dialog.Window, 7); $null = [Dialogs]::Press($dialog.Window, 2) }
         } elseif ($dialog.Buttons -match '(^| )7:') {
             # 再起動の問い．試験の機械は再起動できないので「いいえ」
-            Write-Host '    再起動の問いに「いいえ」を押す'; $null = [Dialogs]::Press($dialog.Window, 7)
+            # 問いが出たまま 40 秒置いて様子を残し，それから押す(押したあとに機械が止まるなら，押したことが原因と分かる)
+            Write-Host '    再起動の問いが出た．40 秒待つ'; Save-Screen 'restart-question'
+            $Work | Out-Null; Set-Content "$Work\question.log" "$(Get-Date -Format HH:mm:ss) [$($dialog.Title)] $($dialog.Text) / $($dialog.Buttons)"
+            Start-Sleep 40
+            Add-Content "$Work\question.log" "$(Get-Date -Format HH:mm:ss) いいえを押す"; Write-Host '    「いいえ」を押す'
+            Start-Sleep 12
+            $null = [Dialogs]::Press($dialog.Window, 7); Add-Content "$Work\question.log" "$(Get-Date -Format HH:mm:ss) 押した"
         }
     }
     $running = @(Get-CimInstance Win32_Process -Filter "Name='msiexec.exe'" | Where-Object { $_.CommandLine -match '/passive' })
