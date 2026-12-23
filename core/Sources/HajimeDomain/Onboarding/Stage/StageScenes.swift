@@ -115,6 +115,8 @@ extension StageTheatre {
     /// テーマ: 縦の帯が扉のように開き，開いた所に，そのテーマの本物のツリー表示が出る
     private func paintSlats(_ canvas: any StageCanvas, _ facts: StageFacts, _ elapsed: Double) {
         let opened = StageEasing(0.2, 1.12, 0.3, 1)(clamped((now - flipped) / 750))
+        // 下からせり上がるあいだ，足元のボタンと重ならないように，ボタンの上までで切る
+        canvas.pushClip(StageRect(0, 0, Self.window.width, 494))
         for (index, name) in facts.themeNames.enumerated().prefix(StageTokens.themes.count) where index != facts.theme {
             let rise = (1 - StageEasing(0.16, 1.15, 0.3, 1)(clamped((elapsed - 60 - Double(index) * 45) / 900))) * 420 - (facts.hoveredTheme == index ? 8 : 0)
             // 帯は，前に開いていた所から寄ってくる
@@ -125,6 +127,7 @@ extension StageTheatre {
             let last = StageTokens.themes[index][3], isPale = last.red * 0.3 + last.green * 0.59 + last.blue * 0.11 > 0.62
             paintVertical(canvas, name, center: place.midX, bottom: place.maxY - 16, size: 15, isPale ? StageTokens.ink : StageTokens.white)
         }
+        canvas.popClip()
         guard let look = facts.look else { return }
         let scale = 1.08, pen = StagePen(canvas: canvas, x: slot + 12, y: 118, scale: scale)
         pen.window(tree.width.value, tree.height.value, look)

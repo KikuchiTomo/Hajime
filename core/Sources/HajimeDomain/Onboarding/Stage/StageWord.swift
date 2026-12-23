@@ -204,7 +204,19 @@ struct StageWord {
         // 縁が通る目では，入っている割合から縁の場所を細かく決める
         func start(_ share: Double) -> Float { share <= 0.001 ? 1e6 : Float(max(0.5 - share, 0) * max(0.5 - share, 0)) }
         let outer = spread(covered.map(start)), inner = spread(covered.map { start(1 - $0) })
-        return outer.indices.map { min(outer[$0].squareRoot(), reach) - min(inner[$0].squareRoot(), reach) }
+        return smooth(outer.indices.map { min(outer[$0].squareRoot(), reach) - min(inner[$0].squareRoot(), reach) })
+    }
+
+    /// 隣の目とならす(1・2・1 の重みで，横と縦に 1 回ずつ)．縁が通る目から数えた距離のわずかなずれが，形を変えるあいだに，縁の細かい凹凸になるのを防ぐ．
+    /// 距離はなだらかに変わる値なので，縁の場所はほとんど動かない
+    private static func smooth(_ values: [Float]) -> [Float] {
+        var across = values
+        for row in 0..<rows {
+            for at in (row * columns + 1)..<((row + 1) * columns - 1) { across[at] = (values[at - 1] + values[at] * 2 + values[at + 1]) / 4 }
+        }
+        var made = across
+        for at in columns..<(columns * (rows - 1)) { made[at] = (across[at - columns] + across[at] * 2 + across[at + columns]) / 4 }
+        return made
     }
 
     /// 始めの値(縁までの距離の 2 乗)から，どの格子からも，いちばん近い縁までの距離の 2 乗を求める(縦と横に 1 回ずつ，放物線の下側をたどる)
