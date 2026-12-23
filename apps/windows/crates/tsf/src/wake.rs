@@ -8,9 +8,16 @@
 
 use std::time::Instant;
 
-/// 次に鳴らす時刻．set は今掛けている時刻，wanted は新しく頼まれた時刻(None なら止める)，is_pending は待っているものがあるか
-pub fn next(set: Option<Instant>, wanted: Option<Instant>, is_pending: bool) -> Option<Instant> {
-    match (set, wanted) {
+/// 次に鳴らす時刻．set は今掛けている時刻，wanted は新しく頼まれた時刻(None なら止める)，is_pending は待っているものがあるか．
+///
+/// 過ぎた時刻が掛かったままなら，今すぐ鳴らす時刻に改める(OS の時計が失われていても，掛け直されて動き出す)
+pub fn next(
+    set: Option<Instant>,
+    wanted: Option<Instant>,
+    is_pending: bool,
+    now: Instant,
+) -> Option<Instant> {
+    match (set.map(|set| set.max(now)), wanted) {
         (Some(set), Some(wanted)) if is_pending => Some(set.min(wanted)),
         (Some(set), None) if is_pending => Some(set),
         _ => wanted,
@@ -28,7 +35,7 @@ mod tests {
     /// GAP ごとに 20 字打ち，打つたびに POLL 後を頼む．打っているあいだに時計が鳴った時刻(初めの打鍵から)を返す
     fn rings_while_typing(is_pending: bool) -> Vec<Duration> {
         let start = Instant::now();
-        let mut set = None;
+        let mut set: Option<Instant> = None;
         let mut rings = Vec::new();
         for count in 0..20 {
             let now = start + GAP * count;
@@ -36,7 +43,7 @@ mod tests {
                 rings.push(at.duration_since(start));
                 set = None;
             }
-            set = next(set, Some(now + POLL), is_pending);
+            set = next(set, Some(now + POLL), is_pending, now);
         }
         rings
     }
@@ -59,9 +66,18 @@ mod tests {
     fn 待っているものがあれば止められず早めることはできる() {
         let now = Instant::now();
         let later = now + POLL;
-        assert_eq!(next(Some(now), None, true), Some(now));
-        assert_eq!(next(Some(later), Some(now), true), Some(now));
-        assert_eq!(next(None, Some(later), true), Some(later));
-        assert_eq!(next(Some(now), None, false), None);
+        assert_eq!(next(Some(later), None, true, now), Some(later));
+        assert_eq!(next(Some(later), Some(now), true, now), Some(now));
+        assert_eq!(next(None, Some(later), true, now), Some(later));
+        assert_eq!(next(Some(later), None, false, now), None);
+    }
+
+    #[test]
+    fn 鳴らないまま過ぎた時計は掛け直す() {
+        let set = Instant::now();
+        let now = set + POLL * 3;
+        // 掛けている時刻と違う値が返るので，呼ぶ側は掛け直す
+        assert_eq!(next(Some(set), Some(now + POLL), true, now), Some(now));
+        assert_eq!(next(Some(set), None, true, now), Some(now));
     }
 }

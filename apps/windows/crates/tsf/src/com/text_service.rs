@@ -1679,7 +1679,10 @@ impl TextService_Impl {
                 self.send_mode(kept);
             }
             self.activate();
-            self.send_held();
+            // 知らせている途中で切れていたら，溜めたキーは次につながってから送る(今送ると，打ったままの字で確定する)
+            if self.inner.borrow().session.is_some() {
+                self.send_held();
+            }
         }
     }
 
@@ -2476,7 +2479,7 @@ impl TextService_Impl {
         let now = Instant::now();
         let wanted = milliseconds.map(|wait| now + Duration::from_millis(u64::from(wait)));
         let set = self.inner.borrow().timer;
-        let next = crate::wake::next(set, wanted, self.inner.borrow().awaits());
+        let next = crate::wake::next(set, wanted, self.inner.borrow().awaits(), now);
         if next == set {
             return;
         }
