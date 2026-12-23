@@ -383,8 +383,17 @@ impl Wizard {
         self.guide.chapter_of(self.page)
     }
 
-    /// 中の大きさがトークンの大きさになるよう，ウィンドウの大きさを決める
-    fn fit_window(&self) {
+    /// 中の大きさがトークンの大きさになるよう，ウィンドウの大きさを決める．画面に入り切らないときは，全体を同じ割合で縮める
+    fn fit_window(&mut self) {
+        let dpi = placement::fitting_dpi(
+            ffi::dpi(self.window),
+            ffi::work_area(self.window),
+            ffi::frame_size(self.window),
+            (board::WIDTH, board::HEIGHT),
+        );
+        if dpi != self.theme.dpi {
+            self.reload_theme(dpi);
+        }
         let width = self.theme.px(board::WIDTH);
         let height = self.theme.px(board::HEIGHT);
         ffi::resize(self.window, width, height);
@@ -1522,7 +1531,11 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
                 .then_some(LRESULT(0))
         }
         WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_THEMECHANGED => {
-            with_wizard(|wizard| wizard.reload_theme(wizard.theme.dpi));
+            with_wizard(|wizard| {
+                wizard.reload_theme(wizard.theme.dpi);
+                // タスクバーや画面の大きさが変わったときも，収まる大きさにする
+                wizard.fit_window();
+            });
             None
         }
         WM_DPICHANGED => {
@@ -1531,6 +1544,7 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             if let Some((x, y, width, height)) = ffi::suggested_rect(lparam) {
                 ffi::place(window, x, y, width, height);
             }
+            with_wizard(Wizard::fit_window);
             Some(LRESULT(0))
         }
         WM_GETOBJECT => uia::get_object(window, wparam, lparam),

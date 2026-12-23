@@ -554,6 +554,15 @@ pub fn outer_size(_window: HWND) -> Option<(i32, i32)> {
     None
 }
 
+/// タイトルバーと，Wayland では広さを教えてもらえないパネルのために空けておく高さ(96dpi の値)．
+/// GNOME の上のバー(32)とタイトルバー(47)，KDE のパネル(44)とタイトルバー(30 ほど)が入る
+const RESERVED_HEIGHT: f32 = 80.0;
+
+/// 枠とタイトルバーが，中身のほかに使う幅と高さ．出す前には分からないので，見込みの高さを空ける
+pub fn frame_size(window: HWND) -> (i32, i32) {
+    (0, scale(RESERVED_HEIGHT, dpi(window)))
+}
+
 /// ウィンドウのある画面の作業領域(左・上・右・下)
 pub fn work_area(window: HWND) -> (i32, i32, i32, i32) {
     with_top(window, |top| top.window.work_area())
