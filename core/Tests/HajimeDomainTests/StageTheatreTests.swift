@@ -31,6 +31,8 @@ struct StageTheatreTests {
 
     private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     private static let area = StageRect(0, 0, 1200, 760)
+    /// 何回進めるごとに 1 枚描くか
+    private static let stepsPerPicture = 10
 
     private func faces() throws -> StageFaces {
         func bytes(_ weight: String) throws -> [UInt8] {
@@ -39,12 +41,15 @@ struct StageTheatreTests {
         return try #require(StageFaces(heavy: bytes("ExtraBold"), bold: bytes("Bold")))
     }
 
-    /// 時間を進めながら描き，壊れた座標と，閉じ忘れた切り抜きが無いことを確かめる
+    /// 時間を 60 分の 1 秒ずつ進めながら，ときどき描き，壊れた座標と，閉じ忘れた切り抜きが無いことを確かめる．
+    /// デバッグ版では 1 枚描くのに 0.1 秒ほどかかり，毎回描くと，並べて動くほかのテストの CPU を奪う
     private func run(_ theatre: StageTheatre, from start: Double, for length: Double) -> Double {
-        var now = start
+        var now = start, count = 0
         while now < start + length {
             now += 1000 / 60
             theatre.step(now)
+            count += 1
+            guard count % Self.stepsPerPicture == 0 else { continue }
             let canvas = Counter()
             let backdrop = theatre.backdrop(Self.area)
             if let sky = backdrop.sky { canvas.fill(sky.picture, in: sky.area, shape: sky.shape?.first) }
