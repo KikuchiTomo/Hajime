@@ -207,7 +207,7 @@ private final class LoadedPalette: PaletteCatalogProviding {
 }
 
 @MainActor
-private final class MemoryPaletteUsage: PaletteUsageStoring {
+final class MemoryPaletteUsage: PaletteUsageStoring {
     private(set) var usage = PaletteUsage()
     func update(_ change: (inout PaletteUsage) -> Void) { change(&usage) }
 }

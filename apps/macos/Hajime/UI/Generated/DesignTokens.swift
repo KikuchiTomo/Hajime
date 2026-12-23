@@ -155,6 +155,67 @@ enum DesignTokens {
             textMuted: RGB(red: 0xB6, green: 0xBC, blue: 0xC3)
         )
     }
+    enum OnboardingStage {
+        enum Indigo {
+            static let ground = RGB(red: 0x34, green: 0x38, blue: 0x9B)
+            static let disc = RGB(red: 0x4A, green: 0x50, blue: 0xC4)
+            static let text = RGB(red: 0xFF, green: 0xFF, blue: 0xFF)
+        }
+        enum Blue {
+            static let ground = RGB(red: 0x1D, green: 0x5B, blue: 0xB0)
+            static let disc = RGB(red: 0x32, green: 0x77, blue: 0xCF)
+            static let text = RGB(red: 0xFF, green: 0xFF, blue: 0xFF)
+        }
+        enum Violet {
+            static let ground = RGB(red: 0x5F, green: 0x47, blue: 0xBB)
+            static let disc = RGB(red: 0x7A, green: 0x62, blue: 0xD6)
+            static let text = RGB(red: 0xFF, green: 0xFF, blue: 0xFF)
+        }
+        enum Teal {
+            static let ground = RGB(red: 0x0B, green: 0x6A, blue: 0x74)
+            static let disc = RGB(red: 0x17, green: 0x87, blue: 0x91)
+            static let text = RGB(red: 0xFF, green: 0xFF, blue: 0xFF)
+        }
+        enum Orange {
+            static let ground = RGB(red: 0xB4, green: 0x57, blue: 0x0F)
+            static let disc = RGB(red: 0xCC, green: 0x70, blue: 0x26)
+            static let text = RGB(red: 0xFF, green: 0xFF, blue: 0xFF)
+        }
+        enum Crimson {
+            static let ground = RGB(red: 0xA9, green: 0x2F, blue: 0x52)
+            static let disc = RGB(red: 0xC6, green: 0x4A, blue: 0x6C)
+            static let text = RGB(red: 0xFF, green: 0xFF, blue: 0xFF)
+        }
+        enum Navy {
+            static let ground = RGB(red: 0x20, green: 0x24, blue: 0x4A)
+            static let disc = RGB(red: 0x35, green: 0x3B, blue: 0x70)
+            static let text = RGB(red: 0xFF, green: 0xFF, blue: 0xFF)
+        }
+        enum Green {
+            static let ground = RGB(red: 0x22, green: 0x69, blue: 0x4A)
+            static let disc = RGB(red: 0x36, green: 0x85, blue: 0x5F)
+            static let text = RGB(red: 0xFF, green: 0xFF, blue: 0xFF)
+        }
+    }
+    enum OnboardingParts {
+        enum Part {
+            static let keycap = RGB(red: 0xFF, green: 0xFF, blue: 0xFF)
+            static let keycapText = RGB(red: 0x17, green: 0x18, blue: 0x1D)
+            static let highlight = RGB(red: 0xFF, green: 0xD3, blue: 0x4D)
+            static let highlightText = RGB(red: 0x20, green: 0x22, blue: 0x2B)
+            static let footer = RGB(red: 0x0A, green: 0x0C, blue: 0x1C)
+            static let shadow = RGB(red: 0x00, green: 0x00, blue: 0x00)
+            static let terminal = RGB(red: 0x0D, green: 0x11, blue: 0x17)
+            static let terminalText = RGB(red: 0xD8, green: 0xF3, blue: 0xDC)
+            static let sky = RGB(red: 0x7C, green: 0xC0, blue: 0xF0)
+            static let grass = RGB(red: 0x5D, green: 0xA3, blue: 0x4A)
+            static let leaf = RGB(red: 0x3C, green: 0x8B, blue: 0x3A)
+            static let trunk = RGB(red: 0x8A, green: 0x5A, blue: 0x34)
+            static let player = RGB(red: 0xE8, green: 0x6A, blue: 0x3A)
+            static let stop = RGB(red: 0xD9, green: 0x3A, blue: 0x50)
+            static let panel = RGB(red: 0xDF, green: 0xE6, blue: 0xF7)
+        }
+    }
     enum Size {
         enum Space {
             static let xxs: CGFloat = 2
@@ -600,19 +661,19 @@ enum DesignTokens {
             static let cornerRadius: CGFloat = 12
         }
         enum Onboarding {
-            static let width: CGFloat = 900
-            static let height: CGFloat = 600
-            static let stageWidth: CGFloat = 440
+            static let width: CGFloat = 980
+            static let height: CGFloat = 640
+            static let stageWidth: CGFloat = 500
             static let padding: CGFloat = 24
             static let stagePadding: CGFloat = 24
-            static let fieldTop: CGFloat = 96
+            static let fieldTop: CGFloat = 64
             static let cardRadius: CGFloat = 12
             static let cardPadding: CGFloat = 12
             static let cardGap: CGFloat = 8
             static let themeSampleWidth: CGFloat = 48
             static let dotSize: CGFloat = 7
             static let dotGap: CGFloat = 4
-            static let fieldHeight: CGFloat = 46
+            static let fieldHeight: CGFloat = 52
             static let fieldRadius: CGFloat = 10
             static let fieldFontSize: CGFloat = 19
             static let applicationTabFontSize: CGFloat = 12
@@ -625,6 +686,38 @@ enum DesignTokens {
             static let sliderThumb: CGFloat = 20
             static let sliderRail: CGFloat = 4
             static let buttonMinWidth: CGFloat = 64
+            static let fieldRoomyTop: CGFloat = 150
+            static let fieldHeadHeight: CGFloat = 28
+            static let bubbleHeight: CGFloat = 32
+            static let stageFooterHeight: CGFloat = 96
+            static let modeHeight: CGFloat = 28
+            static let stillSize: CGFloat = 22
+            static let keycapHeight: CGFloat = 42
+            static let keycapSmallHeight: CGFloat = 28
+            static let keycapDepth: CGFloat = 4
+            static let keycapRadius: CGFloat = 10
+            static let meterHeight: CGFloat = 3
+            static let discSize: CGFloat = 420
+            static let topHeight: CGFloat = 32
+            static let rowHeight: CGFloat = 48
+            static let sliderWidth: CGFloat = 130
+            static let valueWidth: CGFloat = 84
+            static let chapterMarkWidth: CGFloat = 10
+            static let chapterMarkHeight: CGFloat = 26
+            static let dotCurrentWidth: CGFloat = 20
+            static let keyWidth: CGFloat = 118
+            static let chipHeight: CGFloat = 28
+            static let contentsLineHeight: CGFloat = 20
+            static let themeSampleHeight: CGFloat = 44
+            static let cellSize: CGFloat = 34
+            static let cellGap: CGFloat = 4
+            static let screenWidth: CGFloat = 380
+            static let screenTableWidth: CGFloat = 430
+            static let screenRowHeight: CGFloat = 40
+            static let screenLabelWidth: CGFloat = 108
+            static let illustrationWidth: CGFloat = 444
+            static let illustrationHeight: CGFloat = 250
+            static let enterLift: CGFloat = 24
         }
         enum Bubble {
             static let width: CGFloat = 288
@@ -677,16 +770,21 @@ enum DesignTokens {
             static let scrollbarIdle: Double = 1200
             static let scrollbarFade: Double = 250
             static let progressRing: Double = 1400
-            static let wizardKey: Double = 85
-            static let wizardKeyPress: Double = 320
-            static let wizardPause: Double = 700
-            static let wizardHold: Double = 1400
-            static let wizardPage: Double = 220
         }
         enum Onboarding {
-            static let keystroke: Double = 85
-            static let hold: Double = 1400
-            static let page: Double = 220
+            static let keystroke: Double = 95
+            static let hold: Double = 900
+            static let page: Double = 340
+            static let keyPress: Double = 380
+            static let directLead: Double = 200
+            static let meterMinimum: Double = 150
+            static let loopGap: Double = 900
+            static let convert: Double = 320
+            static let correct: Double = 500
+            static let panelOpen: Double = 300
+            static let screenOpen: Double = 400
+            static let commit: Double = 450
+            static let caret: Double = 1100
         }
         enum Palette {
             static let open: Double = 140
@@ -746,6 +844,12 @@ enum DesignTokens {
             static let sliderRailDisabled: CGFloat = 0.3
             static let swatchText: CGFloat = 0.7
             static let swatchFrame: CGFloat = 0.6
+            static let stageFooter: CGFloat = 0.42
+            static let stageButton: CGFloat = 0.16
+            static let keycapOld: CGFloat = 0.45
+            static let keycapShadow: CGFloat = 0.32
+            static let selection: CGFloat = 0.35
+            static let sky: CGFloat = 0.85
         }
         enum Palette {
             static let scrollbar: CGFloat = 0.45

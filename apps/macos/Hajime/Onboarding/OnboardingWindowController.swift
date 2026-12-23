@@ -1,44 +1,120 @@
 import AppKit
 import HajimeApplication
+import HajimeDomain
 import SwiftUI
 
-/// 初期設定のウィンドウ．まだ済んでいなければ起動したときに 1 回だけ開き，設定の画面の「情報」からも開き直せる
-@MainActor
-final class OnboardingWindowController {
-    /// 済んだかどうかを記録するキー(利用者ごとの UserDefaults)
+/// ウィザードをどこまで進めたかの記録(利用者ごとの UserDefaults)．ページの名前だけを残し，選んだ値や打った文字は残さない
+struct OnboardingProgress {
+    /// 済んだかどうかを記録するキー
     static let completedKey = "onboardingCompleted"
+    private static let seenKey = "onboardingSeenPages"
+    private static let lastKey = "onboardingLastPage"
 
-    private let settings: any SettingsStoring
-    private let defaults: UserDefaults
-    private var window: NSWindow?
-
-    init(settings: any SettingsStoring, defaults: UserDefaults = .standard) {
-        self.settings = settings
-        self.defaults = defaults
-    }
+    let defaults: UserDefaults
 
     var isCompleted: Bool { defaults.bool(forKey: Self.completedKey) }
+    /// 見たページ
+    var seen: Set<String> { Set(defaults.stringArray(forKey: Self.seenKey) ?? []) }
+    /// 最後に開いていたページ
+    var last: String? { defaults.string(forKey: Self.lastKey) }
+
+    func complete() {
+        defaults.set(true, forKey: Self.completedKey)
+    }
+
+    func visit(_ page: String, seen: Set<String>) {
+        defaults.set(seen.sorted(), forKey: Self.seenKey)
+        defaults.set(page, forKey: Self.lastKey)
+    }
+}
+
+/// 初期設定ウィザードのウィンドウ(基本の設定と機能の紹介)．まだ済んでいなければ起動したときに 1 回だけ開き，
+/// 設定の画面の「情報」と入力メニューからも開き直せる
+@MainActor
+final class OnboardingWindowController: NSObject, NSWindowDelegate {
+    /// どこから始めるか
+    enum Start {
+        /// 基本の設定の最初のページ
+        case setup
+        /// 機能の紹介の，前に閉じたページ
+        case tour
+    }
+
+    private let settings: any SettingsStoring
+    private let progress: OnboardingProgress
+    private let input: OnboardingInputSource
+    private let openSettings: (SettingsView.Page) -> Void
+    private var window: NSWindow?
+    private var model: OnboardingModel?
+    private var keyMonitor: Any?
+    private let logger = OnboardingModel.logger
+
+    init(settings: any SettingsStoring, defaults: UserDefaults = .standard, input: OnboardingInputSource, openSettings: @escaping (SettingsView.Page) -> Void) {
+        self.settings = settings
+        self.input = input
+        self.openSettings = openSettings
+        progress = OnboardingProgress(defaults: defaults)
+    }
 
     /// まだ済んでいなければ開く
     func showIfNeeded() {
-        guard !isCompleted else { return }
+        guard !progress.isCompleted else { return }
         show()
     }
 
-    /// 開く．開くたびに今の設定から作り直す(前に開いたときの選択は残さない)
-    func show() {
-        let model = OnboardingModel(store: settings)
-        model.onEnd = { [weak self] in self?.end() }
-        let window = window ?? Self.makeWindow()
+    /// 開く．開くたびに今の設定から作り直す(前に開いたときの，書いていない選択は残さない)
+    func show(from start: Start = .setup) {
+        let guide: OnboardingGuide
+        do {
+            guide = try OnboardingGuide.load().limited(to: "mac")
+        } catch {
+            // 埋め込んだデータが読めないのは作り方の誤り(テストで確かめている)．入力は使えるので，開かずに記録だけする
+            logger.fault("初期設定のデータを読めませんでした: \(String(describing: error), privacy: .public)")
+            return
+        }
+        model?.stop()
+        let model = OnboardingModel(guide: guide, store: settings, progress: progress, start: start,
+                                    reducesMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, input: input, openSettings: openSettings)
+        let window = window ?? Self.makeWindow(title: guide.text("windowTitle"))
+        model.onEnd = { [weak window] in window?.close() }
+        window.delegate = self
         window.contentView = Self.makeContent(model: model)
         self.window = window
+        self.model = model
+        watchKeys()
         ForegroundWindow.present(window)
     }
 
-    /// 「はじめる」か「あとで設定する」を押した．どちらでも済んだことにし，次からは自動では開かない
-    private func end() {
-        defaults.set(true, forKey: Self.completedKey)
-        window?.close()
+    /// 右上の「閉じる」でも，日本語を打てない人には一度だけ案内する
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        model?.guidesInput() != true
+    }
+
+    /// 閉じた．どう閉じても済んだことにし，次からは自動では開かない．「試し入力」の欄に打った文字も，中身ごと消える
+    func windowWillClose(_ notification: Notification) {
+        progress.complete()
+        model?.stop()
+        model = nil
+        window?.contentView = nil
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+    }
+
+    /// 設定の画面で変えて戻ってきたときに，今の値を見せる
+    func windowDidBecomeKey(_ notification: Notification) {
+        model?.reload()
+    }
+
+    /// 「キー操作」のあいだのキーを，ウィンドウの中の部品と入力メソッドより先に受け取る．打ったキーは次のキーと比べるだけで，残さない
+    private func watchKeys() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+            let isHandled = MainActor.assumeIsolated {
+                guard let self, let model = self.model, event.window === self.window else { return false }
+                return model.handle(event)
+            }
+            return isHandled ? nil : event
+        }
     }
 
     /// ウィンドウの中身．ウィンドウの大きさは変えない(画面の中身の大きさに合わせてウィンドウが伸びないようにする)
@@ -49,14 +125,14 @@ final class OnboardingWindowController {
     }
 
     /// 初期設定のウィンドウを作る．書き出し(デバッグビルド)でも同じウィンドウを使う
-    static func makeWindow() -> NSWindow {
+    static func makeWindow(title: String) -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: OnboardingView.size),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        window.title = UIStrings.Onboarding.windowTitle
+        window.title = title
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         ForegroundWindow.configure(window)

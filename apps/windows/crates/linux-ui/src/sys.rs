@@ -933,3 +933,57 @@ extern "C" {
     pub fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void;
     pub fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
 }
+
+/// セッションの D-Bus と GSettings で受け渡す値
+#[cfg(feature = "gtk")]
+#[repr(C)]
+pub struct GVariant {
+    _private: [u8; 0],
+}
+
+#[cfg(feature = "gtk")]
+#[link(name = "glib-2.0")]
+extern "C" {
+    pub fn g_variant_ref_sink(value: *mut GVariant) -> *mut GVariant;
+    pub fn g_variant_unref(value: *mut GVariant);
+    pub fn g_variant_get_type_string(value: *mut GVariant) -> *const c_char;
+    pub fn g_variant_n_children(value: *mut GVariant) -> usize;
+    pub fn g_variant_get_child_value(value: *mut GVariant, index: usize) -> *mut GVariant;
+    pub fn g_variant_get_string(value: *mut GVariant, length: *mut usize) -> *const c_char;
+    pub fn g_variant_get_boolean(value: *mut GVariant) -> gboolean;
+    pub fn g_variant_new_string(string: *const c_char) -> *mut GVariant;
+    pub fn g_variant_new_boolean(value: gboolean) -> *mut GVariant;
+    pub fn g_variant_new_tuple(children: *const *mut GVariant, count: usize) -> *mut GVariant;
+    /// child_type は GVariantType(型を表す文字列と同じ表し方)
+    pub fn g_variant_new_array(
+        child_type: *const c_char,
+        children: *const *mut GVariant,
+        count: usize,
+    ) -> *mut GVariant;
+}
+
+#[cfg(feature = "gtk")]
+#[link(name = "gio-2.0")]
+extern "C" {
+    pub fn g_settings_get_value(settings: *mut GSettings, key: *const c_char) -> *mut GVariant;
+    pub fn g_settings_set_value(
+        settings: *mut GSettings,
+        key: *const c_char,
+        value: *mut GVariant,
+    ) -> gboolean;
+    pub fn g_settings_sync();
+    pub fn g_bus_get_sync(bus: c_int, cancellable: gpointer, error: gpointer) -> gpointer;
+    pub fn g_dbus_connection_call_sync(
+        connection: gpointer,
+        bus_name: *const c_char,
+        object_path: *const c_char,
+        interface_name: *const c_char,
+        method_name: *const c_char,
+        parameters: *mut GVariant,
+        reply_type: *const c_char,
+        flags: c_int,
+        timeout: c_int,
+        cancellable: gpointer,
+        error: gpointer,
+    ) -> *mut GVariant;
+}
