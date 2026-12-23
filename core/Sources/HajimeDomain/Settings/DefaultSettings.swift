@@ -317,9 +317,12 @@ public enum DefaultSettings {
     /// 上げると英単語になりにくくなる．2026-12-22 の計測(開発用の日本語 11,840 文と英単語入りの 2,958 文)の誤りは，0 で日本語 5・英単語 226，
     /// +1 で 3・255，-1 で 12・204 だった
     public static let englishWordMargin = 0.0
-    /// 差がこれより大きい語は，文字のつながりの言語モデルで確かめずに英単語にする(変換の回数を減らすため．EnglishSentence)．
-    /// 2026-12-22 の計測(開発用の英単語入りの文)で，言語モデルで日本語に戻った語の差は 5 まで，必ず通す例(せえへんの の see)で 8.6 だった
-    public static let clearEnglishWordMargin = 12.0
+    /// 差がこれより大きい語は，文字のつながりの言語モデルでも，カタカナの語を割るかでも確かめずに英単語にする(EnglishSentence)．
+    /// 2026-12-22 の計測で，割られたカタカナの語の差は最大 11.8(ソヴィエット + して の soviet)だった．境目を無くすと，英単語の誤りが
+    /// 5,202 文のうち 537 から 851 に増える(native + に → ヴェニス のように，英単語をローマ字として読んだ読みにもカタカナの語が偶然現れる)
+    public static let clearEnglishWordMargin = 15.0
+    /// 英単語で途中を割らないカタカナの語を，辞書で直接引く読みの長さ(EnglishSentence.hasLoanword)．上限を 8 にしても結果は同じだった
+    public static let unsplitLoanwordLookupLength = 3...5
     /// 回数のデータが無いときの，どの英単語にも使う割合の対数．回数のデータの語の真ん中あたり
     public static let uncountedEnglishWordLogRatio = -8.0
     /// 「.」の後ろを拡張子と日本語に分けるとき(「main.pywo」)に，分けずに読んだときと比べる手間(対数尤度)

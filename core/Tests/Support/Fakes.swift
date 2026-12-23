@@ -138,6 +138,11 @@ public final class FakeConverter: KanaKanjiConverting {
     public var languageModelScores: [String: Double] = [:]
     public var predictionTexts: [String: [String]] = [:]
     public func segmentationWords(for reading: String) -> [Candidate.Word] { words[reading] ?? [] }
+    /// 辞書に 1 語としてある語の表記
+    public var listedWords: Set<String> = []
+    public func alignedWords(of text: String, reading: String) -> [Candidate.Word]? {
+        listedWords.contains(text) ? [Candidate.Word(text: text, readingCount: reading.count)] : nil
+    }
     /// 文ごとの言語モデルの点．無い文は 0(どの文も同じ点)．nil ならデータが無いものとして振る舞う
     public var sentenceScoreTable: [String: Double]? = [:]
     public func sentenceScores(of texts: [String]) -> [Double]? { sentenceScoreTable.map { table in texts.map { table[$0] ?? 0 } } }
