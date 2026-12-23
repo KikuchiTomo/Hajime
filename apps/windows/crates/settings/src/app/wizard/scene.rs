@@ -807,25 +807,31 @@ impl Wizard {
             (-60.0, 10.0, 1.0),
             (0.0, 30.0, 1.16),
         ][self.page % 6];
-        let (x, y) = self.stage_origin();
         canvas.set_opacity(show.content().0 * (t / 0.4).min(1.0));
-        canvas.translate(x + from.0 * left_over, y + from.1 * left_over);
-        let scale = self.stage_scale() * (1.0 + (from.2 - 1.0) * left_over);
-        let middle = (board::STAGE_WIDTH / 2.0, 260.0);
-        // 真ん中を動かさずに広げる
-        canvas.push_scale(0.0, 0.0, self.stage_scale());
-        canvas.push_scale(middle.0, middle.1, scale / self.stage_scale());
-        if !self.is_grand() {
-            self.paint_stage(canvas, now);
-        }
-        canvas.pop_scale();
-        canvas.pop_scale();
-        canvas.translate(-x - from.0 * left_over, -y - from.1 * left_over);
+        canvas.translate(from.0 * left_over, from.1 * left_over);
         if self.is_grand() {
-            canvas.translate(from.0 * left_over, from.1 * left_over);
             self.paint_grand(canvas, show, layout, now);
-            canvas.translate(-from.0 * left_over, -from.1 * left_over);
+        } else {
+            let camera = self.camera(now);
+            canvas.translate(camera.x, camera.y);
+            canvas.push_scale(0.0, 0.0, camera.scale);
+            // 真ん中を動かさずに広げる
+            let grown = 1.0 + (from.2 - 1.0) * left_over;
+            canvas.push_scale(board::STAGE_WIDTH / 2.0, 260.0, grown);
+            self.paint_stage(canvas, now);
+            canvas.pop_scale();
+            canvas.pop_scale();
+            canvas.translate(-camera.x, -camera.y);
+            if let Some(frame) = self.frames.get(self.frame) {
+                let (left, top) = match layout {
+                    show::Layout::Open => (50.0, 88.0),
+                    show::Layout::Left => (500.0, 40.0),
+                    show::Layout::Right => (40.0, 40.0),
+                };
+                self.paint_grand_keys(canvas, show, frame, left, top);
+            }
         }
+        canvas.translate(-from.0 * left_over, -from.1 * left_over);
         canvas.set_opacity(1.0);
         if layout != show::Layout::Open {
             let mut lettering = show::lettering::Lettering {
@@ -955,7 +961,7 @@ impl Wizard {
                 CARET,
             );
         }
-        self.paint_grand_keys(canvas, show, frame, left);
+        self.paint_grand_keys(canvas, show, frame, left, 128.0);
         let above = frame.panel_kind() == Some("reading");
         self.paint_grand_window(
             canvas,
@@ -969,7 +975,15 @@ impl Wizard {
         );
     }
 
-    fn paint_grand_keys(&self, canvas: &mut dyn Canvas, show: &Theatre, frame: &Frame, left: f32) {
+    /// 入力先のアプリの名前と，押したキーを，(left, top) から並べる
+    fn paint_grand_keys(
+        &self,
+        canvas: &mut dyn Canvas,
+        show: &Theatre,
+        frame: &Frame,
+        left: f32,
+        top: f32,
+    ) {
         let label = Text {
             face: &show.faces.bold,
             size: 15.0,
@@ -977,6 +991,13 @@ impl Wizard {
         };
         let switch = self.switch();
         let mut x = left;
+        if let Some(app) = &frame.app {
+            let rect = Rect::new(x, top, label.width(app) + 30.0, 34.0);
+            canvas.stroke_round(rect, 17.0, 1.5, WHITE.with_alpha(0.5));
+            let center = rect.x + rect.width / 2.0;
+            label.centered(canvas, app, center, top + 17.0, WHITE);
+            x = rect.max_x() + 14.0;
+        }
         for key in &frame.keys {
             let name = self.guide.key_label(key, &switch);
             // 矢印などの，書体に無い字を含む名前は，OS の書体で描く
@@ -988,7 +1009,7 @@ impl Wizard {
             } else {
                 canvas.width(name, TextStyle::Section)
             };
-            let rect = Rect::new(x, 128.0, wide + 26.0, 34.0);
+            let rect = Rect::new(x, top, wide + 26.0, 34.0);
             let (fill, ink) = if frame.down {
                 (WHITE, INK)
             } else {
@@ -996,7 +1017,7 @@ impl Wizard {
             };
             canvas.fill_round(rect, 17.0, fill);
             if plain {
-                label.centered(canvas, name, rect.x + rect.width / 2.0, 145.0, ink);
+                label.centered(canvas, name, rect.x + rect.width / 2.0, top + 17.0, ink);
             } else {
                 canvas.text(rect, name, TextStyle::Section, ink, TextLayout::CENTER);
             }

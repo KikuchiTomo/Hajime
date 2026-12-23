@@ -7,6 +7,7 @@
 //! 動きを減らす設定のときは，結果の分かる 1 コマを見せておく．
 //! 「基本の設定」の値は章を終えるときにまとめて書き，機能の紹介の値は変えるたびに書く．見本の文字は記録しない
 
+mod camera;
 mod drawing;
 mod nodes;
 mod placement;
@@ -40,6 +41,7 @@ use crate::onboarding::values::{self, Today, Values};
 use crate::onboarding::{Guide, Page, PageKind, SettingKind, Variable};
 use crate::ui::anim::{Easing, Tween};
 use crate::ui::scroll::{self, Scroller};
+use camera::Camera;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -177,6 +179,10 @@ struct Wizard {
     text_changed: f64,
     commit_changed: f64,
     panel_changed: f64,
+    /// コマごとの構図(機能の紹介で，ウィンドウか絵の出るページだけ)と，移る前の構図と，移り始めた時
+    cameras: Vec<Camera>,
+    camera_from: Camera,
+    camera_changed: f64,
     /// ページを替える動き
     fade: Tween,
     /// スイッチのつまみの動き(行の番号ごと．0 はオフ，1 はオン)
@@ -306,6 +312,13 @@ pub fn open(
         text_changed: 0.0,
         commit_changed: f64::NEG_INFINITY,
         panel_changed: 0.0,
+        cameras: Vec::new(),
+        camera_from: Camera {
+            scale: 1.0,
+            x: 0.0,
+            y: 0.0,
+        },
+        camera_changed: f64::NEG_INFINITY,
         fade: Tween::fixed(1.0),
         knobs: Vec::new(),
         hovers: Vec::new(),
@@ -1019,6 +1032,7 @@ impl Wizard {
         self.stills = player::stills(&frames);
         self.frames = frames;
         self.stage.restarted();
+        self.plan_cameras();
         let now = self.now();
         // 動きを減らすときは，ウィンドウの出ている最後の場面を見せておく
         let still = self
@@ -1037,6 +1051,7 @@ impl Wizard {
         self.text_changed = f64::NEG_INFINITY;
         self.commit_changed = f64::NEG_INFINITY;
         self.panel_changed = f64::NEG_INFINITY;
+        self.camera_changed = f64::NEG_INFINITY;
         ffi::kill_timer(self.window, DEMO_TIMER);
         ffi::invalidate(self.window);
     }
@@ -1090,6 +1105,7 @@ impl Wizard {
     }
 
     fn show_frame(&mut self, next: usize, started: f64) {
+        self.move_camera(next, started);
         let kind = |frame: &Frame| frame.panel_kind().map(String::from);
         let (old, new) = (&self.frames[self.frame], &self.frames[next]);
         if old.marked != new.marked || next == 0 {

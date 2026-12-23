@@ -6,7 +6,9 @@
 use super::super::ffi::d2d::{self, Layer, LayerLook, PreviewPixels};
 use super::super::paint::{Canvas, Measure, TextLayout, TextStyle};
 use super::super::theme::Color;
+use super::camera::{self, union, Camera, Shot};
 use super::*;
+use crate::app::paint::Affine;
 use crate::app::paint::Picture;
 use crate::onboarding::panel::{Context, Panel};
 use crate::onboarding::player::Style;
@@ -21,6 +23,9 @@ use tokens::Rgb;
 const GRAND_SCALE: f32 = 1.45;
 /// 窓いっぱいに見せるページの，実演の倍率
 const OPEN_SCALE: f32 = 1.3;
+
+/// 打つ文の字の間
+const LINE_SPACING: f32 = -0.03;
 
 /// 覚えておく画像の数(1 つのページのウィンドウが収まる数)
 const CACHE: usize = 24;
@@ -221,15 +226,128 @@ impl Wizard {
         }
     }
 
+    /// 打つ文の幅．舞台では大きい書体の幅，ほかでは OS の書体の幅
+    fn line_width(&self, text: &str) -> f32 {
+        let Some(faces) = &self.faces else {
+            return self.graphics.width(text, TextStyle::Demo);
+        };
+        text.chars()
+            .map(|character| match faces.heavy.glyph(character) {
+                Some(glyph) => (glyph.advance + LINE_SPACING) * board::FIELD_FONT_SIZE,
+                None => self
+                    .graphics
+                    .width(character.encode_utf8(&mut [0; 4]), TextStyle::Demo),
+            })
+            .sum()
+    }
+
+    /// 打つ文を，大きい書体で (x, middle) から描く．書体に無い字(絵文字など)は OS の書体で描く
+    fn draw_line(
+        &self,
+        canvas: &mut dyn Canvas,
+        text: &str,
+        mut x: f32,
+        middle: f32,
+        color: Color,
+    ) {
+        let Some(faces) = &self.faces else {
+            return;
+        };
+        let size = board::FIELD_FONT_SIZE;
+        for character in text.chars() {
+            if let Some(glyph) = faces.heavy.glyph(character) {
+                let place = Affine::placed(x, middle + faces.heavy.middle() * size, size);
+                canvas.fill_outline(&glyph.outline, place, color);
+                x += (glyph.advance + LINE_SPACING) * size;
+                continue;
+            }
+            let mut buffer = [0; 4];
+            let single = character.encode_utf8(&mut buffer);
+            let width = self.graphics.width(single, TextStyle::Demo);
+            let line = canvas.wrapped_height(single, TextStyle::Demo, size * 4.0);
+            let place = Rect::new(x, middle - line / 2.0, width + space::GROUP, line);
+            canvas.text(place, single, TextStyle::Demo, color, TextLayout::LINE);
+            x += width;
+        }
+    }
+
+    /// 舞台で打つ文．確定した直後は下線を薄くしていき，変換された字は浮かび上がらせる
+    fn paint_staged_line(&self, canvas: &mut dyn Canvas, frame: &Frame, now: f64) {
+        let size = board::FIELD_FONT_SIZE;
+        let paper = self.paper();
+        let middle = paper.y + paper.height / 2.0;
+        let rule = middle + size * 0.62;
+        let (ink, caret) = (self.ink(), Color::token(tokens::onboarding_sky::CARET, 1.0));
+        let edges = self.text_edges(frame);
+        let (start, end) = edges[0];
+        if let Some((from, to)) = frame.selection {
+            let prefix = |count: usize| -> String { frame.committed.chars().take(count).collect() };
+            let left = start + self.line_width(&prefix(from));
+            let right = start + self.line_width(&prefix(to));
+            canvas.fill_round(
+                Rect::new(
+                    left - 1.0,
+                    middle - size * 0.62,
+                    right - left + 2.0,
+                    size * 1.24,
+                ),
+                3.0,
+                ink.with_alpha(0.3),
+            );
+        }
+        let commit = 1.0 - self.progress(self.commit_changed, pace::COMMIT, now);
+        if commit > 0.0 && end > start {
+            let line = Rect::new(start, rule, end - start, 1.6);
+            canvas.fill_round(line, 0.8, ink.with_alpha(commit));
+        }
+        self.draw_line(canvas, &frame.committed, start, middle, ink);
+        let correction = ui_color(self.candidate_theme(frame).correction);
+        let mut right = end;
+        for (segment, (left, edge)) in frame.segments().iter().zip(&edges[1..]) {
+            right = *edge;
+            let (shown, color) = match segment.style {
+                Style::Reading => (1.0, ink),
+                Style::Corrected => {
+                    let shown = self.progress(self.text_changed, pace::CORRECT, now);
+                    (1.0, correction.mix(ink, shown))
+                }
+                _ => (self.progress(self.text_changed, pace::CONVERT, now), ink),
+            };
+            let lift = (1.0 - shown) * size * 0.16;
+            let faded = color.with_alpha(color.alpha * shown);
+            self.draw_line(canvas, &segment.text, *left, middle + lift, faded);
+            let (thick, color) = match segment.style {
+                Style::Focused => (1.7, ink),
+                Style::Uncertain => (1.7, caret),
+                _ => (0.7, ink),
+            };
+            let line = Rect::new(left + 0.4, rule, (edge - left - 1.6).max(1.0), thick);
+            canvas.fill_round(line, thick / 2.0, color);
+        }
+        self.draw_line(canvas, &frame.after, right, middle, ink);
+        let segments = frame.segments();
+        if segments
+            .iter()
+            .all(|segment| segment.style != Style::Focused)
+        {
+            let place = Rect::new(
+                self.caret_x(frame) + 0.3,
+                middle - size * 0.55,
+                1.3,
+                size * 1.1,
+            );
+            canvas.fill_round(place, 0.65, caret);
+        }
+    }
+
     /// 入力欄の文字の，文節ごとの左端と右端(初めに確定した文字の右端)
     fn text_edges(&self, frame: &Frame) -> Vec<(f32, f32)> {
-        let measure: &dyn Measure = &self.graphics;
         let mut x = self.paper().x + board::CARD_PADDING;
-        let committed = measure.width(&frame.committed, TextStyle::Demo);
+        let committed = self.line_width(&frame.committed);
         let mut edges = vec![(x, x + committed)];
         x += committed;
         for segment in frame.segments() {
-            let width = measure.width(&segment.text, TextStyle::Demo);
+            let width = self.line_width(&segment.text);
             edges.push((x, x + width));
             x += width + space::FINE;
         }
@@ -250,7 +368,7 @@ impl Wizard {
             .unwrap_or_default();
         let kept = text.chars().count().saturating_sub(frame.cursor);
         let behind: String = text.chars().skip(kept).collect();
-        end - self.graphics.width(&behind, TextStyle::Demo)
+        end - self.line_width(&behind)
     }
 
     /// ウィンドウを出す位置の x(選んでいる文節の頭)
@@ -323,40 +441,26 @@ impl Wizard {
         self.stage.overlay = self.make_overlay(self.frame);
     }
 
-    fn make_overlay(&mut self, index: usize) -> Option<Overlay> {
-        if self.stage.preview.is_none() {
-            self.stage.preview = Preview::new().ok();
-        }
-        let frame = self.frames[index].clone();
-        let theme = self.candidate_theme(&frame);
-        let font_size = self
-            .shown("candidateFontSize")
-            .and_then(|value| value.as_f64())
-            .map_or(tokens::size::candidate::FONT_SIZE, |size| size as f32);
-        let content = frame
-            .panel
-            .as_ref()
-            .map(|panel| self.get_shown(|context| context.panel(panel)));
-        let shown = content.as_ref().and_then(|content| match content {
-            Panel::Tree(map) => Some(Shown::Branch(map)),
-            Panel::List(list) => Some(Shown::List(list)),
-            Panel::Palette(panel) => Some(Shown::Palette(panel)),
-            Panel::Note(note) => Some(Shown::Note(note)),
-            Panel::Prediction(prediction) => Some(Shown::Prediction(prediction)),
-            Panel::Reading(text) => Some(Shown::Reading(text)),
-            Panel::Drawing(_) => None,
-        });
+    /// 候補のウィンドウとモード表示の，並びと場所(実演の座標)
+    fn arrange<'a>(
+        &'a self,
+        preview: &Preview,
+        frame: &Frame,
+        index: usize,
+        theme: &ResolvedTheme,
+        font_size: f32,
+        shown: Option<Shown<'a>>,
+    ) -> Option<Vec<(Shown<'a>, Rect)>> {
         let paper = self.paper();
         let padding = board::STAGE_PADDING;
         let right = board::STAGE_WIDTH - padding;
         let mut layers: Vec<(Shown, Rect)> = Vec::new();
-        let preview = self.stage.preview.as_ref()?;
         if let Some(shown) = shown {
-            let (width, height) = preview.size(&theme, font_size, shown).ok()?;
+            let (width, height) = preview.size(theme, font_size, shown).ok()?;
             if width <= 0.0 || height <= 0.0 {
                 return None;
             }
-            let hidden = Self::hides_paper(&frame);
+            let hidden = Self::hides_paper(frame);
             let top = if hidden {
                 board::FIELD_TOP
             } else {
@@ -365,7 +469,7 @@ impl Wizard {
             let room = self.stage_bottom() - top;
             let fit = ((right - padding) / width).min(room / height).min(1.0);
             let (width, height) = ((width * fit).round(), (height * fit).round());
-            let anchor = self.anchor_x(&frame) - board::CARD_PADDING;
+            let anchor = self.anchor_x(frame) - board::CARD_PADDING;
             let (x, y) = match shown {
                 Shown::Palette(_) => (
                     (board::STAGE_WIDTH - width) / 2.0,
@@ -377,7 +481,7 @@ impl Wizard {
                 ),
                 // 予測は入力位置の右に，読みは行の上に添える(製品と同じ)
                 Shown::Prediction(_) => (
-                    self.caret_x(&frame) + space::GROUP,
+                    self.caret_x(frame) + space::GROUP,
                     paper.max_y() - (board::FIELD_HEIGHT + height) / 2.0,
                 ),
                 Shown::Reading(_) => (anchor, paper.y - space::STACK - height),
@@ -388,8 +492,8 @@ impl Wizard {
         }
         if let Some(label) = self.mode_label(index) {
             let shown = Shown::Mode(label);
-            let (width, height) = preview.size(&theme, font_size, shown).ok()?;
-            let x = (self.caret_x(&frame) + space::GROUP).min(right - width);
+            let (width, height) = preview.size(theme, font_size, shown).ok()?;
+            let x = (self.caret_x(frame) + space::GROUP).min(right - width);
             layers.push((
                 shown,
                 Rect::new(
@@ -400,10 +504,119 @@ impl Wizard {
                 ),
             ));
         }
+        Some(layers)
+    }
+
+    /// コマごとの構図を決め直す(ページか設定が変わったとき)
+    pub(super) fn plan_cameras(&mut self) {
+        self.cameras.clear();
+        let Some(layout) = self.layout_kind().filter(|_| !self.is_grand()) else {
+            return;
+        };
+        if self.stage.preview.is_none() {
+            self.stage.preview = Preview::new().ok();
+        }
+        let shots: Vec<(Shot, f64)> = (0..self.frames.len())
+            .map(|index| (self.shot(index), self.frames[index].duration))
+            .collect();
+        let (x, y) = self.stage_origin();
+        let drawing = Camera {
+            scale: self.stage_scale(),
+            x,
+            y,
+        };
+        self.cameras = camera::plan(&shots, layout, drawing);
+    }
+
+    /// index のコマに写っているもの
+    fn shot(&self, index: usize) -> Shot {
+        let frame = &self.frames[index];
+        let edges = self.text_edges(frame);
+        let left = edges[0].0;
+        let right = edges.last().map_or(left, |(_, right)| *right) + self.line_width(&frame.after);
+        let paper = self.paper();
+        let line = (right > left && !Self::hides_paper(frame)).then(|| {
+            Rect::new(
+                left,
+                paper.y + space::GROUP,
+                right - left + space::GROUP,
+                paper.height - space::GROUP * 2.0,
+            )
+        });
+        let content = frame
+            .panel
+            .as_ref()
+            .map(|panel| self.get_shown(|context| context.panel(panel)));
+        if matches!(content, Some(Panel::Drawing(_))) {
+            return Shot::Drawing;
+        }
+        let shown = content.as_ref().and_then(shown);
+        let windows = self.stage.preview.as_ref().and_then(|preview| {
+            let theme = self.candidate_theme(frame);
+            let layers =
+                self.arrange(preview, frame, index, &theme, self.demo_font_size(), shown)?;
+            layers.into_iter().map(|(_, rect)| rect).reduce(union)
+        });
+        match (windows, line) {
+            (Some(windows), Some(line)) => Shot::Window(union(windows, line)),
+            (Some(windows), None) => Shot::Window(windows),
+            (None, line) => Shot::Line(line),
+        }
+    }
+
+    /// 候補のウィンドウの字の大きさ
+    fn demo_font_size(&self) -> f32 {
+        self.shown("candidateFontSize")
+            .and_then(|value| value.as_f64())
+            .map_or(tokens::size::candidate::FONT_SIZE, |size| size as f32)
+    }
+
+    /// 今の構図．コマが替わって構図が変わったら，なめらかに移る
+    pub(super) fn camera(&self, now: f64) -> Camera {
+        let to = self.camera_at(self.frame);
+        self.camera_from
+            .mix(to, self.progress(self.camera_changed, camera::LENGTH, now))
+    }
+
+    fn camera_at(&self, index: usize) -> Camera {
+        self.cameras.get(index).copied().unwrap_or(Camera {
+            scale: 1.0,
+            x: 0.0,
+            y: 0.0,
+        })
+    }
+
+    /// next のコマへ移る前に，今の構図を覚える
+    pub(super) fn move_camera(&mut self, next: usize, started: f64) {
+        if self.camera_at(next) != self.camera_at(self.frame) {
+            self.camera_from = self.camera(started);
+            self.camera_changed = started;
+        }
+    }
+
+    fn make_overlay(&mut self, index: usize) -> Option<Overlay> {
+        if self.stage.preview.is_none() {
+            self.stage.preview = Preview::new().ok();
+        }
+        let frame = self.frames[index].clone();
+        let theme = self.candidate_theme(&frame);
+        let font_size = self.demo_font_size();
+        let content = frame
+            .panel
+            .as_ref()
+            .map(|panel| self.get_shown(|context| context.panel(panel)));
+        let shown = content.as_ref().and_then(shown);
+        let preview = self.stage.preview.as_ref()?;
+        let layers = self.arrange(preview, &frame, index, &theme, font_size, shown)?;
         if layers.is_empty() {
             return None;
         }
-        let scale = self.theme.dpi as f32 / ffi::BASE_DPI as f32 * self.stage_scale();
+        // 写す倍率で描く(引き伸ばして，ぼやけないように)
+        let enlarged = self
+            .cameras
+            .get(index)
+            .map_or_else(|| self.stage_scale(), |camera| camera.scale);
+        let scale = self.theme.dpi as f32 / ffi::BASE_DPI as f32 * enlarged;
         let left = layers
             .iter()
             .map(|(_, rect)| rect.x)
@@ -516,6 +729,7 @@ impl Wizard {
         let frame = &self.frames[self.frame];
         since(self.text_changed, text_motion(frame))
             || since(self.commit_changed, pace::COMMIT)
+            || since(self.camera_changed, camera::LENGTH)
             || frame.panel.is_some() && since(self.panel_changed, pace::SCREEN_OPEN)
             // 手書きの線は，コマごとに少しずつ引く
             || frame.panel_kind() == Some("hand") && since(self.frame_started, pace::CONVERT)
@@ -529,9 +743,8 @@ impl Wizard {
         if self.staged() {
             if let Some(frame) = self.frames.get(self.frame) {
                 if !Self::hides_paper(frame) {
-                    self.paint_paper(canvas, frame, now);
+                    self.paint_staged_line(canvas, frame, now);
                 }
-                self.paint_keys(canvas, frame);
                 self.paint_panel(canvas, frame, now, 1.0);
             }
             canvas.set_opacity(1.0);
@@ -605,18 +818,6 @@ impl Wizard {
             let width =
                 canvas.width(label, TextStyle::NavHeader).ceil() + part::FIELD_PADDING_X * 2.0;
             let cap = self.tag_rect(right - width, width);
-            if self.staged() {
-                // 光の面の上では，押したキーを薄い白で添える．押している瞬間だけ濃くする
-                let (fill, ink) = if frame.down {
-                    (self.ink(), Color::from(palette.text))
-                } else {
-                    (self.ink().with_alpha(0.2), self.ink())
-                };
-                canvas.fill_round(cap, cap.height / 2.0, fill);
-                canvas.text(cap, label, TextStyle::NavHeader, ink, TextLayout::CENTER);
-                right -= width + space::INLINE;
-                continue;
-            }
             canvas.fill_round(cap, part::TAG_RADIUS, Color::from(palette.control));
             canvas.stroke_round(
                 cap,
@@ -648,28 +849,10 @@ impl Wizard {
             let width =
                 canvas.width(app, TextStyle::NavHeader).ceil() + part::FIELD_PADDING_X * 2.0;
             let tab = self.tag_rect(field.x, width);
-            let (ground, ink) = if self.staged() {
-                (self.ink().with_alpha(0.2), self.ink())
-            } else {
-                (
-                    Color::from(palette.accent).with_alpha(shade::CARD_SELECTED),
-                    Color::from(palette.text_secondary),
-                )
-            };
+            let ground = Color::from(palette.accent).with_alpha(shade::CARD_SELECTED);
+            let ink = Color::from(palette.text_secondary);
             canvas.fill_round(tab, tab.height / 2.0, ground);
             canvas.text(tab, app, TextStyle::NavHeader, ink, TextLayout::CENTER);
-        }
-        if self.staged() {
-            // 光の面の上では枠を付けず，打った文だけを見せる
-            canvas.push_clip(Rect::new(
-                field.x,
-                field.y - space::GROUP,
-                field.width + board::STAGE_PADDING,
-                field.height + space::GROUP * 2.0,
-            ));
-            self.paint_text(canvas, frame, field, now);
-            canvas.pop_clip();
-            return;
         }
         let (fill, stroke) = if theme.high_contrast {
             (
@@ -696,16 +879,7 @@ impl Wizard {
 
     fn paint_text(&self, canvas: &mut dyn Canvas, frame: &Frame, field: Rect, now: f64) {
         let palette = &self.theme.palette;
-        let accent = if self.staged() {
-            Color {
-                red: 1.0,
-                green: 0.86,
-                blue: 0.84,
-                alpha: 1.0,
-            }
-        } else {
-            Color::from(palette.accent)
-        };
+        let accent = Color::from(palette.accent);
         let ink = self.ink();
         let line = canvas.wrapped_height("あ", TextStyle::Demo, field.width);
         let top = (field.y + (field.height - line) / 2.0).round();
@@ -850,6 +1024,19 @@ impl Wizard {
             self.paint_drawing(canvas, source, frame, area);
         }
         canvas.set_opacity(fade);
+    }
+}
+
+/// 候補のウィンドウなどの，製品の部品で描くもの．絵なら None
+fn shown(content: &Panel) -> Option<Shown<'_>> {
+    match content {
+        Panel::Tree(map) => Some(Shown::Branch(map)),
+        Panel::List(list) => Some(Shown::List(list)),
+        Panel::Palette(panel) => Some(Shown::Palette(panel)),
+        Panel::Note(note) => Some(Shown::Note(note)),
+        Panel::Prediction(prediction) => Some(Shown::Prediction(prediction)),
+        Panel::Reading(text) => Some(Shown::Reading(text)),
+        Panel::Drawing(_) => None,
     }
 }
 
