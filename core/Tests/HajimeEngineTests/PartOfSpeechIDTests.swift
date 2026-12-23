@@ -29,4 +29,22 @@ struct PartOfSpeechIDTests {
         let element = try #require(candidates.first { $0.text == word && $0.data.count == 1 }?.data.first)
         #expect(element.lcid == AzooKeyConverterEngine.partOfSpeechID(for: wordClass))
     }
+
+    @MainActor
+    @Test("文の終わりの形を見る印は，辞書の動詞・形容詞と，名詞にかからない語に付く")
+    func marksSentenceEndings() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-pos-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let session = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "Hajime tests").makeSession()
+        let sleep = try #require(session.alignedWords(of: "先生が寝", reading: "せんせいがね"))
+        #expect(sleep.last?.endsWithInflectedWord == true)
+        let polite = try #require(session.alignedWords(of: "本です", reading: "ほんです"))
+        #expect(polite.last?.cannotModifyNoun == true)
+        #expect(polite.last?.endsWithInflectedWord == false)
+        let early = try #require(session.alignedWords(of: "早く", reading: "はやく"))
+        #expect(early.last?.cannotModifyNoun == true)
+        let noun = try #require(session.alignedWords(of: "学校", reading: "がっこう"))
+        #expect(noun.last?.cannotModifyNoun == false)
+        #expect(noun.last?.endsWithInflectedWord == false)
+    }
 }

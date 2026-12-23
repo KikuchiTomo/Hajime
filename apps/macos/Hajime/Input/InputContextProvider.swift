@@ -27,10 +27,11 @@ final class InputContextProvider {
         )
     }
 
-    /// 入力位置の前にある文字列．アプリが教えないときは nil．中身はログに出さない
+    /// 入力位置の前にある文字列．欄の先頭なら空，アプリが教えないときは nil．中身はログに出さない
     private func precedingText(of client: any IMKTextInput) -> String? {
         let selection = client.selectedRange()
-        guard selection.location != NSNotFound, selection.location > 0 else { return nil }
+        guard selection.location != NSNotFound else { return nil }
+        guard selection.location > 0 else { return "" }
         let length = min(selection.location, DefaultSettings.maximumLeftContextLength)
         return client.attributedSubstring(from: NSRange(location: selection.location - length, length: length))?.string
     }

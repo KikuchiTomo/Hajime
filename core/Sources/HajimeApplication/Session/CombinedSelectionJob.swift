@@ -38,10 +38,18 @@ public struct CombinedSelectionJob {
         public var tableContext: String
         /// 利用者が前に直した語を含む候補に足す点数(直した変換の記録．R-33)．記録のデータだけで決まり，採点が間に合ったかで変わらない
         public var preference: @MainActor (Candidate) -> Double
+        /// 候補の語をその読みで読む割合の点(ReadingShares)
+        public var readingShare: @MainActor (Candidate) -> Double
+        /// 文がここで終わる見込み(0〜1)．0 なら，終わったときの点を求めない(今までどおり)
+        public var endProbability: Double
 
         public init(reading: String, leftContext: String, searchCandidates: @escaping @MainActor () -> [Searched]?,
-                    models: [any SentenceScoring], table: CharacterNGramModel, tableContext: String, preference: @escaping @MainActor (Candidate) -> Double = { _ in 0 }) {
+                    models: [any SentenceScoring], table: CharacterNGramModel, tableContext: String, preference: @escaping @MainActor (Candidate) -> Double = { _ in 0 },
+                    readingShare: @escaping @MainActor (Candidate) -> Double = { _ in 0 }, endProbability: Double = 0) {
             self.preference = preference
+            self.readingShare = readingShare
+            // 句点や記号・英字で終わる読みには，文末を足しても終わりの点にならない
+            self.endProbability = reading.last.map(SentenceEndMixture.canEnd) == true ? endProbability : 0
             self.reading = reading
             self.leftContext = leftContext
             self.searchCandidates = searchCandidates
@@ -68,6 +76,9 @@ public struct CombinedSelectionJob {
         /// 採点を終えたモデルの数(先頭から)．採点できなかったら，それより後ろのモデルでは採点しない
         var scoredModels = 0
         var failed = false
+        /// 後ろに文末を付けた文の点数(文がここで終わるときの点数)．付けて採点していなければ models は空
+        var ended = CombinedSelection.Entry(models: [], table: 0, search: nil)
+        var scoredEndModels = 0
     }
 
     private enum Stage {
@@ -90,18 +101,25 @@ public struct CombinedSelectionJob {
     private var stage = Stage.gathering
     /// 探索の候補のすべてに，学習した重みで求めた点数があったか
     private var hasLearned = false
+    /// 文がここで終わる見込みを混ぜて比べ直す候補の番号．まだ決めていなければ nil
+    private var endContenders: [Int]?
+    private var endProbability = 0.0
     private let challengerText: String?
 
     /// - Parameters:
     ///   - current: 今の第 1 候補(メインのモデルの結果)
     ///   - challenger: 読みにそろえた別のモデルの候補．無いか，今の第 1 候補と同じ表記なら比べる候補に足さない
-    public init(current: Candidate, challenger: Candidate?) {
+    ///   - endings: 今の第 1 候補の終わりを終助詞のかなにした文(SentenceEnding)．合議の前の選び直しと同じ候補を比べるために足す．無ければ空
+    public init(current: Candidate, challenger: Candidate?, endings: [Candidate] = []) {
         items = [Item(candidate: current, entry: .init(models: [], table: 0, search: nil))]
         challengerText = challenger?.text
         if let challenger, challenger.text != current.text {
             items.append(Item(candidate: challenger, entry: .init(models: [], table: 0, search: nil)))
         }
         leadingCount = items.count
+        for ending in endings where !items.contains(where: { $0.candidate.text == ending.text }) {
+            items.append(Item(candidate: ending, entry: .init(models: [], table: 0, search: nil)))
+        }
     }
 
     /// 1 歩進める．並べ終えたら結果を返す
@@ -137,11 +155,24 @@ public struct CombinedSelectionJob {
             for index in items.indices {
                 items[index].entry.table = Self.tableScore(items[index].candidate.text, sources)
                 items[index].entry.preference = sources.preference(items[index].candidate)
+                items[index].entry.readingShare = sources.readingShare(items[index].candidate)
                 items[index].entry.models = Array(repeating: nil, count: models.count)
             }
+            endProbability = sources.endProbability
             stage = .scoring
         case .scoring:
             let together = models.map(\.scoresTogether)
+            if let work = nextEndWork(scoresTogether: together) {
+                let texts = work.items.map { items[$0].candidate.text + SentenceEndMixture.mark }
+                guard let scores = models[work.model].logProbabilities(of: texts, reading: sources.reading + SentenceEndMixture.mark,
+                                                                       leftContext: sources.leftContext) else { return nil }
+                for (index, score) in zip(work.items, scores) {
+                    items[index].ended.models[work.model] = score
+                    items[index].scoredEndModels = work.model + 1
+                }
+                updateDecision(modelCount: models.count, weights: weights, alternative: alternative, promotionMargin: promotionMargin)
+                return nil
+            }
             guard let work = nextWork(scoresTogether: together, weights: weights, alternative: alternative, promotionMargin: promotionMargin) else {
                 return outcome(weights, alternative: alternative, promotionMargin: promotionMargin)
             }
@@ -153,9 +184,54 @@ public struct CombinedSelectionJob {
                 items[index].scoredModels = work.model + 1
                 items[index].failed = score == nil
             }
+            prepareEnds(sources, modelCount: models.count, weights: weights, alternative: alternative, promotionMargin: promotionMargin)
             updateDecision(modelCount: models.count, weights: weights, alternative: alternative, promotionMargin: promotionMargin)
         }
         return nil
+    }
+
+    /// 1 番目になりうる候補を採点し終えたら，文がここで終わるときの点数を求める候補を決める．
+    /// 終わる見込みを混ぜても 1 番目を上回れない候補は求めない(ほとんどの文では残る候補が 1 つなので，推論は増えない)
+    @MainActor
+    private mutating func prepareEnds(_ sources: Sources, modelCount: Int, weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?,
+                                      promotionMargin: Double) {
+        guard endProbability > 0, endContenders == nil,
+              isResolved(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: promotionMargin) else { return }
+        let totals = CombinedSelection.totals(items.map(\.entry), weights: weights)
+        // 文末の点を使うのは，1 番目の終わりが，文を終われない形のときだけ(SentenceEnding)．終われる形どうしの順は変えない
+        guard let first = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first, totals[first] != nil,
+              SentenceEnding.proposal(for: items[first].candidate, reading: sources.reading) != nil else {
+            endContenders = []
+            return
+        }
+        // 1 番目が文を終われないときは，点の差に関わらず，合議の候補をすべて比べる(合議の前の選び直しと答えが割れないように)．採点が残っていれば待つ
+        guard items.allSatisfy({ $0.failed || $0.scoredModels >= modelCount }) else { return }
+        let rivals = items.indices.filter { $0 != first && totals[$0] != nil }
+        endContenders = rivals.isEmpty ? [] : [first] + rivals
+        for index in endContenders ?? [] {
+            // 文末の点はモデルの点だけにする(言語モデルの点は，付けない文のものを使う)
+            items[index].ended = items[index].entry
+            items[index].ended.models = Array(repeating: nil, count: modelCount)
+        }
+    }
+
+    /// 文末を付けて採点するもの．残っていなければ nil
+    private func nextEndWork(scoresTogether: [Bool]) -> Work? {
+        let waiting = (endContenders ?? []).filter { index in
+            // 前のモデルで採点できなかった候補は，後ろのモデルでは採点しない
+            let done = items[index].scoredEndModels
+            return done < scoresTogether.count && (done == 0 || items[index].ended.models[done - 1] != nil)
+        }
+        guard let model = waiting.map({ items[$0].scoredEndModels }).min() else { return nil }
+        let chosen = waiting.filter { items[$0].scoredEndModels == model }
+        return Work(model: model, items: scoresTogether[model] ? chosen : Array(chosen.prefix(1)))
+    }
+
+    /// 1 番目になりうる候補をすべて採点し終えたか
+    private func isResolved(modelCount: Int, weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) -> Bool {
+        items[0].scoredModels >= modelCount && !items[0].failed
+            && items.prefix(leadingCount).allSatisfy { $0.failed || $0.scoredModels >= modelCount }
+            && contenders(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: promotionMargin).isEmpty
     }
 
     /// 次に採点するもの．今の第 1 候補と別のモデルの候補 → 1 番目になりうる候補 → 残りの候補の順に，先頭のモデルから採点する．
@@ -203,9 +279,8 @@ public struct CombinedSelectionJob {
 
     /// 1 番目が決まったら覚える．今の第 1 候補を採点できなかったときは並びを使わないので，決めない
     private mutating func updateDecision(modelCount: Int, weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) {
-        guard decidedFirst == nil, items[0].scoredModels >= modelCount, !items[0].failed,
-              items.prefix(leadingCount).allSatisfy({ $0.failed || $0.scoredModels >= modelCount }),
-              contenders(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: promotionMargin).isEmpty else { return }
+        guard decidedFirst == nil, isResolved(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: promotionMargin),
+              endProbability <= 0 || endContenders != nil, nextEndWork(scoresTogether: Array(repeating: true, count: modelCount)) == nil else { return }
         decidedFirst = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first.map { items[$0].candidate }
     }
 
@@ -221,7 +296,16 @@ public struct CombinedSelectionJob {
         let entries = items.map(\.entry)
         let texts = items.map(\.candidate.text)
         let order = alternative.map { CombinedSelection.order(entries, texts: texts, base: $0, learned: weights) } ?? CombinedSelection.order(entries, weights: weights)
-        return NotationPromotion.promoted(order, totals: CombinedSelection.totals(entries, weights: weights), texts: texts, margin: promotionMargin)
+        let promoted = NotationPromotion.promoted(order, totals: CombinedSelection.totals(entries, weights: weights), texts: texts, margin: promotionMargin)
+        guard let endContenders, !endContenders.isEmpty else { return promoted }
+        return SentenceEndMixture.reordered(promoted, totals: CombinedSelection.totals(entries, weights: weights), ended: endedTotals(weights), probability: endProbability)
+    }
+
+    /// 文末を付けた文の，足した点数．付けて採点していない候補は nil
+    private func endedTotals(_ weights: CombinedSelection.Weights) -> [Double?] {
+        // 探索の値の無い候補を埋める値は，付けないときと同じにそろえるため，全部の候補を渡して求める
+        let totals = CombinedSelection.totals(items.map { $0.ended.models.isEmpty ? $0.entry : $0.ended }, weights: weights)
+        return zip(items, totals).map { $0.ended.models.isEmpty ? nil : $1 }
     }
 
     private func outcome(_ weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) -> Outcome {
@@ -236,9 +320,11 @@ public struct CombinedSelectionJob {
             arbitration = .init(currentByMain: currentByMain, challengerByMain: challengerByMain,
                                 currentByOther: currentByOther, challengerByOther: challengerByOther)
         }
-        let report = zip(items, totals).map { item, total in
-            CombinedSelectionReport(text: item.candidate.text, models: item.entry.models, table: item.entry.table, search: item.entry.search,
-                                    learned: item.entry.learned, total: total)
+        let ended = endedTotals(weights)
+        let report = items.indices.map { index in
+            let item = items[index]
+            return CombinedSelectionReport(text: item.candidate.text, models: item.entry.models, table: item.entry.table, search: item.entry.search,
+                                           learned: item.entry.learned, readingShare: item.entry.readingShare, total: totals[index], endedTotal: ended[index])
         }
         return Outcome(ranking: ranking, arbitration: arbitration, report: report)
     }
@@ -253,15 +339,22 @@ public struct CombinedSelectionReport: Sendable, Equatable {
     public var search: Double?
     /// 学習した重みで求めた点数．選び直していないか，探索の候補に無ければ nil
     public var learned: Double?
+    /// 語をその読みで読む割合の点(ReadingShares)
+    public var readingShare: Double
     /// 足した点数．採点できなかった候補は nil
     public var total: Double?
+    /// 後ろに文末を付けた文の，足した点数．求めなかった候補は nil
+    public var endedTotal: Double?
 
-    public init(text: String, models: [Double?], table: Double, search: Double?, learned: Double? = nil, total: Double?) {
+    public init(text: String, models: [Double?], table: Double, search: Double?, learned: Double? = nil, readingShare: Double = 0, total: Double?,
+                endedTotal: Double? = nil) {
+        self.endedTotal = endedTotal
         self.text = text
         self.models = models
         self.table = table
         self.search = search
         self.learned = learned
+        self.readingShare = readingShare
         self.total = total
     }
 }

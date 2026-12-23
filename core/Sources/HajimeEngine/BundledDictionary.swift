@@ -38,6 +38,16 @@ public struct BundledDictionary: Sendable, Equatable {
     public let termDictionaryURL: URL?
     /// 予測に使う読みの索引(ReadingIndex)のファイル．一覧にあって確かめたときだけ持つ(v0.6.0 より前の辞書には無い)
     public let readingIndexURL: URL?
+    /// 語をその読みで読む割合(ReadingShares)のファイル．一覧にあって確かめたときだけ持つ(v0.6.1 より前の辞書には無い)
+    public let readingSharesURL: URL?
+
+    /// 語をその読みで読む割合．ファイルが無いか，形が正しくなければ nil(足さずに変換する)
+    public var readingShares: ReadingShares? { readingSharesURL.flatMap(Self.readingShares(at:)) }
+
+    /// 割合のファイルを読む
+    public static func readingShares(at url: URL) -> ReadingShares? {
+        (try? String(contentsOf: url, encoding: .utf8)).flatMap { try? ReadingShares(text: $0) }
+    }
     /// 再変換に使う表記の索引(SurfaceIndex)のファイル．一覧にあって確かめたときだけ持つ(v0.6.1 より前の辞書には無い)
     public let surfaceIndexURL: URL?
 
@@ -90,6 +100,7 @@ public struct BundledDictionary: Sendable, Equatable {
         }
         return (BundledDictionary(url: directory, termDictionaryURL: listed(DefaultSettings.termDictionaryFileName),
                                   readingIndexURL: listed(DefaultSettings.readingIndexFileName),
+                                  readingSharesURL: listed(DefaultSettings.readingSharesFileName),
                                   surfaceIndexURL: listed(DefaultSettings.surfaceIndexFileName)), recording ? record : nil)
     }
 
