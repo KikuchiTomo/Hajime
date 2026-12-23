@@ -138,7 +138,7 @@ function Invoke-Typing([string]$Msi, [string]$Name) {
 $events = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new())
 $names = "ProcessName='hajime-engine.exe' OR ProcessName='hajime-engine-host.exe' OR ProcessName='taskkill.exe'"
 $null = Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStartTrace WHERE $names" -SourceIdentifier started
-$null = Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStopTrace WHERE $names" -SourceIdentifier stopped
+$null = Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStopTrace WHERE ProcessName LIKE 'hajime-engin%' OR ProcessName LIKE 'taskkill%'" -SourceIdentifier stopped
 function Show-Events([datetime]$Since) {
     Start-Sleep -Milliseconds 700
     Get-Event | Where-Object { $_.SourceIdentifier -in 'started', 'stopped' } | ForEach-Object {
@@ -166,23 +166,26 @@ $before = Get-Engine
 Write-Host "前の版のエンジン: $before"
 Write-Host "パイプ: $(Get-Pipes)"
 
-# (1) 止めたエンジンにつないだまま，何もしていないアプリがあると，次のエンジンが始まれないか
-foreach ($idle in 'なし', 'あり') {
-    foreach ($attempt in 1..3) {
-        $client = $null
-        if ($idle -eq 'あり') {
-            $client = [IO.Pipes.NamedPipeClientStream]::new('.', (Get-Pipes | Where-Object { $_ -match 'engine' } | Select-Object -First 1), [IO.Pipes.PipeDirection]::InOut)
-            $client.Connect(3000)
-        }
-        Stop-Engine; Start-Sleep 2
-        $pipes = Get-Pipes
-        $started = Start-Process $before -PassThru; $null = $started.Handle
-        $ended = $started.WaitForExit(4000)
-        Write-Host "結果 idle つないだままのアプリ ${idle}: 止めて 2 秒後のパイプ [$pipes]，始めた前の版は $(if ($ended) { "終わった 値 $($started.ExitCode)" } else { '動き続けた' })"
-        if ($client) { $client.Dispose() }
-        if ($ended) { Start-Sleep 1; Start-Process $before; Start-Sleep 3 }
+# (1) 打っている途中に taskkill で止め，間を変えて前の版を始める．すぐ終わるか，その終わりの値と，始める直前にパイプが残っていたか
+$stop = Join-Path $Work 'delay.stop'
+$app = Start-Process $program -ArgumentList 'stream', "`"$stop`"" -RedirectStandardOutput (Join-Path $Work 'delay.typing.txt') -NoNewWindow -PassThru
+foreach ($delay in 0, 50, 100, 200, 400, 800) {
+    $ends = @(); $left = 0; $gone = @()
+    foreach ($attempt in 1..12) {
+        if (-not (Get-Engine)) { Start-Process $before }
+        Start-Sleep -Milliseconds (3500 + 83 * $attempt)
+        $old = Get-Process -Name 'hajime-engine-host' | Select-Object -First 1; $null = $old.Handle
+        & taskkill.exe /F /IM hajime-engine-host.exe /IM hajime-candidate-ui.exe *> $null
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        Start-Sleep -Milliseconds $delay
+        if (Get-Pipes | Where-Object { $_ -match 'engine' }) { $left++ }
+        $new = Start-Process $before -PassThru; $null = $new.Handle
+        $null = $old.WaitForExit(10000); $gone += $clock.ElapsedMilliseconds
+        if ($new.WaitForExit(3000)) { $ends += $new.ExitCode }
     }
+    Write-Host "結果 delay $delay ミリ秒: 12 回のうち，始めた前の版がすぐ終わった $($ends.Count)(値 $($ends -join ' '))，始める直前にパイプが残っていた $left，止めたエンジンが消え終わるまで 最長 $(($gone | Measure-Object -Maximum).Maximum) ミリ秒(計り始めは taskkill が戻ったとき)"
 }
+Set-Content $stop 1; if (-not $app.WaitForExit(20000)) { Stop-Process $app -Force }
 
 # (2) 切り替えたすぐあとの失敗を，打ちながらくり返す
 $lost = 0
