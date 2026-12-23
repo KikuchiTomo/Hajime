@@ -6,9 +6,10 @@
 #   - DLL の登録のあと・エンジンの切り替えのあと・古い版を消したあとのどこで失敗しても，エンジンも，DLL とその登録も，前の版に戻ること
 #   - 前の版の DLL が無くなり，登録の先も無い DLL になった PC(前の版のインストーラーが途中で失敗すると，こうなる)でも，
 #     上書きで元どおりになり，削除もできること
+#   - 止めたエンジンがすぐには消え終わらず，前の版のエンジンが 1 度で始まらなくても，前の版に戻ること
 #   - 削除で，何も残らないこと
 #
-# 使い方(管理者の PowerShell): tools/windows/check_upgrade.ps1 -Tsf <hajime_tsf.dll> -Tsf32 <32 ビットの hajime_tsf.dll> -OldTsf <v0.4.4 の hajime_tsf.dll> -OldTsf32 <32 ビット> -Work <作業フォルダ>
+# 使い方(管理者の PowerShell): tools/windows/check_upgrade.ps1 -Tsf <hajime_tsf.dll> -Tsf32 <32 ビットの hajime_tsf.dll> -OldTsf <v0.4.4 の hajime_tsf.dll> -OldTsf32 <32 ビット> -Actions <hajime_installer_actions.dll> -Work <作業フォルダ>
 #   wix(dotnet tool)と，タグ v0.4.4 を取得したリポジトリが要る
 param(
     [Parameter(Mandatory = $true)][string]$Tsf,
@@ -16,6 +17,7 @@ param(
     # 古い版の定義は，古い版の DLL が公開する関数を呼ぶ．今の DLL を入れると，関数が無くて止まる
     [Parameter(Mandatory = $true)][string]$OldTsf,
     [Parameter(Mandatory = $true)][string]$OldTsf32,
+    [Parameter(Mandatory = $true)][string]$Actions,
     [Parameter(Mandatory = $true)][string]$Work,
     # 切り替えでエンジンがいない時間の上限(ミリ秒)
     [int]$MaximumGap = 5000
@@ -28,6 +30,7 @@ if (Test-Path $install) { throw "$install があります．Hajime IME の入っ
 $Tsf = (Resolve-Path $Tsf).Path
 $Tsf32 = (Resolve-Path $Tsf32).Path
 $OldTsf = (Resolve-Path $OldTsf).Path
+$Actions = (Resolve-Path $Actions).Path
 $OldTsf32 = (Resolve-Path $OldTsf32).Path
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
 $Work = (Resolve-Path $Work).Path
@@ -132,6 +135,7 @@ function New-Package([string]$Version, [string]$Dictionary, [switch]$Broken, [st
     New-Item -ItemType Directory -Force -Path "$stage\x86" | Out-Null
     if ($Broken) { New-File "$stage\hajime_tsf.dll" 'broken' } else { Copy-Item $Tsf "$stage\hajime_tsf.dll" }
     Copy-Item $Tsf32 "$stage\x86\hajime_tsf.dll"
+    Copy-Item $Actions $stage
     foreach ($name in 'hajime-engine', 'hajime-candidates') { Copy-Item $engine "$stage\app\$Version\$name.exe" }
     Copy-Item $engine "$stage\hajime-settings.exe"
     $definition = Join-Path $root 'apps\windows\installer\hajime.wxs'
@@ -213,15 +217,31 @@ function Start-Holder([string]$Dll) {
     throw "$Dll を読み込めませんでした"
 }
 
+# 止めたエンジンが消え終わらない代わりに，エンジンが 1 つだけ動くための Mutex を，空いたらすぐ取って 6 秒持つ．
+# そのあいだに始めた前の版のエンジンは，もう動いていると見て，すぐ終わる
+function Start-Blocker {
+    $command = "`$only = [Threading.Mutex]::new(`$false, 'Local\hajime-check-upgrade'); try { `$null = `$only.WaitOne() } catch [Threading.AbandonedMutexException] { }; Set-Content '$Work\blocked' 1; Start-Sleep 6; `$only.ReleaseMutex()"
+    Remove-Item "$Work\blocked" -ErrorAction SilentlyContinue
+    Start-Process powershell.exe -ArgumentList '-NoProfile', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))) -PassThru -WindowStyle Hidden
+}
+
 $failures = @()
 # $Failing(失敗する場所 → インストーラー)のどれを上書きしても，前の版に戻ること．戻らなければ，前の版($Base)を入れ直して，残りも確かめる
-function Test-Failures([string]$Engine, [string]$Version, [string]$Base, $Failing) {
+function Test-Failures([string]$Engine, [string]$Version, [string]$Base, $Failing, [switch]$Blocked) {
     foreach ($fail in $Failing.Keys) {
+        # 登録のあとの失敗では，エンジンを止めない
+        if ($Blocked -and $fail -eq 'Registered') { continue }
+        $blocker = $null
+        if ($Blocked) { $blocker = Start-Blocker; Start-Sleep 2 }
         $holder = Start-Holder "$install\tsf\$Version\hajime_tsf.dll"
         try {
             $result = Invoke-Msi @('/i', "`"$($Failing[$fail])`"") "fail-$fail-from-$Version-$([IO.Path]::GetFileNameWithoutExtension($Failing[$fail]))"
             $wrong = @(Test-Restored $Engine $Version)
         } finally { Stop-Process $holder -Force }
+        if ($blocker) {
+            if (-not (Test-Path "$Work\blocked")) { $wrong += 'エンジンが始まるのを妨げられなかった(試験になっていない)' }
+            Stop-Process $blocker -Force -ErrorAction SilentlyContinue
+        }
         if ($result.Code -ne 1603) { $wrong += "終了コードが $($result.Code)" }
         if (-not $wrong) {
             Write-Host "ok: $Version からの上書きが $fail で失敗しても，前の版に戻った(エンジンがいなかったのは $($result.Gap) ミリ秒)"
@@ -287,6 +307,7 @@ $result = Invoke-Msi @('/i', "`"$old`"") 'install-old'
 Assert ($result.Code -in 0, 3010) "古い版を入れた ($($result.Code))"
 Assert ((Get-EnginePath) -eq "$install\hajime-engine-host.exe") '古い版のエンジンが動いている'
 Test-Failures "$install\hajime-engine-host.exe" '0.4.4' $old $failing
+Test-Failures "$install\hajime-engine-host.exe" '0.4.4' $old $failing -Blocked
 
 $result = Invoke-Msi @('/i', "`"$first`"") 'old-to-first'
 Assert ($result.Code -in 0, 3010) "古い版から上書きした ($($result.Code))"
@@ -327,6 +348,7 @@ Assert ($running -and (Get-Process -Name $engines -ErrorAction SilentlyContinue)
 Assert-Installed '0.9.3' 'B'
 
 Test-Failures "$install\app\0.9.3\hajime-engine.exe" '0.9.3' $third $failing
+Test-Failures "$install\app\0.9.3\hajime-engine.exe" '0.9.3' $third $failing -Blocked
 Assert ($failures.Count -eq 0) "どこで失敗しても前の版に戻った ($($failures -join '，'))"
 
 $result = Invoke-Msi @('/x', "`"$third`"") 'uninstall'
