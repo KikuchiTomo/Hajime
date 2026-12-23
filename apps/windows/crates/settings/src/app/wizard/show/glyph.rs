@@ -366,10 +366,10 @@ impl Faces {
     pub fn load() -> Option<Self> {
         Some(Self {
             heavy: Face::new(include_bytes!(
-                "../../../../../../resources/fonts/LINESeedJP-ExtraBold.subset.ttf"
+                "../../../../../../../../design/onboarding/fonts/LINESeedJP-ExtraBold.subset.ttf"
             ))?,
             bold: Face::new(include_bytes!(
-                "../../../../../../resources/fonts/LINESeedJP-Bold.subset.ttf"
+                "../../../../../../../../design/onboarding/fonts/LINESeedJP-Bold.subset.ttf"
             ))?,
         })
     }
