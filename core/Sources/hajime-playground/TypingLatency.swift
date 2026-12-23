@@ -186,9 +186,10 @@ final class TypingLatencyProbe {
     private func warmLattice() async {
         guard await fuse(), await score(focusedOnly: true) else { return }
         startPrefetch()
+        guard await waitUntil({ session.preparesWarmingSteps() }) else { return }
         for step in session.latticeWarmingSteps {
             await Task.yield()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, await waitUntil({ session.preparesWarming(step) }) else { return }
             measure("先読み") { step() }
         }
         _ = await score()

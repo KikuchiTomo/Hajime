@@ -17,6 +17,16 @@ struct EnglishWordListTests {
         #expect(!list.contains(""))
     }
 
+    @Test("R-02: 綴りの誤りを直した語になりうる語があるかを，綴りの補正の決まりと同じに答える", arguments: [
+        ("windwo", true), ("wimdow", true), ("widow", true), ("windowss", true), ("gogle", true), ("colur", true),
+        ("wind", false), ("windo", false), ("eindow", false), ("wxndow", false), ("konnichiha", false), ("", false), ("-----", false),
+    ])
+    func hasCorrection(keys: String, expected: Bool) {
+        #expect(list.hasCorrection(for: keys) == expected)
+        let rule = TypoCorrectionRule(level: .standard)
+        #expect((rule.correction(for: keys, isWord: false, suggestions: ["Google", "NASA", "colour", "window", "windows"]) != nil) == expected)
+    }
+
     @Test("R-24: 小文字の語は先頭を大文字にしても，すべて大文字でも引ける．固有名詞は小文字では引けない")
     func letterCase() {
         #expect(list.contains("Window"))

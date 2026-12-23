@@ -1398,6 +1398,27 @@ public final class InputSession {
         return fusionWarmingSteps + latticePreviewSteps
     }
 
+    /// latticeWarmingSteps を取り出すのに要る変換が，すべて手元にあるか．無ければ裏で求め始めて false を返すので，少し待って呼び直す．
+    /// 取り出すのも，1 歩ずつ行うのも，要る変換がそろってからにする(メインスレッドを変換で塞ぐと，そのあいだに来たキーを待たせる)
+    public func preparesWarmingSteps() -> Bool {
+        guard phase == .composing, !composition.isEmpty else { return true }
+        return prepares { _ = latticePreviewSteps }
+    }
+
+    /// latticeWarmingSteps の 1 歩に要る変換が，すべて手元にあるか．無ければ裏で求め始めて false を返す
+    public func preparesWarming(_ step: @MainActor () -> Void) -> Bool { prepares(step) }
+
+    /// 手順を下調べとして行い，要る変換が手元にそろっているかを返す(KanaKanjiConverting.prepares)．
+    /// 状態を変える手順は，isPreparing のあいだは何もしない
+    private func prepares(_ body: () -> Void) -> Bool {
+        isPreparing = true
+        defer { isPreparing = false }
+        return converter.prepares(body)
+    }
+
+    /// 下調べの中か
+    private var isPreparing = false
+
     /// 候補を出したあとで続けて求めるものがあるか(一覧の合議の候補か，分岐図の注目している文節の点数)．
     /// あれば，followUps のあとで continueFusion を finished になるまで呼ぶ
     public var awaitsWorkAfterShowing: Bool { awaitsFusionForList || shownScoring != nil }
@@ -1476,6 +1497,7 @@ public final class InputSession {
         guard var work = scoringLattice, work.reading == reading else {
             // Space で初めに注目する文節から採点する．Space と同じく，文節の候補はまだ求めず，1 文節ずつ求める
             // (一度に求めると，メインスレッドを塞いで次のキーや Space を待たせる)
+            guard prepares({ _ = builder.quickBuild(reading: reading, focus: settings.current.initialFocus) }) else { return .waiting }
             let lattice = initialLattice(builder, quick: true)
             let order = lattice.segments.indices.sorted { abs($0 - lattice.focusedIndex) < abs($1 - lattice.focusedIndex) }
             scoringLattice = (lattice, reading, nil, order, 0)
@@ -1484,6 +1506,11 @@ public final class InputSession {
         guard work.order.indices.contains(work.next), !focusedOnly || work.next == 0 else { return .finished }
         let index = work.order[work.next]
         let context = LatticeBuilder.context(in: work.lattice, at: index)
+        if work.ranked == nil {
+            let segment = work.lattice.segments[index]
+            guard prepares({ _ = builder.rankedByContext(builder.filled(segment, reading: reading), reading: reading, context: context, scoring: .later) })
+            else { return .waiting }
+        }
         let ranked = work.ranked ?? builder.rankedByContext(builder.filled(work.lattice.segments[index], reading: reading), reading: reading,
                                                             context: context, scoring: .later)
         let isPrepared = builder.prepareScoring(ranked, reading: reading, context: context)
@@ -1507,7 +1534,7 @@ public final class InputSession {
         let unchanged = { [self] in phase == .composing && composition.conversionReading == reading }
         let count = reading.count * 2 + DefaultSettings.fusionExtraSteps
         return Array(repeating: { [self] in
-            guard unchanged(), !fusing.hasFusion(for: reading) else { return }
+            guard !isPreparing, unchanged(), !fusing.hasFusion(for: reading) else { return }
             if fusing.advanceFusion(for: reading) { fusionDidFinish(fusing) }
         }, count: count)
     }
@@ -1520,7 +1547,7 @@ public final class InputSession {
             return listLatticeBuilder.segmentWarmingSteps(reading: reading).map { item in
                 { [self] in
                     item.make()
-                    listWarmedSegments.insert(item.slice)
+                    if !isPreparing { listWarmedSegments.insert(item.slice) }
                 }
             }
         }
@@ -1531,7 +1558,11 @@ public final class InputSession {
         var lattice: SegmentLattice?
         let unchanged = { [self] in phase == .composing && composition.conversionReading == reading }
         return builder.warmingSteps(reading: reading) + [
-            { [self] in if unchanged() { lattice = initialLattice(builder) } },
+            { [self] in
+                guard unchanged() else { return }
+                // 下調べでは，変換を使う組み立てだけを行う(打ち間違いや英単語の見分けは状態を持つので，本番でだけ行う)
+                if isPreparing { _ = builder.build(reading: reading, focus: settings.current.initialFocus) } else { lattice = initialLattice(builder) }
+            },
             { if unchanged(), let lattice { _ = builder.resizedText(lattice, reading: reading, longer: false) } },
             { if unchanged(), let lattice { _ = builder.resizedText(lattice, reading: reading, longer: true) } },
         ]

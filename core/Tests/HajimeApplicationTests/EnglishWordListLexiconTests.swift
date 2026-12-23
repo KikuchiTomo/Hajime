@@ -24,6 +24,26 @@ struct EnglishWordListLexiconTests {
         #expect(lexicon.suggestions(for: "mergify").isEmpty)
     }
 
+    /// 聞かれた綴りを覚える辞書
+    private final class AskedLexicon: EnglishLexicon {
+        private(set) var asked: [String] = []
+        func isWord(_ text: String) -> Bool { false }
+        func suggestions(for text: String) -> [String] {
+            asked.append(text)
+            return ["python"]
+        }
+    }
+
+    @Test("R-02: 使う候補がありえない綴りは，時間のかかる OS のスペルチェッカーに聞かない(打鍵を待たせない)")
+    func asksOnlyWhenUseful() {
+        let base = AskedLexicon()
+        let lexicon = EnglishWordListLexicon(base, words: Words(["python"]))
+        #expect(lexicon.suggestions(for: "kyouhaame").isEmpty)
+        #expect(base.asked.isEmpty)
+        #expect(lexicon.suggestions(for: "pthon") == ["python"])
+        #expect(base.asked == ["pthon"])
+    }
+
     private final class Frequencies: EnglishWordFrequencyProviding {
         let englishWordFrequencies = EnglishWordFrequencies(bytes: Array("=noun\t100\n=unseen4\t1\ngame\t100\n".utf8))
     }
