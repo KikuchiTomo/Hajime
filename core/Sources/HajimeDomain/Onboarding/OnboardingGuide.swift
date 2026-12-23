@@ -103,6 +103,8 @@ public struct OnboardingGuide: Sendable, Equatable, Decodable {
             case welcome
             /// 基本の設定の終わり
             case ready
+            /// 機能の紹介の章の一覧
+            case contents
             /// 機能の紹介の終わり
             case end
         }
@@ -219,6 +221,9 @@ public struct OnboardingGuide: Sendable, Equatable, Decodable {
     public func stageScene(of index: Int) -> StageScene {
         StageScene(page: pages[index].id, chapter: chapterIndex(ofPage: index), index: index, layout: stageLayout(of: index))
     }
+
+    /// 機能の紹介の章の一覧のページ
+    public var contentsPage: Int? { pages.firstIndex { $0.kind == .contents } }
 
     /// chapter のページの番号の範囲(ページは章の順に並ぶ)
     public func pages(in chapter: Chapter) -> Range<Int> {

@@ -763,7 +763,8 @@ mod tests {
     fn golden(guide: &Guide) -> String {
         let pace = Pace::tokens();
         let mut lines = Vec::new();
-        for page in &guide.pages {
+        // 章の一覧には場面が無い
+        for page in guide.pages.iter().filter(|page| !page.scenes.is_empty()) {
             let mut seen: Vec<Vec<Value>> = Vec::new();
             for values in cases(guide, page) {
                 let list = play(page, &values, &pace);

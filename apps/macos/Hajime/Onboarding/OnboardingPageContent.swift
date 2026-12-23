@@ -69,7 +69,8 @@ struct OnboardingPageContent: View {
             ForEach(guide.chapters.dropFirst()) { chapter in
                 let pages = guide.pages(in: chapter)
                 Button { model.go(to: pages.lowerBound) } label: {
-                    SettingCard(symbol: Self.symbol(of: chapter), title: chapter.name, isHighlighted: pages.lowerBound == model.pageIndex + 1) { EmptyView() }
+                    // 舞台の大きい書体では，絵を省いて，長い章の名前を収める
+                    SettingCard(symbol: model.stage == nil ? Self.symbol(of: chapter) : nil, title: chapter.name, isHighlighted: pages.lowerBound == model.pageIndex + 1) { EmptyView() }
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
@@ -252,18 +253,20 @@ private struct ThemeTile: View {
 
 /// アイコンと名前と，右の部品(スイッチ・メニュー・ボタン)のカード
 private struct SettingCard<Control: View>: View {
-    let symbol: String
+    let symbol: String?
     let title: String
     var isHighlighted = false
     @ViewBuilder let control: Control
 
     var body: some View {
         HStack(spacing: Size.cardGap) {
-            Image(systemName: symbol)
-                .font(.title3)
-                .foregroundStyle(isHighlighted ? Color.accentColor : Color.secondary)
-                .frame(width: Size.infoSymbolWidth)
-                .accessibilityHidden(true)
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .foregroundStyle(isHighlighted ? Color.accentColor : Color.secondary)
+                    .frame(width: Size.infoSymbolWidth)
+                    .accessibilityHidden(true)
+            }
             Text(title).font(.headline).lineLimit(2).minimumScaleFactor(0.8)
             Spacer(minLength: Size.cardGap)
             control

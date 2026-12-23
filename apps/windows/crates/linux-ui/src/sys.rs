@@ -383,6 +383,7 @@ pub const GDK_MOD1_MASK: c_uint = 1 << 3;
 #[link(name = "cairo")]
 extern "C" {
     pub fn cairo_region_create() -> *mut cairo_region_t;
+    pub fn cairo_region_create_rectangle(rectangle: *const GdkRectangle) -> *mut cairo_region_t;
     pub fn cairo_region_destroy(region: *mut cairo_region_t);
 }
 
@@ -502,6 +503,8 @@ extern "C" {
     pub fn gtk_window_resize(window: *mut GtkWidget, width: c_int, height: c_int);
     pub fn gtk_widget_set_app_paintable(widget: *mut GtkWidget, app_paintable: gboolean);
     pub fn gtk_widget_set_visual(widget: *mut GtkWidget, visual: *mut GdkVisual);
+    pub fn gtk_widget_get_visual(widget: *mut GtkWidget) -> *mut GdkVisual;
+    pub fn gtk_widget_get_screen(widget: *mut GtkWidget) -> *mut GdkScreen;
     pub fn gtk_widget_add_events(widget: *mut GtkWidget, events: c_int);
     pub fn gtk_widget_realize(widget: *mut GtkWidget);
     pub fn gtk_widget_show(widget: *mut GtkWidget);

@@ -20,6 +20,8 @@ fn id(target: Target) -> i32 {
         Target::EditPlace => (1, 6),
         Target::Details => (1, 7),
         Target::AddInput => (1, 14),
+        Target::Contents => (1, 15),
+        Target::Resume => (1, 16),
         Target::Dot(index) => (2, index),
         Target::Chapter(index) => (3, index),
         Target::Choice(row, index) => (4, row * ROW + index),
@@ -113,6 +115,8 @@ impl Wizard {
             Target::Details => ui.details.clone(),
             Target::Dot(page) => title(page),
             Target::Chapter(chapter) => self.guide.chapters[chapter].name.clone(),
+            Target::Contents => ui.list.clone(),
+            Target::Resume => ui.resume.clone(),
             Target::Choice(row, index) => format!(
                 "{} {}",
                 self.setting_label(row),

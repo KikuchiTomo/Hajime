@@ -31,6 +31,12 @@ const PILL_HEIGHT: f32 = 46.0;
 const FOOT: f32 = 506.0;
 const FOOT_CHOICES: f32 = 508.0;
 const LEFT: f32 = 42.0;
+/// 押したキーの札の高さ
+const KEY_PILL: f32 = 34.0;
+/// 動きを減らす設定で見せる絵の時刻(ミリ秒．動き回るものが，左右に釣り合う時)
+const STILL_ART: f64 = 42_550.0;
+/// 選ぶボタンの左に出す，設定の名前の字の大きさ
+const CHOICE_NAME: f32 = 15.0;
 /// 開いた帯と閉じた帯の幅
 const SLAT_OPEN: f32 = 322.0;
 const SLAT: f32 = 48.0;
@@ -83,14 +89,14 @@ fn scatter(index: usize, kind: usize) -> f32 {
     value - value.floor()
 }
 
-struct Text<'a> {
-    face: &'a Face,
-    size: f32,
-    spacing: f32,
+pub(super) struct Text<'a> {
+    pub face: &'a Face,
+    pub size: f32,
+    pub spacing: f32,
 }
 
 impl Text<'_> {
-    fn width(&self, text: &str) -> f32 {
+    pub fn width(&self, text: &str) -> f32 {
         let count = text.chars().count() as f32;
         text.chars()
             .filter_map(|c| self.face.glyph(c))
@@ -100,7 +106,7 @@ impl Text<'_> {
             + self.spacing * self.size * (count - 1.0).max(0.0)
     }
 
-    fn paint(&self, canvas: &mut dyn Canvas, text: &str, left: f32, middle: f32, color: Color) {
+    pub fn paint(&self, canvas: &mut dyn Canvas, text: &str, left: f32, middle: f32, color: Color) {
         let mut x = left;
         for character in text.chars() {
             let Some(glyph) = self.face.glyph(character) else {
@@ -115,7 +121,7 @@ impl Text<'_> {
         }
     }
 
-    fn centered(
+    pub fn centered(
         &self,
         canvas: &mut dyn Canvas,
         text: &str,
@@ -200,6 +206,54 @@ fn look(index: usize) -> Look {
         square,
         serif: index == 5,
     }
+}
+
+/// 章の一覧の札の並び
+const TILE_COLUMNS: usize = 5;
+
+fn tile_rect(index: usize) -> Rect {
+    const GAP: f32 = 14.0;
+    const TOP: f32 = 100.0;
+    const HEIGHT: f32 = 186.0;
+    let width = (900.0 - LEFT * 2.0 - GAP * (TILE_COLUMNS - 1) as f32) / TILE_COLUMNS as f32;
+    Rect::new(
+        LEFT + (index % TILE_COLUMNS) as f32 * (width + GAP),
+        TOP + (index / TILE_COLUMNS) as f32 * (HEIGHT + GAP),
+        width,
+        HEIGHT,
+    )
+}
+
+/// 案内の文を，読点のあとで 2 行に分ける
+fn hint_lines(text: &str) -> Vec<&str> {
+    match text.split_once('、') {
+        Some((head, tail)) => vec![&text[..head.len() + '、'.len_utf8()], tail],
+        None => vec![text],
+    }
+}
+
+/// 終わりの案内の場所(舞台の座標)．「あ」が着いた所の近くに出す
+pub(super) fn hint_rect(show: &Theatre, area: Rect) -> Rect {
+    let bold = Text {
+        face: &show.faces.bold,
+        size: 15.0,
+        spacing: 0.0,
+    };
+    let text = show.hint().map_or("", |(text, ..)| text);
+    let lines = hint_lines(text);
+    let widest = lines
+        .iter()
+        .map(|line| bold.width(line))
+        .fold(0.0, f32::max);
+    let (width, height) = (widest + 112.0, 84.0);
+    let target = show.target();
+    let y = if target.1 < area.y + area.height / 2.0 {
+        area.y + 132.0
+    } else {
+        area.max_y() - 132.0 - height
+    };
+    let x = (target.0 - width / 2.0).min(area.max_x() - width - 24.0);
+    Rect::new(x, y, width, height)
 }
 
 impl Wizard {
@@ -298,6 +352,21 @@ impl Wizard {
             "ctrlSpace" => ("Ctrl + Space", "Ctrl + Space"),
             _ => ("半角/全角", "半角/全角"),
         }
+    }
+
+    /// 機能の紹介で，選ぶボタンの左に出す設定の名前．題と同じなら出さない
+    fn choice_name(&self, scene: Scene) -> Option<&str> {
+        let open = matches!(
+            scene,
+            Scene::Tour {
+                layout: show::Layout::Open,
+                ..
+            }
+        );
+        let page = self.current_page();
+        let name = page.set.first().filter(|_| open && self.ready())?;
+        let label = self.guide.settings.get(name)?.label.as_str();
+        (label != page.title).then_some(label)
     }
 
     /// 今のページの，下に並べる選択肢の名前
@@ -409,6 +478,18 @@ impl Wizard {
                 layout: show::Layout::Left | show::Layout::Right,
                 ..
             } => targets.extend(self.part_targets()),
+            Scene::Contents => {
+                for chapter in 1..self.guide.chapters.len() {
+                    targets.push((Target::Chapter(chapter), tile_rect(chapter - 1)));
+                }
+                if self.resume.is_some_and(|page| page != self.page) {
+                    let width = pill(&self.guide.ui.resume, 15.0, part::PILL_PADDING_X);
+                    targets.push((
+                        Target::Resume,
+                        Rect::new(LEFT, FOOT_CHOICES, width, PILL_HEIGHT),
+                    ));
+                }
+            }
             Scene::Hero | Scene::Done => {}
             _ => {
                 let (size, padding, height) = match scene {
@@ -416,7 +497,10 @@ impl Wizard {
                     Scene::View => (15.0, part::PILL_PADDING_X_CHOICE, PILL_HEIGHT),
                     _ => (15.0, part::PILL_PADDING_X, PILL_HEIGHT),
                 };
-                let mut x = LEFT;
+                let mut x = LEFT
+                    + self.choice_name(scene).map_or(0.0, |name| {
+                        pill(name, CHOICE_NAME, 0.0) + space::WINDOW * 2.0
+                    });
                 let edits = self
                     .current_page()
                     .set
@@ -472,10 +556,15 @@ impl Wizard {
             } => 424.0,
             _ => 858.0,
         };
-        let forward = if done { Target::Finish } else { Target::Next };
-        let width = pill(self.forward_label(done), 15.0, part::PILL_PADDING_X);
+        let width = pill(self.next_label(), 15.0, part::PILL_PADDING_X);
         right -= width;
-        let next = (forward, Rect::new(right, FOOT, width, PILL_HEIGHT));
+        let next = (Target::Next, Rect::new(right, FOOT, width, PILL_HEIGHT));
+        // 基本の設定の終わりでは，機能の紹介へ進むほかに，ここで終えられる
+        let start = done.then(|| {
+            let width = pill(self.close_label(), 15.0, part::PILL_PADDING_X);
+            right -= space::GROUP + space::INLINE + width;
+            (Target::Finish, Rect::new(right, FOOT, width, PILL_HEIGHT))
+        });
         if self.page > 0 {
             let width = pill(&self.guide.ui.back, 15.0, part::PILL_PADDING_X);
             targets.push((
@@ -483,6 +572,7 @@ impl Wizard {
                 Rect::new(right - space::INLINE - width, FOOT, width, PILL_HEIGHT),
             ));
         }
+        targets.extend(start);
         targets.push(next);
         for (index, rect) in self.scene_dots() {
             targets.push((
@@ -498,22 +588,23 @@ impl Wizard {
         if !done {
             targets.push((Target::Finish, self.close_rect()));
         }
-        targets
-    }
-
-    fn forward_label(&self, done: bool) -> &str {
-        if done {
-            &self.guide.ui.start
-        } else {
-            self.next_label()
+        if matches!(scene, Scene::Tour { .. }) {
+            // 章の一覧へは，どのページからも戻れる(閉じるボタンの左)
+            let width = pill(&self.guide.ui.list, 14.0, part::PILL_PADDING_X_SMALL);
+            let close = self.close_rect();
+            targets.push((
+                Target::Contents,
+                Rect::new(close.x - space::GROUP - width, close.y, width, close.height),
+            ));
         }
+        targets
     }
 
     /// 終わりに「あ」が飛んでいく所．入力モードの表示は，Windows ではタスクバーの右の端，GNOME などでは上のバーの右の端にある
     pub(super) fn mode_place(&self) -> (f32, f32) {
         let area = self.stage_area();
         if cfg!(windows) {
-            (area.max_x() - 190.0, area.max_y() + 10.0)
+            (area.max_x() - 237.0, area.max_y() + 10.0)
         } else {
             (area.max_x() - 150.0, area.y - 10.0)
         }
@@ -531,6 +622,9 @@ impl Wizard {
     }
 
     fn scene_dots(&self) -> Vec<(usize, Rect)> {
+        if self.current_page().kind == Some(PageKind::Contents) {
+            return Vec::new();
+        }
         let pages = self.guide.chapter_pages(self.chapter());
         let length = pages.len() as f32 * 14.0 + 10.0;
         let (mut x, y) = match self.scene_id(self.page) {
@@ -546,6 +640,8 @@ impl Wizard {
             _ => (852.0 - length, 50.0),
         };
         pages
+            // 章の一覧は，ページの並びに数えない
+            .filter(|index| self.guide.pages[*index].kind != Some(PageKind::Contents))
             .map(|index| {
                 let width = if index == self.page { 24.0 } else { 7.0 };
                 let rect = Rect::new(x, y, width, 7.0);
@@ -639,6 +735,7 @@ impl Wizard {
             Scene::Theme => self.paint_slats(canvas, show, elapsed),
             Scene::Updates => self.paint_version(canvas, show, elapsed),
             Scene::Done => self.paint_summary(canvas, show, elapsed),
+            Scene::Contents => self.paint_contents(canvas, show, elapsed),
             _ => {}
         }
         canvas.translate(-shift, 0.0);
@@ -647,6 +744,91 @@ impl Wizard {
         if show.left.is_none() {
             self.paint_controls(canvas, show, scene);
         }
+    }
+
+    /// 機能の紹介の章の一覧．章の光の色の札を並べる．見たページの割合を，足元の線で示す
+    fn paint_contents(&self, canvas: &mut dyn Canvas, show: &Theatre, elapsed: f32) {
+        let now = self.now();
+        let heavy = Text {
+            face: &show.faces.heavy,
+            size: 20.0,
+            spacing: -0.02,
+        };
+        for chapter in 1..self.guide.chapters.len() {
+            let index = chapter - 1;
+            let state = self.state(Target::Chapter(chapter), now);
+            let delay =
+                60.0 + (index % TILE_COLUMNS) as f32 * 45.0 + (index / TILE_COLUMNS) as f32 * 70.0;
+            let t = ((elapsed - delay) / 620.0).clamp(0.0, 1.0);
+            let rise = (1.0 - SPRINGY.apply(t)) * 46.0 - state.hover * 5.0
+                + if state.pressed { 3.0 } else { 0.0 };
+            let place = tile_rect(index);
+            let rect = Rect::new(place.x, place.y + rise, place.width, place.height);
+            canvas.set_opacity(show.content().0 * (t / 0.35).min(1.0));
+            show::soft_shadow(canvas, rect, 18.0, 16.0, 8.0, 0.22 + state.hover * 0.14);
+            paint_slat(canvas, rect, &show::CHAPTERS[index % show::CHAPTERS.len()]);
+            let name = self.broken(&self.guide.chapters[chapter].name, TextStyle::Title, 128.0);
+            let lines: Vec<&str> = name.lines().collect();
+            for (at, line) in lines.iter().enumerate() {
+                let middle = rect.y + 30.0 + at as f32 * 27.0;
+                heavy.paint(canvas, line, rect.x + 16.0, middle, WHITE);
+            }
+            let pages = self.guide.chapter_pages(chapter);
+            let seen = pages
+                .clone()
+                .filter(|page| self.seen.contains(page))
+                .count();
+            let bar = Rect::new(rect.x + 16.0, rect.max_y() - 18.0, rect.width - 32.0, 4.0);
+            canvas.fill_round(bar, 2.0, WHITE.with_alpha(0.28));
+            if seen > 0 {
+                let share = seen as f32 / pages.len().max(1) as f32;
+                let done = Rect::new(bar.x, bar.y, (bar.width * share).max(4.0), bar.height);
+                canvas.fill_round(done, 2.0, WHITE);
+            }
+        }
+        canvas.set_opacity(1.0);
+    }
+
+    /// 終わりに，機能の紹介を見られる場所を知らせる．「あ」が着いた所の近くに，届く通知と同じ形で出す
+    pub(super) fn paint_hint(&self, canvas: &mut dyn Canvas, show: &Theatre, area: Rect) {
+        let Some((text, elapsed, alpha)) = show.hint() else {
+            return;
+        };
+        let bold = Text {
+            face: &show.faces.bold,
+            size: 15.0,
+            spacing: 0.0,
+        };
+        let lines = hint_lines(text);
+        let place = hint_rect(show, area);
+        let (width, height) = (place.width, place.height);
+        let slide = if show.calm() {
+            0.0
+        } else {
+            (1.0 - SPRINGY.apply((elapsed / 700.0).min(1.0))) * 60.0
+        };
+        let rect = Rect::new(place.x + slide, place.y, width, height);
+        let shown = if show.calm() {
+            alpha
+        } else {
+            alpha * (elapsed / 180.0).min(1.0)
+        };
+        canvas.set_opacity(shown);
+        show::soft_shadow(canvas, rect, 20.0, 25.0, 14.0, 0.34);
+        canvas.fill_round(rect, 20.0, WHITE);
+        let icon = Rect::new(rect.x + 18.0, rect.y + 18.0, 48.0, 48.0);
+        paint_slat(canvas, icon, &THEMES[self.facts().theme]);
+        Text {
+            face: &show.faces.heavy,
+            size: 26.0,
+            spacing: 0.0,
+        }
+        .centered(canvas, "あ", icon.x + 24.0, icon.y + 25.0, WHITE);
+        let first = rect.y + height / 2.0 - (lines.len() - 1) as f32 * 12.0;
+        for (at, line) in lines.iter().enumerate() {
+            bold.paint(canvas, line, rect.x + 84.0, first + at as f32 * 24.0, INK);
+        }
+        canvas.set_opacity(1.0);
     }
 
     /// 機能の紹介の実演と，白い面の設定．実演は，ページごとに違う向きから入ってくる
@@ -668,25 +850,41 @@ impl Wizard {
             (-60.0, 10.0, 1.0),
             (0.0, 30.0, 1.16),
         ][self.page % 6];
-        let (x, y) = self.stage_origin();
         canvas.set_opacity(show.content().0 * (t / 0.4).min(1.0));
-        canvas.translate(x + from.0 * left_over, y + from.1 * left_over);
-        let scale = self.stage_scale() * (1.0 + (from.2 - 1.0) * left_over);
-        let middle = (board::STAGE_WIDTH / 2.0, 260.0);
-        // 真ん中を動かさずに広げる
-        canvas.push_scale(0.0, 0.0, self.stage_scale());
-        canvas.push_scale(middle.0, middle.1, scale / self.stage_scale());
-        if !self.is_grand() {
-            self.paint_stage(canvas, now);
-        }
-        canvas.pop_scale();
-        canvas.pop_scale();
-        canvas.translate(-x - from.0 * left_over, -y - from.1 * left_over);
+        canvas.translate(from.0 * left_over, from.1 * left_over);
         if self.is_grand() {
-            canvas.translate(from.0 * left_over, from.1 * left_over);
             self.paint_grand(canvas, show, layout, now);
-            canvas.translate(-from.0 * left_over, -from.1 * left_over);
+        } else if let Some(art) = self
+            .frames
+            .get(self.frame)
+            .and_then(|frame| self.art(frame))
+        {
+            let (elapsed, open) = if self.is_still() {
+                (1.0e6, STILL_ART)
+            } else {
+                (now - self.frame_started, now)
+            };
+            let room = camera::room(layout);
+            show::art::paint(canvas, &show.faces, &art, room, elapsed as f32, open as f32);
+            // パソコンの中に残るものの絵は，入力先のアプリの話ではない
+            if !matches!(art, show::art::Art::Privacy { .. }) {
+                self.paint_demo_keys(canvas, show, layout);
+            }
+        } else {
+            let camera = self.camera(now);
+            canvas.translate(camera.x, camera.y);
+            canvas.push_scale(0.0, 0.0, camera.scale);
+            // 真ん中を動かさずに広げる
+            let grown = 1.0 + (from.2 - 1.0) * left_over;
+            canvas.push_scale(board::STAGE_WIDTH / 2.0, 260.0, grown);
+            self.paint_stage(canvas, now);
+            canvas.pop_scale();
+            canvas.pop_scale();
+            canvas.translate(-camera.x, -camera.y);
+            self.paint_demo_keys(canvas, show, layout);
         }
+        canvas.translate(-from.0 * left_over, -from.1 * left_over);
+        self.paint_pretense(canvas, show, layout);
         canvas.set_opacity(1.0);
         if layout != show::Layout::Open {
             let mut lettering = show::lettering::Lettering {
@@ -695,6 +893,126 @@ impl Wizard {
             };
             self.paint_side(&mut lettering, now);
         }
+    }
+
+    /// 実演の上に，入力先のアプリの名前と押したキーを並べる
+    fn paint_demo_keys(&self, canvas: &mut dyn Canvas, show: &Theatre, layout: show::Layout) {
+        let Some(frame) = self.frames.get(self.frame) else {
+            return;
+        };
+        let (left, top) = match layout {
+            show::Layout::Open => (50.0, 88.0),
+            show::Layout::Left => (500.0, 40.0),
+            show::Layout::Right => (40.0, 40.0),
+        };
+        self.paint_grand_keys(canvas, show, frame, left, top);
+    }
+
+    /// 設定がオフのまま，オンにしたときの動きを見せているか(既定がオフの機能のページ)
+    fn pretends(&self) -> bool {
+        let page = self.current_page();
+        page.set.iter().chain(&page.more).any(|name| {
+            page.show.contains_key(name.as_str())
+                && self.ready()
+                && self.value(name) != self.shown(name)
+        })
+    }
+
+    /// 見本が，今の設定ではなく，オンにしたときの動きであることを知らせる
+    fn paint_pretense(&self, canvas: &mut dyn Canvas, show: &Theatre, layout: show::Layout) {
+        if !self.pretends() {
+            return;
+        }
+        let label = Text {
+            face: &show.faces.bold,
+            size: 13.5,
+            spacing: 0.0,
+        };
+        let (right, top) = match layout {
+            show::Layout::Open => (852.0, 88.0),
+            show::Layout::Left => (880.0, 40.0),
+            show::Layout::Right => (416.0, 40.0),
+        };
+        let text = &self.guide.ui.as_on;
+        let middle = top + KEY_PILL / 2.0;
+        label.paint(
+            canvas,
+            text,
+            right - label.width(text),
+            middle,
+            WHITE.with_alpha(0.86),
+        );
+    }
+
+    /// 舞台の上で描く絵(製品に部品の無いこと)．無ければ None
+    pub(super) fn art(&self, frame: &Frame) -> Option<show::art::Art> {
+        use show::art::Art;
+        let panel = frame.panel.as_ref()?;
+        let label = |name: &str| {
+            self.guide
+                .panel
+                .labels
+                .get(name)
+                .cloned()
+                .unwrap_or_default()
+        };
+        let words = |name: &str| -> Vec<String> {
+            let list = panel.get(name).and_then(Value::as_array);
+            list.into_iter()
+                .flatten()
+                .filter_map(|word| word.as_str().map(String::from))
+                .collect()
+        };
+        let text = |name: &str| {
+            panel
+                .get(name)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        };
+        let count = |name: &str| panel.get(name).and_then(Value::as_u64).unwrap_or(0) as usize;
+        Some(match frame.panel_kind()? {
+            "ai" => {
+                let segments = frame.segments();
+                let marked = segments.iter().map(|segment| segment.text.as_str());
+                let choices = words("c");
+                let chosen = words("b").first().cloned().unwrap_or_default();
+                Art::Mode {
+                    line: std::iter::once(frame.committed.as_str())
+                        .chain(marked)
+                        .collect(),
+                    reading: words("a").concat(),
+                    chosen: choices.iter().position(|word| *word == chosen)?,
+                    words: choices,
+                    step: count("on"),
+                }
+            }
+            "hand" => Art::Handwriting {
+                drawn: count("n"),
+                candidate: text("w"),
+            },
+            "game" => Art::Game {
+                pressed: frame.keys.iter().any(|key| key == "W"),
+                japanese: frame.mode.as_deref() == Some("あ"),
+                chat: text("chat"),
+                sent: text("sent"),
+            },
+            "privacy" => Art::Privacy {
+                device: label("device"),
+                kept: vec![label("typed"), label("learned")],
+            },
+            "sync" => Art::Sync {
+                device: label("device"),
+                other: label("other"),
+                folder: label("sharedFolder"),
+                items: words("a"),
+                synced: count("on") > 0,
+            },
+            "calcapp" => Art::Calculator {
+                title: label("calculator"),
+            },
+            _ => return None,
+        })
     }
 
     /// 打つ文だけを見せるページか(候補のウィンドウや絵を出さない)．文を大きく見せる
@@ -816,7 +1134,7 @@ impl Wizard {
                 CARET,
             );
         }
-        self.paint_grand_keys(canvas, show, frame, left);
+        self.paint_grand_keys(canvas, show, frame, left, 128.0);
         let above = frame.panel_kind() == Some("reading");
         self.paint_grand_window(
             canvas,
@@ -830,7 +1148,15 @@ impl Wizard {
         );
     }
 
-    fn paint_grand_keys(&self, canvas: &mut dyn Canvas, show: &Theatre, frame: &Frame, left: f32) {
+    /// 入力先のアプリの名前と，押したキーを，(left, top) から並べる
+    fn paint_grand_keys(
+        &self,
+        canvas: &mut dyn Canvas,
+        show: &Theatre,
+        frame: &Frame,
+        left: f32,
+        top: f32,
+    ) {
         let label = Text {
             face: &show.faces.bold,
             size: 15.0,
@@ -838,6 +1164,13 @@ impl Wizard {
         };
         let switch = self.switch();
         let mut x = left;
+        if let Some(app) = &frame.app {
+            let rect = Rect::new(x, top, label.width(app) + 30.0, 34.0);
+            canvas.stroke_round(rect, 17.0, 1.5, WHITE.with_alpha(0.5));
+            let center = rect.x + rect.width / 2.0;
+            label.centered(canvas, app, center, top + 17.0, WHITE);
+            x = rect.max_x() + 14.0;
+        }
         for key in &frame.keys {
             let name = self.guide.key_label(key, &switch);
             // 矢印などの，書体に無い字を含む名前は，OS の書体で描く
@@ -849,7 +1182,7 @@ impl Wizard {
             } else {
                 canvas.width(name, TextStyle::Section)
             };
-            let rect = Rect::new(x, 128.0, wide + 26.0, 34.0);
+            let rect = Rect::new(x, top, wide + 26.0, 34.0);
             let (fill, ink) = if frame.down {
                 (WHITE, INK)
             } else {
@@ -857,7 +1190,7 @@ impl Wizard {
             };
             canvas.fill_round(rect, 17.0, fill);
             if plain {
-                label.centered(canvas, name, rect.x + rect.width / 2.0, 145.0, ink);
+                label.centered(canvas, name, rect.x + rect.width / 2.0, top + 17.0, ink);
             } else {
                 canvas.text(rect, name, TextStyle::Section, ink, TextLayout::CENTER);
             }
@@ -895,13 +1228,31 @@ impl Wizard {
         self.paint_menu(canvas, now);
         let choices = self.scene_choices();
         let chosen = self.scene_chosen();
+        if let Some(name) = self.choice_name(scene) {
+            // 名前とボタンを 1 つの枠にまとめる(明るい面の上でも，白い字が読める濃さ)
+            let end = self
+                .scene_places(&show.faces)
+                .iter()
+                .filter(|(target, _)| {
+                    matches!(
+                        target,
+                        Target::Choice(..) | Target::Edit(_) | Target::EditPlace
+                    )
+                })
+                .map(|(_, rect)| rect.max_x())
+                .fold(LEFT, f32::max);
+            let group = Rect::new(LEFT, FOOT_CHOICES, end - LEFT, PILL_HEIGHT);
+            canvas.fill_round(group, PILL_HEIGHT / 2.0, CHIP);
+            let middle = FOOT_CHOICES + PILL_HEIGHT / 2.0;
+            bold(CHOICE_NAME).paint(canvas, name, LEFT + space::WINDOW, middle, WHITE);
+        }
         for (target, rect) in self.scene_places(&show.faces) {
             let state = self.state(target, now);
             let middle = rect.y + rect.height / 2.0;
             let center = rect.x + rect.width / 2.0;
             let mut ring = WHITE;
             match target {
-                Target::Next | Target::Finish if done || target == Target::Next => {
+                Target::Next => {
                     let (fill, ink) = if carded { (INK, WHITE) } else { (WHITE, INK) };
                     if carded {
                         ring = INK;
@@ -915,7 +1266,13 @@ impl Wizard {
                         fill.with_alpha(0.4)
                     };
                     canvas.fill_round(rect, rect.height / 2.0, fill);
-                    bold(15.0).centered(canvas, self.forward_label(done), center, middle, ink);
+                    bold(15.0).centered(canvas, self.next_label(), center, middle, ink);
+                }
+                Target::Finish if done => {
+                    ring = INK;
+                    let shade = 0.08 + state.hover * 0.06 + if state.pressed { 0.06 } else { 0.0 };
+                    canvas.fill_round(rect, rect.height / 2.0, INK.with_alpha(shade));
+                    bold(15.0).centered(canvas, self.close_label(), center, middle, INK);
                 }
                 Target::Back => {
                     let ink = if carded { INK } else { WHITE };
@@ -924,7 +1281,8 @@ impl Wizard {
                     bold(15.0).centered(canvas, &self.guide.ui.back, center, middle, ink);
                 }
                 Target::Finish => {
-                    let ink = WHITE.with_alpha(0.45 + state.hover * 0.5);
+                    // 明るいデスクトップが透けても見える濃さ
+                    let ink = WHITE.with_alpha(0.75 + state.hover * 0.25);
                     canvas.fill_round(
                         rect,
                         rect.height / 2.0,
@@ -937,6 +1295,17 @@ impl Wizard {
                             ink,
                         );
                     }
+                }
+                Target::Contents => {
+                    let ink = WHITE.with_alpha(0.75 + state.hover * 0.25);
+                    let shade = WHITE.with_alpha(state.hover * 0.12);
+                    canvas.fill_round(rect, rect.height / 2.0, shade);
+                    bold(14.0).centered(canvas, &self.guide.ui.list, center, middle, ink);
+                }
+                Target::Resume => {
+                    let fill = CHIP.mix(WHITE, state.hover * 0.2);
+                    canvas.fill_round(rect, rect.height / 2.0, fill);
+                    bold(15.0).centered(canvas, &self.guide.ui.resume, center, middle, WHITE);
                 }
                 Target::AddInput => {
                     ring = INK;
@@ -991,8 +1360,8 @@ impl Wizard {
                     rect.width + 8.0,
                     rect.height + 8.0,
                 );
-                let corner = if matches!(target, Target::Theme(..)) {
-                    18.0
+                let corner = if matches!(target, Target::Theme(..) | Target::Chapter(_)) {
+                    22.0
                 } else {
                     out.height / 2.0
                 };

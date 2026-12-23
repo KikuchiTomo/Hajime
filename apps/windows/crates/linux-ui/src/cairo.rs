@@ -186,8 +186,27 @@ impl Context {
         });
     }
 
-    /// 今の形の中を，surface を (x, y) から width × height に引き伸ばした絵で塗る(外側は端の色を続ける)
-    pub fn fill_surface(&self, surface: &ImageSurface, x: f64, y: f64, width: f64, height: f64) {
+    /// 今の形の中を，surface を (x, y) から width × height に引き伸ばした絵で，alpha の濃さで塗る(外側は端の色を続ける)
+    #[allow(clippy::too_many_arguments)]
+    pub fn fill_surface(
+        &self,
+        surface: &ImageSurface,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        alpha: f64,
+    ) {
+        if alpha < 1.0 {
+            self.save();
+            self.clip();
+            self.with_stretched(surface, x, y, width, height, |cr| {
+                // SAFETY: raw は生きている cairo_t
+                unsafe { sys::cairo_paint_with_alpha(cr, alpha) }
+            });
+            self.restore();
+            return;
+        }
         self.with_stretched(surface, x, y, width, height, |cr| {
             // SAFETY: raw は生きている cairo_t．形は描き先の座標で覚えているので，座標の移し方を替えても動かない
             unsafe { sys::cairo_fill(cr) }
