@@ -4,18 +4,12 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
-    inputs:
-      settings_pages:
-        description: 設定の画面の画像だけを macOS で書き出す(ほかの検査は動かさない)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  # 画像の書き出しは，ほかの検査と互いに止め合わない
-  group: ci-${{ github.ref }}${{ inputs.settings_pages && '-pages' || '' }}
+  group: ci-${{ github.ref }}
   # 同じブランチ(main を含む)に新しいコミットが来たら，古い実行を止める．キャッシュは新しい実行が残す
   cancel-in-progress: true
 
@@ -32,104 +26,12 @@ jobs:
           persist-credentials: false
       - run: make check PYTHON="python3 -I"
 
-  core-macos:
-    # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: (github.event_name == 'workflow_dispatch' && !inputs.settings_pages) || (github.event_name == 'pull_request' && github.event.pull_request.user.login != github.repository_owner)
-    # core のテスト．変換エンジンの辞書を取得するので数分かかる．
-    # 本物の Zenzai のテストと処理時間(R-01)は Release でだけ動かす(make test-zenzai)
-    runs-on: macos-15
-    # キャッシュが無いときは，変換エンジンと辞書をはじめから作るので 45 分では足りない(2026-10-27 に打ち切られた)
-    timeout-minutes: 90
-    env:
-      # 別の仕事(core-ai-macos)で動かす長いテスト．名前が変わって合わなくなったテストは，こちらで動く
-      LONG_TESTS: ReadingCorrectionTests|RegisteredWordEngineFuzzTests|BundledDictionaryQualityTests
-      # Zenzai モデルはリポジトリの外に置き，キャッシュから戻す
-      MODELS_DIR: ${{ github.workspace }}/../models
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # 依存(swift-collections 1.7 以降)が Swift 6.2 を要るので，開発の Mac と同じ Xcode 26 の最新を使う
-      - run: |
-          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
-          echo "使う Xcode: $xcode"
-          sudo xcode-select -s "$xcode"
-          swift --version
-      # SwiftPM の依存と作ったものを残す．失敗・取り消しでも残し，前の実行のものから戻す
-      - id: corebuild
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            core/.build
-            ~/Library/Caches/org.swift.swiftpm
-          key: core-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
-          restore-keys: |
-            core-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-
-      # モデルは毎回取らずにキャッシュする．取得元とハッシュは fetch_zenzai.sh にあるので，それが変わったら取り直す
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ github.workspace }}/../models
-          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv') }}
-      # キャッシュから戻したときも SHA-256 を確かめる
-      - run: make fetch-models
-      - run: make test-debug
-      - run: make test-zenzai ZENZAI_TESTS="--filter HajimeEngineTests --skip '$LONG_TESTS'"
-      - if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            core/.build
-            ~/Library/Caches/org.swift.swiftpm
-          key: core-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
-
-  core-ai-macos:
-    # 本物の Zenzai のテストのうち長いもの．CI の macOS は仮想の GPU で，言語モデルに小さな計算を何度も頼むテストが Linux の 10 倍ほどかかる．
-    # core-macos と 1 つの仕事で動かすと 90 分に収まらない(2026-12-23 に打ち切られた)
-    # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: (github.event_name == 'workflow_dispatch' && !inputs.settings_pages) || (github.event_name == 'pull_request' && github.event.pull_request.user.login != github.repository_owner)
-    strategy:
-      fail-fast: false
-      matrix:
-        tests: [ReadingCorrectionTests, RegisteredWordEngineFuzzTests, BundledDictionaryQualityTests]
-    runs-on: macos-15
-    timeout-minutes: 90
-    env:
-      # Zenzai モデルはリポジトリの外に置き，キャッシュから戻す
-      MODELS_DIR: ${{ github.workspace }}/../models
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # 依存(swift-collections 1.7 以降)が Swift 6.2 を要るので，開発の Mac と同じ Xcode 26 の最新を使う
-      - run: |
-          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
-          echo "使う Xcode: $xcode"
-          sudo xcode-select -s "$xcode"
-          swift --version
-      # SwiftPM の依存と作ったものは core-macos のキャッシュから戻す(保存はしない)
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            core/.build
-            ~/Library/Caches/org.swift.swiftpm
-          key: core-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
-          restore-keys: |
-            core-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-
-      # モデルは毎回取らずにキャッシュする．取得元とハッシュは fetch_zenzai.sh にあるので，それが変わったら取り直す
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ github.workspace }}/../models
-          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv') }}
-      # キャッシュから戻したときも SHA-256 を確かめる
-      - run: make fetch-models
-      - run: make test-zenzai ZENZAI_TESTS="--filter '${{ matrix.tests }}'"
-
   app-macos:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
-    if: (github.event_name == 'workflow_dispatch' && !inputs.settings_pages) || (github.event_name == 'pull_request' && github.event.pull_request.user.login != github.repository_owner)
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.user.login != github.repository_owner
     # macOS のアプリをビルドできるか(署名はアドホック．project.yml の CODE_SIGN_IDENTITY)
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       # アプリの組み立て(copy_search_tables.sh)が探索のデータを取り込むので，core-macos と同じくモデルをリポジトリの外に置き，キャッシュから戻す
       MODELS_DIR: ${{ github.workspace }}/../models
@@ -157,56 +59,33 @@ jobs:
           path: ${{ github.workspace }}/../models
           key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv') }}
       - run: make fetch-models
-      - run: make build-macos
+      # この枝だけ: 初期設定ウィザードの全ページを画像に書き出す(サンドボックスの外に書くため，権限のファイルを付けずに作る)
+      - run: |
+          cd apps/macos && xcodegen generate --quiet
+          set -o pipefail
+          xcodebuild -project Hajime.xcodeproj -scheme Hajime -configuration Debug -destination "platform=macOS" -derivedDataPath build CODE_SIGN_ENTITLEMENTS="" ENABLE_HARDENED_RUNTIME=NO build -quiet 2>&1 | grep -v "^ld: warning" | tail -200
+      - run: |
+          app=$(find apps/macos/build/Build/Products/Debug -maxdepth 1 -name '*.app' | grep -v -i "updater\|helper" | head -1)
+          bin="$app/Contents/MacOS/$(basename "$app" .app)"
+          echo "$bin"
+          "$bin" --render-onboarding > render.log 2>&1 & rp=$!; ( sleep 900; kill $rp ) & wait $rp || true
+          mkdir -p ui/pages; for f in "$(grep -m1 'hajime-snapshots$' render.log)"/onboarding-*.png; do shasum -a 256 "$f" | sed "s#/.*/##"; sips -s format jpeg -s formatOptions 80 "$f" --out "ui/pages/$(basename "$f" .png).jpg" >/dev/null; done > ui/sha.txt; wc -l ui/sha.txt
+          mkdir -p ui; swiftc -swift-version 5 -o axcheck check.swift
+          defaults write -g AppleKeyboardUIMode -int 2
+          "$bin" --open-settings > app.log 2>&1 & pid=$!
+          sleep 20; kill -0 $pid || { tail -40 app.log; exit 1; }
+          ( sleep 2400; kill $pid ) & 
+          code=0; ./axcheck $pid | tee ui/result.txt || code=$?; echo "確かめの結果 ${PIPESTATUS[0]}"
+          kill -0 $pid && echo "アプリは動いたまま" || echo "アプリは終わった"; tail -20 app.log; kill $pid || true
+          grep -q "^失敗 0$" ui/result.txt
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onboarding-ui
+          path: ui
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/macos/build/SourcePackages
           key: app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
-
-  settings-pages-macos:
-    # 設定の画面の各ページを画像にする．手で動かすときだけ: gh workflow run ci.yml --ref <ブランチ> -f settings_pages=true
-    if: github.event_name == 'workflow_dispatch' && inputs.settings_pages
-    runs-on: macos-15
-    timeout-minutes: 45
-    env:
-      # アプリの組み立て(copy_search_tables.sh)が探索のデータを取り込むので，core-macos と同じくモデルをリポジトリの外に置き，キャッシュから戻す
-      MODELS_DIR: ${{ github.workspace }}/../models
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: |
-          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
-          sudo xcode-select -s "$xcode"
-      # xcodegen の版は mise.toml で固定している
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-        with:
-          install_args: xcodegen
-      - id: appbuild
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: apps/macos/build/SourcePackages
-          key: app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
-          restore-keys: |
-            app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-
-      # モデルは毎回取らずにキャッシュする(core-macos と同じキー)．キャッシュから戻したときも SHA-256 を確かめる
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ github.workspace }}/../models
-          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv') }}
-      - run: make fetch-models
-      - run: |
-          cd apps/macos
-          xcodegen generate --quiet
-          xcodebuild -project Hajime.xcodeproj -scheme Hajime -configuration Debug -destination "platform=macOS" -derivedDataPath build build -quiet
-      - run: |
-          app=$(find apps/macos/build/Build/Products/Debug -maxdepth 1 -name '*Debug.app' | head -1)
-          out=$("$app/Contents/MacOS/$(basename "$app" .app)" --render-snapshots --settings-pages-only | head -1)
-          mkdir -p settings-pages && cp "$out"/page-*.png settings-pages/
-          ls settings-pages | wc -l
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: settings-pages-macos
-          path: settings-pages
-          retention-days: 7
+      - run: make build-macos
