@@ -23,15 +23,29 @@ def pages(pid):
         a=base+m.Size
         if a>=1<<47: break
     k.CloseHandle(h); return by,size
+class PE(C.Structure): _fields_=[('Size',WT.DWORD),('Usage',WT.DWORD),('Id',WT.DWORD),('Heap',C.c_size_t),('Module',WT.DWORD),('Threads',WT.DWORD),('Parent',WT.DWORD),('Pri',C.c_long),('Flags',WT.DWORD),('Exe',WT.WCHAR*260)]
+k.CreateToolhelp32Snapshot.restype=WT.HANDLE; k.Process32FirstW.argtypes=k.Process32NextW.argtypes=[WT.HANDLE,C.POINTER(PE)]; k.CloseHandle.argtypes=[WT.HANDLE]
+def children(pid):  # エンジンが起動した候補ウィンドウ
+    h=k.CreateToolhelp32Snapshot(2,0); e=PE(); e.Size=C.sizeof(e); r=[]; ok=k.Process32FirstW(h,C.byref(e))
+    while ok:
+        if e.Parent==pid and 'cand' in e.Exe: r.append((e.Id,e.Exe))
+        ok=k.Process32NextW(h,C.byref(e))
+    k.CloseHandle(h); return r
 V=dict(a.split('=',1) for a in sys.argv[1:]); 
 
 os.makedirs(os.environ['RUNNER_TEMP']+'\\enter',exist_ok=True); out=open(os.environ['RUNNER_TEMP']+'\\enter\\ws.jsonl','w',encoding='utf-8')
 A='kinou kyou asita senngetu raisyuu kesa sakuya kotosi'.split(); B='tomodatito eigakannde kaisyade gakkoude kazokuto tosyokannde kouennde ekimaede hitoride ryokousakide'.split(); D='bennkyousimasita hirugohannwotabemasita atarasiihonnwoyomimasita kaigiwosimasu syasinnwotorimasita sigotowotetudaimasu ronnbunnwokakimasu onngakuwokikimasita ryouriwotukurimasu kennkyuunituitehanasimasita'.split()
 extra=[f"{A[i%8]}ha{B[(i*3)%10]}{D[(i*7+i//10)%10]}" for i in range(200)]
 def snap(e,v,name):
-    by,size=pages(e.p.pid); t=sum(by.values())/256; mb=lambda x:round(x/256,1)
-    pr,ws=memory(e.p); row={'v':v,'name':name,'total':round(t,1),'private_bytes':pr,'ws':ws,'files':{a:[mb(b),mb(size[a])] for a,b in by.most_common(40) if b>=128}}
-    out.write(json.dumps(row,ensure_ascii=False)+'\n'); out.flush(); print(v,name,row['total'],'MB コミット',pr,' '.join(f"{a}:{b[0]:.0f}/{b[1]:.0f}" for a,b in list(row['files'].items())[:16]),flush=True)
+    whole=snap1(e.p.pid,memory(e.p),v,name+' エンジン'); found=children(e.p.pid)
+    for pid,exe in found:
+        class P: _handle=k.OpenProcess(0x1000|0x0010,False,pid)
+        whole+=snap1(pid,memory(P),v,name+' '+exe); k.CloseHandle(P._handle)
+    print(v,name,'合計',round(whole,1),'MB' if found else 'MB 候補ウィンドウは動いていない',flush=True)
+def snap1(pid,used,v,name):
+    by,size=pages(pid); t=sum(by.values())/256; mb=lambda x:round(x/256,1)
+    pr,ws=used; row={'v':v,'name':name,'total':round(t,1),'private_bytes':pr,'ws':ws,'files':{a:[mb(b),mb(size[a])] for a,b in by.most_common(40) if b>=128}}
+    out.write(json.dumps(row,ensure_ascii=False)+'\n'); out.flush(); print(v,name,row['total'],'MB コミット',pr,' '.join(f"{a}:{b[0]:.0f}/{b[1]:.0f}" for a,b in list(row['files'].items())[:24]),flush=True); return t
 TMP=os.environ['RUNNER_TEMP']+'\\enter'
 for v,exe in V.items():
     e=Engine(exe,TMP+'\\t-'+v); time.sleep(50); e.close()
@@ -41,6 +55,7 @@ for v,exe in V.items():
         for ch in x: e.key({'kind':'character','text':ch},t); t+=.07
         e.until(time.perf_counter()+1.0)
         if n%2: e.key({'kind':'space'},time.perf_counter()); e.until(time.perf_counter()+.4)
+        if n==int(os.environ.get('COUNT','200')): snap(e,v,f'{n}文目の候補を出したまま') if n%2 else (e.key({'kind':'space'},time.perf_counter()),e.until(time.perf_counter()+.6),snap(e,v,f'{n}文目の候補を出したまま'))
         e.key({'kind':'enter'},time.perf_counter()); e.until(time.perf_counter()+.2)
         if n in(1,5,20,60,int(os.environ.get('COUNT','200'))): snap(e,v,f'{n}文')
         if n==int(os.environ.get('COUNT','200')): break
