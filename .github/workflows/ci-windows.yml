@@ -61,15 +61,3 @@ jobs:
           name: wizard-windows
           path: wizard
           retention-days: 7
-      # ここから先は，機械が再起動して消えることがある．裏方のプロセスから，合図をその場で送る
-      - shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $work = "$env:RUNNER_TEMP\restart"; New-Item -ItemType Directory -Force $work | Out-Null; Remove-Item "$work\*" -Force -ErrorAction SilentlyContinue
-          Set-Content "$work\token.txt" $env:GH_TOKEN
-          $url = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/statuses/$env:GITHUB_SHA"
-          $action = New-ScheduledTaskAction -Execute (Get-Command pwsh).Source -Argument "-NoProfile -File `"$pwd\tools\windows\watch_system.ps1`" -Work `"$work`" -Url $url"
-          Register-ScheduledTask -TaskName watch-system -Action $action -User SYSTEM -RunLevel Highest -Force | Out-Null; Start-ScheduledTask watch-system; Start-Sleep 5
-          ./tools/windows/check_restart_question.ps1 -Program apps/windows/target/release/hajime-settings.exe -Output wizard2 -Press
-          Start-Sleep 20; Write-Host '機械は動き続けている'
