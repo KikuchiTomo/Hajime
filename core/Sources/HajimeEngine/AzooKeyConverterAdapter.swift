@@ -700,8 +700,15 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             DicdataElement(word: $0.word.word, ruby: KanaWidth.katakana(from: $0.word.reading), cid: Self.partOfSpeechID(for: $0.word.wordClass),
                            mid: MIDData.一般.mid, value: DefaultSettings.importedWordCost + $0.costOffset)
         }
-        gate.use { $0.importDynamicUserDictionary(user + imported) }
-        lightGate.use { $0.importDynamicUserDictionary(user + imported) }
+        // 打っているあいだに語が変わるたびに呼ばれるので，変換器の順番を待たない．次の変換の前に行われる
+        let words = DynamicWords(elements: user + imported)
+        gate.later { $0.importDynamicUserDictionary(words.elements) }
+        lightGate.later { $0.importDynamicUserDictionary(words.elements) }
+    }
+
+    /// 変換器に渡す語の並び．作ったあとは変えないので，変換用のスレッドに渡せる
+    private struct DynamicWords: @unchecked Sendable {
+        let elements: [DicdataElement]
     }
 
     /// 品詞に当たる変換エンジンの品詞の ID．名前の無い ID は本体の辞書の語の ID(サ変名詞は「勉強」，形容動詞は「綺麗」，
@@ -1190,6 +1197,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var deferredMiss = false
     /// 裏の変換が動いているか
     private var backgroundBusy = false
+    /// 動いている裏の変換をやめさせる印
+    private var backgroundCancellation: ConversionCancellation?
     /// 裏で次に求める読み．動いている変換が終わったら求める．settledOnly は prefetchCandidates で頼まれたもの
     private var backgroundPending: (reading: String, settledOnly: Bool)?
     /// 打鍵が止まったあとの変換(prefetchCandidates)を裏で求めようとして，求められなかった読み．求め直し続けないために覚える．
@@ -1253,7 +1262,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 点数はメインのモデル 1 つと言語モデルで付ける．推論を増やすのは，言語モデルで見て，文末がほかの候補に有利にはたらくときだけ
     private func mixingSentenceEnd(_ candidates: [HajimeDomain.Candidate], reading: String) -> [HajimeDomain.Candidate] {
         let probability = engine.sentenceEndProbability
-        guard probability > 0 || engine.hasReadingShares, engine.usesZenzai, !typing, !deferring, fusionCache[reading] == nil, decidedFirsts[reading] == nil,
+        guard probability > 0 || engine.hasReadingShares, engine.usesZenzai, !typing, !deferring, !isPreparing, fusionCache[reading] == nil, decidedFirsts[reading] == nil,
               let table = engine.combinedSelectionTable, reading.last.map(SentenceEndMixture.canEnd) == true else { return candidates }
         if mixedFirsts[reading] == nil {
             // 文末の点を使うのは，1 番目の終わりが，文を終われない形のときだけ(すぐに寝)．名詞(あの世)も言い切りも終助詞も文を終われるので，
@@ -1443,6 +1452,94 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return false
     }
 
+    /// body の中で要る変換が，すべて手元にあるか．無いものは裏で求め始めて false を返すので，少し待って呼び直す．
+    /// true になってから同じ手順を行えば，変換を待たずに済む(メインスレッドを変換で塞がず，次のキーを待たせない)．
+    /// 無い変換は空として body を続けるので，body は結果を捨ててよいもの(状態を変えないもの)だけにする
+    func prepares(_ body: () -> Void) -> Bool {
+        isPreparing = true
+        missedLookup = false
+        body()
+        isPreparing = false
+        return !missedLookup
+    }
+
+    /// 下調べ(prepares)の中で，手元に無かった変換を裏に頼む．1 つずつ求め，求め終えたものから手元に置く
+    private func requestLookup(_ kind: BackgroundLookup.Kind, _ reading: String) {
+        missedLookup = true
+        let key = BackgroundLookup.Key(kind: kind, reading: reading)
+        guard !lookups.contains(key) else { return }
+        lookups.append(key)
+        startLookup()
+    }
+
+    private func startLookup() {
+        guard !lookupBusy, let key = lookups.first else { return }
+        lookupBusy = true
+        let job = BackgroundLookup(key: key, options: lookupOptions(key.kind), session: scoringSessionID, generation: generation, gate: engine.converterGate)
+        engine.conversionQueue.async { [weak self] in
+            let found = LookupResult(job.run())
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.lookupFinished(job, found) }
+            }
+        }
+    }
+
+    private func lookupFinished(_ job: BackgroundLookup, _ found: LookupResult) {
+        lookupBusy = false
+        lookups.removeAll { $0 == job.key }
+        // 入力を終えたり語が替わったりしたあとに届いた結果は使わない
+        if job.generation == generation { keep(found.data, kind: job.key.kind, reading: job.key.reading) }
+        startLookup()
+    }
+
+    /// 求めた変換を手元に置く．待って求めたときも，裏で求めたときも，同じ形にする
+    private func keep(_ found: BackgroundLookup.Found, kind: BackgroundLookup.Kind, reading: String) {
+        switch kind {
+        case .segment where segmentCandidateCache[reading] == nil: segmentCandidateCache[reading] = candidates(from: found.candidates, reading: reading)
+        case .dictionary where dictionaryCache[reading] == nil: dictionaryCache[reading] = candidates(from: found.candidates, reading: reading)
+        case .words where segmentationCache[reading] == nil: segmentationCache[reading] = Self.words(of: found.words)
+        case .segment, .dictionary, .words: break
+        }
+    }
+
+    private func candidates(from found: [KanaKanjiConverterModule.Candidate], reading: String) -> [HajimeDomain.Candidate] {
+        var seen = Set<String>()
+        return Self.addingReadingNotation(memo: rewriteMemo, to: Self.fittingReading(found)).filter { seen.insert($0.text).inserted }
+            .map { register($0, readingLength: reading.count) }
+    }
+
+    /// 文節の候補・辞書の候補・語の区切りを求める変換の指定．文脈が無いので Zenzai は使わない
+    private func lookupOptions(_ kind: BackgroundLookup.Kind) -> ConvertRequestOptions {
+        switch kind {
+        case .segment:
+            var options = engine.options(leftContext: nil, usesZenzai: false)
+            options.typoCorrectionMode = .disabled
+            if learningSuspended { options.learningType = .nothing }
+            return options
+        case .dictionary:
+            var options = engine.options(leftContext: nil, usesZenzai: false, candidateCount: DefaultSettings.headWordAlternativeCount * 2)
+            options.typoCorrectionMode = .disabled
+            options.learningType = .nothing
+            return options
+        case .words:
+            return segmentationOptions
+        }
+    }
+
+    /// 待って求める(手元にあるものは，呼ぶ側が先に返す)
+    private func lookUp(_ kind: BackgroundLookup.Kind, _ reading: String) {
+        keep(BackgroundLookup(key: .init(kind: kind, reading: reading), options: lookupOptions(kind), session: scoringSessionID, generation: generation,
+                              gate: engine.converterGate).run(), kind: kind, reading: reading)
+    }
+
+    /// 下調べの中か(prepares)
+    private var isPreparing = false
+    /// 下調べの中で，手元に無い変換があったか
+    private var missedLookup = false
+    /// 裏で求める順に並べた変換
+    private var lookups: [BackgroundLookup.Key] = []
+    private var lookupBusy = false
+
     /// 裏の変換を始める．動いていれば，終わったあとに最新の読みを求める
     /// - Parameter settledOnly: 打鍵が止まったあとに使う変換だけを求める(速い変換を先に求めない．表示が「待っている」とも見なさない)
     private func requestInBackground(_ reading: String, settledOnly: Bool = false) {
@@ -1450,14 +1547,17 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         if !settledOnly {
             deferredMiss = true
             wanted.set(reading)
+            // 打ち進めたので，前の読みのために頼んだ下調べはやめる(次の表示の変換を待たせない)
+            lookups.removeAll()
         }
-        wanted.isAbandoned = false
         guard !backgroundBusy else {
             backgroundPending = (reading, settledOnly)
             return
         }
         backgroundPending = nil
         backgroundBusy = true
+        let cancellation = ConversionCancellation()
+        backgroundCancellation = cancellation
         let usesTypingModel = engine.typingZenzai != nil
         let skipsZenzai = !usesTypingModel && engine.usesZenzai && engine.skipsZenzaiWhileTyping
         var stages: [BackgroundConversion.Stage] = []
@@ -1478,7 +1578,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         stages.append(.init(stream: nil, session: sessionID, options: options, learned: learned, key: reading, usesZenzai: engine.usesZenzai,
                             onlyIfLatest: !stages.isEmpty))
         var building = BackgroundConversion(reading: reading, stages: stages, restSession: restSessionID, generation: generation, gate: engine.converterGate,
-                                       streams: streams, mailbox: mailbox, wanted: wanted, reportsFailure: settledOnly)
+                                       streams: streams, mailbox: mailbox, wanted: wanted, cancellation: cancellation, reportsFailure: settledOnly)
         building.protectsFromInterruption = settledOnly && ZenzaiHistory.protectsSettledRequest
         let job = building
         // 速い変換を先に求めたときは，Zenzai の変換を待たずに届ける
@@ -1541,17 +1641,21 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// 待って求める前に，動いている裏の変換を終わらせて結果を取り込む(同じ読みを二重に求めない)
-    /// - Parameter abandoning: 結果を使わないので，求めている途中でもやめさせる(入力を終えるとき)
-    private func settleBackground(abandoning: Bool = false) {
+    private func settleBackground() {
         guard backgroundBusy else { return }
         backgroundPending = nil
-        if abandoning {
-            wanted.isAbandoned = true
-            engine.converterGate.interrupt()
-        }
         engine.converterGate.waitForBackground { engine.conversionQueue.sync {} }
-        if abandoning { engine.converterGate.resume() }
         drainMailbox()
+    }
+
+    /// 結果を使わない裏の変換を，求めている途中でもやめさせる．終わるのは待たない(キーの処理の中で呼ぶので，待つと打つ手が止まる)．
+    /// 呼んだあとに generation を進めるので，やめる前に求め終えていた結果が届いても取り込まない．
+    /// 次の変換は，やめさせた変換が戻ってから始まる(backgroundFinished)
+    private func abandonBackground() {
+        guard backgroundBusy else { return }
+        backgroundPending = nil
+        backgroundCancellation?.cancel()
+        engine.converterGate.abandonRunning()
     }
 
     /// 打っている読みの Zenzai の変換が届いた．打鍵が止まる前の表示では，末尾から遠い所の書き方を何度も変えない(ShownContinuity.received)
@@ -1726,41 +1830,23 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     func segmentCandidates(for reading: String) -> [HajimeDomain.Candidate] {
         guard !reading.isEmpty else { return [] }
         if let cached = segmentCandidateCache[reading] { return cached }
-        var composing = ComposingText()
-        composing.insertAtCursorPosition(reading, inputStyle: .direct)
-        // ライブ変換の状態を捨てないよう採点用の変換器で求める．文脈が無いので Zenzai は使わない
-        var options = engine.options(leftContext: nil, usesZenzai: false)
-        options.typoCorrectionMode = .disabled
-        if learningSuspended { options.learningType = .nothing }
-        let results = engine.withSession(scoringSessionID) { converter -> [KanaKanjiConverterModule.Candidate] in
-            converter.stopComposition()
-            defer { converter.stopComposition() }
-            let result = converter.requestCandidates(composing, options: options)
-            return result.mainResults + result.firstClauseResults
-        } ?? []
-        var seen = Set<String>()
-        let candidates = Self.addingReadingNotation(memo: rewriteMemo, to: Self.fittingReading(results)).filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
-        segmentCandidateCache[reading] = candidates
-        return candidates
+        if isPreparing {
+            requestLookup(.segment, reading)
+            return []
+        }
+        lookUp(.segment, reading)
+        return segmentCandidateCache[reading] ?? []
     }
 
     func dictionaryCandidates(for reading: String) -> [HajimeDomain.Candidate] {
         guard !reading.isEmpty else { return [] }
         if let cached = dictionaryCache[reading] { return cached }
-        var composing = ComposingText()
-        composing.insertAtCursorPosition(reading, inputStyle: .direct)
-        var options = engine.options(leftContext: nil, usesZenzai: false, candidateCount: DefaultSettings.headWordAlternativeCount * 2)
-        options.typoCorrectionMode = .disabled
-        options.learningType = .nothing
-        let results = engine.withSession(scoringSessionID) { converter -> [KanaKanjiConverterModule.Candidate] in
-            converter.stopComposition()
-            defer { converter.stopComposition() }
-            return converter.requestCandidates(composing, options: options).mainResults
-        } ?? []
-        var seen = Set<String>()
-        let candidates = Self.addingReadingNotation(memo: rewriteMemo, to: Self.fittingReading(results)).filter { seen.insert($0.text).inserted }.map { register($0, readingLength: reading.count) }
-        dictionaryCache[reading] = candidates
-        return candidates
+        if isPreparing {
+            requestLookup(.dictionary, reading)
+            return []
+        }
+        lookUp(.dictionary, reading)
+        return dictionaryCache[reading] ?? []
     }
 
     func predictions(for reading: String) -> [HajimeDomain.Candidate] {
@@ -1958,17 +2044,12 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     func segmentationWords(for reading: String) -> [HajimeDomain.Candidate.Word] {
         guard !reading.isEmpty else { return [] }
         if let cached = segmentationCache[reading] { return cached }
-        var composing = ComposingText()
-        composing.insertAtCursorPosition(reading, inputStyle: .direct)
-        let options = segmentationOptions
-        let data = engine.withSession(scoringSessionID) { converter -> [DicdataElement]? in
-            converter.stopComposition()
-            return converter.requestCandidates(composing, options: options).mainResults
-                .first { Self.readingCount($0.composingCount, readingLength: reading.count) == reading.count }?.data
+        if isPreparing {
+            requestLookup(.words, reading)
+            return []
         }
-        let words = Self.words(of: (data ?? nil) ?? [])
-        segmentationCache[reading] = words
-        return words
+        lookUp(.words, reading)
+        return segmentationCache[reading] ?? []
     }
 
     private var preferenceProvider: (@MainActor (HajimeDomain.Candidate, String) -> Double)?
@@ -2754,11 +2835,15 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     /// 求めた変換を捨て，次は差分ではなく一から変換する．裏で求めている途中の結果も使わない
     private func invalidateConversions() {
-        settleBackground()
+        abandonBackground()
         generation += 1
+        lookups.removeAll()
         cache = [:]
         failedPrefetches = []
-        engine.converterGate.use { _ in streams.reset() }
+        // 変換器の順番は待たない．次の変換の前に，頼んだ順に行われる(ConverterGate.later)
+        let streams = streams
+        streams.discardSoon()
+        engine.converterGate.later { _ in streams.reset() }
         deferredReading = nil
     }
 
@@ -2786,9 +2871,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     func endComposition() {
-        settleBackground(abandoning: true)
+        abandonBackground()
         committedText = ""
         generation += 1
+        lookups.removeAll()
         failedPrefetches = []
         plausibilityPending = []
         let streams = streams
@@ -2834,6 +2920,11 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let skipsZenzai = (typing || answersWithShown) && !usesTypingModel && engine.usesZenzai && engine.skipsZenzaiWhileTyping
         // 打っている読みの Zenzai の変換がまだなら，裏で求め続け，ここでは見えている変換(Zenzai なし)で答える
         // (Space や，打鍵が止まったときの表示で待たせない．届いたら表示を出し直す)
+        if isPreparing {
+            // 下調べでは待たない．裏で求め始め，届いてから呼び直してもらう．裏で求められない読みは，今までどおり本番の中で求める
+            if !prefetchCandidates(for: reading) { missedLookup = true }
+            return cache[reading]
+        }
         if answersWithShown { _ = prefetchCandidates(for: reading) }
         let key = skipsZenzai || usesTypingModel ? Self.typingCacheKey(reading) : reading
         if let cached = cache[key] { return cached }
@@ -3021,6 +3112,8 @@ final class ConverterGate: @unchecked Sendable {
         /// 終わらないまま続けてやめさせられた回数
         var consecutiveInterruptions = 0
         var protectsRunning = false
+        /// 動いている推論の結果が要らなくなって，やめさせたか
+        var abandoned = false
     }
     private let progressLock = NSLock()
     private var progress = InferenceProgress()
@@ -3032,7 +3125,8 @@ final class ConverterGate: @unchecked Sendable {
     /// 裏での Zenzai を使う変換と採点．途中でやめさせられたら，cleanUp で状態を捨てて nil を返す
     /// - Parameter protected: 変換器を使うほかの処理(打鍵が止まったあとの処理など)にやめさせられず，最後までやらせる
     func infer<T>(protected: Bool = false, _ body: (KanaKanjiConverter) -> T, cleanUp: (KanaKanjiConverter) -> Void = { _ in }) -> T? {
-        lock.acquire()
+        // 前に使っていた側への頼みは，こちらが取ったら消す(use と同じ．待たずにやめさせたときは，消す側がここになる)
+        lock.acquire(whenTaken: interruption.reset)
         defer { lock.release() }
         runDeferred()
         interruption.begin()
@@ -3044,21 +3138,27 @@ final class ConverterGate: @unchecked Sendable {
         let wasInterrupted = interruption.wasInterrupted
         progressLock.withLock {
             progress.protectsRunning = false
-            if wasInterrupted {
+            if wasInterrupted, progress.abandoned {
+                // 結果が要らなくてやめさせた分は，続けてやめさせられた回数に数えない(求め直さないので，終わらなくなることはない)
+            } else if wasInterrupted {
                 progress.consecutiveInterruptions += 1
             } else {
                 progress.hasCompleted = true
                 progress.consecutiveInterruptions = 0
             }
+            progress.abandoned = false
         }
         guard wasInterrupted else { return value }
         cleanUp(converter)
         return nil
     }
 
-    /// 動いている裏の推論をやめさせる(結果が要らなくなったとき)．resume までのあいだに始まる推論もすぐにやめる
-    func interrupt() { interruption.request() }
-    func resume() { interruption.reset() }
+    /// 動いている裏の推論をやめさせる(結果が要らなくなったとき)．終わるのは待たない．頼みは，次に変換器を使う側が消す
+    func abandonRunning() {
+        guard lock.isHeldByOther else { return }
+        progressLock.withLock { progress.abandoned = true }
+        interruption.request()
+    }
 }
 
 /// セッションの流れごとに，前に変換を求めた読み．変換器を使うあいだ(ConverterGate.use の中)だけ読み書きする
@@ -3152,13 +3252,6 @@ final class WantedReading: @unchecked Sendable {
     func isContinuation(of reading: String) -> Bool {
         lock.withLock { self.reading?.hasPrefix(reading) ?? false }
     }
-
-    /// 入力を終えたなど，裏で求めている変換が要らなくなったか．要らなければ，途中でやめた変換を求め直さない
-    private var abandoned = false
-    var isAbandoned: Bool {
-        get { lock.withLock { abandoned } }
-        set { lock.withLock { abandoned = newValue } }
-    }
 }
 
 /// 裏の変換の結果を，メインスレッドが取り込むまで置いておく
@@ -3202,6 +3295,16 @@ final class ConversionMailbox: @unchecked Sendable {
     }
 }
 
+/// 裏の変換 1 回をやめさせる印．結果が要らなくなったときに立てる(終わるのは待たない)．
+/// 1 回ごとに持つので，次の入力がすぐ始まっても，やめさせた変換が動き直すことはない
+final class ConversionCancellation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    var isCancelled: Bool { lock.withLock { cancelled } }
+    func cancel() { lock.withLock { cancelled = true } }
+}
+
 /// 裏の変換 1 回分．変換用のスレッドで動かす．メインスレッドの状態には触れず，結果は ConversionMailbox に置く
 struct BackgroundConversion: @unchecked Sendable {
     struct Stage {
@@ -3225,6 +3328,7 @@ struct BackgroundConversion: @unchecked Sendable {
     var streams: ConversionStreams
     var mailbox: ConversionMailbox
     var wanted: WantedReading
+    var cancellation: ConversionCancellation
     /// 求められなかったことも届けるか(届くまで待っている相手がいるとき)
     var reportsFailure = false
     /// 打鍵が止まったあとの読み全体の求めか(変換器を使うほかの処理にやめさせない)
@@ -3235,11 +3339,12 @@ struct BackgroundConversion: @unchecked Sendable {
         var composing = ComposingText()
         composing.insertAtCursorPosition(reading, inputStyle: .direct)
         for (index, stage) in stages.enumerated() {
+            guard !cancellation.isCancelled else { return }
             if stage.onlyIfLatest, !wanted.isLatest(reading) { continue }
             let started = ContinuousClock.now
             var result: ConversionResult?
             // キーの処理が変換器を使うために途中でやめさせられたら，一から求め直す
-            while !wanted.isAbandoned {
+            while !cancellation.isCancelled {
                 var used: (stream: ConversionStreams.Stream, session: KanaKanjiConverter.ConversionSessionID)?
                 let attempt: ConversionResult?? = gate.infer(protected: protectsFromInterruption && stage.usesZenzai) { converter in
                     let stream = stage.stream ?? streams.stream(for: reading, separatesTyping: false)
@@ -3262,7 +3367,7 @@ struct BackgroundConversion: @unchecked Sendable {
                     break
                 }
             }
-            guard !wanted.isAbandoned else { return }
+            guard !cancellation.isCancelled else { return }
             guard let result else {
                 if reportsFailure { mailbox.put(ConversionMailbox.Failure(reading: reading, generation: generation)) }
                 continue
@@ -3272,6 +3377,57 @@ struct BackgroundConversion: @unchecked Sendable {
             if index < stages.count - 1 { stageFinished() }
         }
     }
+}
+
+/// 文節の候補・辞書の候補・語の区切りを求める変換 1 回分．待って求めるときも，変換用のスレッドで求めるときも，同じものを使う
+struct BackgroundLookup: @unchecked Sendable {
+    enum Kind { case segment, dictionary, words }
+
+    struct Key: Equatable {
+        var kind: Kind
+        var reading: String
+    }
+
+    /// 求めたもの．candidates は文節と辞書の候補，words は語の並び
+    struct Found {
+        var candidates: [KanaKanjiConverterModule.Candidate] = []
+        var words: [DicdataElement] = []
+    }
+
+    var key: Key
+    var options: ConvertRequestOptions
+    var session: KanaKanjiConverter.ConversionSessionID
+    var generation: Int
+    var gate: ConverterGate
+
+    /// ライブ変換の状態を捨てないよう，採点用のセッションで求める
+    func run() -> Found {
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(key.reading, inputStyle: .direct)
+        let reading = key.reading
+        let found = gate.use { converter in
+            try? converter.withSession(session) { () -> Found in
+                converter.stopComposition()
+                defer { converter.stopComposition() }
+                let result = converter.requestCandidates(composing, options: options)
+                switch key.kind {
+                case .segment: return Found(candidates: result.mainResults + result.firstClauseResults)
+                case .dictionary: return Found(candidates: result.mainResults)
+                case .words:
+                    let whole = result.mainResults.first { AzooKeyConverterSession.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
+                    return Found(words: whole?.data ?? [])
+                }
+            }
+        }
+        return found ?? Found()
+    }
+}
+
+/// 変換用のスレッドで求めたものを，メインスレッドに渡す入れ物．作ったあとは変えない
+struct LookupResult: @unchecked Sendable {
+    let data: BackgroundLookup.Found
+
+    init(_ data: BackgroundLookup.Found) { self.data = data }
 }
 
 /// 裏で求めた読みのもっともらしさを，メインスレッドが取り込むまで置いておく

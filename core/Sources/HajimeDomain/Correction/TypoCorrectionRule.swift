@@ -97,16 +97,25 @@ public struct TypoCorrectionRule: Sendable {
     /// keys が英単語ならそのまま，綴りの誤りなら近い単語を補正の結果として返す
     public func correction(for keys: String, isWord: Bool, suggestions: [String]) -> String? {
         if isWord { return keys }
-        guard level == .standard, keys.count >= DefaultSettings.minimumMisspellingLength else { return nil }
-        let distance = keys.count >= DefaultSettings.longCorrectionLength ? DefaultSettings.maximumCorrectionDistance : 1
-        return suggestions.first { suggestion in
-            suggestion.count >= DefaultSettings.minimumCorrectionLength
-                && suggestion.allSatisfy({ $0.isASCII && $0.isLetter })
-                // 語の最初の文字はあまり打ち間違えない．最初の文字の違う語は，別の名前を打ったものとみなす(「rclone」を clone にしない)
-                && suggestion.first?.lowercased() == keys.first?.lowercased()
-                && EditDistance.damerauLevenshtein(keys.lowercased(), suggestion.lowercased()) <= distance
-                && Self.isLikelyMisspelling(Array(keys.lowercased()), of: Array(suggestion.lowercased()))
-        }
+        guard level == .standard else { return nil }
+        return suggestions.first { Self.accepts($0, for: keys) }
+    }
+
+    /// keys の綴りの誤りを直した語として，suggestion を使ってよいか
+    static func accepts(_ suggestion: String, for keys: String) -> Bool {
+        guard let distance = maximumDistance(from: keys) else { return false }
+        return suggestion.count >= DefaultSettings.minimumCorrectionLength
+            && suggestion.allSatisfy({ $0.isASCII && $0.isLetter })
+            // 語の最初の文字はあまり打ち間違えない．最初の文字の違う語は，別の名前を打ったものとみなす(「rclone」を clone にしない)
+            && suggestion.first?.lowercased() == keys.first?.lowercased()
+            && EditDistance.damerauLevenshtein(keys.lowercased(), suggestion.lowercased()) <= distance
+            && isLikelyMisspelling(Array(keys.lowercased()), of: Array(suggestion.lowercased()))
+    }
+
+    /// keys の綴りの誤りを直した語との編集距離の上限．短すぎて直さないときは nil
+    static func maximumDistance(from keys: String) -> Int? {
+        guard keys.count >= DefaultSettings.minimumMisspellingLength else { return nil }
+        return keys.count >= DefaultSettings.longCorrectionLength ? DefaultSettings.maximumCorrectionDistance : 1
     }
 
     /// 打ち間違いとして起こりやすい違いか．続きを足しただけの語(「guesstima」→ guesstimate)は，まだ打っている途中のものなので違う．

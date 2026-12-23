@@ -19,6 +19,9 @@ final class UrgentLock: @unchecked Sendable {
     /// このスレッドが急ぐ処理の中か
     var isUrgent: Bool { condition.withLock { urgentThread === Thread.current } }
 
+    /// ほかのスレッドが持っているか(聞いた時点の答え)
+    var isHeldByOther: Bool { condition.withLock { owner != nil && owner !== Thread.current } }
+
     /// 取る．急ぐ処理の中で，ほかが使っていれば，待つ前に whenBusy を呼ぶ(使っている側にやめてもらうため)．
     /// - Parameters:
     ///   - deadline: 待つのをあきらめる時刻．nil なら取れるまで待つ

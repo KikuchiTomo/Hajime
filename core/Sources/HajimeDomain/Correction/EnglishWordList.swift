@@ -43,6 +43,48 @@ public struct EnglishWordList: Sendable {
         return containsExactly(lowercased) || containsExactly([typed[0]] + lowercased.dropFirst())
     }
 
+    /// keys の綴りの誤りを直した語になりうる語(TypoCorrectionRule.accepts)が，データにあるか．
+    /// 無ければ，OS のスペルチェッカーがどんな候補を返しても使わないので，時間のかかる問い合わせ(1 回 10〜60ms)をしなくてよい
+    public func hasCorrection(for keys: String) -> Bool {
+        guard let distance = TypoCorrectionRule.maximumDistance(from: keys), let first = keys.utf8.first, Self.isLetter(first) else { return false }
+        let typed = keys.utf8.map(Self.lowercased)
+        var letters = [Int](repeating: 0, count: Int(UInt8.max) + 1)
+        for byte in typed { letters[Int(byte)] += 1 }
+        let small = Self.lowercased(first)
+        return [small - (UInt8(ascii: "a") - UInt8(ascii: "A")), small].contains { initial in
+            var index = firstLine(startingWith: initial)
+            while index < starts.count, bytes[starts[index]] == initial {
+                let start = starts[index]
+                index += 1
+                // 1 字の打ち間違いで変わる字の数は 2 つまで(取り違え)なので，字の過不足が多い語は比べるまでもない
+                var end = start
+                var shared = 0
+                while end < bytes.count, bytes[end] != Self.newline {
+                    let letter = Int(Self.lowercased(bytes[end]))
+                    if letters[letter] > 0 { shared += 1 }
+                    letters[letter] -= 1
+                    end += 1
+                }
+                for position in start..<end { letters[Int(Self.lowercased(bytes[position]))] += 1 }
+                let length = end - start
+                guard abs(length - typed.count) <= distance, max(length, typed.count) - shared <= distance else { continue }
+                if TypoCorrectionRule.accepts(String(decoding: bytes[start..<end], as: UTF8.self), for: keys) { return true }
+            }
+            return false
+        }
+    }
+
+    /// initial で始まる最初の行の番号．無ければ，その語が入るはずの位置
+    private func firstLine(startingWith initial: UInt8) -> Int {
+        var low = 0
+        var high = starts.count
+        while low < high {
+            let middle = (low + high) / 2
+            if bytes[starts[middle]] < initial { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+
     private func containsExactly(_ word: [UInt8]) -> Bool {
         var low = 0
         var high = starts.count
