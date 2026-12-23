@@ -78,6 +78,13 @@ struct CombinedSelectionJobTests {
         #expect(try first(word("運", name: true), fake("運", "うん"), reading: "うん") == "運")
         // 1 語なら漢字で書くと決めてある語
         #expect(try first(word("稲"), fake("稲", "いね"), reading: "いね") == "稲")
+        // 付ける記号は，候補のあとに続きやすいもの(どう？)
+        let question = fake("同", "どう", ended: -0.5)
+        (question.main.table["同？"], question.main.table["どう？"]) = (-9, -0.1)
+        question.other.table = question.main.table
+        question.table = ["どう？": -0.1, "どう。": -3]
+        #expect(try first(word("同"), question, reading: "どう") == "どう")
+        #expect(!question.calls.contains { $0.contains("。") })
         // 語が切れる見込みで替わらなければ，文末を付けて採点しない
         let settled = fake("運", "うん")
         settled.table = ["は運、": -0.1]

@@ -108,6 +108,8 @@ public struct CombinedSelectionJob {
     private var endProbability = 0.0
     /// 入力の全体が 1 語で，語が切れる見込みを足すと 1 番目が替わる候補の番号．文がここで終わる見込みでも同じ候補が 1 番目になれば，それに替える
     private var boundaryChallenger: Int?
+    /// 文がここで終わるときに付ける記号．1 語だけの入力では，比べる候補のあとにいちばん続きやすいものを選ぶ(どう は ？)
+    private var endMark = SentenceEndMixture.mark
     private let challengerText: String?
 
     /// - Parameters:
@@ -167,8 +169,8 @@ public struct CombinedSelectionJob {
         case .scoring:
             let together = models.map(\.scoresTogether)
             if let work = nextEndWork(scoresTogether: together) {
-                let texts = work.items.map { items[$0].candidate.text + SentenceEndMixture.mark }
-                guard let scores = models[work.model].logProbabilities(of: texts, reading: sources.reading + SentenceEndMixture.mark,
+                let texts = work.items.map { items[$0].candidate.text + endMark }
+                guard let scores = models[work.model].logProbabilities(of: texts, reading: sources.reading + endMark,
                                                                        leftContext: sources.leftContext) else { return nil }
                 for (index, score) in zip(work.items, scores) {
                     items[index].ended.models[work.model] = score
@@ -223,6 +225,9 @@ public struct CombinedSelectionJob {
                 return
             }
             boundaryChallenger = best
+            endMark = SentenceEndMixture.likelyMark(after: [first, best].map { (items[$0].candidate.text, totals[$0] ?? 0) }) { mark, text in
+                Double(sources.table.logProbability(of: mark, after: sources.tableContext + text, countsEnd: false))
+            }
         }
         // 1 番目が文を終われないときは，点の差に関わらず，合議の候補をすべて比べる(合議の前の選び直しと答えが割れないように)．採点が残っていれば待つ
         guard items.allSatisfy({ $0.failed || $0.scoredModels >= modelCount }) else { return }
