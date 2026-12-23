@@ -21,6 +21,9 @@ private final class RegisteredWords: LinkedDictionaryReading, DictionaryLookup {
 @Suite("日本語の打ち間違い(Zenzai)", .serialized, .enabled(if: ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"] != nil))
 @MainActor
 struct ReadingCorrectionTests {
+    // 計算の部品(ggml の AVX2・AVX-512 など)が違うと，言語モデルの点の差は 0.7 ほどまで動く(2026-12-23)．
+    // 直すか示すかを確かめる文は，どの部品でも結果が変わらないように，境目(DefaultSettings.correctionThresholds)から離れたものにする
+
     @Test("Space で変換すると打ち間違いを直す", arguments: [
         ("watashuhagakuseidesu", "学生"),
         ("arigatpugozaimasu", "ありがとう"),
@@ -154,7 +157,7 @@ struct ReadingCorrectionTests {
     }
 
     @Test("R-02: 修正レベルが「高」でも，直した名前は Esc で打ったままに戻り，確定すると覚えて，次から直さない", arguments: [
-        "burenndonnbearugu", "kyouhaburenndonnbearugugakuru", "patorikkunuxyuzye", "kyouhapatorikkunuxyuzyegakuru",
+        "asitahaburenndonnbearugugakuru", "kyouhaburenndonnbearugugakuru", "patorikkunuxyuzye", "kyouhapatorikkunuxyuzyegakuru",
     ])
     func rejectedAtHighSensitivity(keys: String) async throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
@@ -262,12 +265,12 @@ struct ReadingCorrectionTests {
     }
 
     @Test("アプリと同じ道筋(打つ → 止まる → 別の変換器で訂正を求める → 見直す)で直すか示す", arguments: [
-        "kyouhaitenkidesune", "kyouhaiteknidesune", "tututasakanagaookikatta", "siryouwookirimasu",
+        "kyouhaitenkidesune", "kyouhaiteknidesune", "densyaninotutabakari", "siryouwookirimasu",
         "arigatpugozaimasu", "yorosikuonagaisimasu", "konnnitiwa", "tkitou", "nankatkitou", "wakeranai", "sorehawakeranaidesu",
         // 「nn」のあとの母音を打ち間違えた文(honno → honwo)と，ローマ字として読めない並びを英単語にした文(がくsり)
         "honnoyondekudasai", "watasihagakusridesita", "konichiha",
         // そこで文が終われない読みと，覚え違い
-        "sumimasengaosietekudasaii", "arigatougozaimasi", "konoAPIhabenridesyu", "mizurai", "karegasouyutta", "huinkigaii",
+        "sumimasengaosietekudasaii", "arigatougozaimasi", "konoAPIhabenridesyu", "yomizurai", "karegasouyutta", "huinkigaii",
     ])
     func appFlow(keys: String) async throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
@@ -292,7 +295,7 @@ struct ReadingCorrectionTests {
     }
 
     @Test("アプリと同じ道筋で，打ってすぐ Space を押しても，裏で求めた訂正が届いたら変換を直すか，直した候補を「修正」の印つきで出す", arguments: [
-        ("kyouhaitenkidesune", "いい"), ("tututasakanagaookikatta", "釣った"), ("arigatpugozaimasu", "ありがとう"), ("wakeranai", "分からない"),
+        ("kyouhaitenkidesune", "いい"), ("densyaninotutabakari", "乗った"), ("arigatpugozaimasu", "ありがとう"), ("wakeranai", "分からない"),
         ("sorehawakeranaidesu", "分からない"), ("siryouwookirimasu", "送り"), ("nankatkitou", "適当"),
     ])
     func spaceRightAfterTyping(keys: String, expected: String) async throws {
@@ -322,7 +325,7 @@ struct ReadingCorrectionTests {
     }
 
     @Test("直した語句だけに補正の印を付ける(入力中の文字・分岐図)", arguments: [
-        ("siryouwookirimasu", "送り", "送ります"),
+        ("asitahaahmedesu", "雨", "雨です"),
     ])
     func marksCorrectedWord(keys: String, word: String, clause: String) async throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
@@ -442,7 +445,7 @@ struct ReadingCorrectionTests {
 
     @Test("打っているあいだに前もって求めても，途中で取り消しても，求めた訂正は前もって求めないときと同じ", arguments: [
         ("kyounotenkihayoudesune", nil as String?),
-        ("kyouhaiteknidesune", "昨日は雨でした"),
+        ("watashuhagakuseidesu", "昨日は雨でした"),
         ("tututasakanagaookikatta", nil),
     ])
     func prefetchKeepsResults(keys: String, leftContext: String?) async throws {
