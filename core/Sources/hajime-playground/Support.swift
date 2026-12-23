@@ -217,3 +217,10 @@ final class MemoryPaletteUsage: PaletteUsageStoring {
     private(set) var usage = PaletteUsage()
     func update(_ change: (inout PaletteUsage) -> Void) { change(&usage) }
 }
+
+/// 前の文の計算の使い回しを捨てる．文の順や，一緒に流す文で結果が変わらないように，評価の道具が文ごとに呼ぶ
+@MainActor
+func forgetPreviousInference(engine: AzooKeyConverterEngine, service: ZenzaiTypoService?) {
+    engine.forgetPreviousInference()
+    if let service { waitFor { await service.forgetPreviousInference() } }
+}

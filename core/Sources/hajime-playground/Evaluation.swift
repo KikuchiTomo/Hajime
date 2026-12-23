@@ -270,6 +270,7 @@ enum Evaluation {
         for line in lines {
             let columns = line.split(separator: "\t").map(String.init)
             guard columns.count == 2 else { continue }
+            forgetPreviousInference(engine: engine, service: service)
             let session = InputSession(converter: engine.makeEvaluationSession(), lexicon: lexicon, settings: store, typoService: service)
             for key in columns[0] {
                 let keyStart = clock.now
