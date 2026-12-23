@@ -46,6 +46,9 @@ cp -a %{hajime_root}/. %{buildroot}/
 # 同梱のモデルと辞書を確かめて記録し，動いている前の版のエンジンを終わらせる
 %post
 /usr/lib/hajime-ime/finish-install || :
+if [ "$1" -eq 1 ]; then
+    echo "Hajime IME: ログアウトして，再度ログインすると使用できます．"
+fi
 
 %files
 %ghost /usr/lib/hajime-ime/verification-record.json

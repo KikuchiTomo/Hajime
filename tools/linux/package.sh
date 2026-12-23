@@ -118,7 +118,7 @@ cp "$rpm/out/$rpm_arch"/hajime-ime-*.rpm "$output/"
 # 7. Arch 向けの中身(tar)．PKGBUILD(apps/linux/packaging/arch)がこれを取ってきてパッケージにする
 arch=$work/arch
 layout "$arch" /usr/lib/fcitx5 /usr/share/licenses/hajime-ime
-install -D -m 644 -t "$arch/usr/share/libalpm/hooks" "$packaging/arch/hajime-ime-verify.hook" "$packaging/arch/hajime-ime-forget.hook"
+install -D -m 644 -t "$arch/usr/share/libalpm/hooks" "$packaging/arch/hajime-ime-verify.hook" "$packaging/arch/hajime-ime-forget.hook" "$packaging/arch/hajime-ime-login.hook"
 tar --zstd --owner=0 --group=0 --numeric-owner -C "$arch" -cf "$output/hajime-ime-${version}-linux-x86_64.tar.zst" usr etc
 sum=$(sha256sum "$output/hajime-ime-${version}-linux-x86_64.tar.zst" | cut -d' ' -f1)
 sed -e "s/@VERSION@/$version/" -e "s/@SHA256@/$sum/" "$packaging/arch/PKGBUILD.in" > "$output/PKGBUILD"

@@ -106,6 +106,16 @@ def main(argv: list[str]) -> int:
         args = ",\n".join(f"            {camel(n)}: {rgb(colors[n]['$value'])}" for n in color_names)
         lines.append(f"        static let {camel(theme)} = ThemePalette(\n{args}\n        )")
     lines.append("    }")
+    # 初期設定ウィザードの舞台の色．章の色の名前(design/onboarding/pages.json の chapters の color)ごと
+    for group in ("onboarding-stage", "onboarding-parts"):
+        lines.append(f"    enum {camel(group)[:1].upper() + camel(group)[1:]} {{")
+        for name, body in tokens[group].items():
+            if name.startswith("$"):
+                continue
+            lines.append(f"        enum {camel(name)[:1].upper() + camel(name)[1:]} {{")
+            lines += [f"            static let {camel(key)} = {rgb(token['$value'])}" for key, token in body["color"].items()]
+            lines.append("        }")
+        lines.append("    }")
     # 寸法は 1 ドット = 1pt の CGFloat，動きの長さはミリ秒の Double，不透明度は 0〜1 の CGFloat
     for group, sections, swift_type in (("Size", tokens["size"], "CGFloat"), ("Motion", tokens["motion"], "Double"), ("Opacity", tokens["opacity"], "CGFloat")):
         lines.append(f"    enum {group} {{")

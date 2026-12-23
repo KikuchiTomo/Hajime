@@ -42,15 +42,15 @@ struct ResolvedTheme {
     /// 候補の横に添える説明(絵文字の名前)の文字
     let textDetail: NSColor
     /// 選んでいる行の説明の文字．選択中の文字を選択の色に近づけて薄くしたもの
-    let selectionDetail: NSColor
+    var selectionDetail: NSColor
     let textMuted: NSColor
-    let selection: NSColor
-    let selectionText: NSColor
+    var selection: NSColor
+    var selectionText: NSColor
     let correction: NSColor
     /// 枝と区切りの線
     let line: NSColor
     /// 注目している文節の背景(glass だけ．選択より弱い色)
-    let focusTint: NSColor
+    var focusTint: NSColor
     /// 番号の丸とキーキャップの背景
     let badge: NSColor
     var typeface: Typeface = .system
