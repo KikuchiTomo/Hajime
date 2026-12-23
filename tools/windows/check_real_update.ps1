@@ -177,23 +177,12 @@ foreach ($attempt in 1..$Count) {
     $since = Get-Date
     $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$failing`"", '/qn', '/norestart', '/l*v', "`"$Work\loop-$attempt.log`"" -PassThru
     $null = $process.Handle
-    # プロセスの出入りとパイプの有無を，変わったときだけ書く
-    $trail = @(); $last = ''; $ended = $null; $held = @{}
-    while ($null -eq $ended -or ((Get-Date) - $ended).TotalSeconds -lt 5) {
-        $list = @(Get-Process -Name 'hajime-engine', 'hajime-engine-host', 'hajime-candidates', 'hajime-candidate-ui' -ErrorAction SilentlyContinue)
-        foreach ($item in $list) { if (-not $held.ContainsKey($item.Id)) { try { $null = $item.Handle; $held[$item.Id] = $item } catch { } } }
-        $state = (@($list | Sort-Object Id | ForEach-Object { "$($_.Name)#$($_.Id)" }) + @(Get-Pipes | ForEach-Object { $_.Split('.')[-1] + '口' })) -join ' '
-        if ($state -ne $last) { $trail += "$((Get-Date).ToString('HH:mm:ss.fff')) $state"; $last = $state }
-        if ($null -eq $ended -and $process.HasExited) { $ended = Get-Date }
-        Start-Sleep -Milliseconds 15
-    }
+    $process.WaitForExit(); Start-Sleep 5
     $now = Get-Engine
     Set-Content $stop 1; if (-not $app.WaitForExit(20000)) { Stop-Process $app -Force }
     $good = $now -eq $before
     Write-Host "$(if ($good) { 'ok' } else { 'だめ' }): $attempt 回目 終了コード $($process.ExitCode)，5 秒後のエンジン [$now]，パイプ [$(Get-Pipes)]"
     if (-not $good -or $attempt -le 2) {
-        $trail | ForEach-Object { Write-Host "      $_" }
-        $held.Values | ForEach-Object { if ($_.HasExited) { Write-Host "      終わりの値 $($_.Name)#$($_.Id): $($_.ExitCode) $($_.ExitTime.ToString('HH:mm:ss.fff'))" } }
         Show-Events $since
         Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since; Level = 2 } -ErrorAction SilentlyContinue | Where-Object Message -match 'hajime' | Select-Object -First 3 | ForEach-Object { Write-Host "      イベント $($_.TimeCreated.ToString('HH:mm:ss.fff')) $($_.ProviderName): $(($_.Message -split "`n")[0..3] -join ' ')" }
     } else { Get-Event | Remove-Event -ErrorAction SilentlyContinue }
