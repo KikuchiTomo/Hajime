@@ -363,6 +363,7 @@ pub fn open(
     // 最初の 1 枚を描いてから出す(白いフレームを見せない)
     ffi::cloak(window, true);
     ffi::show_default(window);
+    ffi::raise(window);
     with_wizard(Wizard::paint);
     ffi::cloak(window, false);
     Some(window)
