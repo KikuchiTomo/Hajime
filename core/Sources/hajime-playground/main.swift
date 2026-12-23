@@ -8,6 +8,7 @@ import HajimeEngine
 //   hajime-playground [--zenzai <モデル>]                         ローマ字を打って結果を見る
 //   hajime-playground --write-surface-index <辞書のディレクトリ>   再変換に使う表記の索引(SurfaceIndex)を作り，辞書のディレクトリに書く(tools/dictionary/add_reading_index.sh)
 //   hajime-playground --write-reading-index <辞書のディレクトリ>   予測に使う読みの索引(ReadingIndex)を作り，辞書のディレクトリに書く(tools/dictionary/add_reading_index.sh が使う)
+//   hajime-playground --pack-dictionary <辞書のディレクトリ> [--output <ファイル>] 辞書の本文(louds/・cb/・p/)を 1 つのファイルにまとめる(tools/dictionary/pack.sh が使う)
 //   hajime-playground --evaluate <TSV> [--zenzai <モデル>]        評価用の文の正解の割合と変換の時間
 //   hajime-playground --dump-candidates <TSV> [--zenzai <モデル>] [--score]
 //                                                                文ごとの候補(上位 20)と時間を JSON Lines で出す(tools/evaluation/complementarity.py が読む)．
@@ -23,6 +24,7 @@ import HajimeEngine
 //                                                                --space を付けると，Enter の代わりに Space を 1 回押し，第 1 候補が押す前の表示と同じか，
 //                                                                期待する文が文全体の一覧の何番目か，文節ごとの期待する表記が候補の何番目かを出す．
 //                                                                既定では処理を待つだけで進め，--real-time で --interval(既定 100)ごとに実際に打つ
+//                                                                (待つ上限は --quiet-limit <ミリ秒>．既定は 600000．2026-12-22 までは 100 で，混んだ機械では結果が回ごとに変わった)
 //                                                                --dump-list <数> [--dump-parts list,segments] を付けると，Space を押したときの文全体の一覧と文節ごとの候補に並ぶ字を JSON Lines で書き出す．
 //                                                                --exact-words off|whole|segment は，読みを確かめた語を候補の上に集める処理を止めるか，片方だけにする
 //   hajime-playground --prediction-flow <TSV> [--live on|off] [--display always|whenLiveConversionOff]
@@ -132,6 +134,18 @@ MainActor.assumeIsolated {
             print("予測の索引: \(result.words) 語，\(result.bytes) バイト")
         } catch {
             print("予測の索引を作れませんでした: \(error)")
+            exit(1)
+        }
+        return
+    }
+    if let dictionary = arguments.value(of: "--pack-dictionary") {
+        do {
+            let directory = URL(fileURLWithPath: dictionary, isDirectory: true)
+            let output = arguments.value(of: "--output").map { URL(fileURLWithPath: $0) } ?? directory.appendingPathComponent(DictionaryPackFile.name)
+            let result = try DictionaryPackFile.write(dictionaryDirectory: directory, to: output)
+            print("1 つにまとめました: \(result.nodes) ノードの \(result.words) 語が元の辞書と一致，\(result.bytes) バイト")
+        } catch {
+            print("辞書を 1 つにまとめられませんでした: \(error)")
             exit(1)
         }
         return
@@ -248,6 +262,7 @@ MainActor.assumeIsolated {
             TypingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
                                  terms: playground.terms, usesFusion: playground.usesFusion,
                                  options: .init(interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 100,
+                                                quietLimit: arguments.value(of: "--quiet-limit").flatMap(Double.init) ?? TypingLatencyProbe.quietLimit,
                                                 pause: arguments.value(of: "--pause").flatMap(Double.init) ?? 1000,
                                                 realTime: CommandLine.arguments.contains("--real-time"),
                                                 space: CommandLine.arguments.contains("--space"),

@@ -164,7 +164,9 @@ fi
 # 入れる場所を動かさない(OS は入力メソッドを決まった場所からしか読まない)
 pkgbuild --analyze --root "$work/root" "$work/component.plist" >/dev/null
 plutil -replace 0.BundleIsRelocatable -bool NO "$work/component.plist"
+# 中身は新しい圧縮(latest)で詰める(今の形より約 120 MB 小さい．作る時間は 80 秒 → 300 秒ほど)．入れられる版の下限は distribution.xml と同じにする
 COPYFILE_DISABLE=1 pkgbuild --root "$work/root" --component-plist "$work/component.plist" --scripts "$work/scripts" \
+  --compression latest --min-os-version 14.0 \
   --identifier "$bundle_id" --version "$version" --install-location "$destination" "$work/component.pkg"
 sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_ID@/$bundle_id/g" "$root/tools/macos/pkg/distribution.xml" > "$work/distribution.xml"
 output="build/dist/Hajime-IME-$version.pkg"
