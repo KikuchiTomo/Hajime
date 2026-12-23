@@ -1,0 +1,658 @@
+#![forbid(unsafe_code)]
+
+//! 基本の設定のページの中身(舞台の窓の上に載せる字・選ぶボタン・実演)．ページごとに配置と動きを変える．
+//! 座標は窓の左上を (0, 0) とする 900 × 600．光の面と大きい字は show::Theatre が描く．
+//! 選べるものの場所(scene_targets)は，描く所・押す所・読み上げで同じものを使う
+
+use super::show::glyph::{Face, Faces};
+use super::show::real::{Look, Pen, ROWS};
+use super::show::{self, field, Facts, Phase, Scene, Theatre, THEMES, WINDOW};
+use super::*;
+use crate::app::paint::{Affine, TextLayout};
+
+/// 白い字と，白い面の上の字
+const WHITE: Color = Color { red: 1.0, green: 0.992, blue: 0.976, alpha: 1.0 };
+const INK: Color = Color { red: 0.09, green: 0.082, blue: 0.122, alpha: 1.0 };
+const QUIET_INK: Color = Color { red: 0.416, green: 0.396, blue: 0.345, alpha: 1.0 };
+const RULE: Color = Color { red: 0.91, green: 0.89, blue: 0.855, alpha: 1.0 };
+const NOTICE_INK: Color = Color { red: 0.75, green: 0.14, blue: 0.2, alpha: 1.0 };
+/// 出てくる動き(行き過ぎてから戻る)
+const SPRINGY: Easing = Easing::new(0.16, 1.18, 0.3, 1.0);
+const FLIP: Easing = Easing::new(0.2, 1.5, 0.4, 1.0);
+const DOOR: Easing = Easing::new(0.2, 1.12, 0.3, 1.0);
+const ROLL: Easing = Easing::new(0.45, 0.0, 0.1, 1.06);
+/// 足元のボタンの高さと上の端
+const PILL_HEIGHT: f32 = 46.0;
+const FOOT: f32 = 506.0;
+const FOOT_CHOICES: f32 = 508.0;
+const LEFT: f32 = 42.0;
+/// 開いた帯と閉じた帯の幅
+const SLAT_OPEN: f32 = 322.0;
+const SLAT: f32 = 48.0;
+const SLAT_TOP: f32 = 104.0;
+const SLAT_HEIGHT: f32 = 374.0;
+const DIGIT: f32 = 236.0;
+
+/// 入力方式ごとの，キーに見せる字(10 個ずつ 3 段)
+const LEGENDS: [[&str; 3]; 5] = [
+    ["QWERTYUIOP", "ASDFGHJKL;", "ZXCVBNM,./"],
+    ["たていすかんなにらせ", "ちとしはきくまのりれ", "つさそひこみもねるめ"],
+    ["qwertyuiop", "asdfghjkl;", "zxcvbnm,./"],
+    ["qwertyuiop", "asdfghjkl;", "zxcvbnm,./"],
+    ["。かたこさらちくつ、", "うしてけせはときいん", ".ひすふへめそねほ・"],
+];
+
+/// 版の数字の，替わる前・替わったあと・回る回数(0 は回らない)
+const VERSION: [(&str, &str, usize); 6] = [("0", "0", 1), (".", ".", 0), ("4", "5", 2), (".", ".", 0), ("2", "0", 3), ("0", "", 2)];
+
+/// 置いた乱れ(字や部品ごとの遅れ．同じ番号なら同じ値)
+fn scatter(index: usize, kind: usize) -> f32 {
+    let value = (index as f32 * 12.99 + kind as f32 * 78.2 + 97.0).sin() * 43758.547;
+    value - value.floor()
+}
+
+struct Text<'a> {
+    face: &'a Face,
+    size: f32,
+    spacing: f32,
+}
+
+impl Text<'_> {
+    fn width(&self, text: &str) -> f32 {
+        let count = text.chars().count() as f32;
+        text.chars().filter_map(|c| self.face.glyph(c)).map(|glyph| glyph.advance).sum::<f32>() * self.size + self.spacing * self.size * (count - 1.0).max(0.0)
+    }
+
+    fn paint(&self, canvas: &mut dyn Canvas, text: &str, left: f32, middle: f32, color: Color) {
+        let mut x = left;
+        for character in text.chars() {
+            let Some(glyph) = self.face.glyph(character) else {
+                continue;
+            };
+            canvas.fill_outline(&glyph.outline, Affine::placed(x, middle + self.face.middle() * self.size, self.size), color);
+            x += (glyph.advance + self.spacing) * self.size;
+        }
+    }
+
+    fn centered(&self, canvas: &mut dyn Canvas, text: &str, center: f32, middle: f32, color: Color) {
+        self.paint(canvas, text, center - self.width(text) / 2.0, middle, color);
+    }
+
+    /// 1 字ずつ，ばらばらの所から集まって出る．elapsed は見せ始めてからのミリ秒
+    #[allow(clippy::too_many_arguments)]
+    fn gather(&self, canvas: &mut dyn Canvas, text: &str, left: f32, middle: f32, color: Color, elapsed: f32) {
+        let mut x = left;
+        for (index, character) in text.chars().enumerate() {
+            let Some(glyph) = self.face.glyph(character) else {
+                continue;
+            };
+            let delay = 110.0 + index as f32 * 32.0 + scatter(index, 1) * 80.0;
+            let t = ((elapsed - delay) / (800.0 + scatter(index, 2) * 400.0)).clamp(0.0, 1.0);
+            let left_over = 1.0 - SPRINGY.apply(t);
+            let turn = (scatter(index, 7) * 16.0 - 8.0).to_radians() * left_over;
+            let (dx, dy) = ((scatter(index, 3) * 26.0 - 6.0) * left_over, (18.0 + scatter(index, 4) * 26.0) * left_over);
+            let alpha = (t / 0.45).min(1.0);
+            let place = Affine::turned(x + dx, middle + self.face.middle() * self.size + dy, self.size, self.size, turn);
+            canvas.fill_outline(&glyph.outline, place, color.with_alpha(alpha));
+            x += (glyph.advance + self.spacing) * self.size;
+        }
+    }
+}
+
+/// 候補ウィンドウの配色(テーマの選択肢の順)
+fn look(index: usize) -> Look {
+    const NAMES: [&str; 10] = ["standard", "indigo", "indigo-night", "platinum", "desk", "washi", "neon", "terminal", "nordic", "contrast"];
+    let name = NAMES[index.min(NAMES.len() - 1)];
+    let theme = tokens::THEMES.iter().find(|(known, _)| *known == name).map_or(&tokens::THEMES[0].1, |(_, palette)| palette);
+    // 角の無いテーマは，線を枠と別の色にする(製品の描き方と同じ)
+    let square = matches!(index, 3 | 4);
+    Look {
+        surface: theme.surface.into(),
+        frame: theme.frame.into(),
+        line: match index {
+            3 => theme.bevel_shadow.into(),
+            4 => theme.bevel_light.into(),
+            _ => theme.frame.into(),
+        },
+        text: theme.text.into(),
+        detail: theme.text_detail.into(),
+        selection: theme.selection.into(),
+        selection_text: theme.selection_text.into(),
+        square,
+        serif: index == 5,
+    }
+}
+
+impl Wizard {
+    pub(super) fn scene_id(&self, index: usize) -> Scene {
+        Scene::of(&self.guide.pages[index].id, self.guide.chapter_of(index))
+    }
+
+    fn option_index(&self, name: &str) -> usize {
+        let current = self.value(name).or_else(|| Values::default_value(self.reader()?, name));
+        self.guide
+            .settings
+            .get(name)
+            .and_then(|setting| setting.options.iter().position(|option| current.as_ref() == Some(&json!(option.value))))
+            .unwrap_or(0)
+    }
+
+    /// 舞台の動きに渡す，今の値
+    pub(super) fn facts(&self) -> Facts {
+        Facts {
+            style: self.option_index("inputStyle"),
+            live: self.value("liveConversion") != Some(json!(false)),
+            view: self.option_index("candidatePresentation"),
+            theme: self.option_index("theme"),
+            updates: self.is_on("checksForUpdates"),
+        }
+    }
+
+    /// 選ぶボタンの短い名前(読み上げには元の名前を使う)
+    fn short_label<'a>(&'a self, name: &str, value: &str, label: &'a str) -> &'a str {
+        match (name, value) {
+            (values::SWITCH, "separate") => "無変換・変換",
+            (values::SWITCH, "single") => "半角/全角",
+            (values::SWITCH, "alt") => "左右の Alt",
+            (values::SWITCH, "ctrlSpace") => "Ctrl + Space",
+            ("liveConversion" | "checksForUpdates", "true") => "オン",
+            ("liveConversion" | "checksForUpdates", "false") => "オフ",
+            _ => label,
+        }
+    }
+
+    /// 英数とかなにするキーの名前
+    fn switch_names(&self) -> (&'static str, &'static str) {
+        match self.switch().as_str() {
+            "separate" => ("無変換", "変換"),
+            "alt" => ("左 Alt", "右 Alt"),
+            "ctrlSpace" => ("Ctrl + Space", "Ctrl + Space"),
+            _ => ("半角/全角", "半角/全角"),
+        }
+    }
+
+    /// 今のページの，下に並べる選択肢の名前
+    fn scene_choices(&self) -> Vec<String> {
+        let page = self.current_page();
+        let Some(name) = page.set.first().filter(|_| self.ready()) else {
+            return Vec::new();
+        };
+        let Some(setting) = self.guide.settings.get(name) else {
+            return Vec::new();
+        };
+        if setting.options.is_empty() && setting.kind == SettingKind::Toggle {
+            return vec!["オン".into(), "オフ".into()];
+        }
+        setting.options.iter().map(|option| self.short_label(name, &option.value, option.label.text()).to_string()).collect()
+    }
+
+    pub(super) fn scene_chosen(&self) -> Option<usize> {
+        let name = self.current_page().set.first()?;
+        let value = self.value(name)?;
+        let setting = self.guide.settings.get(name)?;
+        if setting.kind == SettingKind::Toggle {
+            return Some(if value == json!(true) { 0 } else { 1 });
+        }
+        if name == "theme" && self.uses_custom_theme() {
+            return None;
+        }
+        setting.options.iter().position(|option| value == json!(option.value))
+    }
+
+    /// 押せるものと場所(窓の座標)．舞台が開いているときだけ
+    pub(super) fn scene_targets(&self) -> Vec<(Target, Rect)> {
+        let open = self.show.as_ref().is_some_and(|show| show.phase == Phase::Open);
+        match &self.faces {
+            Some(faces) if open => self.scene_places(faces),
+            _ => Vec::new(),
+        }
+    }
+
+    /// 今のページの，押せるものの並び
+    fn scene_places(&self, faces: &Faces) -> Vec<(Target, Rect)> {
+        let scene = self.scene_id(self.page);
+        let mut targets = Vec::new();
+        let pill = |label: &str, size: f32, padding: f32| (Text { face: &faces.bold, size, spacing: 0.0 }.width(label) + padding * 2.0).ceil();
+        match scene {
+            Scene::Theme => {
+                let chosen = self.facts().theme;
+                for index in 0..THEMES.len().min(self.guide.settings.get("theme").map_or(0, |setting| setting.options.len())) {
+                    let after = if index > chosen { SLAT_OPEN - SLAT } else { 0.0 };
+                    let width = if index == chosen { SLAT_OPEN } else { SLAT };
+                    targets.push((Target::Theme(0, index), Rect::new(46.0 + index as f32 * (SLAT + 6.0) + after, SLAT_TOP, width, SLAT_HEIGHT)));
+                }
+            }
+            Scene::Style => {
+                let (mut x, mut y) = (LEFT, 98.0);
+                for (index, label) in self.scene_choices().iter().enumerate() {
+                    let width = pill(label, 14.0, 18.0);
+                    if x + width > LEFT + 480.0 {
+                        (x, y) = (LEFT, y + 52.0);
+                    }
+                    targets.push((Target::Choice(0, index), Rect::new(x, y, width, 44.0)));
+                    x += width + 8.0;
+                }
+            }
+            Scene::Hero | Scene::Done => {}
+            _ => {
+                let (size, padding, height) = match scene {
+                    Scene::Switch => (14.0, 20.0, 44.0),
+                    Scene::View => (15.0, 20.0, PILL_HEIGHT),
+                    _ => (15.0, 28.0, PILL_HEIGHT),
+                };
+                let mut x = LEFT;
+                for (index, label) in self.scene_choices().iter().enumerate() {
+                    let width = pill(label, size, padding);
+                    targets.push((Target::Choice(0, index), Rect::new(x, FOOT_CHOICES, width, height)));
+                    x += width + 8.0;
+                }
+            }
+        }
+        if scene == Scene::Done && self.input_state == InputState::Missing {
+            targets.push((Target::AddInput, Rect::new(436.0, 446.0, pill(&self.guide.ui.add_input, 14.0, 18.0), 40.0)));
+        }
+        let done = scene == Scene::Done;
+        let mut right = if done { 840.0 } else { 858.0 };
+        let forward = if done { Target::Finish } else { Target::Next };
+        let width = pill(if done { &self.guide.ui.start } else { &self.guide.ui.next }, 15.0, 28.0);
+        right -= width;
+        let next = (forward, Rect::new(right, FOOT, width, PILL_HEIGHT));
+        if self.page > 0 {
+            let width = pill(&self.guide.ui.back, 15.0, 28.0);
+            targets.push((Target::Back, Rect::new(right - 4.0 - width, FOOT, width, PILL_HEIGHT)));
+        }
+        targets.push(next);
+        for (index, rect) in self.scene_dots() {
+            targets.push((Target::Dot(index), Rect::new(rect.x - 3.0, rect.y - 12.0, rect.width + 6.0, rect.height + 24.0)));
+        }
+        if !done {
+            targets.push((Target::Finish, self.close_rect()));
+        }
+        targets
+    }
+
+    /// 窓の外の右上に置く，閉じるボタン(あとで設定する)
+    fn close_rect(&self) -> Rect {
+        let area = self.stage_area();
+        Rect::new(area.max_x() - WINDOW.x - 56.0, area.y - WINDOW.y + 12.0, 44.0, 44.0)
+    }
+
+    fn scene_dots(&self) -> Vec<(usize, Rect)> {
+        let done = self.scene_id(self.page) == Scene::Done;
+        let (mut x, y) = if done { (50.0, 546.0) } else { (730.0, 50.0) };
+        self.guide.chapter_pages(0).map(|index| {
+            let width = if index == self.page { 24.0 } else { 7.0 };
+            let rect = Rect::new(x, y, width, 7.0);
+            x += width + 7.0;
+            (index, rect)
+        }).collect()
+    }
+
+    // MARK: - 描く
+
+    pub(super) fn paint_scene(&self, canvas: &mut dyn Canvas, show: &Theatre) {
+        let (alpha, shift) = show.content();
+        if show.phase != Phase::Open || alpha <= 0.0 {
+            return;
+        }
+        canvas.set_opacity(alpha);
+        canvas.translate(shift, 0.0);
+        let elapsed = (show.now() - show.entered).min(1.0e7) as f32;
+        let scene = show.scene;
+        let heavy = |size: f32, spacing: f32| Text { face: &show.faces.heavy, size, spacing };
+        let bold = |size: f32| Text { face: &show.faces.bold, size, spacing: 0.0 };
+        let page = self.guide.pages.iter().find(|page| Scene::of(&page.id, 0) == scene).unwrap_or_else(|| self.current_page());
+        match scene {
+            Scene::Hero => bold(19.0).paint(canvas, &page.title, 58.0, 67.3, WHITE.with_alpha((elapsed / 300.0).min(1.0))),
+            Scene::Done => heavy(34.0, -0.02).gather(canvas, &page.title, 436.0, 85.0, INK, elapsed),
+            _ => heavy(30.0, -0.02).gather(canvas, &page.title, 46.0, 53.5, WHITE, elapsed),
+        }
+        match scene {
+            Scene::Switch => self.paint_halves(canvas, show),
+            Scene::Style => self.paint_keyboard_scene(canvas, show, elapsed),
+            Scene::View => self.paint_window_scene(canvas, show),
+            Scene::Theme => self.paint_slats(canvas, show, elapsed),
+            Scene::Updates => self.paint_version(canvas, show, elapsed),
+            Scene::Done => self.paint_summary(canvas, show, elapsed),
+            _ => {}
+        }
+        canvas.translate(-shift, 0.0);
+        canvas.set_opacity(1.0);
+        // 替わり目には，押すものを出さない
+        if show.left.is_none() {
+            self.paint_controls(canvas, show, scene);
+        }
+    }
+
+    fn paint_controls(&self, canvas: &mut dyn Canvas, show: &Theatre, scene: Scene) {
+        let now = self.now();
+        let done = scene == Scene::Done;
+        let bold = |size: f32| Text { face: &show.faces.bold, size, spacing: 0.0 };
+        for (index, rect) in self.scene_dots() {
+            canvas.fill_round(rect, 3.5, if index == self.page { WHITE } else { WHITE.with_alpha(0.42) });
+        }
+        let choices = self.scene_choices();
+        let chosen = self.scene_chosen();
+        for (target, rect) in self.scene_places(&show.faces) {
+            let state = self.state(target, now);
+            let middle = rect.y + rect.height / 2.0;
+            let center = rect.x + rect.width / 2.0;
+            let mut ring = WHITE;
+            match target {
+                Target::Next | Target::Finish if done || target == Target::Next => {
+                    let (fill, ink) = if done { (INK, WHITE) } else { (WHITE, INK) };
+                    if done {
+                        ring = INK;
+                    }
+                    let fill = if state.enabled { fill.mix(if done { WHITE } else { INK }, state.hover * 0.08 + if state.pressed { 0.1 } else { 0.0 }) } else { fill.with_alpha(0.4) };
+                    canvas.fill_round(rect, rect.height / 2.0, fill);
+                    bold(15.0).centered(canvas, if done { &self.guide.ui.start } else { &self.guide.ui.next }, center, middle, ink);
+                }
+                Target::Back => {
+                    let ink = if done { INK } else { WHITE };
+                    ring = ink;
+                    canvas.fill_round(rect, rect.height / 2.0, ink.with_alpha(state.hover * 0.1));
+                    bold(15.0).centered(canvas, &self.guide.ui.back, center, middle, ink);
+                }
+                Target::Finish => {
+                    let ink = WHITE.with_alpha(0.45 + state.hover * 0.5);
+                    canvas.fill_round(rect, rect.height / 2.0, WHITE.with_alpha(state.hover * 0.12));
+                    for (dx, dy) in [(6.0, 6.0), (6.0, -6.0)] {
+                        canvas.stroke_line(&[(center - dx, middle - dy), (center + dx, middle + dy)], 1.8, ink);
+                    }
+                }
+                Target::AddInput => {
+                    ring = INK;
+                    canvas.fill_round(rect, rect.height / 2.0, INK.with_alpha(0.08 + state.hover * 0.06));
+                    bold(14.0).centered(canvas, &self.guide.ui.add_input, center, middle, INK);
+                }
+                Target::Choice(_, index) => {
+                    let on = chosen == Some(index);
+                    let fill = if on { WHITE } else { WHITE.with_alpha(0.17 + state.hover * 0.12) };
+                    canvas.fill_round(rect, rect.height / 2.0, fill);
+                    let size = if matches!(scene, Scene::Switch | Scene::Style) { 14.0 } else { 15.0 };
+                    if let Some(label) = choices.get(index) {
+                        bold(size).centered(canvas, label, center, middle, if on { INK } else { WHITE });
+                    }
+                }
+                _ => {}
+            }
+            if state.focus_visible && !matches!(target, Target::Dot(_)) {
+                let out = Rect::new(rect.x - 4.0, rect.y - 4.0, rect.width + 8.0, rect.height + 8.0);
+                let corner = if matches!(target, Target::Theme(..)) { 18.0 } else { out.height / 2.0 };
+                canvas.stroke_round(out, corner, 2.0, ring);
+            }
+        }
+        if self.failed {
+            bold(13.0).paint(canvas, &self.guide.ui.save_failed, LEFT, 580.0, if done { NOTICE_INK } else { WHITE });
+        }
+    }
+
+    /// 入力モードの切り替え: 左右に大きい A とあ．白い面が，今のモードの側へ移る
+    fn paint_halves(&self, canvas: &mut dyn Canvas, show: &Theatre) {
+        let names = self.switch_names();
+        let glyphs = Text { face: &show.faces.heavy, size: 250.0, spacing: 0.0 };
+        let t = ((show.now() - show.flipped) / 700.0).clamp(0.0, 1.0) as f32;
+        let turned = Easing::new(0.16, 1.5, 0.35, 1.0).apply(t);
+        for (index, (glyph, name)) in [("A", names.0), ("あ", names.1)].into_iter().enumerate() {
+            let on = show.japanese == (index == 1);
+            let center = 12.0 + index as f32 * 444.0 + 216.0;
+            let share = if on { turned } else { 1.0 - turned };
+            let scale = 0.74 + 0.26 * share;
+            let ink = WHITE.with_alpha(0.62).mix(INK, share.clamp(0.0, 1.0));
+            // 縦の軸で回って起き上がる
+            let wide = if on { ((1.0 - turned.min(1.0)) * 70.0f32.to_radians()).cos() } else { 1.0 };
+            if let Some(shape) = glyphs.face.glyph(glyph.chars().next().unwrap_or('A')) {
+                let size = glyphs.size * scale;
+                let place = Affine::stretched(center - shape.advance / 2.0 * size * wide, 253.75 + glyphs.face.middle() * size, size * wide, size);
+                canvas.fill_outline(&shape.outline, place, ink);
+            }
+            Text { face: &show.faces.bold, size: 16.0, spacing: 0.0 }.paint(canvas, name, 36.0 + index as f32 * 444.0, 438.0, ink);
+        }
+    }
+
+    /// 入力方式: キーが中央から起き上がり，打つキーが光って，右上に文字が出る
+    fn paint_keyboard_scene(&self, canvas: &mut dyn Canvas, show: &Theatre, elapsed: f32) {
+        let typed = Text { face: &show.faces.heavy, size: 92.0, spacing: -0.05 };
+        typed.paint(canvas, show.typed, 854.0 - typed.width(show.typed), 138.6, WHITE);
+        let changed = ((show.now() - show.flipped) as f32).min(elapsed);
+        let legend = Text { face: &show.faces.bold, size: 25.0, spacing: 0.0 };
+        for (row, keys) in LEGENDS[self.facts().style.min(4)].iter().enumerate() {
+            for (column, key) in keys.chars().enumerate() {
+                let index = row * 10 + column;
+                let far = (column as f32 - 4.5).hypot((row as f32 - 1.0) * 1.6);
+                let t = ((changed - 140.0 - far * 62.0 - scatter(index, 11) * 70.0) / 620.0).clamp(0.0, 1.0);
+                let angle = (1.0 - FLIP.apply(t)) * -100.0f32.to_radians();
+                let tall = angle.cos().max(0.0);
+                if t <= 0.0 || tall <= 0.01 {
+                    continue;
+                }
+                let lit = show.lit == Some(index);
+                let (x, y) = (50.0 + column as f32 * 76.0 + row as f32 * 20.0, 236.0 + row as f32 * 76.0 + 34.0);
+                canvas.fill_round(Rect::new(x, y - 34.0 * tall, 68.0, 68.0 * tall), 15.0 * tall.min(1.0), if lit { WHITE } else { WHITE.with_alpha(0.17 * t.min(1.0)) });
+                if let Some(glyph) = legend.face.glyph(key) {
+                    let size = legend.size;
+                    let place = Affine::stretched(x + 34.0 - glyph.advance / 2.0 * size, y + legend.face.middle() * size * tall, size, size * tall);
+                    canvas.fill_outline(&glyph.outline, place, if lit { INK } else { WHITE.with_alpha(t) });
+                }
+            }
+        }
+    }
+
+    /// 候補の表示: 打っている文の下に，本物の候補ウィンドウを開く
+    fn paint_window_scene(&self, canvas: &mut dyn Canvas, show: &Theatre) {
+        const SCALE: f32 = 1.2;
+        const X: f32 = 142.0;
+        let facts = self.facts();
+        let look = look(facts.theme);
+        let (width, height) = (show.tree.width.value, show.tree.height.value);
+        let whole = facts.view == 2;
+        let word = if facts.view > 0 { ROWS[facts.view.min(2) - 1][show.list.row] } else { show.tree.word };
+        let parts: Vec<&str> = if whole { vec![word] } else { vec!["写真を", word] };
+        let style = TextStyle::Window { size: 360, weight: 500, serif: look.serif };
+        let ink = WHITE.with_alpha(show.tree.text_shown);
+        let mut left = X;
+        for (index, text) in parts.iter().enumerate() {
+            let wide = canvas.width(text, style);
+            let on = whole || index == usize::from(facts.view > 0 || show.tree.on_second());
+            canvas.text(Rect::new(left, 82.0, WINDOW.width, 60.0), text, style, ink, TextLayout::LINE);
+            canvas.fill_rect(Rect::new(left + 2.0, 136.0, wide - 4.0, if on { 4.0 } else { 1.5 }), ink);
+            left += wide;
+        }
+        let mut pen = Pen { canvas, x: X, y: 152.0, scale: SCALE };
+        pen.window(width, height, &look);
+        // 伸びている途中の字が，ウィンドウからはみ出さないようにする
+        pen.canvas.push_clip(Rect::new(X + 1.0, 153.0, width * SCALE - 2.0, height * SCALE - 2.0));
+        if facts.view > 0 {
+            show.list.paint(&mut pen, &look, &ROWS[facts.view.min(2) - 1], &self.guide.panel.variants);
+        } else {
+            show.tree.paint(&mut pen, &look);
+        }
+        canvas.pop_clip();
+    }
+
+    /// テーマ: 縦の帯が扉のように開き，開いた所に，そのテーマの本物のツリー表示が出る
+    fn paint_slats(&self, canvas: &mut dyn Canvas, show: &Theatre, elapsed: f32) {
+        let chosen = self.facts().theme;
+        let opened = DOOR.apply(((show.now() - show.flipped) / 750.0).clamp(0.0, 1.0) as f32);
+        let names = self.guide.settings.get("theme");
+        for (target, rect) in self.scene_places(&show.faces) {
+            let Target::Theme(_, index) = target else {
+                continue;
+            };
+            if index == chosen {
+                continue;
+            }
+            let t = ((elapsed - 60.0 - index as f32 * 45.0) / 900.0).clamp(0.0, 1.0);
+            let rise = (1.0 - Easing::new(0.16, 1.15, 0.3, 1.0).apply(t)) * 420.0 - self.hover_value(target, self.now()) * 8.0;
+            // 帯は，前に開いていた所から寄ってくる
+            let slide = (1.0 - opened) * if index > chosen { 24.0 } else { -24.0 };
+            let place = Rect::new(rect.x + slide, rect.y + rise, rect.width, rect.height);
+            paint_slat(canvas, place, &THEMES[index]);
+            let last = THEMES[index][3];
+            let ink = if last[0] * 0.3 + last[1] * 0.59 + last[2] * 0.11 > 0.62 { INK } else { WHITE };
+            let label = names.and_then(|setting| setting.options.get(index)).map_or("", |option| option.label.text());
+            paint_vertical(canvas, &show.faces.bold, label, place.x + place.width / 2.0, place.max_y() - 16.0, 15.0, ink);
+        }
+        let mut pen = Pen { canvas, x: show.slot + 12.0, y: 118.0, scale: 1.08 };
+        let look = look(chosen);
+        let (width, height) = (show.tree.width.value, show.tree.height.value);
+        pen.window(width, height, &look);
+        pen.canvas.push_clip(Rect::new(show.slot + 13.0, 119.0, width * 1.08 - 2.0, height * 1.08 - 2.0));
+        show.tree.paint(&mut pen, &look);
+        canvas.pop_clip();
+        let name = names.and_then(|setting| setting.options.get(chosen)).map_or("", |option| option.label.text());
+        let since = ((show.now() - show.flipped) as f32).min(elapsed);
+        Text { face: &show.faces.heavy, size: 34.0, spacing: -0.03 }.gather(canvas, name, show.slot + 14.0, 444.4, WHITE, since);
+    }
+
+    /// 更新を自動で確認: 大きな版の数字が回って，新しい版になる
+    fn paint_version(&self, canvas: &mut dyn Canvas, show: &Theatre, elapsed: f32) {
+        const TOP: f32 = 150.0;
+        const HEIGHT: f32 = 262.0;
+        let face = Text { face: &show.faces.heavy, size: DIGIT, spacing: 0.0 };
+        let shown = (elapsed / 400.0).min(1.0) * if self.facts().updates { 1.0 } else { 0.38 };
+        let since = show.renewed.map(|at| (show.now() - at).min(1.0e7) as f32);
+        let mut x = 36.0;
+        for (index, (before, after, turns)) in VERSION.into_iter().enumerate() {
+            let gone = after.is_empty();
+            // 無くなる桁は，回りながら幅が縮む
+            let shrink = since.filter(|_| gone).map_or(0.0, |since| Easing::new(0.2, 1.0, 0.3, 1.0).apply((since - 500.0) / 800.0));
+            let width = if turns == 0 { 62.0 } else { 166.0 * (1.0 - shrink) };
+            let alpha = shown * (1.0 - since.filter(|_| gone).map_or(0.0, |since| ((since - 400.0) / 500.0).clamp(0.0, 1.0)));
+            if width > 1.0 && alpha > 0.0 {
+                canvas.push_clip(Rect::new(x - 8.0, TOP, width + 16.0, HEIGHT));
+                if turns == 0 {
+                    face.centered(canvas, before, x + width / 2.0, TOP + HEIGHT / 2.0, WHITE.with_alpha(alpha));
+                } else {
+                    let from = before.parse::<f32>().unwrap_or(0.0);
+                    let to = after.parse::<f32>().unwrap_or(0.0) + (turns * 10) as f32;
+                    let at = since.map_or(from, |since| from + (to - from) * ROLL.apply((since - index as f32 * 50.0) / (1250.0 + index as f32 * 90.0)));
+                    let base = at.floor();
+                    for step in 0..=1 {
+                        let digit = (base as i32 + step).rem_euclid(10);
+                        let y = TOP + HEIGHT / 2.0 + (base + step as f32 - at) * HEIGHT;
+                        // 上と下の端で薄くする
+                        let edge = 1.0 - ((y - TOP - HEIGHT / 2.0).abs() / (HEIGHT * 0.9)).min(1.0).powi(2);
+                        face.centered(canvas, DIGITS[digit as usize], x + width / 2.0, y, WHITE.with_alpha(alpha * edge));
+                    }
+                }
+                canvas.pop_clip();
+            }
+            x += width;
+        }
+    }
+
+    /// 基本の設定の完了: 選んだ値を白い面に並べる
+    fn paint_summary(&self, canvas: &mut dyn Canvas, show: &Theatre, elapsed: f32) {
+        let names = Text { face: &show.faces.bold, size: 14.0, spacing: 0.0 };
+        let chosen = Text { face: &show.faces.bold, size: 17.0, spacing: 0.0 };
+        for (index, overview) in self.guide.overview.iter().enumerate() {
+            let t = ((elapsed - 200.0 - index as f32 * 65.0) / 850.0).clamp(0.0, 1.0);
+            let left_over = 1.0 - Easing::new(0.16, 1.12, 0.3, 1.0).apply(t);
+            let alpha = (t * 2.0).min(1.0);
+            let (dx, y) = (34.0 * left_over, 152.7 + index as f32 * 48.4 + 22.0 * left_over);
+            names.paint(canvas, &overview.label, 438.0 + dx, y, QUIET_INK.with_alpha(alpha));
+            let value = self.summary_value(&overview.page);
+            chosen.paint(canvas, &value, 838.0 - chosen.width(&value) + dx, y, INK.with_alpha(alpha));
+            canvas.fill_rect(Rect::new(436.0 + dx, y + 23.2, 404.0, 1.0), RULE.with_alpha(alpha));
+        }
+        let note = match self.input_state {
+            InputState::NeedsLogin => Some(&self.guide.ui.input_needs_login),
+            _ if self.input_failed => Some(&self.guide.ui.add_input_failed),
+            _ => None,
+        };
+        if let Some(note) = note {
+            let small = Text { face: &show.faces.bold, size: 12.0, spacing: 0.0 };
+            for (index, line) in crate::onboarding::lines::lines(note, 400.0, &|line| small.width(line)).iter().enumerate() {
+                small.paint(canvas, line, 438.0, 452.0 + index as f32 * 18.0, QUIET_INK);
+            }
+        }
+    }
+
+    fn summary_value(&self, page: &str) -> String {
+        let name = match page {
+            "switch" => values::SWITCH,
+            "style" => "inputStyle",
+            "live" => "liveConversion",
+            "view" => "candidatePresentation",
+            "theme" => "theme",
+            _ => "checksForUpdates",
+        };
+        let on = |on: bool| if on { "オン" } else { "オフ" }.to_string();
+        match self.value(name) {
+            Some(Value::Bool(value)) => on(value),
+            Some(Value::String(value)) => self.guide.settings.get(name)
+                .and_then(|setting| setting.options.iter().find(|option| option.value == value))
+                .map(|option| self.short_label(name, &option.value, option.label.text()).to_string())
+                .unwrap_or_default(),
+            _ => String::new(),
+        }
+    }
+
+    /// 更新のページの，届く通知(画面の端から出る)
+    pub(super) fn paint_notice(&self, canvas: &mut dyn Canvas, show: &Theatre, area: Rect) {
+        let Some(at) = show.notified.filter(|_| show.scene == Scene::Updates && show.left.is_none()) else {
+            return;
+        };
+        let slide = (1.0 - Easing::new(0.16, 1.2, 0.3, 1.0).apply(((show.now() - at) / 800.0) as f32)) * 380.0;
+        // Windows では右下，ほかでは右上に出る
+        let y = if cfg!(windows) { area.max_y() - 92.0 } else { area.y + 16.0 };
+        let rect = Rect::new(area.max_x() - 352.0 + slide, y, 336.0, 76.0);
+        show::soft_shadow(canvas, rect, 18.0, 25.0, 14.0, 0.4);
+        canvas.fill_round(rect, 18.0, WHITE);
+        let icon = Rect::new(rect.x + 18.0, rect.y + 16.0, 44.0, 44.0);
+        paint_slat(canvas, icon, &THEMES[self.facts().theme]);
+        Text { face: &show.faces.heavy, size: 24.0, spacing: 0.0 }.centered(canvas, "あ", icon.x + 22.0, icon.y + 23.0, WHITE);
+        Text { face: &show.faces.bold, size: 13.5, spacing: -0.02 }.paint(canvas, "新しいバージョンがあります", rect.x + 76.0, rect.y + 28.0, INK);
+        Text { face: &show.faces.bold, size: 12.5, spacing: 0.0 }.paint(canvas, "Hajime IME v0.5.0", rect.x + 76.0, rect.y + 50.0, QUIET_INK);
+    }
+}
+
+const DIGITS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+/// 4 色が上から下へ移る帯
+fn paint_slat(canvas: &mut dyn Canvas, rect: Rect, colors: &field::Palette) {
+    let mut picture = crate::app::paint::Picture::default();
+    picture.resize(1, 32);
+    for row in 0..32 {
+        let at = row as f32 / 31.0 * 3.0;
+        let index = (at as usize).min(2);
+        let t = at - index as f32;
+        picture.set(0, row, std::array::from_fn(|part| colors[index][part] + (colors[index + 1][part] - colors[index][part]) * t), 1.0);
+    }
+    canvas.fill_picture(&picture, rect, Some(&round_outline(rect, 14.0f32.min(rect.width / 3.6))));
+}
+
+fn round_outline(rect: Rect, corner: f32) -> Vec<(f32, f32)> {
+    let centers = [
+        (rect.max_x() - corner, rect.y + corner, -90.0f32),
+        (rect.max_x() - corner, rect.max_y() - corner, 0.0),
+        (rect.x + corner, rect.max_y() - corner, 90.0),
+        (rect.x + corner, rect.y + corner, 180.0),
+    ];
+    centers.iter().flat_map(|(x, y, start)| {
+        (0..=8).map(move |step| {
+            let angle = (start + 90.0 * step as f32 / 8.0).to_radians();
+            (x + corner * angle.cos(), y + corner * angle.sin())
+        })
+    }).collect()
+}
+
+/// 縦書き(下の端をそろえる)．のばす棒は縦にする
+fn paint_vertical(canvas: &mut dyn Canvas, face: &Face, text: &str, center: f32, bottom: f32, size: f32, ink: Color) {
+    let pitch = size * 1.06;
+    let count = text.chars().count() as f32;
+    for (index, character) in text.chars().enumerate() {
+        let Some(glyph) = face.glyph(character) else {
+            continue;
+        };
+        let middle = bottom - (count - index as f32 - 0.5) * pitch;
+        let place = if character == 'ー' {
+            Affine { a: 0.0, b: size, c: size, d: 0.0, dx: center + face.middle() * size, dy: middle - glyph.advance / 2.0 * size }
+        } else {
+            Affine::placed(center - glyph.advance / 2.0 * size, middle + face.middle() * size, size)
+        };
+        canvas.fill_outline(&glyph.outline, place, ink);
+    }
+}

@@ -806,7 +806,7 @@ impl Wizard {
             && !(self.row_name(row).as_deref() == Some("theme") && self.uses_custom_theme())
     }
 
-    fn uses_custom_theme(&self) -> bool {
+    pub(super) fn uses_custom_theme(&self) -> bool {
         self.model
             .as_ref()
             .is_some_and(|model| self.values.keeps_custom_theme(model))

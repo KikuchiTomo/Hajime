@@ -37,6 +37,9 @@ fn id(target: Target) -> i32 {
 impl Wizard {
     /// 今の画面の押せるものと場所(ウィンドウの座標)
     pub(super) fn targets(&self) -> Vec<(Target, Rect)> {
+        if self.uses_scene() {
+            return self.scene_targets();
+        }
         self.side_targets()
     }
 
@@ -60,6 +63,9 @@ impl Wizard {
 
     /// row の設定の，今の値の選択肢の番号
     fn chosen_index(&self, row: usize) -> Option<usize> {
+        if self.uses_scene() && row == 0 {
+            return self.scene_chosen();
+        }
         let name = self.row_name(row)?;
         let current = self.value(&name)?;
         self.guide
@@ -158,7 +164,12 @@ impl Wizard {
 
     fn node(&self, id: i32, role: Role, name: String, rect: &Rect) -> Node {
         // 読み上げのソフトは，画面の上の位置で部品を囲んだり，指した所の部品を探したりする
-        let (x, y) = ffi::to_screen(self.window, self.theme.px(rect.x), self.theme.px(rect.y));
+        let (left, top) = self.window_origin();
+        let (x, y) = ffi::to_screen(
+            self.window,
+            self.theme.px(rect.x + left),
+            self.theme.px(rect.y + top),
+        );
         Node {
             id,
             role,

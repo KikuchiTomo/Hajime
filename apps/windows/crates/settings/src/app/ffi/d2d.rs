@@ -2,7 +2,9 @@
 //! 文字はグレースケールで滑らかにする(Windows 11 の XAML と同じ．ClearType の色ずれを出さない)．
 //! 書体は英数字に Segoe UI Variable，日本語に Yu Gothic UI を使う(Windows 11 の設定アプリと同じ組み合わせ)
 
-use crate::app::paint::{Align, Arc, Canvas, Measure, TextLayout, TextStyle};
+use crate::app::paint::{
+    Affine, Align, Arc, Canvas, Measure, Outline, Picture, Segment, TextLayout, TextStyle,
+};
 use crate::app::theme::Color;
 use crate::layout::Rect;
 use std::cell::RefCell;
@@ -10,12 +12,16 @@ use std::collections::HashMap;
 use tokens::size::settings_windows as size;
 use windows::Win32::Foundation::{D2DERR_RECREATE_TARGET, HWND};
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_OPEN,
-    D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT, D2D_RECT_F, D2D_SIZE_F, D2D_SIZE_U,
+    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED,
+    D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN,
+    D2D1_FILL_MODE_WINDING, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT, D2D_RECT_F, D2D_SIZE_F,
+    D2D_SIZE_U,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1CreateFactory, ID2D1Bitmap, ID2D1Factory, ID2D1HwndRenderTarget, ID2D1RenderTarget,
-    ID2D1SolidColorBrush, ID2D1StrokeStyle, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_ARC_SEGMENT,
+    D2D1CreateFactory, ID2D1Bitmap, ID2D1Factory, ID2D1HwndRenderTarget, ID2D1PathGeometry,
+    ID2D1RenderTarget, ID2D1SolidColorBrush, ID2D1StrokeStyle, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+    D2D1_ARC_SEGMENT, D2D1_BITMAP_BRUSH_PROPERTIES, D2D1_BRUSH_PROPERTIES,
+    D2D1_QUADRATIC_BEZIER_SEGMENT,
     D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
     D2D1_BITMAP_PROPERTIES, D2D1_CAP_STYLE_ROUND, D2D1_DASH_STYLE_SOLID,
     D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE,
@@ -41,6 +47,8 @@ use windows_core::{Interface, Result, BOOL, HSTRING, PCWSTR};
 const LOCALE: &str = "ja-JP";
 /// 日本語の書体(英数字の書体に無い字はこれで描く)
 const JAPANESE_FAMILY: &str = "Yu Gothic UI";
+/// 明朝の書体(和紙のテーマの候補ウィンドウ)
+const SERIF_FAMILY: &str = "Yu Mincho";
 /// 英数字の書体(Windows 11)．無ければ日本語の書体だけで描く
 const TEXT_FAMILY: &str = "Segoe UI Variable Text";
 const DISPLAY_FAMILY: &str = "Segoe UI Variable Display";
@@ -71,6 +79,23 @@ macro_rules! vector {
     }};
 }
 
+/// Direct2D の座標の移し方(windows_numerics::Matrix3x2)を，その型の名前を出さずに作る
+macro_rules! matrix {
+    ($a:expr, $b:expr, $c:expr, $d:expr, $x:expr, $y:expr) => {{
+        let mut matrix = D2D1_BRUSH_PROPERTIES::default().transform;
+        matrix.M11 = $a;
+        matrix.M12 = $b;
+        matrix.M21 = $c;
+        matrix.M22 = $d;
+        matrix.M31 = $x;
+        matrix.M32 = $y;
+        matrix
+    }};
+}
+
+/// 覚えておく輪郭の数の上限
+const OUTLINE_CACHE_LIMIT: usize = 4096;
+
 /// 描く道具の工場と書体．ウィンドウと開いた一覧で共有する
 pub struct Graphics {
     d2d: ID2D1Factory,
@@ -83,9 +108,81 @@ pub struct Graphics {
     /// 組んだ文字(同じ文字を同じ大きさで描くあいだは組み直さない)
     layouts: RefCell<HashMap<LayoutKey, IDWriteTextLayout>>,
     round: ID2D1StrokeStyle,
+    /// 作った輪郭(字の形)．番号ごと
+    outlines: RefCell<HashMap<u64, ID2D1PathGeometry>>,
 }
 
 impl Graphics {
+    /// 輪郭の形．初めての形なら作って覚える
+    fn geometry(&self, outline: &Outline) -> Option<ID2D1PathGeometry> {
+        if let Some(found) = self.outlines.borrow().get(&outline.id()) {
+            return Some(found.clone());
+        }
+        // SAFETY: d2d は生きている COM の参照．sink は閉じるまでこの関数の中だけで使う
+        let path = unsafe {
+            let path = self.d2d.CreatePathGeometry().ok()?;
+            let sink = path.Open().ok()?;
+            sink.SetFillMode(D2D1_FILL_MODE_WINDING);
+            let mut open = false;
+            for segment in outline.segments() {
+                match *segment {
+                    Segment::Move(x, y) => {
+                        if open {
+                            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+                        }
+                        sink.BeginFigure(vector!(x, y), D2D1_FIGURE_BEGIN_FILLED);
+                        open = true;
+                    }
+                    Segment::Line(x, y) => sink.AddLine(vector!(x, y)),
+                    Segment::Curve(cx, cy, x, y) => {
+                        sink.AddQuadraticBezier(&D2D1_QUADRATIC_BEZIER_SEGMENT {
+                            point1: vector!(cx, cy),
+                            point2: vector!(x, y),
+                        });
+                    }
+                    Segment::Close => {
+                        if open {
+                            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+                        }
+                        open = false;
+                    }
+                }
+            }
+            if open {
+                sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+            }
+            sink.Close().ok()?;
+            path
+        };
+        let mut outlines = self.outlines.borrow_mut();
+        if outlines.len() >= OUTLINE_CACHE_LIMIT {
+            outlines.clear();
+        }
+        outlines.insert(outline.id(), path.clone());
+        Some(path)
+    }
+
+    /// 折れ線の形(その場で作る)
+    fn polyline(&self, points: impl Iterator<Item = (f32, f32)>, closed: bool) -> Option<ID2D1PathGeometry> {
+        let points: Vec<_> = points.map(|(x, y)| vector!(x, y)).collect();
+        let (first, rest) = points.split_first()?;
+        if rest.is_empty() {
+            return None;
+        }
+        // SAFETY: 同上
+        unsafe {
+            let path = self.d2d.CreatePathGeometry().ok()?;
+            let sink = path.Open().ok()?;
+            sink.SetFillMode(D2D1_FILL_MODE_WINDING);
+            let begin = if closed { D2D1_FIGURE_BEGIN_FILLED } else { D2D1_FIGURE_BEGIN_HOLLOW };
+            sink.BeginFigure(*first, begin);
+            sink.AddLines(rest);
+            sink.EndFigure(if closed { D2D1_FIGURE_END_CLOSED } else { D2D1_FIGURE_END_OPEN });
+            sink.Close().ok()?;
+            Some(path)
+        }
+    }
+
     pub fn new() -> Result<Self> {
         // SAFETY: 引数は定数
         let d2d: ID2D1Factory =
@@ -133,6 +230,7 @@ impl Graphics {
             formats: RefCell::new(HashMap::new()),
             layouts: RefCell::new(HashMap::new()),
             round,
+            outlines: RefCell::new(HashMap::new()),
         })
     }
 
@@ -204,6 +302,11 @@ impl Graphics {
                 self.display_family,
                 size::ABOUT_TITLE_FONT_SIZE,
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
+            ),
+            TextStyle::Window { size, weight, serif } => (
+                if serif { SERIF_FAMILY } else { JAPANESE_FAMILY },
+                f32::from(size) / 10.0,
+                DWRITE_FONT_WEIGHT(i32::from(weight)),
             ),
             TextStyle::Swatch => (
                 self.text_family,
@@ -622,6 +725,97 @@ impl Measure for D2dCanvas<'_> {
 }
 
 impl Canvas for D2dCanvas<'_> {
+    fn fill_outline(&mut self, outline: &Outline, place: Affine, value: Color) {
+        if value.alpha * self.opacity <= 0.0 || outline.segments().is_empty() {
+            return;
+        }
+        let Some(geometry) = self.graphics.geometry(outline) else {
+            return;
+        };
+        self.paint(value);
+        let moved = matrix!(place.a, place.b, place.c, place.d, place.dx + self.dx, place.dy + self.dy);
+        // SAFETY: target・geometry・brush は生きている COM の参照．座標の移し方は，塗ったあとに戻す
+        unsafe {
+            self.target.SetTransform(&moved);
+            self.target.FillGeometry(&geometry, &self.brush, None);
+            self.target.SetTransform(&matrix!(1.0, 0.0, 0.0, 1.0, 0.0, 0.0));
+        }
+    }
+
+    fn fill_shape(&mut self, points: &[(f32, f32)], value: Color) {
+        if value.alpha * self.opacity <= 0.0 {
+            return;
+        }
+        let moved = points.iter().map(|point| (point.0 + self.dx, point.1 + self.dy));
+        let Some(geometry) = self.graphics.polyline(moved, true) else {
+            return;
+        };
+        self.paint(value);
+        // SAFETY: 同上
+        unsafe { self.target.FillGeometry(&geometry, &self.brush, None) };
+    }
+
+    fn stroke_line(&mut self, points: &[(f32, f32)], width: f32, value: Color) {
+        if value.alpha * self.opacity <= 0.0 {
+            return;
+        }
+        let moved = points.iter().map(|point| (point.0 + self.dx, point.1 + self.dy));
+        let Some(geometry) = self.graphics.polyline(moved, false) else {
+            return;
+        };
+        self.paint(value);
+        // SAFETY: 同上
+        unsafe { self.target.DrawGeometry(&geometry, &self.brush, width, None) };
+    }
+
+    fn fill_picture(&mut self, picture: &Picture, area: Rect, shape: Option<&[(f32, f32)]>) {
+        let (Ok(width), Ok(height)) = (u32::try_from(picture.width), u32::try_from(picture.height)) else {
+            return;
+        };
+        if width == 0 || height == 0 || picture.pixels.len() < picture.width * picture.height * 4 {
+            return;
+        }
+        let properties = D2D1_BITMAP_PROPERTIES {
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            dpiX: BASE_DPI,
+            dpiY: BASE_DPI,
+        };
+        // SAFETY: pixels は width × height × 4 バイトで，呼び出しのあいだ有効．ほかは生きている COM の参照
+        unsafe {
+            let Ok(bitmap) = self.target.CreateBitmap(
+                D2D_SIZE_U { width, height },
+                Some(picture.pixels.as_ptr().cast()),
+                width * 4,
+                &properties,
+            ) else {
+                return;
+            };
+            let Some(points) = shape else {
+                self.target.DrawBitmap(&bitmap, Some(&self.rect(area)), self.opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
+                return;
+            };
+            let stretch = D2D1_BITMAP_BRUSH_PROPERTIES {
+                extendModeX: D2D1_EXTEND_MODE_CLAMP,
+                extendModeY: D2D1_EXTEND_MODE_CLAMP,
+                interpolationMode: D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+            };
+            let place = D2D1_BRUSH_PROPERTIES {
+                opacity: self.opacity,
+                transform: matrix!(area.width / width as f32, 0.0, 0.0, area.height / height as f32, area.x + self.dx, area.y + self.dy),
+            };
+            let Ok(brush) = self.target.CreateBitmapBrush(&bitmap, Some(&stretch), Some(&place)) else {
+                return;
+            };
+            let moved = points.iter().map(|point| (point.0 + self.dx, point.1 + self.dy));
+            if let Some(geometry) = self.graphics.polyline(moved, true) {
+                self.target.FillGeometry(&geometry, &brush, None);
+            }
+        }
+    }
+
     fn fill_rect(&mut self, rect: Rect, value: Color) {
         if value.alpha <= 0.0 {
             return;

@@ -186,6 +186,42 @@ impl Context {
         });
     }
 
+    /// 今の形の中を，surface を (x, y) から width × height に引き伸ばした絵で塗る(外側は端の色を続ける)
+    pub fn fill_surface(&self, surface: &ImageSurface, x: f64, y: f64, width: f64, height: f64) {
+        self.with_stretched(surface, x, y, width, height, |cr| {
+            // SAFETY: raw は生きている cairo_t．形は描き先の座標で覚えているので，座標の移し方を替えても動かない
+            unsafe { sys::cairo_fill(cr) }
+        });
+    }
+
+    /// surface を (x, y) から width × height に引き伸ばし，alpha の濃さで重ねる
+    pub fn draw_stretched(&self, surface: &ImageSurface, x: f64, y: f64, width: f64, height: f64, alpha: f64) {
+        self.save();
+        self.new_path();
+        self.rectangle(x, y, width, height);
+        self.clip();
+        self.with_stretched(surface, x, y, width, height, |cr| {
+            // SAFETY: 同上
+            unsafe { sys::cairo_paint_with_alpha(cr, alpha) }
+        });
+        self.restore();
+    }
+
+    fn with_stretched(&self, surface: &ImageSurface, x: f64, y: f64, width: f64, height: f64, draw: impl FnOnce(*mut sys::cairo_t)) {
+        // SAFETY: raw は生きている cairo_t．surface は生きている描き先で，塗りは cairo が参照を持つ
+        self.with(|cr| unsafe {
+            sys::cairo_save(cr);
+            sys::cairo_translate(cr, x, y);
+            sys::cairo_scale(cr, width / f64::from(surface.width().max(1)), height / f64::from(surface.height().max(1)));
+            sys::cairo_set_source_surface(cr, surface.as_ptr(), 0.0, 0.0);
+            let pattern = sys::cairo_get_source(cr);
+            sys::cairo_pattern_set_extend(pattern, sys::CAIRO_EXTEND_PAD);
+            sys::cairo_pattern_set_filter(pattern, sys::CAIRO_FILTER_BILINEAR);
+            draw(cr);
+            sys::cairo_restore(cr);
+        });
+    }
+
     /// このあとに描くものを 1 枚の層にまとめる．pop_group で濃さを決めて重ねる
     pub fn push_group(&self) {
         // SAFETY: 同上

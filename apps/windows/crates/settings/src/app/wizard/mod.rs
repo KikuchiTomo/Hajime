@@ -12,6 +12,8 @@ mod nodes;
 mod placement;
 mod side;
 mod snapshot;
+mod scene;
+mod show;
 mod stage;
 
 use super::ffi::d2d::{Graphics, Surface};
@@ -20,7 +22,7 @@ use super::ffi::os::{
     VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB, VK_UP, WHEEL_DELTA, WINDOW_EX_STYLE, WM_APP,
     WM_CAPTURECHANGED, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_GETOBJECT,
     WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT,
-    WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED, WM_TIMER, WPARAM, WS_CAPTION,
+    WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOLORCHANGE, WM_THEMECHANGED, WM_TIMER, WPARAM, WS_CAPTION,
     WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
 };
 use super::ffi::uia;
@@ -55,6 +57,8 @@ pub const CLASS: PCWSTR = w!("hajime.setup");
 const DEMO_TIMER: usize = 1;
 /// 読み込みのスレッドが終わった
 const WM_LOADED: u32 = WM_APP + 100;
+/// 終わりの場面を見せ終えた
+const WM_CLOSE_NOW: u32 = WM_APP + 101;
 /// 見たページと，最後に見たページの印の名前(利用者ごとの画面の状態．後ろにページの名前を付ける)
 const SEEN: &str = "Tour.seen.";
 const LAST: &str = "Tour.last.";
@@ -63,6 +67,12 @@ const LAST: &str = "Tour.last.";
 const EASE_IN_OUT: Easing = Easing::new(0.42, 0.0, 0.58, 1.0);
 /// 絵を出す動き(弾まずに柔らかく止まる曲線)
 const SOFT: Easing = Easing::new(0.22, 1.0, 0.36, 1.0);
+/// 舞台の窓とまわりの余白が収まる大きさ
+const STAGE_ROOM: (f32, f32) = (1000.0, 690.0);
+/// 窓を画面の真ん中より少し上に置くための，舞台のずれ
+const STAGE_LIFT: f32 = 8.0;
+/// 止まっているページで，光の面をゆっくり流す間隔(ミリ秒)
+const DRIFT: f64 = 40.0;
 /// テーマのカードの 1 行の数
 const THEME_COLUMNS: usize = 3;
 
@@ -125,6 +135,8 @@ pub struct Options {
     pub tour: bool,
     /// すべてのページを PNG に書き出して終える
     pub snapshots: Option<std::path::PathBuf>,
+    /// 書き出すのを，止まったページでなく，動きの途中の絵にする
+    pub film: bool,
     /// 見本の値で開く(利用者の設定と印を読まず，書かない)
     pub offline: bool,
     pub input: Box<dyn InputSource>,
@@ -176,6 +188,15 @@ struct Wizard {
     dragging: Option<(usize, f64)>,
     failed: bool,
     stage: stage::Stage,
+    /// 光の面の舞台．高コントラストと，書体を読めないときは使わず，今までの画面で見せる
+    show: Option<show::Theatre>,
+    faces: Option<Rc<show::glyph::Faces>>,
+    /// 画像の書き出しで決める，舞台の大きさ(ふだんはウィンドウの大きさ)
+    fixed_area: Option<(f32, f32)>,
+    /// 動きの書き出しで使う時計(ふだんは開いてからの時間)
+    film_clock: Option<f64>,
+    /// 押した所(舞台の座標)．色はここから広がる
+    pointed: Option<(f32, f32)>,
     input: Box<dyn InputSource>,
     input_state: InputState,
     /// 入力ソースに足せなかった
@@ -291,6 +312,11 @@ pub fn open(
         dragging: None,
         failed: false,
         stage: stage::Stage::default(),
+        show: None,
+        faces: None,
+        fixed_area: None,
+        film_clock: None,
+        pointed: None,
         input_state: options.input.state(),
         input: options.input,
         recommended_switch: choices.recommended,
@@ -307,6 +333,7 @@ pub fn open(
     });
     with_wizard(|wizard| {
         wizard.apply_theme();
+        wizard.raise_stage();
         wizard.fit_window();
         wizard.center_window();
         wizard.defaults = super::connect_sample(&wizard.catalog.timing)
@@ -322,9 +349,16 @@ pub fn open(
             wizard.start_loading();
         }
         wizard.enter(page);
+        wizard.open_stage();
     });
     if let Some(directory) = options.snapshots {
-        with_wizard(|wizard| wizard.write_snapshots(&directory));
+        with_wizard(|wizard| {
+            if options.film {
+                wizard.write_film(&directory);
+            } else {
+                wizard.write_snapshots(&directory);
+            }
+        });
         // ウィンドウは見せていないので，呼ぶ側はメッセージを待たずに，このままプロセスを終える
         return None;
     }
@@ -357,6 +391,9 @@ fn needs_settings(page: &Page) -> bool {
 
 impl Wizard {
     fn now(&self) -> f64 {
+        if let Some(clock) = self.film_clock {
+            return clock;
+        }
         self.started.elapsed().as_secs_f64() * 1000.0
     }
 
@@ -381,8 +418,78 @@ impl Wizard {
         self.guide.chapter_of(self.page)
     }
 
+    /// 舞台を作る．使えないときは，今までの画面のままにする
+    fn raise_stage(&mut self) {
+        if self.theme.high_contrast {
+            self.show = None;
+            return;
+        }
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(1, |elapsed| u64::from(elapsed.subsec_nanos()) + elapsed.as_secs());
+        self.show = show::Theatre::new(seed, !self.animations);
+        self.faces = self.show.as_ref().map(|show| Rc::clone(&show.faces));
+        if self.show.is_some() {
+            ffi::fill_screen(self.window);
+        }
+    }
+
+    /// 開いたページから舞台を始める(初めのページなら，始まりの場面から)
+    fn open_stage(&mut self) {
+        let (now, facts, scene) = (self.now(), self.facts(), self.scene_id(self.page));
+        let first = self.page == 0;
+        if let Some(show) = &mut self.show {
+            show.set_facts(facts, now, None);
+            show.step(now);
+            if first {
+                show.start(now);
+            } else {
+                show.settle(scene);
+            }
+        }
+    }
+
+    /// 舞台として描く範囲(舞台の座標)．窓のまわりも，画面の端まで暗い舞台にする
+    fn stage_area(&self) -> Rect {
+        let (width, height) = self.fixed_area.unwrap_or_else(|| self.size());
+        Rect::new(
+            (show::STAGE.0 - width) / 2.0,
+            (show::STAGE.1 - height) / 2.0 + STAGE_LIFT,
+            width,
+            height,
+        )
+    }
+
+    /// 今のページを，舞台の上の新しい形で見せるか
+    fn uses_scene(&self) -> bool {
+        self.show.is_some() && !matches!(self.scene_id(self.page), show::Scene::Tour(_))
+    }
+
+    /// 窓の左上の，ウィンドウの中での位置
+    fn window_origin(&self) -> (f32, f32) {
+        if self.show.is_none() {
+            return (0.0, 0.0);
+        }
+        let area = self.stage_area();
+        (show::WINDOW.x - area.x, show::WINDOW.y - area.y)
+    }
+
     /// 中の大きさがトークンの大きさになるよう，ウィンドウの大きさを決める．画面に入り切らないときは，全体を同じ割合で縮める
     fn fit_window(&mut self) {
+        if self.show.is_some() {
+            // 舞台は画面いっぱい．窓とまわりの余白が入り切らない画面でだけ縮める
+            let (width, height) = ffi::client_size(self.window);
+            if width < 2 || height < 2 {
+                return;
+            }
+            let natural = ffi::dpi(self.window) as f32;
+            let fit = (width as f32 / STAGE_ROOM.0).min(height as f32 / STAGE_ROOM.1) * ffi::BASE_DPI as f32;
+            let dpi = natural.min(fit).max(ffi::BASE_DPI as f32 / 2.0) as u32;
+            if dpi != self.theme.dpi {
+                self.reload_theme(dpi);
+            }
+            return;
+        }
         let dpi = placement::fitting_dpi(
             ffi::dpi(self.window),
             ffi::work_area(self.window),
@@ -405,6 +512,9 @@ impl Wizard {
 
     /// 今ある画面の，使える範囲の真ん中に置く．OS に任せると，開くたびに右下へずれ，下の「次へ」が画面の外に出る
     fn center_window(&self) {
+        if self.show.is_some() {
+            return;
+        }
         let Some((width, height)) = ffi::outer_size(self.window) else {
             return;
         };
@@ -414,6 +524,9 @@ impl Wizard {
 
     /// 使える範囲からはみ出していれば，入る所まで動かす．入っていれば，利用者の置いた場所のままにする
     fn keep_inside(&self) {
+        if self.show.is_some() {
+            return;
+        }
         let Some((width, height)) = ffi::outer_size(self.window) else {
             return;
         };
@@ -480,6 +593,11 @@ impl Wizard {
         };
         self.use_model(Some(model));
         self.restart();
+        let (now, facts) = (self.now(), self.facts());
+        if let Some(show) = &mut self.show {
+            show.step(now);
+            show.set_facts(facts, now, None);
+        }
         // 押せるようになったことを，画面の読み上げにも伝える
         uia::focus_changed(self.window, self.focus_node());
         ffi::invalidate(self.window);
@@ -617,6 +735,11 @@ impl Wizard {
         }
         self.stage.reset();
         self.restart();
+        let (now, facts, at) = (self.now(), self.facts(), self.pointed);
+        if let Some(show) = &mut self.show {
+            show.step(now);
+            show.set_facts(facts, now, at);
+        }
     }
 
     fn write_now(&mut self, name: &str, value: &Value) -> bool {
@@ -666,7 +789,12 @@ impl Wizard {
         self.hover = None;
         self.menu = None;
         self.knobs.clear();
-        self.focus = Target::Next;
+        // 基本の設定の最後のページは，「使用を開始」で終える
+        self.focus = if self.show.is_some() && self.scene_id(index) == show::Scene::Done {
+            Target::Finish
+        } else {
+            Target::Next
+        };
         self.seen.insert(index);
         if self.current_page().kind == Some(PageKind::Ready) {
             self.input_state = self.input.state();
@@ -745,6 +873,12 @@ impl Wizard {
         self.enter(index);
         self.remember(previous);
         self.fade = Tween::new(0.0, 1.0, now, self.duration(pace::PAGE), EASE_IN_OUT);
+        let (facts, scene) = (self.facts(), self.scene_id(index));
+        if let Some(show) = &mut self.show {
+            show.step(now);
+            show.set_facts(facts, now, None);
+            show.go(scene, now);
+        }
         // 収まらないページは，スクロールできることが分かるよう一度スクロールバーを出す
         self.measure_scroll();
         if self.scroll.can_scroll() {
@@ -765,9 +899,25 @@ impl Wizard {
         if self.save() {
             self.complete();
             if !self.guides_input() {
-                ffi::destroy(self.window);
+                self.leave();
             }
         }
+    }
+
+    /// 閉じる．基本の設定を終えたときは，窓が「あ」になって入力モードの表示の所へ飛ぶ
+    fn leave(&mut self) {
+        let now = self.now();
+        let area = self.stage_area();
+        let done = self.scene_id(self.page) == show::Scene::Done;
+        let Some(show) = self.show.as_mut().filter(|show| done && !show.calm()) else {
+            ffi::destroy(self.window);
+            return;
+        };
+        // 入力モードの表示は，Windows ではタスクバーの右の端，GNOME などでは上のバーの右の端にある
+        let target = if cfg!(windows) { (area.max_x() - 190.0, area.max_y() + 10.0) } else { (area.max_x() - 150.0, area.y - 10.0) };
+        show.step(now);
+        show.finish(target, now);
+        ffi::invalidate(self.window);
     }
 
     /// 主なボタン．最後のページのほかは，いつも次のページ(章の終わりでは次の章)へ進む
@@ -952,6 +1102,10 @@ impl Wizard {
             return;
         };
         let value = self.guide.settings.get(&name).and_then(|setting| {
+            // 選択肢の無いスイッチ(更新を自動で確認)は，オン・オフの順に並べている
+            if setting.kind == SettingKind::Toggle && setting.options.is_empty() {
+                return Some(json!(index == 0));
+            }
             let value = &setting.options.get(index)?.value;
             // オンとオフも，カードで並べて選べる
             Some(match setting.kind {
@@ -1173,7 +1327,23 @@ impl Wizard {
         true
     }
 
+    /// 始まりの場面を見せているあいだなら，飛ばして true
+    fn hurry(&mut self) -> bool {
+        let now = self.now();
+        let Some(show) = self.show.as_mut().filter(|show| show.phase == show::Phase::Intro) else {
+            return false;
+        };
+        show.step(now);
+        show.hurry(now);
+        ffi::invalidate(self.window);
+        true
+    }
+
     fn key(&mut self, key: u16) -> bool {
+        self.pointed = None;
+        if self.hurry() {
+            return true;
+        }
         if self.menu.is_some() {
             if self.menu_key(key) {
                 self.show_focus();
@@ -1229,7 +1399,8 @@ impl Wizard {
     fn point(&self, lparam: LPARAM) -> (f32, f32) {
         let x = (lparam.0 & 0xffff) as i16 as i32;
         let y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
-        (self.theme.dip(x), self.theme.dip(y))
+        let (left, top) = self.window_origin();
+        (self.theme.dip(x) - left, self.theme.dip(y) - top)
     }
 
     fn target_at(&self, x: f32, y: f32) -> Option<Target> {
@@ -1240,6 +1411,14 @@ impl Wizard {
             let index =
                 ((y - menu.rect.y - size::FLYOUT_PADDING) / size::FLYOUT_ITEM_HEIGHT).floor();
             return (index >= 0.0).then_some(Target::MenuItem(index as usize));
+        }
+        if self.uses_scene() {
+            return self
+                .targets()
+                .into_iter()
+                .filter(|(target, rect)| self.enabled(*target) && inside(rect, x, y))
+                .map(|(target, _)| target)
+                .next();
         }
         let viewport = self.side_layout().viewport;
         self.targets()
@@ -1279,6 +1458,10 @@ impl Wizard {
 
     fn mouse_down(&mut self, lparam: LPARAM) {
         let (x, y) = self.point(lparam);
+        if self.hurry() {
+            return;
+        }
+        self.pointed = Some((x + show::WINDOW.x, y + show::WINDOW.y));
         let target = self.target_at(x, y);
         // メニューの外を押したら閉じるだけにする
         if self.menu.is_some() && target.is_none() {
@@ -1396,6 +1579,24 @@ impl Wizard {
         canvas.set_opacity(1.0);
     }
 
+    /// 舞台と，その上のページを描く
+    fn paint_show(&self, canvas: &mut dyn Canvas, show: &mut show::Theatre, now: f64) {
+        let area = self.stage_area();
+        canvas.translate(-area.x, -area.y);
+        show.paint(canvas, area);
+        self.paint_notice(canvas, show, area);
+        canvas.translate(show::WINDOW.x, show::WINDOW.y);
+        if matches!(show.scene, show::Scene::Tour(_)) {
+            let (alpha, _) = show.content();
+            if show.phase == show::Phase::Open && alpha > 0.0 {
+                self.paint_window(canvas, now);
+            }
+        } else {
+            self.paint_scene(canvas, show);
+        }
+        canvas.translate(area.x - show::WINDOW.x, area.y - show::WINDOW.y);
+    }
+
     fn paint(&mut self) {
         let now = self.now();
         self.advance(now);
@@ -1411,10 +1612,22 @@ impl Wizard {
         // 描き先は描くあいだだけ借りる(ほかの状態は描く関数が読む)
         let mut surface = std::mem::replace(&mut self.surface, Surface::new(self.window));
         let previews = [self.stage.pixels()];
-        let _ = surface.draw_layers(&self.graphics, size, dpi, clear, &previews, |canvas| {
-            self.paint_window(canvas, now);
+        let mut show = self.show.take();
+        if let Some(show) = &mut show {
+            show.step(now);
+        }
+        let clear = if show.is_some() { show::BACKDROP } else { clear };
+        let _ = surface.draw_layers(&self.graphics, size, dpi, clear, &previews, |canvas| match &mut show {
+            Some(show) => self.paint_show(canvas, show, now),
+            None => self.paint_window(canvas, now),
         });
         self.surface = surface;
+        let closed = show.as_ref().is_some_and(|show| show.phase == show::Phase::Closed);
+        self.show = show;
+        if closed {
+            ffi::post(self.window, WM_CLOSE_NOW, 0, 0);
+            return;
+        }
         self.schedule(now);
     }
 
@@ -1429,6 +1642,7 @@ impl Wizard {
                 .is_some_and(|menu| menu.opened.running(now))
             || self.scroll.animating(now)
             || self.stage_moves(now)
+            || self.show.as_ref().is_some_and(show::Theatre::lively)
             // 準備中というだけでは描き直さない．見える輪が回っているあいだだけ
             || self.shows_loading();
         if tweens {
@@ -1441,7 +1655,9 @@ impl Wizard {
             .plays()
             .then(|| self.frame_length() - (now - self.frame_started))
             .filter(|remaining| *remaining > 0.0);
-        let wait = [frame, self.scroll.bar_rest(now)]
+        // 舞台の予定(打つキー・次の場面)と，光の面のゆっくりした流れ
+        let drift = self.show.as_ref().filter(|show| !show.calm()).map(|show| show.rest().map_or(DRIFT, |rest| rest.min(DRIFT)));
+        let wait = [frame, self.scroll.bar_rest(now), drift]
             .into_iter()
             .flatten()
             .reduce(f64::min);
@@ -1493,6 +1709,20 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
         WM_LOADED => {
             with_wizard(Wizard::finish_loading);
             Some(LRESULT(0))
+        }
+        WM_CLOSE_NOW => {
+            ffi::destroy(window);
+            Some(LRESULT(0))
+        }
+        // 舞台は画面いっぱいに広がったあとの大きさで描き直す
+        WM_SIZE => {
+            with_wizard(|wizard| {
+                if wizard.show.is_some() {
+                    wizard.fit_window();
+                    ffi::invalidate(window);
+                }
+            });
+            None
         }
         WM_TIMER if wparam.0 == DEMO_TIMER => {
             ffi::kill_timer(window, DEMO_TIMER);

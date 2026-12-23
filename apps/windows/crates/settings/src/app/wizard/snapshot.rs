@@ -16,6 +16,11 @@ impl Wizard {
             return;
         }
         self.animations = false;
+        // 光の面の舞台は，落ち着いた形で書き出す
+        self.fixed_area = Some(show::STAGE);
+        if let Some(show) = &mut self.show {
+            show.set_calm(true);
+        }
         // 見本の値(sample.json)は既定から変えてある．画面の画像では，初めて開いた人が見る既定の値を出す
         if let Some(model) = self.model.as_mut().filter(|_| self.offline) {
             let _ = model.restore_defaults();
@@ -55,6 +60,90 @@ impl Wizard {
         }
     }
 
+    /// 初めから終わりまでを，決めた順に押しながら 60 分の 1 秒ずつ進め，0.2 秒ごとの絵を書き出す(film-<ミリ秒>.png)．
+    /// 描くのにかかった時間も書く(film.txt)．動きを直したときに，並べて見るため
+    pub(super) fn write_film(&mut self, directory: &Path) {
+        const STEP: f64 = 1000.0 / 60.0;
+        const EVERY: usize = 12;
+        /// 始まりの場面のあと，ページを見せておく長さ(ミリ秒)と，そのあいだに選ぶもの(時刻と選択肢)
+        const PAGES: [(f64, Option<(f64, usize)>); 8] = [
+            (9000.0, None),
+            (3200.0, None),
+            (3600.0, Some((2200.0, 4))),
+            (9000.0, None),
+            (8200.0, Some((6000.0, 1))),
+            (6400.0, Some((2600.0, 6))),
+            (4200.0, Some((900.0, 0))),
+            (2600.0, None),
+        ];
+        if std::fs::create_dir_all(directory).is_err() {
+            return;
+        }
+        self.animations = true;
+        self.fixed_area = Some(show::STAGE);
+        self.theme = ForcedTheme::Light.theme(ffi::BASE_DPI);
+        if let Some(model) = &mut self.model {
+            let _ = model.restore_defaults();
+        }
+        self.show = show::Theatre::new(5, false);
+        self.faces = self.show.as_ref().map(|show| std::rc::Rc::clone(&show.faces));
+        self.page = 0;
+        let mut clock = 0.0;
+        let mut costs: Vec<(f64, f64)> = Vec::new();
+        self.film_clock = Some(clock);
+        self.open_stage();
+        let mut count = 0;
+        let mut play = |wizard: &mut Self, length: f64, press: Option<(f64, usize)>, clock: &mut f64| {
+            let (start, mut press) = (*clock, press);
+            while *clock < start + length {
+                *clock += STEP;
+                wizard.film_clock = Some(*clock);
+                if let Some((at, index)) = press.filter(|(at, _)| *clock >= start + at) {
+                    let _ = at;
+                    press = None;
+                    wizard.choose(0, index);
+                }
+                let began = std::time::Instant::now();
+                let path = (count % EVERY == 0).then(|| directory.join(format!("film-{:06}.png", clock.round() as u64)));
+                wizard.film_frame(path.as_deref(), *clock);
+                if path.is_none() {
+                    costs.push((*clock, began.elapsed().as_secs_f64() * 1000.0));
+                }
+                count += 1;
+            }
+        };
+        for (index, (length, press)) in PAGES.into_iter().enumerate() {
+            if index > 0 {
+                self.go(index);
+            }
+            play(self, length, press, &mut clock);
+        }
+        self.leave();
+        play(self, 4000.0, None, &mut clock);
+        let mut report = String::new();
+        for (from, to, name) in [(0.0, 3200.0, "始まりの帯"), (6300.0, 7600.0, "窓に集まる"), (9000.0, clock - 4000.0, "ページ"), (clock - 4000.0, clock, "終わり")] {
+            let mut part: Vec<f64> = costs.iter().filter(|(at, _)| (from..to).contains(at)).map(|(_, cost)| *cost).collect();
+            part.sort_by(f64::total_cmp);
+            if let Some(last) = part.last() {
+                report += &format!("{name}: 中央値 {:.1} ms  最大 {last:.1} ms  {} 枚\n", part[part.len() / 2], part.len());
+            }
+        }
+        let _ = std::fs::write(directory.join("film.txt"), report);
+    }
+
+    fn film_frame(&mut self, path: Option<&Path>, now: f64) {
+        let mut show = self.show.take();
+        if let Some(show) = &mut show {
+            show.step(now);
+            // 書き出さないコマも，かかる時間を測るために描く
+            let missing = std::path::PathBuf::new();
+            let _ = d2d::write_png(&self.graphics, show::STAGE, 1.0, show::BACKDROP, path.unwrap_or(&missing), self.stage.pixels(), |canvas| {
+                self.paint_show(canvas, show, now);
+            });
+        }
+        self.show = show;
+    }
+
     /// エンジンの準備が終わるまでの，最初のページ
     fn write_preparing(&mut self, directory: &Path, name: &str) {
         let model = self.model.take();
@@ -67,6 +156,18 @@ impl Wizard {
         self.update_overlay();
         self.measure_scroll();
         let now = self.now();
+        let (facts, scene) = (self.facts(), self.scene_id(self.page));
+        if !self.theme.high_contrast {
+            if let Some(mut show) = self.show.take() {
+                show.set_facts(facts, now, None);
+                show.settle(scene);
+                let _ = d2d::write_png(&self.graphics, show::STAGE, 1.0, show::BACKDROP, path, self.stage.pixels(), |canvas| {
+                    self.paint_show(canvas, &mut show, now);
+                });
+                self.show = Some(show);
+                return;
+            }
+        }
         let _ = d2d::write_png(
             &self.graphics,
             (board::WIDTH, board::HEIGHT),
