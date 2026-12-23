@@ -3,6 +3,7 @@
 #   - 古い版(v0.4.4 のインストーラーの定義)と，1 つ前の版のどちらからでも，新しいエンジンが止められずに残ること
 #   - 中身の同じ辞書は置き直されず，変わった辞書の古いフォルダは消えること．何度上書きしても消し残りが積もらないこと
 #   - 置いている途中で失敗したら，古い版が一度も止まらず，そのまま使えること
+#   - DLL の登録のあと・エンジンの切り替えのあと・古い版を消したあとのどこで失敗しても，エンジンも，DLL とその登録も，前の版に戻ること
 #   - 削除で，何も残らないこと
 #
 # 使い方(管理者の PowerShell): tools/windows/check_upgrade.ps1 -Tsf <hajime_tsf.dll> -Tsf32 <32 ビットの hajime_tsf.dll> -Work <作業フォルダ>
@@ -86,8 +87,18 @@ function New-File([string]$Path, [string]$Text) {
     [IO.File]::WriteAllText($Path, $Text)
 }
 
+# 決まった場所で必ず失敗するようにした定義．Registered: DLL の登録のあと，Switched: エンジンの切り替えのあと，Removed: 古い版を消したあと
+function Add-Failure([string]$Definition, [string]$Version, [string]$Place) {
+    $kind, $after = @{ Registered = @('deferred', 'Register32'); Switched = @('immediate', 'SwitchStart'); Removed = @('deferred', 'Reregister32') }[$Place]
+    $action = "<CustomAction Id=`"Fail`" Directory=`"INSTALLFOLDER`" ExeCommand=`"&quot;[System64Folder]cmd.exe&quot; /d /c exit 1`" Execute=`"$kind`" Return=`"check`" />"
+    $text = [IO.File]::ReadAllText($Definition).Replace('<InstallExecuteSequence>', "$action<InstallExecuteSequence><Custom Action=`"Fail`" After=`"$after`" Condition=`"NOT REMOVE`" />")
+    $path = Join-Path $Work "fail-$Version.wxs"
+    [IO.File]::WriteAllText($path, $text)
+    $path
+}
+
 # v0.4.4 と同じ置き方・同じ定義
-function New-OldPackage([string]$Version) {
+function New-OldPackage([string]$Version, [string]$Fail) {
     $stage = Join-Path $Work "stage-$Version"
     New-File "$stage\Dictionary\a.louds" 'old'
     New-File "$stage\LICENSE.txt" 'license'
@@ -99,11 +110,13 @@ function New-OldPackage([string]$Version) {
     [Console]::OutputEncoding = [Text.Encoding]::UTF8
     git -C $root show 'v0.4.4:apps/windows/installer/hajime.wxs' | Set-Content -Encoding utf8 $definition
     if ($LASTEXITCODE -ne 0) { throw 'タグ v0.4.4 の hajime.wxs を読めません' }
+    if ($Fail) { $definition = Add-Failure $definition $Version $Fail }
     New-Msi $definition $Version $stage
 }
 
 # 今の置き方(tools/windows/stage.ps1)．$Broken なら，DLL の登録で必ず失敗する
-function New-Package([string]$Version, [string]$Dictionary, [switch]$Broken) {
+# $Fail なら，その場所で必ず失敗する(Add-Failure)
+function New-Package([string]$Version, [string]$Dictionary, [switch]$Broken, [string]$Fail) {
     $stage = Join-Path $Work "stage-$Version"
     foreach ($name in 'a', 'b', 'c') { New-File "$stage\data\Dictionary-$Dictionary\$name.louds" "$Dictionary $name" }
     New-File "$stage\data\Zenzai-1\model.gguf" 'model'
@@ -114,7 +127,9 @@ function New-Package([string]$Version, [string]$Dictionary, [switch]$Broken) {
     Copy-Item $Tsf32 "$stage\x86\hajime_tsf.dll"
     foreach ($name in 'hajime-engine', 'hajime-candidates') { Copy-Item $engine "$stage\app\$Version\$name.exe" }
     Copy-Item $engine "$stage\hajime-settings.exe"
-    New-Msi (Join-Path $root 'apps\windows\installer\hajime.wxs') $Version $stage
+    $definition = Join-Path $root 'apps\windows\installer\hajime.wxs'
+    if ($Fail) { $definition = Add-Failure $definition $Version $Fail }
+    New-Msi $definition $Version $stage
 }
 
 # インストーラーを動かし，そのあいだエンジンがいなかった最長の時間(ミリ秒)と終了コードを返す
@@ -155,6 +170,58 @@ function Assert-Installed([string]$Version, [string]$Dictionary) {
     Assert ($versions -eq $Version) "版の記録は $Version だけ ($versions)"
 }
 
+# 失敗したあと，前の版がそのまま使えること．$Engine は前の版のエンジン，$Version は前の版(DLL のフォルダの名前)
+function Test-Restored([string]$Engine, [string]$Version) {
+    $wrong = @()
+    # 巻き戻しは，エンジンを起動だけして戻るので，少し待つ
+    foreach ($attempt in 1..50) { if ((@(Get-EnginePath) -join ',') -eq $Engine) { break }; Start-Sleep -Milliseconds 100 }
+    $paths = @(Get-EnginePath) -join ','
+    if ($paths -ne $Engine) { $wrong += "動いているエンジンが [$paths]" }
+    $run = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').Hajime
+    if ($run -ne "`"$Engine`"") { $wrong += "ログオンのときの起動が [$run]" }
+    $class = 'CLSID\{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}\InprocServer32'
+    foreach ($item in @("HKLM:\Software\Classes\$class", "$install\tsf\$Version\hajime_tsf.dll"), @("HKLM:\Software\Classes\WOW6432Node\$class", "$install\tsf\$Version\x86\hajime_tsf.dll")) {
+        $registered = (Get-Item $item[0] -ErrorAction SilentlyContinue).GetValue('')
+        if ($registered -ne $item[1]) { $wrong += "DLL の登録の先が [$registered]" }
+        if (-not (Test-Path $item[1])) { $wrong += "$($item[1]) が無い" }
+    }
+    $folders = @(Get-ChildItem "$install\tsf" -Directory -Force | Where-Object Name -ne '.old').Name -join ','
+    if ($folders -ne $Version) { $wrong += "tsf の中が [$folders]" }
+    $wrong
+}
+
+# 前の版の DLL を読み込んだままのアプリの代わり(ほぼすべてのアプリが読み込んでいる)
+function Start-Holder([string]$Dll) {
+    $command = "Add-Type -Namespace N -Name K -MemberDefinition '[DllImport(`"kernel32.dll`", CharSet = CharSet.Unicode)] public static extern IntPtr LoadLibraryW(string path);'; if ([N.K]::LoadLibraryW('$Dll') -eq 0) { exit 1 }; Set-Content '$Work\held' 1; Start-Sleep 600"
+    Remove-Item "$Work\held" -ErrorAction SilentlyContinue
+    $holder = Start-Process powershell.exe -ArgumentList '-NoProfile', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))) -PassThru -WindowStyle Hidden
+    foreach ($attempt in 1..300) { if (Test-Path "$Work\held") { return $holder }; Start-Sleep -Milliseconds 100 }
+    throw "$Dll を読み込めませんでした"
+}
+
+$failures = @()
+# $Failing(失敗する場所 → インストーラー)のどれを上書きしても，前の版に戻ること．戻らなければ，前の版($Base)を入れ直して，残りも確かめる
+function Test-Failures([string]$Engine, [string]$Version, [string]$Base, $Failing) {
+    foreach ($fail in $Failing.Keys) {
+        $holder = Start-Holder "$install\tsf\$Version\hajime_tsf.dll"
+        try {
+            $result = Invoke-Msi @('/i', "`"$($Failing[$fail])`"") "fail-$fail-from-$Version-$([IO.Path]::GetFileNameWithoutExtension($Failing[$fail]))"
+            $wrong = @(Test-Restored $Engine $Version)
+        } finally { Stop-Process $holder -Force }
+        if ($result.Code -ne 1603) { $wrong += "終了コードが $($result.Code)" }
+        if (-not $wrong) {
+            Write-Host "ok: $Version からの上書きが $fail で失敗しても，前の版に戻った(エンジンがいなかったのは $($result.Gap) ミリ秒)"
+            continue
+        }
+        $script:failures += "$Version から $fail"
+        Write-Host "だめ: $Version からの上書きが $fail で失敗したあと: $($wrong -join '，')"
+        $null = Invoke-Msi @('/x', "`"$Base`"") "reset-remove-$fail-$Version"
+        $null = Invoke-Msi @('/i', "`"$Base`"") "reset-install-$fail-$Version"
+        $left = @(Test-Restored $Engine $Version)
+        if ($left) { throw "前の版を入れ直せません: $($left -join '，')" }
+    }
+}
+
 # 並びを番号で確かめる．WiX は「前」「後」の指定から番号を決めるので，決まった結果を見る
 function Assert-Sequence([string]$Msi) {
     function Call($Object, [string]$Name, [string]$Kind, $Arguments) {
@@ -167,8 +234,8 @@ function Assert-Sequence([string]$Msi) {
     while ($row = Call $view 'Fetch' 'InvokeMethod' $null) { $numbers[(Call $row 'StringData' 'GetProperty' @(1))] = Call $row 'IntegerData' 'GetProperty' @(2) }
     $null = Call $view 'Close' 'InvokeMethod' $null
     foreach ($object in $view, $database) { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($object) }
-    $order = @('CloseSettings', 'InstallValidate', 'InstallInitialize', 'InstallFiles', 'RollbackVerification', 'VerifyInstallation', 'Register64', 'Register32', 'InstallExecute',
-        'RetireOldVersions', 'RollbackStart', 'RollbackStop', 'InstallExecuteAgain', 'SwitchSave', 'SwitchStop', 'SwitchStart', 'RemoveExistingProducts',
+    $order = @('CloseSettings', 'InstallValidate', 'InstallInitialize', 'InstallFiles', 'RollbackVerification', 'VerifyInstallation', 'RollbackRegister64', 'RollbackRegister32', 'RollbackUnregister64', 'RollbackUnregister32', 'Register64', 'Register32', 'InstallExecute',
+        'RestoreOldVersions', 'RetireOldVersions', 'RollbackStart', 'RollbackStop', 'InstallExecuteAgain', 'SwitchSave', 'SwitchStop', 'SwitchStart', 'RemoveExistingProducts',
         'Reregister64', 'Reregister32', 'RemoveOldVersions', 'InstallFinalize', 'StartEngine')
     for ($index = 1; $index -lt $order.Count; $index++) {
         $before = $order[$index - 1]; $after = $order[$index]
@@ -181,11 +248,23 @@ $first = New-Package '0.9.1' 'A'
 $second = New-Package '0.9.2' 'A'
 $third = New-Package '0.9.3' 'B'
 $broken = New-Package '0.9.4' 'C' -Broken
+$failing = [ordered]@{
+    Registered = New-Package '0.9.5' 'C' -Fail Registered
+    Switched = New-Package '0.9.6' 'C' -Fail Switched
+    Removed = New-Package '0.9.7' 'C' -Fail Removed
+}
 Assert-Sequence $first
+
+# 初めて入れるのに失敗したら，DLL の登録もファイルも残らないこと
+$result = Invoke-Msi @('/i', "`"$($failing['Registered'])`"") 'fail-first-install'
+Assert ($result.Code -eq 1603) "初めて入れるのに失敗した ($($result.Code))"
+foreach ($view in '', 'WOW6432Node\') { Assert (-not (Test-Path "HKLM:\Software\Classes\${view}CLSID\{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}")) "DLL の登録は残っていない ($view)" }
+Assert (@(Get-ChildItem $install -Recurse -File -Force -ErrorAction SilentlyContinue).Count -eq 0) 'ファイルは残っていない'
 
 $result = Invoke-Msi @('/i', "`"$old`"") 'install-old'
 Assert ($result.Code -in 0, 3010) "古い版を入れた ($($result.Code))"
 Assert ((Get-EnginePath) -eq "$install\hajime-engine-host.exe") '古い版のエンジンが動いている'
+Test-Failures "$install\hajime-engine-host.exe" '0.4.4' $old $failing
 
 $result = Invoke-Msi @('/i', "`"$first`"") 'old-to-first'
 Assert ($result.Code -in 0, 3010) "古い版から上書きした ($($result.Code))"
@@ -215,10 +294,13 @@ Assert ($result.Code -eq 1603) "壊れた版は入らない ($($result.Code))"
 Assert ($running -and (Get-Process -Name $engines -ErrorAction SilentlyContinue).Id -eq $running) '失敗しても，動いていたエンジンは一度も止まっていない'
 Assert-Installed '0.9.3' 'B'
 
+Test-Failures "$install\app\0.9.3\hajime-engine.exe" '0.9.3' $third $failing
+Assert ($failures.Count -eq 0) "どこで失敗しても前の版に戻った ($($failures -join '，'))"
+
 $result = Invoke-Msi @('/x', "`"$third`"") 'uninstall'
 Assert ($result.Code -in 0, 3010) "削除した ($($result.Code))"
 Assert ((Get-EnginePath).Count -eq 0) 'エンジンは止まっている'
-Assert ((Get-Saved) -eq '0.9.1,0.9.2,0.9.3') "削除でも，書き出してから終わった ($(Get-Saved))"
+Assert ((Get-Saved) -match '^0\.9\.1,0\.9\.2(,0\.9\.3)+$') "削除でも，書き出してから終わった ($(Get-Saved))"
 $left = @(Get-ChildItem $install -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$install\tsf\.old\*" })
 Assert ($left.Count -eq 0) "ファイルは残っていない ($($left.FullName))"
 Assert (-not (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').Hajime) 'ログオンのときの起動は残っていない'
