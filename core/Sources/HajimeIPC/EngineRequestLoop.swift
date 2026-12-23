@@ -19,7 +19,8 @@ public enum EngineRequestLoop {
         // サービスには，ほかの要求が初めて来たときにつなぐ
         var id: EngineService.ConnectionID?
         var hasGreeted = false
-        var answered: UInt64 = 0
+        // 進みの問いに答えるのに使った分だけを差し引けるよう，ほかの要求を処理し終えたときも，今の量に進める
+        var answered = EngineProgress.usedByThread()
         defer {
             if let id { onMain { service.disconnect(id) } }
             stream.close()
@@ -32,7 +33,10 @@ public enum EngineRequestLoop {
                 reader.append(bytes)
                 while let body = try reader.nextBody() {
                     let request = try MessageFraming.decode(WireRequest.self, from: body)
+                    var answersProgress = false
+                    defer { if !answersProgress { answered = EngineProgress.usedByThread() } }
                     if case .progress = request.body, hasGreeted {
+                        answersProgress = true
                         let value = EngineProgress.answer(answered: &answered)
                         try stream.writeBytes(MessageFraming.encode(WireResponse(id: request.id, body: .progress(value: value))))
                         continue

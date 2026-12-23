@@ -14,10 +14,15 @@ struct EngineProgressTests {
         }
     }
 
+    /// いま動いているスレッドで尋ねる．await のあとは別のスレッドに移ることがあるので，差し引く量は，尋ねるたびに同じスレッドで測る
+    private static func ask() -> UInt32 {
+        var answered = EngineProgress.usedByThread()
+        return EngineProgress.answer(answered: &answered)
+    }
+
     @Test("細切れに動いていても，計算すれば増える")
     func growsWhileWorkingInSlices() async {
-        var answered: UInt64 = 0
-        let before = EngineProgress.answer(answered: &answered)
+        let before = Self.ask()
         await withCheckedContinuation { continuation in
             Thread {
                 Self.workInSlices(count: 100)
@@ -25,12 +30,12 @@ struct EngineProgressTests {
             }.start()
         }
         // 1 回に 1 単位ずつ計算した
-        #expect(EngineProgress.answer(answered: &answered) >= before &+ 99)
+        #expect(Self.ask() >= before &+ 99)
     }
 
     @Test("答えた量は減らない")
     func neverDecreases() {
-        var answered: UInt64 = 0
+        var answered = EngineProgress.usedByThread()
         var last = EngineProgress.answer(answered: &answered)
         for _ in 0..<200 {
             let next = EngineProgress.answer(answered: &answered)
