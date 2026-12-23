@@ -53,7 +53,7 @@ jobs:
       - run: cargo build --locked --release -p settings
         working-directory: apps/windows
       - shell: pwsh
-        run: ./tools/windows/play_wizard.ps1 -Program apps/windows/target/release/hajime-settings.exe -Output wizard
+        run: ./tools/windows/check_restart_question.ps1 -Program apps/windows/target/release/hajime-settings.exe -Output wizard
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
