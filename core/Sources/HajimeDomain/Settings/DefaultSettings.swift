@@ -907,6 +907,9 @@ public enum DefaultSettings {
     /// 入力の始まりが，前の語に付く語から始まる割合(20|歳，WWDC|等)．アプリが前の文字を教えないときに使う．
     /// Wikipedia とウェブの文 16 万行の，確定の切れ目になりやすい所(文節の始まりと，英数字から日本語に替わる所)827,643 か所のうち 41,652 か所
     public static let attachedStartShare = 0.0503
+    /// 行の先頭が，前の語に付く語(さん，等，時間)から始まる割合．前に何も無いと分かっているとき(欄の先頭)に使う．
+    /// Wikipedia とウェブの文の行を 15 万行ずつ数え，30 万行のうち 2,227 行
+    public static let attachedLineStartShare = 0.0074
     /// 同梱の辞書の中の，語をその読みで読む割合(ReadingShares)のファイルの名前
     public static let readingSharesFileName = "reading-shares.tsv"
     /// 同梱の辞書の中の，再変換に使う表記の索引(SurfaceIndex)のファイルの名前
