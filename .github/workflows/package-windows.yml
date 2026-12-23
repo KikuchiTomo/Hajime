@@ -73,7 +73,12 @@ jobs:
           & "$framework\csc.exe" /nologo /codepage:65001 /target:exe "/out:$program" "/lib:$framework\WPF" /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll tools\windows\wpf_clear.cs
           Write-Host "CPU の数 $env:NUMBER_OF_PROCESSORS"
           foreach ($i in 1..3) { Write-Host "=== IME が働くか $i"; & $program kana }
-          function Restart-Engine { $old = Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue | Select-Object -First 1; $path = $old.Path; $old | Stop-Process -Force; Start-Sleep 1; Start-Process $path; Start-Sleep 25 }
+          $watch = "$env:RUNNER_TEMP\watch.txt"; Start-Process pwsh -ArgumentList '-NoProfile', '-File', "$PWD\tools\windows\watch_engine.ps1", '-Output', $watch -WindowStyle Hidden
+          function Restart-Engine {
+            $old = Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue | Select-Object -First 1; if ($old) { $script:path = $old.Path; $old | Stop-Process -Force }; Start-Sleep 1
+            $new = Start-Process $script:path -PassThru; Start-Sleep 5
+            Write-Host "起動し直し $((Get-Date).ToString('HH:mm:ss')) 前 $($old.Id) → 新 $($new.Id) 5 秒後に終わっていた: $($new.HasExited) $(if ($new.HasExited) { "終了コード $($new.ExitCode)" })"; Start-Sleep 20
+          }
           if ('${{ matrix.part }}' -eq 'arrows') {
             $sets = @("直し=$PWD\dll\apps\windows\target\release\hajime_tsf.dll")
             foreach ($other in @(@('直す前', '7353a37412d2f6d9424f14094e9ccc450143f280'), @('0.4.4', '462f5d4923cd33fe153561ae79ff93a410e05bb3'))) {
@@ -98,12 +103,19 @@ jobs:
               Write-Host "WPF の欄: $((& $program kana) -match '^確定した' -join ' ')"; if ([double]$percent -gt 0) { Start-Sleep 3 }
               Remove-Item $env:HAJIME_TRACE -ErrorAction SilentlyContinue
               $lines = @(& $program $mode); $lines | ForEach-Object { Write-Host $_ }
+              if (@($lines -match 'a=kyouhaii').Count -ge 2) {
+                Write-Host "別のアプリ: $((& $program kana) -match '^確定した' -join ' ')"
+                foreach ($again in 1..8) { $more = @(& $program $mode); $stuck = @($more -match 'a=kyouhaii').Count; Write-Host "続き $again $((Get-Date).ToString('HH:mm:ss')) 英字のまま $stuck / 4"; if ($stuck -eq 0) { break } }
+              }
+              Write-Host '見張りの記録:'; if (Test-Path $watch) { Get-Content $watch | Select-Object -Last 14 | ForEach-Object { Write-Host "    | $_" } }
               if (Test-Path $env:HAJIME_TRACE) {
                 $trace = Get-Content $env:HAJIME_TRACE
                 Write-Host "エンジンに送ったキー ふつう $(@($trace -match 'KEY plain').Count) 秘密 $(@($trace -match 'KEY secure').Count)"
                 Write-Host "打ち直した回数 $(@($trace -match 'REPLAY').Count)，番号で見分けた回数 $(@($trace -match 'MARK').Count)"
                 Write-Host "欄が移るまで: $((($trace -match 'SETTLE') -replace '^\d+ ','') -join '，')"
-                if (($lines -match 'a=kyouhaii').Count -ge 2) { Write-Host '#### つながらない回'; Get-Process hajime-*, msedge -ErrorAction SilentlyContinue | Format-Table Name, Id, StartTime, SessionId | Out-Host; [IO.Directory]::GetFiles('\\.\pipe\') -match 'hajime' | Out-Host; $trace | Select-Object -First 160 | ForEach-Object { Write-Host "    . $_" } }
+                if (@($lines -match 'a=kyouhaii').Count -ge 2) {
+                  Write-Host "#### つながらない回 $((Get-Date).ToString('HH:mm:ss'))"; $trace | Select-Object -First 200 | ForEach-Object { Write-Host "    . $_" }
+                }
                 if ($false) { $trace -notmatch 'KEY|MARK|SETTLE|settle_lost|settle_terminated' | Select-Object -Last 45 | ForEach-Object { Write-Host "    . $_" } }
               }
             }
