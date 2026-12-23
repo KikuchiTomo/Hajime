@@ -165,8 +165,8 @@ struct UnixSocketTests {
                     #expect(hello.body == .hello(protocolVersion: WireProtocol.version))
                     return try (0..<2).map { index in
                         // 計算が進めば，量が増える(このスレッドで 50 ミリ秒ぶん計算する)
-                        let start = EngineProgress.threadNanoseconds()
-                        while EngineProgress.threadNanoseconds() - start < 50_000_000 {}
+                        let start = EngineProgress.usedByThread()
+                        while EngineProgress.usedByThread() - start < 50_000_000 {}
                         let answer = try Self.exchange(WireRequest(id: UInt32(2 + index), body: .progress), over: connection, reader: &reader)
                         guard case .progress(let value) = answer.body else { throw CancellationError() }
                         return value
