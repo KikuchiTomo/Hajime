@@ -409,7 +409,7 @@ static class Program {
                 if (now != last) { Console.WriteLine("+" + clock.ElapsedMilliseconds + " ms\t" + now); Console.Out.Flush(); last = now; }
                 Thread.Sleep(20);
             }
-            Log("待った"); Type("a"); Press(0x0D); Thread.Sleep(60000); Log("次の字のあと");
+            Note("確定まで", clock.ElapsedMilliseconds + " ms"); Log("待った"); Type("a"); Press(0x0D); Thread.Sleep(60000); Log("次の字のあと");
         } else if (mode == "soon" || mode == "restart") {
             if (mode == "restart") {
                 Type("ka"); Press(0x0D); Thread.Sleep(300);

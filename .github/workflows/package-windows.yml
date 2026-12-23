@@ -18,17 +18,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: fix-edge1, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1" }
-          - { part: fix-edge2, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1" }
-          - { part: only-slow, package: "51197983046", dll: 729fd5d9d504fb5686ebbd3c8067b0a3475c5825, count: "1", cases: "1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1" }
-          - { part: fix-stay1, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0:stay-wpf-30:1 0:stay-wpf-80:1 0:stay-form-30:1 0:stay-note-30:1" }
-          - { part: fix-stay2, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0:stay-wpf-30:1 0:stay-wpf-80:1 0:stay-form-30:1 0:stay-note-30:1" }
-          - { part: old-stay, package: "51197983046", dll: 3385f265f2a0ddb4ddc6a4fb93bc790a7a0b17a0, count: "1", cases: "0:stay-wpf-30:1 0:stay-wpf-80:1 0:stay-form-30:1 0:stay-note-30:1" }
-          - { part: fix-warm, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, warm: "1", cases: "0:move-text:5 0:move-password:5 0:move-scope:5 0:move-open-text:5 0:move-open-password:5 0:move-open-scope:5 0:move-tab-text:5 0:move-tab-password:5 0:move-tab-scope:5 0:fast-0-A:1 0:fast-0-B:1 0:fast-30-A:1 0:fast-30-B:1 0:fast-80-A:1 0:fast-80-B:1 0:order-0:1 0:order-30:1 0:order-80:1 0:form-30:1" }
-          - { part: fix-cold, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, cases: "0:move-text:5 0:move-password:5 0:move-scope:5 0:move-tab-text:5 0:move-tab-password:5 0:move-tab-scope:5 0:fast1-30-A:5 0:fast1-30-B:5 0:fast1-80-A:5 0:fast1-80-B:5" }
-          - { part: fix-slow, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, cases: "1:move-tab-text:3 1:move-tab-password:3 1:move-text:3 1:move-password:3 1:slow:3 0.25:slow:3 0:stop:1" }
-          - { part: old-slow, package: "51197983046", cases: "1:move-tab-text:3 1:move-tab-password:3 1:move-text:3 1:move-password:3 1:slow:3 0.25:slow:3 0:stop:1" }
-          - { part: fix-edge1pct, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, warm: "1", cases: "1:edge-30:1 1:edge-80:1 0:edge-30:1" }
+          - { part: p-scenes, package: "51220682006", warm: "1", cases: "0:move-text:5 0:move-password:5 0:move-scope:5 0:move-open-text:5 0:move-open-password:5 0:move-open-scope:5 0:move-tab-text:5 0:move-tab-password:5 0:move-tab-scope:5" }
+          - { part: p-edge1, package: "51220682006", cases: "1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1 1:edgeq-80:1 0:edgeq-30:1" }
+          - { part: p-stay, package: "51220682006", cases: "0:stay-wpf-30:1 0:stay-note-30:1" }
+          - { part: p-quarter, package: "51220682006", cases: "0.25:slow:12" }
+          - { part: p-zero, package: "51220682006", warm: "1", cases: "0:edge-30:5" }
+          - { part: q-quarter, package: "51197983046", cases: "0.25:slow:12" }
+          - { part: q-zero, package: "51197983046", warm: "1", cases: "0:edge-30:5" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,7 +76,7 @@ jobs:
           & "$framework\csc.exe" /nologo /codepage:65001 /target:exe "/out:$program" "/lib:$framework\WPF" /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll tools\windows\wpf_clear.cs
           Write-Host "CPU の数 $env:NUMBER_OF_PROCESSORS"
           foreach ($i in 1..3) { Write-Host "=== IME が働くか $i"; & $program kana }
-          $watch = "$env:RUNNER_TEMP\watch.txt"; Start-Process pwsh -ArgumentList '-NoProfile', '-File', "$PWD\tools\windows\watch_engine.ps1", '-Output', $watch -WindowStyle Hidden
+          $watch = "$env:RUNNER_TEMP\watch.txt"; if ('${{ matrix.part }}' -match 'edge\d$|only|stay') { Start-Process pwsh -ArgumentList '-NoProfile', '-File', "$PWD\tools\windows\watch_engine.ps1", '-Output', $watch -WindowStyle Hidden }
           function Restart-Engine {
             $old = Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue | Select-Object -First 1; if ($old) { $script:path = $old.Path; $old | Stop-Process -Force }; Start-Sleep 1
             $new = Start-Process $script:path -PassThru; Start-Sleep 5
