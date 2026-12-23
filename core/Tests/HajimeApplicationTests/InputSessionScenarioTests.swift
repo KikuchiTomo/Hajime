@@ -3186,6 +3186,27 @@ struct TerminalUnknownLineTests {
         #expect(!passes(session))
     }
 
+    @Test("行の途中で離れても，別のウィンドウは行の頭から始まり，元のウィンドウに戻れば文の行のまま")
+    func linePerWindow() {
+        let session = InputSession(converter: FakeConverter(), lexicon: FakeLexicon(), settings: FakeSettings())
+        func type(_ word: String, in window: String?) -> [ClientAction] {
+            let context = InputContext(profile: .terminal, windowID: window)
+            for key in word { _ = session.handle(KeyEvent(.character(key)), context: context) }
+            let actions = session.handle(KeyEvent(.space), context: context).actions
+            _ = session.deactivate()
+            return actions
+        }
+        #expect(type("ls", in: "1").contains(.commit("ls ")))
+        #expect(!type("ls", in: "1").contains(.commit("ls ")))
+        #expect(type("ls", in: "2").contains(.commit("ls ")))
+        #expect(!type("ls", in: "1").contains(.commit("ls ")))
+        // ウィンドウが分からないときは，前の行のまま続ける
+        #expect(!type("ls", in: nil).contains(.commit("ls ")))
+        // 覚えておく数を超えて使わなかったウィンドウは，行の頭に戻る
+        for window in 3...40 { #expect(type("ls", in: "\(window)").contains(.commit("ls "))) }
+        #expect(type("ls", in: "1").contains(.commit("ls ")))
+    }
+
     @Test("何も打っていない行で入力欄を 2 回離れても，ls と Space でコマンドの行に入れる")
     func leaveEmptyLineTwice() {
         let session = InputSession(converter: FakeConverter(), lexicon: FakeLexicon(), settings: FakeSettings())

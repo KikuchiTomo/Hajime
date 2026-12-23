@@ -94,6 +94,8 @@ typedef struct HajimeContext {
     const char *preceding_text;
     /* 入力位置の画面の上の位置(分からなければ NULL) */
     const HajimeRect *caret;
+    /* 入力先のウィンドウを見分ける値(分からなければ NULL)．同じかどうかだけを比べる */
+    const char *window_id;
 } HajimeContext;
 
 /* engine_path はエンジンの実行ファイル(NULL なら起こさない)．つなげなくても作れる(あとでつなぐ)．失敗すれば NULL */

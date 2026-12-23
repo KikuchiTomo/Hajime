@@ -265,6 +265,9 @@ pub struct FieldContext {
     #[serde(rename = "appDrawsCandidates")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_draws_candidates: Option<bool>,
+    #[serde(rename = "windowId")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_id: Option<String>,
 }
 
 impl fmt::Debug for FieldContext {
@@ -280,6 +283,7 @@ impl fmt::Debug for FieldContext {
             .field("target", &self.target)
             .field("isPrivate", &self.is_private)
             .field("appDrawsCandidates", &self.app_draws_candidates)
+            .field("windowId", &REDACTED)
             .finish()
     }
 }

@@ -776,6 +776,7 @@ public final class InputSession {
     /// 入力欄の操作を行う．打った内容を覚えてほしくない欄(InputContext.isPrivate)では，学習を止めてから行う(「学習を使わずに変換」と同じ)．
     /// 学習は入力を終えると元に戻るので，操作のたびに止め直す．何も組み立てていなければ，ほかの欄に持ち越さないよう，ここで元に戻す
     private func inField<Result>(_ context: InputContext, _ body: () -> Result) -> Result {
+        terminal.enter(context.windowID)
         isPrivateField = context.isPrivate
         palette?.isPrivate = context.isPrivate
         guard context.isPrivate else { return body() }
