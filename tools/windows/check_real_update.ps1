@@ -4,7 +4,7 @@
 #   - DLL の登録のあと・エンジンの切り替えのあと・古い版を消したあとで失敗したとき，前の版のまま打てるか
 #   - 前の版の DLL が無くなった PC(-Broken)でも，上書きで打てるようになり，新しい版の DLL が無くなっても削除できるか
 #   - ふつうに打って確定できるか(-Typing．check_wpf_clear.ps1)
-param([Parameter(Mandatory = $true)][string]$Base, [Parameter(Mandatory = $true)][string]$Next, [int]$Count = 15, [Parameter(Mandatory = $true)][string]$Work)
+param([Parameter(Mandatory = $true)][string]$Base, [Parameter(Mandatory = $true)][string]$Next, [int]$Count = 25, [Parameter(Mandatory = $true)][string]$Work)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 New-Item -ItemType Directory -Force $Work | Out-Null
@@ -146,7 +146,7 @@ function Show-Events([datetime]$Since) {
         $at = [datetime]::FromFileTime([long]$new.TIME_CREATED)
         if ($at -ge $Since) { [pscustomobject]@{ At = $at; Text = "$($at.ToString('HH:mm:ss.fff')) $($new.ProcessName) $($new.ProcessID) $(if ($_.SourceIdentifier -eq 'started') { '始まり' } else { "終わり 値 $($new.ExitStatus)" })" } }
     } | Sort-Object At | ForEach-Object { Write-Host "        $($_.Text)" }
-    Get-Event | Remove-Event
+    Get-Event | Remove-Event -ErrorAction SilentlyContinue
 }
 function Get-Pipes { @([IO.Directory]::GetFiles('\\.\pipe\') | Where-Object { $_ -match 'hajime|haji' } | ForEach-Object { $_ -replace '^\\\\\.\\pipe\\', '' }) }
 function Stop-Engine { Get-Process -Name ($engines + 'hajime-candidate-ui' + 'hajime-candidates') -ErrorAction SilentlyContinue | Stop-Process -Force }
@@ -166,27 +166,6 @@ $before = Get-Engine
 Write-Host "前の版のエンジン: $before"
 Write-Host "パイプ: $(Get-Pipes)"
 
-# (1) 打っている途中に taskkill で止め，間を変えて前の版を始める．すぐ終わるか，その終わりの値と，始める直前にパイプが残っていたか
-$stop = Join-Path $Work 'delay.stop'
-$app = Start-Process $program -ArgumentList 'stream', "`"$stop`"" -RedirectStandardOutput (Join-Path $Work 'delay.typing.txt') -NoNewWindow -PassThru
-foreach ($delay in 0, 50, 100, 200, 400, 800) {
-    $ends = @(); $left = 0; $gone = @()
-    foreach ($attempt in 1..12) {
-        if (-not (Get-Engine)) { Start-Process $before }
-        Start-Sleep -Milliseconds (3500 + 83 * $attempt)
-        $old = Get-Process -Name 'hajime-engine-host' | Select-Object -First 1; $null = $old.Handle
-        & taskkill.exe /F /IM hajime-engine-host.exe /IM hajime-candidate-ui.exe *> $null
-        $clock = [Diagnostics.Stopwatch]::StartNew()
-        Start-Sleep -Milliseconds $delay
-        if (Get-Pipes | Where-Object { $_ -match 'engine' }) { $left++ }
-        $new = Start-Process $before -PassThru; $null = $new.Handle
-        $null = $old.WaitForExit(10000); $gone += $clock.ElapsedMilliseconds
-        if ($new.WaitForExit(3000)) { $ends += $new.ExitCode }
-    }
-    Write-Host "結果 delay $delay ミリ秒: 12 回のうち，始めた前の版がすぐ終わった $($ends.Count)(値 $($ends -join ' '))，始める直前にパイプが残っていた $left，止めたエンジンが消え終わるまで 最長 $(($gone | Measure-Object -Maximum).Maximum) ミリ秒(計り始めは taskkill が戻ったとき)"
-}
-Set-Content $stop 1; if (-not $app.WaitForExit(20000)) { Stop-Process $app -Force }
-
 # (2) 切り替えたすぐあとの失敗を，打ちながらくり返す
 $lost = 0
 foreach ($attempt in 1..$Count) {
@@ -194,16 +173,30 @@ foreach ($attempt in 1..$Count) {
     if (-not (Get-Engine)) { Start-Process $before; Start-Sleep 4 }
     $app = Start-Process $program -ArgumentList 'stream', "`"$stop`"" -RedirectStandardOutput $output -NoNewWindow -PassThru
     Start-Sleep 8
-    Get-Event | Remove-Event
+    Get-Event | Remove-Event -ErrorAction SilentlyContinue
     $since = Get-Date
     $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$failing`"", '/qn', '/norestart', '/l*v', "`"$Work\loop-$attempt.log`"" -PassThru
-    $null = $process.Handle; $process.WaitForExit()
-    Start-Sleep 5
+    $null = $process.Handle
+    # プロセスの出入りとパイプの有無を，変わったときだけ書く
+    $trail = @(); $last = ''; $ended = $null; $held = @{}
+    while ($null -eq $ended -or ((Get-Date) - $ended).TotalSeconds -lt 5) {
+        $list = @(Get-Process -Name 'hajime-engine', 'hajime-engine-host', 'hajime-candidates', 'hajime-candidate-ui' -ErrorAction SilentlyContinue)
+        foreach ($item in $list) { if (-not $held.ContainsKey($item.Id)) { try { $null = $item.Handle; $held[$item.Id] = $item } catch { } } }
+        $state = (@($list | Sort-Object Id | ForEach-Object { "$($_.Name)#$($_.Id)" }) + @(Get-Pipes | ForEach-Object { $_.Split('.')[-1] + '口' })) -join ' '
+        if ($state -ne $last) { $trail += "$((Get-Date).ToString('HH:mm:ss.fff')) $state"; $last = $state }
+        if ($null -eq $ended -and $process.HasExited) { $ended = Get-Date }
+        Start-Sleep -Milliseconds 15
+    }
     $now = Get-Engine
     Set-Content $stop 1; if (-not $app.WaitForExit(20000)) { Stop-Process $app -Force }
     $good = $now -eq $before
     Write-Host "$(if ($good) { 'ok' } else { 'だめ' }): $attempt 回目 終了コード $($process.ExitCode)，5 秒後のエンジン [$now]，パイプ [$(Get-Pipes)]"
-    Show-Events $since
+    if (-not $good -or $attempt -le 2) {
+        $trail | ForEach-Object { Write-Host "      $_" }
+        $held.Values | ForEach-Object { if ($_.HasExited) { Write-Host "      終わりの値 $($_.Name)#$($_.Id): $($_.ExitCode) $($_.ExitTime.ToString('HH:mm:ss.fff'))" } }
+        Show-Events $since
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since; Level = 2 } -ErrorAction SilentlyContinue | Where-Object Message -match 'hajime' | Select-Object -First 3 | ForEach-Object { Write-Host "      イベント $($_.TimeCreated.ToString('HH:mm:ss.fff')) $($_.ProviderName): $(($_.Message -split "`n")[0..3] -join ' ')" }
+    } else { Get-Event | Remove-Event -ErrorAction SilentlyContinue }
     if (-not $good) {
         $lost++
         Start-Sleep 20
