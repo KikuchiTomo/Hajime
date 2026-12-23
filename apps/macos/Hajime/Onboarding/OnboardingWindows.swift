@@ -153,6 +153,18 @@ final class ScaledHost: NSView {
         return NSSize(width: (natural.width * scale).rounded(), height: (natural.height * scale).rounded())
     }
 
+    /// 見本なので，押しても何も起こさない
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// 見えているものをそのまま画像にし，中の部品を外す．本物の部品のままだと，Tab で見えない所へ移ってしまう
+    func freeze() {
+        guard window != nil, let content, let image = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
+        content.cacheDisplay(in: content.bounds, to: image)
+        let picture = NSImage(size: natural)
+        picture.addRepresentation(image)
+        set(NSImageView(image: picture), natural: natural)
+    }
+
     override func layout() {
         super.layout()
         bounds = NSRect(origin: .zero, size: natural)

@@ -5,6 +5,22 @@ import HajimeDomain
 import HajimePersistence
 import SwiftUI
 
+/// 見本に渡す設定の写し．変えてもファイルに書かず，入力にも伝わらない
+@MainActor
+private final class SampleSettings: SettingsStoring, SettingsObserving {
+    private(set) var current: HajimeDomain.Settings
+    private var observers: [(HajimeDomain.Settings) -> Void] = []
+
+    init(_ settings: HajimeDomain.Settings) { current = settings }
+
+    func update(_ change: (inout HajimeDomain.Settings) -> Void) {
+        change(&current)
+        observers.forEach { $0(current) }
+    }
+
+    func observe(_ handler: @escaping (HajimeDomain.Settings) -> Void) { observers.append(handler) }
+}
+
 /// 設定の画面を出すウィンドウ．入力メニューの「設定を開く」から出す
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
@@ -13,6 +29,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "settings")
 
     private let sync: SyncCoordinator
+    private let settings: any SettingsReading
 
     init(settings: any SettingsStoring & SettingsObserving, usage: any UsageReading, sync: SyncCoordinator, files: (any SettingsFileHandling)? = nil,
          associations: AssociationDictionaryStore? = nil, commandBookmarks: CommandBookmarks? = nil,
@@ -21,6 +38,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model = SettingsModel(store: settings, usage: usage, files: files, associations: associations, resetLearning: resetLearning,
                               previewLanguage: previewLanguage, previewMacros: previewMacros)
         self.sync = sync
+        self.settings = settings
         super.init()
         model.commandBookmarks = commandBookmarks
     }
@@ -92,8 +110,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     /// 設定の画面の page の見本．初期設定ウィザードの舞台に出す
+    /// 今の設定の写しにつなぐので，見本の中で何が起きても，利用者の設定・学習・辞書は変わらない
     func preview(of page: SettingsView.Page) -> NSView {
-        NSHostingView(rootView: SettingsPreview(model: model, sync: sync, page: page))
+        let copy = SettingsModel(store: SampleSettings(settings.current), usage: nil, resetLearning: {})
+        return NSHostingView(rootView: SettingsPreview(model: copy, sync: sync, page: page))
     }
 
     /// 設定の画面を page を選んだ状態で開く(初期設定ウィザードの「設定の…で編集」)
