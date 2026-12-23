@@ -687,7 +687,7 @@ https://workmanlayout.org/
 https://github.com/ggml-org/llama.cpp
 改変したもの: https://github.com/azooKey/llama.cpp
 Hajime IME の改変: https://github.com/KikuchiTomo/llama.cpp (タグ b9637-azookey.1-hajime.1．x86 の Q5_K・Q6_K の行列の積を，複数列を同時に計算する形にした．計算結果は元と同じ)
-Hajime IME の追加の差分: tools/llama/patches (Linux と Windows．スレッドどうしの待ち合わせで，短いあいだ空回りしたあと眠る形にし，計算のたびに作っていたスレッドを使い回す形にした．計算結果は元と同じ)
+Hajime IME の追加の差分: tools/llama/patches (Linux と Windows．スレッドどうしの待ち合わせで，短いあいだ空回りしたあと眠る形にし，計算のたびに作っていたスレッドを使い回す形にした．Windows の AMX の部品が，モデルを手放すときのメモリーの解放の誤りも直した．計算結果は元と同じ)
 
 ```
 MIT License
