@@ -412,6 +412,7 @@ pub struct Theatre {
     visible: bool,
     sky: Picture,
     halo: Picture,
+    landing: Picture,
     /// ページを見せ始めた時と，隠し始めた時
     pub entered: f64,
     pub left: Option<f64>,
@@ -481,6 +482,7 @@ impl Theatre {
             visible: true,
             sky: Picture::default(),
             halo: Picture::default(),
+            landing: Picture::default(),
             entered: 0.0,
             left: None,
             japanese: false,
@@ -1503,49 +1505,119 @@ impl Theatre {
                 ..Blob::default()
             };
         }
-        self.sway = 1.0;
+        // 着いた勢いで，丸の縁が波打つ
+        self.sway = 1.0 + 14.0 * (-age * 4.5).exp();
+        self.energy = self.energy.max(0.7 * (1.0 - sunk));
         self.visible = sunk < 1.0;
     }
 
-    /// 着いた所から広がる光の輪
-    fn paint_rings(&self, canvas: &mut dyn Canvas) {
-        let Some(age) = self
+    /// 着いた所の光．閃光・広がる波・画面の端に沿って走る光・「あ」のまわりの明かりを，小さい画像で重ね，引き伸ばしてぼかす
+    fn paint_landing(&mut self, canvas: &mut dyn Canvas, area: Rect) {
+        const CELL: f32 = 7.0;
+        const REACH: f32 = 470.0;
+        let Some((letter, age)) = self
             .letter
-            .and_then(|letter| letter.flight)
-            .map(|time| time - ending::ARRIVAL)
-            .filter(|age| *age >= 0.0)
+            .and_then(|letter| Some((letter, letter.flight? - ending::ARRIVAL)))
+            .filter(|(_, age)| *age >= 0.0)
         else {
             return;
         };
+        let target = self.target;
+        let left = (target.0 - REACH).max(area.x);
+        let top = (target.1 - REACH).max(area.y);
+        let (columns, rows) = (
+            (((target.0 + REACH).min(area.max_x()) - left) / CELL).ceil() as usize + 1,
+            (((target.1 + REACH).min(area.max_y()) - top) / CELL).ceil() as usize + 1,
+        );
         let [first, second] = ending::FLIPS;
-        let rings = [
-            (0.0, 190.0, 3),
-            (0.09, 138.0, 2),
-            (0.18, 92.0, 1),
-            (first, 120.0, 3),
-            (second, 120.0, 2),
+        let sunk = eased((age - ending::SINK) / (ending::LANDING - ending::SINK));
+        // 始まる時・届く広さ・強さ
+        let waves = [
+            (0.0, 420.0, 0.9),
+            (0.13, 330.0, 0.55),
+            (0.27, 240.0, 0.38),
+            (first, 210.0, 0.5),
+            (second, 270.0, 0.62),
+            (second + 0.12, 180.0, 0.35),
         ];
-        for (start, reach, color) in rings {
-            let t = ((age - start) / 0.58).clamp(0.0, 1.0);
-            if t <= 0.0 || t >= 1.0 {
-                continue;
+        let flash = (-age * 5.0).exp();
+        let bloom = 56.0 + 150.0 * (1.0 - (-age * 6.0).exp());
+        let streak = 0.9 * (-age * 2.8).exp();
+        let run = 90.0 + 420.0 * (1.0 - (-age * 3.4).exp());
+        let pulse = ending::FLIPS
+            .iter()
+            .map(|at| (-((age - at) / 0.2).powi(2)).exp())
+            .sum::<f32>();
+        let colors = self.colors;
+        self.landing.resize(columns, rows);
+        for row in 0..rows {
+            for column in 0..columns {
+                let at = (
+                    left + (column as f32 + 0.5) * CELL,
+                    top + (row as f32 + 0.5) * CELL,
+                );
+                let (dx, dy) = (at.0 - target.0, at.1 - target.1);
+                // 縁が水面のようにゆらぐ
+                let sway = field::noise(
+                    at.0 * 0.011 + self.time * 0.9,
+                    at.1 * 0.011 - self.time * 0.7,
+                ) - 0.5;
+                let distance = dx.hypot(dy) * (1.0 + sway * 0.1);
+                let mut dark = 1.0;
+                let mut sum = [0.0_f32; 3];
+                let mut weight = 0.0;
+                let mut add = |strength: f32, color: field::Rgb3| {
+                    dark *= 1.0 - strength.clamp(0.0, 1.0);
+                    weight += strength;
+                    for part in 0..3 {
+                        sum[part] += color[part] * strength;
+                    }
+                };
+                let mixed = |from: usize, to: usize, share: f32| -> field::Rgb3 {
+                    std::array::from_fn(|part| {
+                        colors[from][part]
+                            + (colors[to][part] - colors[from][part]) * share.clamp(0.0, 1.0)
+                    })
+                };
+                for (start, reach, strength) in waves {
+                    let t = (age - start) / 0.95;
+                    if !(0.0..1.0).contains(&t) {
+                        continue;
+                    }
+                    let front = 24.0 + reach * (1.0 - (1.0 - t).powi(3));
+                    let behind = front - distance;
+                    // 外側は細く明るく，内側は尾を引いて，色が移る
+                    let width = if behind < 0.0 {
+                        9.0 + 20.0 * t
+                    } else {
+                        18.0 + 74.0 * t
+                    };
+                    let light = (-(behind / width).powi(2)).exp() * strength * (1.0 - t).powf(1.5);
+                    add(light, mixed(3, 1, 0.5 + behind / (width * 1.6)));
+                }
+                let near = (letter.x - at.0).hypot(letter.y - at.1);
+                add(
+                    flash * (-(distance / bloom).powi(2)).exp(),
+                    mixed(3, 2, distance / bloom),
+                );
+                add(
+                    streak * (-(dx / run).powi(2) - (dy / 15.0).powi(2)).exp(),
+                    mixed(3, 2, dx.abs() / run),
+                );
+                add(
+                    (0.4 + 0.3 * pulse) * (1.0 - sunk) * (-(near / 92.0).powi(2)).exp(),
+                    mixed(2, 1, near / 92.0),
+                );
+                let weight = weight.max(1e-4);
+                self.landing
+                    .set(column, row, sum.map(|part| part / weight), 1.0 - dark);
             }
-            let radius = 12.0 + reach * (1.0 - (1.0 - t).powi(3));
-            let ring = Rect::new(
-                self.target.0 - radius,
-                self.target.1 - radius,
-                radius * 2.0,
-                radius * 2.0,
-            );
-            let [red, green, blue] = self.colors[color];
-            let color = Color {
-                red,
-                green,
-                blue,
-                alpha: (1.0 - t).powf(1.3),
-            };
-            canvas.stroke_round(ring, radius, 1.5 + 7.0 * (1.0 - t), color);
         }
+        canvas.fill_picture(
+            &self.landing,
+            Rect::new(left, top, columns as f32 * CELL, rows as f32 * CELL),
+            None,
+        );
     }
 
     /// 時間で動くものがあるか(光の面は，止まっているときもゆっくり流れる)
@@ -1613,6 +1685,7 @@ impl Theatre {
             radius: -320.0 + 1900.0 * (1.0 - (1.0 - (age / 1.35).min(1.0)).powf(2.4)),
             to,
         });
+        self.paint_landing(canvas, area);
         if self.visible && (night > 0.5 || grown >= 1.0) {
             // 始まりと終わり: 舞台の全体が空
             let covered = field::paint_sky(
@@ -1715,7 +1788,6 @@ impl Theatre {
         if let Some(ribbon) = &self.ribbon {
             ribbon.paint(canvas);
         }
-        self.paint_rings(canvas);
         if let Some(mut letter) = self.letter {
             // 弧を描いて飛び始めるまでは，しずくの真ん中に載せる
             if letter

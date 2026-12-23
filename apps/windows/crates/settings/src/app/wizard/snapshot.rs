@@ -81,6 +81,8 @@ impl Wizard {
     pub(super) fn write_film(&mut self, directory: &Path) {
         const STEP: f64 = 1000.0 / 60.0;
         const EVERY: usize = 6;
+        /// 終わりの場面は，動画にできるように細かく書き出す
+        const FINE: usize = 2;
         /// 終わりの場面を動かす長さ
         const ENDING: f64 = 5600.0;
         /// 始まりの場面のあと，ページを見せておく長さ(ミリ秒)と，そのあいだに選ぶもの(時刻と選択肢)
@@ -140,7 +142,8 @@ impl Wizard {
                         wizard.choose(0, index);
                     }
                     let began = std::time::Instant::now();
-                    let path = (count % EVERY == 0)
+                    let every = if length == ENDING { FINE } else { EVERY };
+                    let path = (count % every == 0)
                         .then(|| directory.join(format!("film-{:06}.png", clock.round() as u64)));
                     wizard.film_frame(path.as_deref(), *clock);
                     if path.is_none() {

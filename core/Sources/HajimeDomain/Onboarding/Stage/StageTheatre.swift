@@ -837,7 +837,7 @@ public final class StageTheatre {
         }
         slot += (slotX - slot) * min(real * 9, 1)
         fly(real)
-        part(real)
+        bidFarewell(real)
     }
 
     /// 反対へ引いて，ためて，弧を描いて飛び込む．速さは，遅い → 止まる → 一気，と変える
@@ -946,7 +946,7 @@ public final class StageTheatre {
     }
 
     /// 機能の紹介の終わりの場面を進める
-    private func part(_ seconds: Double) {
+    private func bidFarewell(_ seconds: Double) {
         guard let started = farewellAge else { return }
         let age = started + seconds, chapters = StageTokens.chapters
         farewellAge = age
@@ -1055,7 +1055,7 @@ public final class StageTheatre {
     /// 着いた所から広がる光の輪
     private func paintRings(_ canvas: any StageCanvas) {
         guard let time = letter?.flight, time >= Ending.arrival else { return }
-        let rings = [(0, 190, 3), (0.09, 138, 2), (0.18, 92, 1), (Ending.toLatin, 120, 3), (Ending.toKana, 120, 2)]
+        let rings: [(start: Double, reach: Double, index: Int)] = [(0, 190, 3), (0.09, 138, 2), (0.18, 92, 1), (Ending.toLatin, 120, 3), (Ending.toKana, 120, 2)]
         for (start, reach, index) in rings {
             let t = (time - Ending.arrival - start) / 0.58
             guard t > 0, t < 1 else { continue }
