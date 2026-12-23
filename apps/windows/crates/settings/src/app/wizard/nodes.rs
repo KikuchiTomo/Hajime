@@ -157,16 +157,13 @@ impl Wizard {
     }
 
     fn node(&self, id: i32, role: Role, name: String, rect: &Rect) -> Node {
+        // 読み上げのソフトは，画面の上の位置で部品を囲んだり，指した所の部品を探したりする
+        let (x, y) = ffi::to_screen(self.window, self.theme.px(rect.x), self.theme.px(rect.y));
         Node {
             id,
             role,
             name,
-            rect: (
-                self.theme.px(rect.x),
-                self.theme.px(rect.y),
-                self.theme.px(rect.width),
-                self.theme.px(rect.height),
-            ),
+            rect: (x, y, self.theme.px(rect.width), self.theme.px(rect.height)),
             enabled: true,
             focused: id == self.focus_node(),
             toggled: None,
