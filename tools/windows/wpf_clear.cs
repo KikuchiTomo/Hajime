@@ -71,6 +71,9 @@ static class Program {
             Console.WriteLine("画面\t最長 " + blocked[blocked.Count - 1].ToString("0") + " ms，60 ms を超えた回 " + longs + "(合わせて " + total.ToString("0") + " ms)"); Console.Out.Flush();
         }
     }
+    [DllImport("kernel32.dll")] static extern IntPtr OpenThread(uint access, bool inherit, uint id);
+    [DllImport("kernel32.dll")] static extern uint SuspendThread(IntPtr thread);
+    [DllImport("kernel32.dll")] static extern uint ResumeThread(IntPtr thread);
     [DllImport("ntdll.dll")] static extern int NtSuspendProcess(IntPtr process);
     [DllImport("ntdll.dll")] static extern int NtResumeProcess(IntPtr process);
     static TextBox box, plain, scoped;
@@ -312,6 +315,22 @@ static class Program {
                 if (text != "今日はいい天気ですね") Console.WriteLine("  " + i + "\t" + text.Replace("\r\n", "/")); Console.Out.Flush();
             }
             Console.WriteLine("まとめ\t" + mode + " 起動し直し 18 回のうち，英字のまま " + raw + " 回，ほかの違い " + other + " 回"); Console.Out.Flush();
+        } else if (mode == "stopmain") {
+            // エンジンのメインスレッドだけを 25 秒止める(本当に止まった形)．進みに答えるスレッドは動いているので，答えは届くが増えない
+            for (int i = 1; i <= 4; i++) {
+                Reset(); Type("kyouhaiitenkidesune"); Thread.Sleep(4000); IntPtr main = IntPtr.Zero;
+                foreach (var engine in System.Diagnostics.Process.GetProcesses()) {
+                    if (engine.ProcessName != "hajime-engine-host" && engine.ProcessName != "hajime-engine") continue;
+                    System.Diagnostics.ProcessThread first = null;
+                    foreach (System.Diagnostics.ProcessThread one in engine.Threads) if (first == null || one.StartTime < first.StartTime) first = one;
+                    main = OpenThread(2, false, (uint)first.Id);
+                }
+                if (main == IntPtr.Zero || SuspendThread(main) == uint.MaxValue) { Console.WriteLine("まとめ\tメインスレッドを止められません"); break; }
+                Press(0x0D); var clock = System.Diagnostics.Stopwatch.StartNew(); int before = committed; long at = -1;
+                while (clock.ElapsedMilliseconds < 25000) { if (at < 0 && committed > before) at = clock.ElapsedMilliseconds; Thread.Sleep(20); }
+                string text = Text().Replace("\r\n", "/"); ResumeThread(main); Thread.Sleep(3000);
+                Console.WriteLine("まとめ\tstopmain " + i + " 確定まで " + at + " ms，欄 " + text); Console.Out.Flush();
+            }
         } else if (mode == "clear") {
             // 確定の返事を待つあいだにアプリが欄を空にし，続けて打つ．キーが効かなくならないか
             for (int i = 1; i <= 10; i++) {
