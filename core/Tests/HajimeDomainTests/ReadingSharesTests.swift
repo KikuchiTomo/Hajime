@@ -14,7 +14,7 @@ struct ReadingSharesTests {
 
     @Test("助詞の前に 1 語で立つ漢字は，その読みで読む割合を足す(氷の上: ひょうのうえ)")
     func standing() {
-        #expect(shares.score(of: [word("氷", "ヒョウ", .standing), no], includesStanding: true, preceding: "") == -7)
+        #expect(shares.score(of: [word("氷", "ヒョウ", .standing), no], includesStanding: true, preceding: "この") == -7)
         // いちばんよく使う読みと，データに無い語は 0
         #expect(shares.score(of: [word("氷", "コオリ", .standing), no], includesStanding: true, preceding: "") == 0)
         #expect(shares.score(of: [word("表", "ヒョウ", .standing), no], includesStanding: true, preceding: "") == 0)
@@ -50,6 +50,16 @@ struct ReadingSharesTests {
         #expect(shares.score(of: [word("車", "シャ", .attaching)], includesStanding: true, preceding: "この") == -7.5)
     }
 
+    @Test("欄の先頭では，行の先頭が付く語から始まる割合より下には下げない(症という)．先頭でない語は変わらない")
+    func fieldStart() {
+        let floor = log(DefaultSettings.attachedLineStartShare)
+        for word in [word("氷", "ヒョウ", .standing), word("車", "シャ", .attaching)] {
+            let start = shares.score(of: [word, no], includesStanding: true, preceding: "")
+            #expect(start > floor && start < floor + 0.2)
+        }
+        #expect(shares.score(of: [no, word("氷", "ヒョウ", .standing), no], includesStanding: true, preceding: "") == -7)
+    }
+
     @Test("前が分からないときは，1 語で立つ品詞の語には前の体言の続きである割合で混ぜて足し，付く語の品詞の語には足さない．入力の途中の語は変わらない")
     func unknownPreceding() {
         let single = shares.score(of: [word("氷", "ヒョウ", .standing), no], includesStanding: true, preceding: nil)
@@ -63,7 +73,12 @@ struct ReadingSharesTests {
         let shares = try ReadingShares(text: "ハイ\t入\tstem\t-11\nウエ\t上\tstem\t-11\n")
         let stem = word("入", "ハイ", .stem)
         #expect(shares.score(of: [stem], includesStanding: false, preceding: "") == -11)
-        #expect(shares.score(of: [stem, no], includesStanding: false, preceding: "") == -11)
+        // 後ろがひらがななら，送りがな(下|した，帰|れた)かもしれないので足さない
+        #expect(shares.score(of: [stem, no], includesStanding: false, preceding: "") == 0)
+        #expect(shares.score(of: [stem, word("した", "シタ", .other)], includesStanding: false, preceding: "") == 0)
+        // つながった 1 語(蹴|散らす)かもしれないので足さない．記号の前は，文の終わりと同じ
+        #expect(shares.score(of: [stem, word("散らす", "チラス", .other)], includesStanding: false, preceding: "") == 0)
+        #expect(shares.score(of: [stem, word("。", "。", .other, function: true)], includesStanding: false, preceding: "") == -11)
         #expect(shares.score(of: [stem, word("所", "トコ", .standing)], includesStanding: false, preceding: "") == 0)
         // 同じ字と読みの体言(上 = うえ)には足さない
         #expect(shares.score(of: [word("上", "ウエ", .standing), no], includesStanding: true, preceding: "") == 0)
@@ -71,14 +86,14 @@ struct ReadingSharesTests {
 
     @Test("体言と助詞をつないだ 1 語は，助詞を除いて引く(氷の)")
     func chunk() {
-        #expect(shares.score(of: [word("氷の", "ヒョウノ", .standing, holdsNext: false), word("上", "ウエ", .standing)], includesStanding: true, preceding: "") == -7)
+        #expect(shares.score(of: [word("氷の", "ヒョウノ", .standing, holdsNext: false), word("上", "ウエ", .standing)], includesStanding: true, preceding: "この") == -7)
     }
 
     @Test("辞書の値に割合が入っている点には，1 語で立つ体言の語を足さない")
     func excludesStanding() {
         #expect(shares.score(of: [word("利益", "リヤク", .standing)], includesStanding: true, preceding: "") == -8)
         #expect(shares.score(of: [word("利益", "リヤク", .standing)], includesStanding: false, preceding: "") == 0)
-        #expect(shares.score(of: [word("車", "シャ", .attaching), no], includesStanding: false, preceding: "") == -7.5)
+        #expect(shares.score(of: [word("車", "シャ", .attaching), no], includesStanding: false, preceding: "この") == -7.5)
     }
 
     @Test("形の正しくないデータは読まない", arguments: ["ヒョウ\t氷", "ヒョウ\t氷\t多い", "ヒョウ\t氷\t1"])

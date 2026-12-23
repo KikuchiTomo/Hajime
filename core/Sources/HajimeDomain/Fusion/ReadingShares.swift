@@ -75,7 +75,11 @@ public struct ReadingShares: Sendable {
         for (index, word) in words.enumerated() {
             total += Double(joinedShare(in: words, at: index))
             if word.kind == .stem {
-                guard index + 1 >= words.count || !words[index + 1].joinsPrevious else { continue }
+                // 後ろが記号か，文の終わりのときだけ足す．ひらがなが続くときは，送りがなのある用言(下|した，帰|れた)が割れたもの，
+                // ほかの語が続くときは，つながった 1 語(蹴|散らす)かもしれない
+                if index + 1 < words.count {
+                    guard words[index + 1].startsWithFunctionWord, !Self.startsWithHiragana(words[index + 1].surface) else { continue }
+                }
                 total += Double(values[word.ruby + "\t" + word.surface + "\t" + Self.stemMark] ?? 0)
                 continue
             }
@@ -90,7 +94,12 @@ public struct ReadingShares: Sendable {
                 if index == 0, preceding == nil {
                     // 前が分からないとき，付く語の品詞の語(等，来，車)は，前の体言の続きとみて足さない
                     guard word.kind == .standing else { continue }
-                    total += Self.mixed(Double(value))
+                    total += Self.mixed(Double(value), attached: DefaultSettings.attachedStartShare)
+                    continue
+                }
+                if index == 0, preceding?.isEmpty == true {
+                    // 欄の先頭でも，語の途中から打つことがある(表のセル，書き直し)．行の先頭が付く語である割合より下には下げない
+                    total += Self.mixed(Double(value), attached: DefaultSettings.attachedLineStartShare)
                     continue
                 }
             } else if word.kind == .attaching {
@@ -112,6 +121,10 @@ public struct ReadingShares: Sendable {
         return values[first.ruby + second.ruby + "\t" + first.surface + second.surface + "\t" + Self.joinedMark] ?? 0
     }
 
+    private static func startsWithHiragana(_ text: String) -> Bool {
+        text.unicodeScalars.first.map { (0x3041...0x3096).contains($0.value) } ?? false
+    }
+
     private static func isSingleKanji(_ text: String) -> Bool {
         text.unicodeScalars.count == 1 && text.unicodeScalars.allSatisfy(isKanji)
     }
@@ -120,9 +133,9 @@ public struct ReadingShares: Sendable {
         (0x4E00...0x9FFF).contains(scalar.value) || scalar.value == 0x3005
     }
 
-    /// 前が分からないときの点．前の体言の続きである割合(attachedStartShare)で，点を足さない場合と混ぜる
-    static func mixed(_ value: Double) -> Double {
-        log((1 - DefaultSettings.attachedStartShare) * exp(value) + DefaultSettings.attachedStartShare)
+    /// 入力の始まりの点．前の体言の続きである割合で，点を足さない場合と混ぜる
+    static func mixed(_ value: Double, attached share: Double) -> Double {
+        log((1 - share) * exp(value) + share)
     }
 
     /// 体言の終わりになる字か(漢字・カタカナ・英数字)．ひらがなは助詞のことが多いので含めない
