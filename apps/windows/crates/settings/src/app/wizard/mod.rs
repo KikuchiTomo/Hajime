@@ -1547,7 +1547,10 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             if let Some((x, y, width, height)) = ffi::suggested_rect(lparam) {
                 ffi::place(window, x, y, width, height);
             }
-            with_wizard(Wizard::fit_window);
+            with_wizard(|wizard| {
+                wizard.fit_window();
+                wizard.keep_inside();
+            });
             Some(LRESULT(0))
         }
         WM_GETOBJECT => uia::get_object(window, wparam, lparam),
