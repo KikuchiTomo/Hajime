@@ -149,7 +149,7 @@ function Show-Events([datetime]$Since) {
     Get-Event | Remove-Event
 }
 function Get-Pipes { @([IO.Directory]::GetFiles('\\.\pipe\') | Where-Object { $_ -match 'hajime|haji' } | ForEach-Object { $_ -replace '^\\\\\.\\pipe\\', '' }) }
-function Stop-Engine { Get-Process -Name $engines, 'hajime-candidate-ui', 'hajime-candidates' -ErrorAction SilentlyContinue | Stop-Process -Force }
+function Stop-Engine { Get-Process -Name ($engines + 'hajime-candidate-ui' + 'hajime-candidates') -ErrorAction SilentlyContinue | Stop-Process -Force }
 
 $failing = New-FailingMsi $Next 'Switched'
 $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$Base`"", '/qn', '/norestart' -PassThru -Wait
