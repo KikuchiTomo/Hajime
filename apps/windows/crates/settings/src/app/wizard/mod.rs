@@ -1720,7 +1720,8 @@ impl Wizard {
             if !self.is_hint {
                 self.is_hint = true;
                 let (area, card) = (self.stage_area(), scene::hint_rect(show, self.stage_area()));
-                let margin = board::CARD_PADDING * 3.0;
+                // にじむ影の分も残す
+                let margin = board::PADDING * 2.0;
                 let place = Rect::new(
                     card.x - area.x - margin,
                     card.y - area.y - margin,
