@@ -11,11 +11,49 @@ use super::*;
 use crate::app::paint::{Affine, TextLayout};
 
 /// 白い字と，白い面の上の字
-const WHITE: Color = Color { red: 1.0, green: 0.992, blue: 0.976, alpha: 1.0 };
-const INK: Color = Color { red: 0.09, green: 0.082, blue: 0.122, alpha: 1.0 };
-const QUIET_INK: Color = Color { red: 0.416, green: 0.396, blue: 0.345, alpha: 1.0 };
-const RULE: Color = Color { red: 0.91, green: 0.89, blue: 0.855, alpha: 1.0 };
-const NOTICE_INK: Color = Color { red: 0.75, green: 0.14, blue: 0.2, alpha: 1.0 };
+const WHITE: Color = Color {
+    red: 1.0,
+    green: 0.992,
+    blue: 0.976,
+    alpha: 1.0,
+};
+const INK: Color = Color {
+    red: 0.09,
+    green: 0.082,
+    blue: 0.122,
+    alpha: 1.0,
+};
+const QUIET_INK: Color = Color {
+    red: 0.416,
+    green: 0.396,
+    blue: 0.345,
+    alpha: 1.0,
+};
+const RULE: Color = Color {
+    red: 0.91,
+    green: 0.89,
+    blue: 0.855,
+    alpha: 1.0,
+};
+const CARET: Color = Color {
+    red: 1.0,
+    green: 0.86,
+    blue: 0.84,
+    alpha: 1.0,
+};
+/// 選んでいないボタンの地(明るい面でも暗い面でも，白い字が読める濃さ)
+const CHIP: Color = Color {
+    red: 0.36,
+    green: 0.34,
+    blue: 0.44,
+    alpha: 0.3,
+};
+const NOTICE_INK: Color = Color {
+    red: 0.75,
+    green: 0.14,
+    blue: 0.2,
+    alpha: 1.0,
+};
 /// 出てくる動き(行き過ぎてから戻る)
 const SPRINGY: Easing = Easing::new(0.16, 1.18, 0.3, 1.0);
 const FLIP: Easing = Easing::new(0.2, 1.5, 0.4, 1.0);
@@ -36,14 +74,29 @@ const DIGIT: f32 = 236.0;
 /// 入力方式ごとの，キーに見せる字(10 個ずつ 3 段)
 const LEGENDS: [[&str; 3]; 5] = [
     ["QWERTYUIOP", "ASDFGHJKL;", "ZXCVBNM,./"],
-    ["たていすかんなにらせ", "ちとしはきくまのりれ", "つさそひこみもねるめ"],
+    [
+        "たていすかんなにらせ",
+        "ちとしはきくまのりれ",
+        "つさそひこみもねるめ",
+    ],
     ["qwertyuiop", "asdfghjkl;", "zxcvbnm,./"],
     ["qwertyuiop", "asdfghjkl;", "zxcvbnm,./"],
-    ["。かたこさらちくつ、", "うしてけせはときいん", ".ひすふへめそねほ・"],
+    [
+        "。かたこさらちくつ、",
+        "うしてけせはときいん",
+        ".ひすふへめそねほ・",
+    ],
 ];
 
 /// 版の数字の，替わる前・替わったあと・回る回数(0 は回らない)
-const VERSION: [(&str, &str, usize); 6] = [("0", "0", 1), (".", ".", 0), ("4", "5", 2), (".", ".", 0), ("2", "0", 3), ("0", "", 2)];
+const VERSION: [(&str, &str, usize); 6] = [
+    ("0", "0", 1),
+    (".", ".", 0),
+    ("4", "5", 2),
+    (".", ".", 0),
+    ("2", "0", 3),
+    ("0", "", 2),
+];
 
 /// 置いた乱れ(字や部品ごとの遅れ．同じ番号なら同じ値)
 fn scatter(index: usize, kind: usize) -> f32 {
@@ -60,7 +113,12 @@ struct Text<'a> {
 impl Text<'_> {
     fn width(&self, text: &str) -> f32 {
         let count = text.chars().count() as f32;
-        text.chars().filter_map(|c| self.face.glyph(c)).map(|glyph| glyph.advance).sum::<f32>() * self.size + self.spacing * self.size * (count - 1.0).max(0.0)
+        text.chars()
+            .filter_map(|c| self.face.glyph(c))
+            .map(|glyph| glyph.advance)
+            .sum::<f32>()
+            * self.size
+            + self.spacing * self.size * (count - 1.0).max(0.0)
     }
 
     fn paint(&self, canvas: &mut dyn Canvas, text: &str, left: f32, middle: f32, color: Color) {
@@ -69,18 +127,37 @@ impl Text<'_> {
             let Some(glyph) = self.face.glyph(character) else {
                 continue;
             };
-            canvas.fill_outline(&glyph.outline, Affine::placed(x, middle + self.face.middle() * self.size, self.size), color);
+            canvas.fill_outline(
+                &glyph.outline,
+                Affine::placed(x, middle + self.face.middle() * self.size, self.size),
+                color,
+            );
             x += (glyph.advance + self.spacing) * self.size;
         }
     }
 
-    fn centered(&self, canvas: &mut dyn Canvas, text: &str, center: f32, middle: f32, color: Color) {
+    fn centered(
+        &self,
+        canvas: &mut dyn Canvas,
+        text: &str,
+        center: f32,
+        middle: f32,
+        color: Color,
+    ) {
         self.paint(canvas, text, center - self.width(text) / 2.0, middle, color);
     }
 
     /// 1 字ずつ，ばらばらの所から集まって出る．elapsed は見せ始めてからのミリ秒
     #[allow(clippy::too_many_arguments)]
-    fn gather(&self, canvas: &mut dyn Canvas, text: &str, left: f32, middle: f32, color: Color, elapsed: f32) {
+    fn gather(
+        &self,
+        canvas: &mut dyn Canvas,
+        text: &str,
+        left: f32,
+        middle: f32,
+        color: Color,
+        elapsed: f32,
+    ) {
         let mut x = left;
         for (index, character) in text.chars().enumerate() {
             let Some(glyph) = self.face.glyph(character) else {
@@ -90,9 +167,18 @@ impl Text<'_> {
             let t = ((elapsed - delay) / (800.0 + scatter(index, 2) * 400.0)).clamp(0.0, 1.0);
             let left_over = 1.0 - SPRINGY.apply(t);
             let turn = (scatter(index, 7) * 16.0 - 8.0).to_radians() * left_over;
-            let (dx, dy) = ((scatter(index, 3) * 26.0 - 6.0) * left_over, (18.0 + scatter(index, 4) * 26.0) * left_over);
+            let (dx, dy) = (
+                (scatter(index, 3) * 26.0 - 6.0) * left_over,
+                (18.0 + scatter(index, 4) * 26.0) * left_over,
+            );
             let alpha = (t / 0.45).min(1.0);
-            let place = Affine::turned(x + dx, middle + self.face.middle() * self.size + dy, self.size, self.size, turn);
+            let place = Affine::turned(
+                x + dx,
+                middle + self.face.middle() * self.size + dy,
+                self.size,
+                self.size,
+                turn,
+            );
             canvas.fill_outline(&glyph.outline, place, color.with_alpha(alpha));
             x += (glyph.advance + self.spacing) * self.size;
         }
@@ -101,9 +187,23 @@ impl Text<'_> {
 
 /// 候補ウィンドウの配色(テーマの選択肢の順)
 fn look(index: usize) -> Look {
-    const NAMES: [&str; 10] = ["standard", "indigo", "indigo-night", "platinum", "desk", "washi", "neon", "terminal", "nordic", "contrast"];
+    const NAMES: [&str; 10] = [
+        "standard",
+        "indigo",
+        "indigo-night",
+        "platinum",
+        "desk",
+        "washi",
+        "neon",
+        "terminal",
+        "nordic",
+        "contrast",
+    ];
     let name = NAMES[index.min(NAMES.len() - 1)];
-    let theme = tokens::THEMES.iter().find(|(known, _)| *known == name).map_or(&tokens::THEMES[0].1, |(_, palette)| palette);
+    let theme = tokens::THEMES
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map_or(&tokens::THEMES[0].1, |(_, palette)| palette);
     // 角の無いテーマは，線を枠と別の色にする(製品の描き方と同じ)
     let square = matches!(index, 3 | 4);
     Look {
@@ -125,15 +225,65 @@ fn look(index: usize) -> Look {
 
 impl Wizard {
     pub(super) fn scene_id(&self, index: usize) -> Scene {
-        Scene::of(&self.guide.pages[index].id, self.guide.chapter_of(index))
+        Scene::of(
+            &self.guide.pages[index].id,
+            self.guide.chapter_of(index),
+            index,
+            self.page_layout(index),
+        )
+    }
+
+    /// 機能の紹介のページの組み立て．設定が多くて 1 列に並ばないページだけ，白い面に並べる
+    fn page_layout(&self, index: usize) -> show::Layout {
+        let page = &self.guide.pages[index];
+        let few = page.more.is_empty()
+            && page.kind.is_none()
+            && page.notice.is_none()
+            && page.set.len() <= 1;
+        let fits = page
+            .set
+            .first()
+            .and_then(|name| self.guide.settings.get(name))
+            .is_none_or(|setting| match setting.kind {
+                SettingKind::Num => false,
+                SettingKind::Pick => setting.options.len() <= 3,
+                _ => true,
+            });
+        if few && fits {
+            show::Layout::Open
+        } else if index.is_multiple_of(2) {
+            show::Layout::Right
+        } else {
+            show::Layout::Left
+        }
+    }
+
+    /// 今のページの組み立て．舞台を使わないときと，基本の設定のページでは None
+    pub(super) fn layout_kind(&self) -> Option<show::Layout> {
+        match self.scene_id(self.page) {
+            Scene::Tour { layout, .. } if self.staged() => Some(layout),
+            _ => None,
+        }
+    }
+
+    /// 光の面の舞台で見せているか
+    pub(super) fn staged(&self) -> bool {
+        self.faces.is_some()
     }
 
     fn option_index(&self, name: &str) -> usize {
-        let current = self.value(name).or_else(|| Values::default_value(self.reader()?, name));
+        let current = self
+            .value(name)
+            .or_else(|| Values::default_value(self.reader()?, name));
         self.guide
             .settings
             .get(name)
-            .and_then(|setting| setting.options.iter().position(|option| current.as_ref() == Some(&json!(option.value))))
+            .and_then(|setting| {
+                setting
+                    .options
+                    .iter()
+                    .position(|option| current.as_ref() == Some(&json!(option.value)))
+            })
             .unwrap_or(0)
     }
 
@@ -180,10 +330,21 @@ impl Wizard {
         let Some(setting) = self.guide.settings.get(name) else {
             return Vec::new();
         };
-        if setting.options.is_empty() && setting.kind == SettingKind::Toggle {
-            return vec!["オン".into(), "オフ".into()];
+        match setting.kind {
+            SettingKind::Toggle if setting.options.is_empty() => {
+                return vec!["オン".into(), "オフ".into()]
+            }
+            SettingKind::List => return vec![self.guide.ui.edit.clone()],
+            _ => {}
         }
-        setting.options.iter().map(|option| self.short_label(name, &option.value, option.label.text()).to_string()).collect()
+        setting
+            .options
+            .iter()
+            .map(|option| {
+                self.short_label(name, &option.value, option.label.text())
+                    .to_string()
+            })
+            .collect()
     }
 
     pub(super) fn scene_chosen(&self) -> Option<usize> {
@@ -196,12 +357,18 @@ impl Wizard {
         if name == "theme" && self.uses_custom_theme() {
             return None;
         }
-        setting.options.iter().position(|option| value == json!(option.value))
+        setting
+            .options
+            .iter()
+            .position(|option| value == json!(option.value))
     }
 
     /// 押せるものと場所(窓の座標)．舞台が開いているときだけ
     pub(super) fn scene_targets(&self) -> Vec<(Target, Rect)> {
-        let open = self.show.as_ref().is_some_and(|show| show.phase == Phase::Open);
+        let open = self
+            .show
+            .as_ref()
+            .is_some_and(|show| show.phase == Phase::Open);
         match &self.faces {
             Some(faces) if open => self.scene_places(faces),
             _ => Vec::new(),
@@ -212,14 +379,40 @@ impl Wizard {
     fn scene_places(&self, faces: &Faces) -> Vec<(Target, Rect)> {
         let scene = self.scene_id(self.page);
         let mut targets = Vec::new();
-        let pill = |label: &str, size: f32, padding: f32| (Text { face: &faces.bold, size, spacing: 0.0 }.width(label) + padding * 2.0).ceil();
+        let pill = |label: &str, size: f32, padding: f32| {
+            (Text {
+                face: &faces.bold,
+                size,
+                spacing: 0.0,
+            }
+            .width(label)
+                + padding * 2.0)
+                .ceil()
+        };
         match scene {
             Scene::Theme => {
                 let chosen = self.facts().theme;
-                for index in 0..THEMES.len().min(self.guide.settings.get("theme").map_or(0, |setting| setting.options.len())) {
-                    let after = if index > chosen { SLAT_OPEN - SLAT } else { 0.0 };
+                for index in 0..THEMES.len().min(
+                    self.guide
+                        .settings
+                        .get("theme")
+                        .map_or(0, |setting| setting.options.len()),
+                ) {
+                    let after = if index > chosen {
+                        SLAT_OPEN - SLAT
+                    } else {
+                        0.0
+                    };
                     let width = if index == chosen { SLAT_OPEN } else { SLAT };
-                    targets.push((Target::Theme(0, index), Rect::new(46.0 + index as f32 * (SLAT + 6.0) + after, SLAT_TOP, width, SLAT_HEIGHT)));
+                    targets.push((
+                        Target::Theme(0, index),
+                        Rect::new(
+                            46.0 + index as f32 * (SLAT + 6.0) + after,
+                            SLAT_TOP,
+                            width,
+                            SLAT_HEIGHT,
+                        ),
+                    ));
                 }
             }
             Scene::Style => {
@@ -233,6 +426,10 @@ impl Wizard {
                     x += width + 8.0;
                 }
             }
+            Scene::Tour {
+                layout: show::Layout::Left | show::Layout::Right,
+                ..
+            } => targets.extend(self.part_targets()),
             Scene::Hero | Scene::Done => {}
             _ => {
                 let (size, padding, height) = match scene {
@@ -241,29 +438,83 @@ impl Wizard {
                     _ => (15.0, 28.0, PILL_HEIGHT),
                 };
                 let mut x = LEFT;
+                let edits = self
+                    .current_page()
+                    .set
+                    .first()
+                    .and_then(|name| self.guide.settings.get(name))
+                    .is_some_and(|setting| setting.kind == SettingKind::List);
                 for (index, label) in self.scene_choices().iter().enumerate() {
                     let width = pill(label, size, padding);
-                    targets.push((Target::Choice(0, index), Rect::new(x, FOOT_CHOICES, width, height)));
+                    targets.push((
+                        if edits {
+                            Target::Edit(0)
+                        } else {
+                            Target::Choice(0, index)
+                        },
+                        Rect::new(x, FOOT_CHOICES, width, height),
+                    ));
                     x += width + 8.0;
+                }
+                if self.current_page().link.is_some() && !edits {
+                    targets.push((
+                        Target::EditPlace,
+                        Rect::new(
+                            x,
+                            FOOT_CHOICES,
+                            pill(&self.guide.ui.edit, size, padding),
+                            height,
+                        ),
+                    ));
                 }
             }
         }
         if scene == Scene::Done && self.input_state == InputState::Missing {
-            targets.push((Target::AddInput, Rect::new(436.0, 446.0, pill(&self.guide.ui.add_input, 14.0, 18.0), 40.0)));
+            targets.push((
+                Target::AddInput,
+                Rect::new(
+                    436.0,
+                    446.0,
+                    pill(&self.guide.ui.add_input, 14.0, 18.0),
+                    40.0,
+                ),
+            ));
         }
         let done = scene == Scene::Done;
-        let mut right = if done { 840.0 } else { 858.0 };
+        let mut right = match scene {
+            Scene::Done => 840.0,
+            Scene::Tour {
+                layout: show::Layout::Right,
+                ..
+            } => 852.0,
+            Scene::Tour {
+                layout: show::Layout::Left,
+                ..
+            } => 424.0,
+            _ => 858.0,
+        };
         let forward = if done { Target::Finish } else { Target::Next };
-        let width = pill(if done { &self.guide.ui.start } else { &self.guide.ui.next }, 15.0, 28.0);
+        let width = pill(self.forward_label(done), 15.0, 28.0);
         right -= width;
         let next = (forward, Rect::new(right, FOOT, width, PILL_HEIGHT));
         if self.page > 0 {
             let width = pill(&self.guide.ui.back, 15.0, 28.0);
-            targets.push((Target::Back, Rect::new(right - 4.0 - width, FOOT, width, PILL_HEIGHT)));
+            targets.push((
+                Target::Back,
+                Rect::new(right - 4.0 - width, FOOT, width, PILL_HEIGHT),
+            ));
         }
         targets.push(next);
         for (index, rect) in self.scene_dots() {
-            targets.push((Target::Dot(index), Rect::new(rect.x - 3.0, rect.y - 12.0, rect.width + 6.0, rect.height + 24.0)));
+            targets.push((
+                Target::Dot(index),
+                Rect::new(
+                    rect.x - 3.0,
+                    rect.y - 12.0,
+                    rect.width + 6.0,
+                    rect.height + 24.0,
+                ),
+            ));
         }
         if !done {
             targets.push((Target::Finish, self.close_rect()));
@@ -271,21 +522,48 @@ impl Wizard {
         targets
     }
 
+    fn forward_label(&self, done: bool) -> &str {
+        if done {
+            &self.guide.ui.start
+        } else {
+            self.next_label()
+        }
+    }
+
     /// 窓の外の右上に置く，閉じるボタン(あとで設定する)
     fn close_rect(&self) -> Rect {
         let area = self.stage_area();
-        Rect::new(area.max_x() - WINDOW.x - 56.0, area.y - WINDOW.y + 12.0, 44.0, 44.0)
+        Rect::new(
+            area.max_x() - WINDOW.x - 56.0,
+            area.y - WINDOW.y + 12.0,
+            44.0,
+            44.0,
+        )
     }
 
     fn scene_dots(&self) -> Vec<(usize, Rect)> {
-        let done = self.scene_id(self.page) == Scene::Done;
-        let (mut x, y) = if done { (50.0, 546.0) } else { (730.0, 50.0) };
-        self.guide.chapter_pages(0).map(|index| {
-            let width = if index == self.page { 24.0 } else { 7.0 };
-            let rect = Rect::new(x, y, width, 7.0);
-            x += width + 7.0;
-            (index, rect)
-        }).collect()
+        let pages = self.guide.chapter_pages(self.chapter());
+        let length = pages.len() as f32 * 14.0 + 10.0;
+        let (mut x, y) = match self.scene_id(self.page) {
+            Scene::Done => (50.0, 546.0),
+            Scene::Tour {
+                layout: show::Layout::Right,
+                ..
+            } => (36.0, 554.0),
+            Scene::Tour {
+                layout: show::Layout::Left,
+                ..
+            } => (496.0, 554.0),
+            _ => (852.0 - length, 50.0),
+        };
+        pages
+            .map(|index| {
+                let width = if index == self.page { 24.0 } else { 7.0 };
+                let rect = Rect::new(x, y, width, 7.0);
+                x += width + 7.0;
+                (index, rect)
+            })
+            .collect()
     }
 
     // MARK: - 描く
@@ -299,12 +577,70 @@ impl Wizard {
         canvas.translate(shift, 0.0);
         let elapsed = (show.now() - show.entered).min(1.0e7) as f32;
         let scene = show.scene;
-        let heavy = |size: f32, spacing: f32| Text { face: &show.faces.heavy, size, spacing };
-        let bold = |size: f32| Text { face: &show.faces.bold, size, spacing: 0.0 };
-        let page = self.guide.pages.iter().find(|page| Scene::of(&page.id, 0) == scene).unwrap_or_else(|| self.current_page());
+        let heavy = |size: f32, spacing: f32| Text {
+            face: &show.faces.heavy,
+            size,
+            spacing,
+        };
+        let bold = |size: f32| Text {
+            face: &show.faces.bold,
+            size,
+            spacing: 0.0,
+        };
+        // 替わり目には，前のページの中身を見せる
+        let page = match scene {
+            Scene::Tour { page, .. } => &self.guide.pages[page.min(self.guide.pages.len() - 1)],
+            _ => self
+                .guide
+                .pages
+                .iter()
+                .find(|page| Scene::of(&page.id, 0, 0, show::Layout::Open) == scene)
+                .unwrap_or_else(|| self.current_page()),
+        };
+        // 機能の紹介の中身は今のページのものなので，替わり目には出さない
+        let current = scene == self.scene_id(self.page);
         match scene {
-            Scene::Hero => bold(19.0).paint(canvas, &page.title, 58.0, 67.3, WHITE.with_alpha((elapsed / 300.0).min(1.0))),
-            Scene::Done => heavy(34.0, -0.02).gather(canvas, &page.title, 436.0, 85.0, INK, elapsed),
+            Scene::Tour { layout, .. } => {
+                if current {
+                    self.paint_tour(canvas, show, layout, elapsed);
+                }
+                match layout {
+                    show::Layout::Open => {
+                        heavy(30.0, -0.02).gather(canvas, &page.title, 46.0, 53.5, WHITE, elapsed)
+                    }
+                    _ => {
+                        let left = if layout == show::Layout::Left {
+                            48.0
+                        } else {
+                            476.0
+                        };
+                        for (index, line) in self
+                            .broken(&page.title, TextStyle::Title, 376.0)
+                            .lines()
+                            .enumerate()
+                        {
+                            heavy(27.0, -0.02).gather(
+                                canvas,
+                                line,
+                                left,
+                                53.0 + index as f32 * 39.0,
+                                INK,
+                                elapsed,
+                            );
+                        }
+                    }
+                }
+            }
+            Scene::Hero => bold(19.0).paint(
+                canvas,
+                &page.title,
+                58.0,
+                67.3,
+                WHITE.with_alpha((elapsed / 300.0).min(1.0)),
+            ),
+            Scene::Done => {
+                heavy(34.0, -0.02).gather(canvas, &page.title, 436.0, 85.0, INK, elapsed)
+            }
             _ => heavy(30.0, -0.02).gather(canvas, &page.title, 46.0, 53.5, WHITE, elapsed),
         }
         match scene {
@@ -324,13 +660,250 @@ impl Wizard {
         }
     }
 
+    /// 機能の紹介の実演と，白い面の設定．実演は，ページごとに違う向きから入ってくる
+    fn paint_tour(
+        &self,
+        canvas: &mut dyn Canvas,
+        show: &Theatre,
+        layout: show::Layout,
+        elapsed: f32,
+    ) {
+        let now = self.now();
+        let t = ((elapsed - 60.0) / 900.0).clamp(0.0, 1.0);
+        let left_over = 1.0 - SPRINGY.apply(t);
+        let from = [
+            (0.0, 46.0, 1.0),
+            (60.0, 0.0, 1.0),
+            (0.0, 0.0, 0.82),
+            (0.0, -40.0, 1.0),
+            (-60.0, 10.0, 1.0),
+            (0.0, 30.0, 1.16),
+        ][self.page % 6];
+        let (x, y) = self.stage_origin();
+        canvas.set_opacity(show.content().0 * (t / 0.4).min(1.0));
+        canvas.translate(x + from.0 * left_over, y + from.1 * left_over);
+        let scale = self.stage_scale() * (1.0 + (from.2 - 1.0) * left_over);
+        let middle = (board::STAGE_WIDTH / 2.0, 260.0);
+        // 真ん中を動かさずに広げる
+        canvas.push_scale(0.0, 0.0, self.stage_scale());
+        canvas.push_scale(middle.0, middle.1, scale / self.stage_scale());
+        if !self.is_grand() {
+            self.paint_stage(canvas, now);
+        }
+        canvas.pop_scale();
+        canvas.pop_scale();
+        canvas.translate(-x - from.0 * left_over, -y - from.1 * left_over);
+        if self.is_grand() {
+            canvas.translate(from.0 * left_over, from.1 * left_over);
+            self.paint_grand(canvas, show, layout, now);
+            canvas.translate(-from.0 * left_over, -from.1 * left_over);
+        }
+        canvas.set_opacity(1.0);
+        if layout != show::Layout::Open {
+            let mut lettering = show::lettering::Lettering {
+                inner: canvas,
+                faces: std::rc::Rc::clone(&show.faces),
+            };
+            self.paint_side(&mut lettering, now);
+        }
+    }
+
+    /// 打つ文だけを見せるページか(候補のウィンドウや絵を出さない)．文を大きく見せる
+    pub(super) fn is_grand(&self) -> bool {
+        self.layout_kind().is_some()
+            && self.frames.iter().all(|frame| {
+                matches!(
+                    frame.panel_kind(),
+                    None | Some("note" | "reading" | "prediction")
+                )
+            })
+            && self
+                .frames
+                .iter()
+                .any(|frame| !frame.marked.is_empty() || !frame.committed.is_empty())
+    }
+
+    /// 打つ文を，窓いっぱいの大きい字で見せる．訂正や予測の知らせは，字の下に添える
+    fn paint_grand(&self, canvas: &mut dyn Canvas, show: &Theatre, layout: show::Layout, now: f64) {
+        let Some(frame) = self.frames.get(self.frame) else {
+            return;
+        };
+        let (left, room, largest) = match layout {
+            show::Layout::Open => (50.0, 790.0, 120.0),
+            show::Layout::Left => (500.0, 352.0, 72.0),
+            show::Layout::Right => (40.0, 352.0, 72.0),
+        };
+        let whole = |frame: &Frame| -> String {
+            let segments: String = frame
+                .segments()
+                .iter()
+                .map(|segment| segment.text.as_str())
+                .collect();
+            format!("{}{segments}{}", frame.committed, frame.after)
+        };
+        // 途中で字の大きさが変わらないよう，いちばん長い文が収まる大きさにそろえる
+        let face = &show.faces.heavy;
+        let unit = Text {
+            face,
+            size: 1.0,
+            spacing: -0.04,
+        };
+        let longest = self
+            .frames
+            .iter()
+            .map(|frame| unit.width(&whole(frame)))
+            .fold(0.1, f32::max);
+        let size = (room / longest).min(largest);
+        let text = Text {
+            face,
+            size,
+            spacing: -0.04,
+        };
+        let middle = 282.0;
+        let rule = middle + size * 0.62;
+        let advance = |part: &str| {
+            if part.is_empty() {
+                0.0
+            } else {
+                text.width(part) - 0.04 * size
+            }
+        };
+        let mut x = left;
+        let commit = 1.0 - self.commit_progress(now);
+        text.paint(canvas, &frame.committed, x, middle, WHITE);
+        let committed = advance(&frame.committed);
+        if commit > 0.0 {
+            canvas.fill_round(
+                Rect::new(x, rule, committed, 5.0),
+                2.5,
+                WHITE.with_alpha(commit),
+            );
+        }
+        x += committed;
+        let mut caret = x;
+        let segments = frame.segments();
+        for (index, segment) in segments.iter().enumerate() {
+            let width = advance(&segment.text);
+            let shown = if matches!(segment.style, player::Style::Reading) {
+                1.0
+            } else {
+                self.text_progress(now)
+            };
+            text.paint(
+                canvas,
+                &segment.text,
+                x,
+                middle + (1.0 - shown) * size * 0.16,
+                WHITE.with_alpha(shown),
+            );
+            let thick = if matches!(segment.style, player::Style::Focused) {
+                5.0
+            } else {
+                2.0
+            };
+            canvas.fill_round(
+                Rect::new(x + 2.0, rule, (width - 6.0).max(1.0), thick),
+                thick / 2.0,
+                WHITE,
+            );
+            x += width;
+            if index + 1 == segments.len() {
+                let kept = segment.text.chars().count().saturating_sub(frame.cursor);
+                let behind: String = segment.text.chars().skip(kept).collect();
+                caret = x - advance(&behind);
+            }
+        }
+        if segments.is_empty() {
+            caret = x;
+        }
+        text.paint(canvas, &frame.after, x, middle, WHITE);
+        if segments
+            .iter()
+            .all(|segment| !matches!(segment.style, player::Style::Focused))
+        {
+            canvas.fill_round(
+                Rect::new(caret + 1.0, middle - size * 0.52, 4.0, size * 1.04),
+                2.0,
+                CARET,
+            );
+        }
+        self.paint_grand_keys(canvas, show, frame, left);
+        let above = frame.panel_kind() == Some("reading");
+        self.paint_grand_window(
+            canvas,
+            left,
+            if above {
+                middle - size * 0.72 - 58.0
+            } else {
+                rule + 26.0
+            },
+            now,
+        );
+    }
+
+    fn paint_grand_keys(&self, canvas: &mut dyn Canvas, show: &Theatre, frame: &Frame, left: f32) {
+        let label = Text {
+            face: &show.faces.bold,
+            size: 15.0,
+            spacing: 0.0,
+        };
+        let switch = self.switch();
+        let mut x = left;
+        for key in &frame.keys {
+            let name = self.guide.key_label(key, &switch);
+            // 矢印などの，書体に無い字を含む名前は，OS の書体で描く
+            let plain = name
+                .chars()
+                .all(|character| show.faces.bold.glyph(character).is_some());
+            let wide = if plain {
+                label.width(name)
+            } else {
+                canvas.width(name, TextStyle::Section)
+            };
+            let rect = Rect::new(x, 128.0, wide + 26.0, 34.0);
+            let (fill, ink) = if frame.down {
+                (WHITE, INK)
+            } else {
+                (WHITE.with_alpha(0.2), WHITE)
+            };
+            canvas.fill_round(rect, 17.0, fill);
+            if plain {
+                label.centered(canvas, name, rect.x + rect.width / 2.0, 145.0, ink);
+            } else {
+                canvas.text(rect, name, TextStyle::Section, ink, TextLayout::CENTER);
+            }
+            x = rect.max_x() + 6.0;
+        }
+    }
+
     fn paint_controls(&self, canvas: &mut dyn Canvas, show: &Theatre, scene: Scene) {
         let now = self.now();
         let done = scene == Scene::Done;
-        let bold = |size: f32| Text { face: &show.faces.bold, size, spacing: 0.0 };
+        let carded = matches!(
+            scene,
+            Scene::Done
+                | Scene::Tour {
+                    layout: show::Layout::Left | show::Layout::Right,
+                    ..
+                }
+        );
+        let bold = |size: f32| Text {
+            face: &show.faces.bold,
+            size,
+            spacing: 0.0,
+        };
         for (index, rect) in self.scene_dots() {
-            canvas.fill_round(rect, 3.5, if index == self.page { WHITE } else { WHITE.with_alpha(0.42) });
+            canvas.fill_round(
+                rect,
+                3.5,
+                if index == self.page {
+                    WHITE
+                } else {
+                    WHITE.with_alpha(0.42)
+                },
+            );
         }
+        self.paint_menu(canvas, now);
         let choices = self.scene_choices();
         let chosen = self.scene_chosen();
         for (target, rect) in self.scene_places(&show.faces) {
@@ -340,58 +913,122 @@ impl Wizard {
             let mut ring = WHITE;
             match target {
                 Target::Next | Target::Finish if done || target == Target::Next => {
-                    let (fill, ink) = if done { (INK, WHITE) } else { (WHITE, INK) };
-                    if done {
+                    let (fill, ink) = if carded { (INK, WHITE) } else { (WHITE, INK) };
+                    if carded {
                         ring = INK;
                     }
-                    let fill = if state.enabled { fill.mix(if done { WHITE } else { INK }, state.hover * 0.08 + if state.pressed { 0.1 } else { 0.0 }) } else { fill.with_alpha(0.4) };
+                    let fill = if state.enabled {
+                        fill.mix(
+                            if carded { WHITE } else { INK },
+                            state.hover * 0.08 + if state.pressed { 0.1 } else { 0.0 },
+                        )
+                    } else {
+                        fill.with_alpha(0.4)
+                    };
                     canvas.fill_round(rect, rect.height / 2.0, fill);
-                    bold(15.0).centered(canvas, if done { &self.guide.ui.start } else { &self.guide.ui.next }, center, middle, ink);
+                    bold(15.0).centered(canvas, self.forward_label(done), center, middle, ink);
                 }
                 Target::Back => {
-                    let ink = if done { INK } else { WHITE };
+                    let ink = if carded { INK } else { WHITE };
                     ring = ink;
                     canvas.fill_round(rect, rect.height / 2.0, ink.with_alpha(state.hover * 0.1));
                     bold(15.0).centered(canvas, &self.guide.ui.back, center, middle, ink);
                 }
                 Target::Finish => {
                     let ink = WHITE.with_alpha(0.45 + state.hover * 0.5);
-                    canvas.fill_round(rect, rect.height / 2.0, WHITE.with_alpha(state.hover * 0.12));
+                    canvas.fill_round(
+                        rect,
+                        rect.height / 2.0,
+                        WHITE.with_alpha(state.hover * 0.12),
+                    );
                     for (dx, dy) in [(6.0, 6.0), (6.0, -6.0)] {
-                        canvas.stroke_line(&[(center - dx, middle - dy), (center + dx, middle + dy)], 1.8, ink);
+                        canvas.stroke_line(
+                            &[(center - dx, middle - dy), (center + dx, middle + dy)],
+                            1.8,
+                            ink,
+                        );
                     }
                 }
                 Target::AddInput => {
                     ring = INK;
-                    canvas.fill_round(rect, rect.height / 2.0, INK.with_alpha(0.08 + state.hover * 0.06));
+                    canvas.fill_round(
+                        rect,
+                        rect.height / 2.0,
+                        INK.with_alpha(0.08 + state.hover * 0.06),
+                    );
                     bold(14.0).centered(canvas, &self.guide.ui.add_input, center, middle, INK);
+                }
+                Target::Choice(..) | Target::Switch(_) | Target::Edit(_) | Target::EditPlace
+                    if carded =>
+                {
+                    continue
+                }
+                Target::Edit(_) | Target::EditPlace => {
+                    canvas.fill_round(rect, rect.height / 2.0, CHIP.mix(WHITE, state.hover * 0.2));
+                    bold(15.0).centered(canvas, &self.guide.ui.edit, center, middle, WHITE);
                 }
                 Target::Choice(_, index) => {
                     let on = chosen == Some(index);
-                    let fill = if on { WHITE } else { WHITE.with_alpha(0.17 + state.hover * 0.12) };
+                    let fill = if on {
+                        WHITE
+                    } else {
+                        CHIP.mix(WHITE, state.hover * 0.2)
+                    };
                     canvas.fill_round(rect, rect.height / 2.0, fill);
-                    let size = if matches!(scene, Scene::Switch | Scene::Style) { 14.0 } else { 15.0 };
+                    let size = if matches!(scene, Scene::Switch | Scene::Style) {
+                        14.0
+                    } else {
+                        15.0
+                    };
                     if let Some(label) = choices.get(index) {
-                        bold(size).centered(canvas, label, center, middle, if on { INK } else { WHITE });
+                        bold(size).centered(
+                            canvas,
+                            label,
+                            center,
+                            middle,
+                            if on { INK } else { WHITE },
+                        );
                     }
                 }
                 _ => {}
             }
-            if state.focus_visible && !matches!(target, Target::Dot(_)) {
-                let out = Rect::new(rect.x - 4.0, rect.y - 4.0, rect.width + 8.0, rect.height + 8.0);
-                let corner = if matches!(target, Target::Theme(..)) { 18.0 } else { out.height / 2.0 };
+            if state.focus_visible
+                && !matches!(target, Target::Dot(_))
+                && !(carded && side::scrolls(target))
+            {
+                let out = Rect::new(
+                    rect.x - 4.0,
+                    rect.y - 4.0,
+                    rect.width + 8.0,
+                    rect.height + 8.0,
+                );
+                let corner = if matches!(target, Target::Theme(..)) {
+                    18.0
+                } else {
+                    out.height / 2.0
+                };
                 canvas.stroke_round(out, corner, 2.0, ring);
             }
         }
         if self.failed {
-            bold(13.0).paint(canvas, &self.guide.ui.save_failed, LEFT, 580.0, if done { NOTICE_INK } else { WHITE });
+            bold(13.0).paint(
+                canvas,
+                &self.guide.ui.save_failed,
+                LEFT,
+                580.0,
+                if done { NOTICE_INK } else { WHITE },
+            );
         }
     }
 
     /// 入力モードの切り替え: 左右に大きい A とあ．白い面が，今のモードの側へ移る
     fn paint_halves(&self, canvas: &mut dyn Canvas, show: &Theatre) {
         let names = self.switch_names();
-        let glyphs = Text { face: &show.faces.heavy, size: 250.0, spacing: 0.0 };
+        let glyphs = Text {
+            face: &show.faces.heavy,
+            size: 250.0,
+            spacing: 0.0,
+        };
         let t = ((show.now() - show.flipped) / 700.0).clamp(0.0, 1.0) as f32;
         let turned = Easing::new(0.16, 1.5, 0.35, 1.0).apply(t);
         for (index, (glyph, name)) in [("A", names.0), ("あ", names.1)].into_iter().enumerate() {
@@ -401,39 +1038,88 @@ impl Wizard {
             let scale = 0.74 + 0.26 * share;
             let ink = WHITE.with_alpha(0.62).mix(INK, share.clamp(0.0, 1.0));
             // 縦の軸で回って起き上がる
-            let wide = if on { ((1.0 - turned.min(1.0)) * 70.0f32.to_radians()).cos() } else { 1.0 };
+            let wide = if on {
+                ((1.0 - turned.min(1.0)) * 70.0f32.to_radians()).cos()
+            } else {
+                1.0
+            };
             if let Some(shape) = glyphs.face.glyph(glyph.chars().next().unwrap_or('A')) {
                 let size = glyphs.size * scale;
-                let place = Affine::stretched(center - shape.advance / 2.0 * size * wide, 253.75 + glyphs.face.middle() * size, size * wide, size);
+                let place = Affine::stretched(
+                    center - shape.advance / 2.0 * size * wide,
+                    253.75 + glyphs.face.middle() * size,
+                    size * wide,
+                    size,
+                );
                 canvas.fill_outline(&shape.outline, place, ink);
             }
-            Text { face: &show.faces.bold, size: 16.0, spacing: 0.0 }.paint(canvas, name, 36.0 + index as f32 * 444.0, 438.0, ink);
+            Text {
+                face: &show.faces.bold,
+                size: 16.0,
+                spacing: 0.0,
+            }
+            .paint(canvas, name, 36.0 + index as f32 * 444.0, 438.0, ink);
         }
     }
 
     /// 入力方式: キーが中央から起き上がり，打つキーが光って，右上に文字が出る
     fn paint_keyboard_scene(&self, canvas: &mut dyn Canvas, show: &Theatre, elapsed: f32) {
-        let typed = Text { face: &show.faces.heavy, size: 92.0, spacing: -0.05 };
-        typed.paint(canvas, show.typed, 854.0 - typed.width(show.typed), 138.6, WHITE);
+        let typed = Text {
+            face: &show.faces.heavy,
+            size: 92.0,
+            spacing: -0.05,
+        };
+        typed.paint(
+            canvas,
+            show.typed,
+            854.0 - typed.width(show.typed),
+            138.6,
+            WHITE,
+        );
         let changed = ((show.now() - show.flipped) as f32).min(elapsed);
-        let legend = Text { face: &show.faces.bold, size: 25.0, spacing: 0.0 };
+        let legend = Text {
+            face: &show.faces.bold,
+            size: 25.0,
+            spacing: 0.0,
+        };
         for (row, keys) in LEGENDS[self.facts().style.min(4)].iter().enumerate() {
             for (column, key) in keys.chars().enumerate() {
                 let index = row * 10 + column;
                 let far = (column as f32 - 4.5).hypot((row as f32 - 1.0) * 1.6);
-                let t = ((changed - 140.0 - far * 62.0 - scatter(index, 11) * 70.0) / 620.0).clamp(0.0, 1.0);
+                let t = ((changed - 140.0 - far * 62.0 - scatter(index, 11) * 70.0) / 620.0)
+                    .clamp(0.0, 1.0);
                 let angle = (1.0 - FLIP.apply(t)) * -100.0f32.to_radians();
                 let tall = angle.cos().max(0.0);
                 if t <= 0.0 || tall <= 0.01 {
                     continue;
                 }
                 let lit = show.lit == Some(index);
-                let (x, y) = (50.0 + column as f32 * 76.0 + row as f32 * 20.0, 236.0 + row as f32 * 76.0 + 34.0);
-                canvas.fill_round(Rect::new(x, y - 34.0 * tall, 68.0, 68.0 * tall), 15.0 * tall.min(1.0), if lit { WHITE } else { WHITE.with_alpha(0.17 * t.min(1.0)) });
+                let (x, y) = (
+                    50.0 + column as f32 * 76.0 + row as f32 * 20.0,
+                    236.0 + row as f32 * 76.0 + 34.0,
+                );
+                canvas.fill_round(
+                    Rect::new(x, y - 34.0 * tall, 68.0, 68.0 * tall),
+                    15.0 * tall.min(1.0),
+                    if lit {
+                        WHITE
+                    } else {
+                        WHITE.with_alpha(0.17 * t.min(1.0))
+                    },
+                );
                 if let Some(glyph) = legend.face.glyph(key) {
                     let size = legend.size;
-                    let place = Affine::stretched(x + 34.0 - glyph.advance / 2.0 * size, y + legend.face.middle() * size * tall, size, size * tall);
-                    canvas.fill_outline(&glyph.outline, place, if lit { INK } else { WHITE.with_alpha(t) });
+                    let place = Affine::stretched(
+                        x + 34.0 - glyph.advance / 2.0 * size,
+                        y + legend.face.middle() * size * tall,
+                        size,
+                        size * tall,
+                    );
+                    canvas.fill_outline(
+                        &glyph.outline,
+                        place,
+                        if lit { INK } else { WHITE.with_alpha(t) },
+                    );
                 }
             }
         }
@@ -447,24 +1133,60 @@ impl Wizard {
         let look = look(facts.theme);
         let (width, height) = (show.tree.width.value, show.tree.height.value);
         let whole = facts.view == 2;
-        let word = if facts.view > 0 { ROWS[facts.view.min(2) - 1][show.list.row] } else { show.tree.word };
-        let parts: Vec<&str> = if whole { vec![word] } else { vec!["写真を", word] };
-        let style = TextStyle::Window { size: 360, weight: 500, serif: look.serif };
+        let word = if facts.view > 0 {
+            ROWS[facts.view.min(2) - 1][show.list.row]
+        } else {
+            show.tree.word
+        };
+        let parts: Vec<&str> = if whole {
+            vec![word]
+        } else {
+            vec!["写真を", word]
+        };
+        let style = TextStyle::Window {
+            size: 360,
+            weight: 500,
+            serif: look.serif,
+        };
         let ink = WHITE.with_alpha(show.tree.text_shown);
         let mut left = X;
         for (index, text) in parts.iter().enumerate() {
             let wide = canvas.width(text, style);
             let on = whole || index == usize::from(facts.view > 0 || show.tree.on_second());
-            canvas.text(Rect::new(left, 82.0, WINDOW.width, 60.0), text, style, ink, TextLayout::LINE);
-            canvas.fill_rect(Rect::new(left + 2.0, 136.0, wide - 4.0, if on { 4.0 } else { 1.5 }), ink);
+            canvas.text(
+                Rect::new(left, 82.0, WINDOW.width, 60.0),
+                text,
+                style,
+                ink,
+                TextLayout::LINE,
+            );
+            canvas.fill_rect(
+                Rect::new(left + 2.0, 136.0, wide - 4.0, if on { 4.0 } else { 1.5 }),
+                ink,
+            );
             left += wide;
         }
-        let mut pen = Pen { canvas, x: X, y: 152.0, scale: SCALE };
+        let mut pen = Pen {
+            canvas,
+            x: X,
+            y: 152.0,
+            scale: SCALE,
+        };
         pen.window(width, height, &look);
         // 伸びている途中の字が，ウィンドウからはみ出さないようにする
-        pen.canvas.push_clip(Rect::new(X + 1.0, 153.0, width * SCALE - 2.0, height * SCALE - 2.0));
+        pen.canvas.push_clip(Rect::new(
+            X + 1.0,
+            153.0,
+            width * SCALE - 2.0,
+            height * SCALE - 2.0,
+        ));
         if facts.view > 0 {
-            show.list.paint(&mut pen, &look, &ROWS[facts.view.min(2) - 1], &self.guide.panel.variants);
+            show.list.paint(
+                &mut pen,
+                &look,
+                &ROWS[facts.view.min(2) - 1],
+                &self.guide.panel.variants,
+            );
         } else {
             show.tree.paint(&mut pen, &look);
         }
@@ -484,57 +1206,138 @@ impl Wizard {
                 continue;
             }
             let t = ((elapsed - 60.0 - index as f32 * 45.0) / 900.0).clamp(0.0, 1.0);
-            let rise = (1.0 - Easing::new(0.16, 1.15, 0.3, 1.0).apply(t)) * 420.0 - self.hover_value(target, self.now()) * 8.0;
+            let rise = (1.0 - Easing::new(0.16, 1.15, 0.3, 1.0).apply(t)) * 420.0
+                - self.hover_value(target, self.now()) * 8.0;
             // 帯は，前に開いていた所から寄ってくる
             let slide = (1.0 - opened) * if index > chosen { 24.0 } else { -24.0 };
             let place = Rect::new(rect.x + slide, rect.y + rise, rect.width, rect.height);
             paint_slat(canvas, place, &THEMES[index]);
             let last = THEMES[index][3];
-            let ink = if last[0] * 0.3 + last[1] * 0.59 + last[2] * 0.11 > 0.62 { INK } else { WHITE };
-            let label = names.and_then(|setting| setting.options.get(index)).map_or("", |option| option.label.text());
-            paint_vertical(canvas, &show.faces.bold, label, place.x + place.width / 2.0, place.max_y() - 16.0, 15.0, ink);
+            let ink = if last[0] * 0.3 + last[1] * 0.59 + last[2] * 0.11 > 0.62 {
+                INK
+            } else {
+                WHITE
+            };
+            let label = names
+                .and_then(|setting| setting.options.get(index))
+                .map_or("", |option| option.label.text());
+            paint_vertical(
+                canvas,
+                &show.faces.bold,
+                label,
+                place.x + place.width / 2.0,
+                place.max_y() - 16.0,
+                15.0,
+                ink,
+            );
         }
-        let mut pen = Pen { canvas, x: show.slot + 12.0, y: 118.0, scale: 1.08 };
+        let mut pen = Pen {
+            canvas,
+            x: show.slot + 12.0,
+            y: 118.0,
+            scale: 1.08,
+        };
         let look = look(chosen);
         let (width, height) = (show.tree.width.value, show.tree.height.value);
         pen.window(width, height, &look);
-        pen.canvas.push_clip(Rect::new(show.slot + 13.0, 119.0, width * 1.08 - 2.0, height * 1.08 - 2.0));
+        pen.canvas.push_clip(Rect::new(
+            show.slot + 13.0,
+            119.0,
+            width * 1.08 - 2.0,
+            height * 1.08 - 2.0,
+        ));
         show.tree.paint(&mut pen, &look);
         canvas.pop_clip();
-        let name = names.and_then(|setting| setting.options.get(chosen)).map_or("", |option| option.label.text());
+        let name = names
+            .and_then(|setting| setting.options.get(chosen))
+            .map_or("", |option| option.label.text());
         let since = ((show.now() - show.flipped) as f32).min(elapsed);
-        Text { face: &show.faces.heavy, size: 34.0, spacing: -0.03 }.gather(canvas, name, show.slot + 14.0, 444.4, WHITE, since);
+        Text {
+            face: &show.faces.heavy,
+            size: 34.0,
+            spacing: -0.03,
+        }
+        .gather(canvas, name, show.slot + 14.0, 444.4, WHITE, since);
     }
 
     /// 更新を自動で確認: 大きな版の数字が回って，新しい版になる
     fn paint_version(&self, canvas: &mut dyn Canvas, show: &Theatre, elapsed: f32) {
         const TOP: f32 = 150.0;
         const HEIGHT: f32 = 262.0;
-        let face = Text { face: &show.faces.heavy, size: DIGIT, spacing: 0.0 };
+        let face = Text {
+            face: &show.faces.heavy,
+            size: DIGIT,
+            spacing: 0.0,
+        };
         let shown = (elapsed / 400.0).min(1.0) * if self.facts().updates { 1.0 } else { 0.38 };
         let since = show.renewed.map(|at| (show.now() - at).min(1.0e7) as f32);
         let mut x = 36.0;
+        // 選ぶ前に知らせること(接続する先と回数)
+        if let Some(notice) = &self.current_page().notice {
+            Text {
+                face: &show.faces.bold,
+                size: 14.0,
+                spacing: 0.0,
+            }
+            .paint(
+                canvas,
+                notice,
+                46.0,
+                470.0,
+                WHITE.with_alpha(0.9 * (elapsed / 400.0).min(1.0)),
+            );
+        }
         for (index, (before, after, turns)) in VERSION.into_iter().enumerate() {
             let gone = after.is_empty();
             // 無くなる桁は，回りながら幅が縮む
-            let shrink = since.filter(|_| gone).map_or(0.0, |since| Easing::new(0.2, 1.0, 0.3, 1.0).apply((since - 500.0) / 800.0));
-            let width = if turns == 0 { 62.0 } else { 166.0 * (1.0 - shrink) };
-            let alpha = shown * (1.0 - since.filter(|_| gone).map_or(0.0, |since| ((since - 400.0) / 500.0).clamp(0.0, 1.0)));
+            let shrink = since.filter(|_| gone).map_or(0.0, |since| {
+                Easing::new(0.2, 1.0, 0.3, 1.0).apply((since - 500.0) / 800.0)
+            });
+            let width = if turns == 0 {
+                62.0
+            } else {
+                166.0 * (1.0 - shrink)
+            };
+            let alpha = shown
+                * (1.0
+                    - since
+                        .filter(|_| gone)
+                        .map_or(0.0, |since| ((since - 400.0) / 500.0).clamp(0.0, 1.0)));
             if width > 1.0 && alpha > 0.0 {
                 canvas.push_clip(Rect::new(x - 8.0, TOP, width + 16.0, HEIGHT));
                 if turns == 0 {
-                    face.centered(canvas, before, x + width / 2.0, TOP + HEIGHT / 2.0, WHITE.with_alpha(alpha));
+                    face.centered(
+                        canvas,
+                        before,
+                        x + width / 2.0,
+                        TOP + HEIGHT / 2.0,
+                        WHITE.with_alpha(alpha),
+                    );
                 } else {
                     let from = before.parse::<f32>().unwrap_or(0.0);
                     let to = after.parse::<f32>().unwrap_or(0.0) + (turns * 10) as f32;
-                    let at = since.map_or(from, |since| from + (to - from) * ROLL.apply((since - index as f32 * 50.0) / (1250.0 + index as f32 * 90.0)));
+                    let at = since.map_or(from, |since| {
+                        from + (to - from)
+                            * ROLL.apply(
+                                (since - index as f32 * 50.0) / (1250.0 + index as f32 * 90.0),
+                            )
+                    });
                     let base = at.floor();
                     for step in 0..=1 {
                         let digit = (base as i32 + step).rem_euclid(10);
                         let y = TOP + HEIGHT / 2.0 + (base + step as f32 - at) * HEIGHT;
                         // 上と下の端で薄くする
-                        let edge = 1.0 - ((y - TOP - HEIGHT / 2.0).abs() / (HEIGHT * 0.9)).min(1.0).powi(2);
-                        face.centered(canvas, DIGITS[digit as usize], x + width / 2.0, y, WHITE.with_alpha(alpha * edge));
+                        let edge = 1.0
+                            - ((y - TOP - HEIGHT / 2.0).abs() / (HEIGHT * 0.9))
+                                .min(1.0)
+                                .powi(2);
+                        face.centered(
+                            canvas,
+                            DIGITS[digit as usize],
+                            x + width / 2.0,
+                            y,
+                            WHITE.with_alpha(alpha * edge),
+                        );
                     }
                 }
                 canvas.pop_clip();
@@ -545,17 +1348,43 @@ impl Wizard {
 
     /// 基本の設定の完了: 選んだ値を白い面に並べる
     fn paint_summary(&self, canvas: &mut dyn Canvas, show: &Theatre, elapsed: f32) {
-        let names = Text { face: &show.faces.bold, size: 14.0, spacing: 0.0 };
-        let chosen = Text { face: &show.faces.bold, size: 17.0, spacing: 0.0 };
+        let names = Text {
+            face: &show.faces.bold,
+            size: 14.0,
+            spacing: 0.0,
+        };
+        let chosen = Text {
+            face: &show.faces.bold,
+            size: 17.0,
+            spacing: 0.0,
+        };
         for (index, overview) in self.guide.overview.iter().enumerate() {
             let t = ((elapsed - 200.0 - index as f32 * 65.0) / 850.0).clamp(0.0, 1.0);
             let left_over = 1.0 - Easing::new(0.16, 1.12, 0.3, 1.0).apply(t);
             let alpha = (t * 2.0).min(1.0);
-            let (dx, y) = (34.0 * left_over, 152.7 + index as f32 * 48.4 + 22.0 * left_over);
-            names.paint(canvas, &overview.label, 438.0 + dx, y, QUIET_INK.with_alpha(alpha));
+            let (dx, y) = (
+                34.0 * left_over,
+                152.7 + index as f32 * 48.4 + 22.0 * left_over,
+            );
+            names.paint(
+                canvas,
+                &overview.label,
+                438.0 + dx,
+                y,
+                QUIET_INK.with_alpha(alpha),
+            );
             let value = self.summary_value(&overview.page);
-            chosen.paint(canvas, &value, 838.0 - chosen.width(&value) + dx, y, INK.with_alpha(alpha));
-            canvas.fill_rect(Rect::new(436.0 + dx, y + 23.2, 404.0, 1.0), RULE.with_alpha(alpha));
+            chosen.paint(
+                canvas,
+                &value,
+                838.0 - chosen.width(&value) + dx,
+                y,
+                INK.with_alpha(alpha),
+            );
+            canvas.fill_rect(
+                Rect::new(436.0 + dx, y + 23.2, 404.0, 1.0),
+                RULE.with_alpha(alpha),
+            );
         }
         let note = match self.input_state {
             InputState::NeedsLogin => Some(&self.guide.ui.input_needs_login),
@@ -563,8 +1392,16 @@ impl Wizard {
             _ => None,
         };
         if let Some(note) = note {
-            let small = Text { face: &show.faces.bold, size: 12.0, spacing: 0.0 };
-            for (index, line) in crate::onboarding::lines::lines(note, 400.0, &|line| small.width(line)).iter().enumerate() {
+            let small = Text {
+                face: &show.faces.bold,
+                size: 12.0,
+                spacing: 0.0,
+            };
+            for (index, line) in
+                crate::onboarding::lines::lines(note, 400.0, &|line| small.width(line))
+                    .iter()
+                    .enumerate()
+            {
                 small.paint(canvas, line, 438.0, 452.0 + index as f32 * 18.0, QUIET_INK);
             }
         }
@@ -582,9 +1419,15 @@ impl Wizard {
         let on = |on: bool| if on { "オン" } else { "オフ" }.to_string();
         match self.value(name) {
             Some(Value::Bool(value)) => on(value),
-            Some(Value::String(value)) => self.guide.settings.get(name)
+            Some(Value::String(value)) => self
+                .guide
+                .settings
+                .get(name)
                 .and_then(|setting| setting.options.iter().find(|option| option.value == value))
-                .map(|option| self.short_label(name, &option.value, option.label.text()).to_string())
+                .map(|option| {
+                    self.short_label(name, &option.value, option.label.text())
+                        .to_string()
+                })
                 .unwrap_or_default(),
             _ => String::new(),
         }
@@ -592,20 +1435,56 @@ impl Wizard {
 
     /// 更新のページの，届く通知(画面の端から出る)
     pub(super) fn paint_notice(&self, canvas: &mut dyn Canvas, show: &Theatre, area: Rect) {
-        let Some(at) = show.notified.filter(|_| show.scene == Scene::Updates && show.left.is_none()) else {
+        let Some(at) = show
+            .notified
+            .filter(|_| show.scene == Scene::Updates && show.left.is_none())
+        else {
             return;
         };
-        let slide = (1.0 - Easing::new(0.16, 1.2, 0.3, 1.0).apply(((show.now() - at) / 800.0) as f32)) * 380.0;
+        let slide = (1.0
+            - Easing::new(0.16, 1.2, 0.3, 1.0).apply(((show.now() - at) / 800.0) as f32))
+            * 380.0;
         // Windows では右下，ほかでは右上に出る
-        let y = if cfg!(windows) { area.max_y() - 92.0 } else { area.y + 16.0 };
+        let y = if cfg!(windows) {
+            area.max_y() - 92.0
+        } else {
+            area.y + 16.0
+        };
         let rect = Rect::new(area.max_x() - 352.0 + slide, y, 336.0, 76.0);
         show::soft_shadow(canvas, rect, 18.0, 25.0, 14.0, 0.4);
         canvas.fill_round(rect, 18.0, WHITE);
         let icon = Rect::new(rect.x + 18.0, rect.y + 16.0, 44.0, 44.0);
         paint_slat(canvas, icon, &THEMES[self.facts().theme]);
-        Text { face: &show.faces.heavy, size: 24.0, spacing: 0.0 }.centered(canvas, "あ", icon.x + 22.0, icon.y + 23.0, WHITE);
-        Text { face: &show.faces.bold, size: 13.5, spacing: -0.02 }.paint(canvas, "新しいバージョンがあります", rect.x + 76.0, rect.y + 28.0, INK);
-        Text { face: &show.faces.bold, size: 12.5, spacing: 0.0 }.paint(canvas, "Hajime IME v0.5.0", rect.x + 76.0, rect.y + 50.0, QUIET_INK);
+        Text {
+            face: &show.faces.heavy,
+            size: 24.0,
+            spacing: 0.0,
+        }
+        .centered(canvas, "あ", icon.x + 22.0, icon.y + 23.0, WHITE);
+        Text {
+            face: &show.faces.bold,
+            size: 13.5,
+            spacing: -0.02,
+        }
+        .paint(
+            canvas,
+            "新しいバージョンがあります",
+            rect.x + 76.0,
+            rect.y + 28.0,
+            INK,
+        );
+        Text {
+            face: &show.faces.bold,
+            size: 12.5,
+            spacing: 0.0,
+        }
+        .paint(
+            canvas,
+            "Hajime IME v0.5.0",
+            rect.x + 76.0,
+            rect.y + 50.0,
+            QUIET_INK,
+        );
     }
 }
 
@@ -619,9 +1498,20 @@ fn paint_slat(canvas: &mut dyn Canvas, rect: Rect, colors: &field::Palette) {
         let at = row as f32 / 31.0 * 3.0;
         let index = (at as usize).min(2);
         let t = at - index as f32;
-        picture.set(0, row, std::array::from_fn(|part| colors[index][part] + (colors[index + 1][part] - colors[index][part]) * t), 1.0);
+        picture.set(
+            0,
+            row,
+            std::array::from_fn(|part| {
+                colors[index][part] + (colors[index + 1][part] - colors[index][part]) * t
+            }),
+            1.0,
+        );
     }
-    canvas.fill_picture(&picture, rect, Some(&round_outline(rect, 14.0f32.min(rect.width / 3.6))));
+    canvas.fill_picture(
+        &picture,
+        rect,
+        Some(&round_outline(rect, 14.0f32.min(rect.width / 3.6))),
+    );
 }
 
 fn round_outline(rect: Rect, corner: f32) -> Vec<(f32, f32)> {
@@ -631,16 +1521,27 @@ fn round_outline(rect: Rect, corner: f32) -> Vec<(f32, f32)> {
         (rect.x + corner, rect.max_y() - corner, 90.0),
         (rect.x + corner, rect.y + corner, 180.0),
     ];
-    centers.iter().flat_map(|(x, y, start)| {
-        (0..=8).map(move |step| {
-            let angle = (start + 90.0 * step as f32 / 8.0).to_radians();
-            (x + corner * angle.cos(), y + corner * angle.sin())
+    centers
+        .iter()
+        .flat_map(|(x, y, start)| {
+            (0..=8).map(move |step| {
+                let angle = (start + 90.0 * step as f32 / 8.0).to_radians();
+                (x + corner * angle.cos(), y + corner * angle.sin())
+            })
         })
-    }).collect()
+        .collect()
 }
 
 /// 縦書き(下の端をそろえる)．のばす棒は縦にする
-fn paint_vertical(canvas: &mut dyn Canvas, face: &Face, text: &str, center: f32, bottom: f32, size: f32, ink: Color) {
+fn paint_vertical(
+    canvas: &mut dyn Canvas,
+    face: &Face,
+    text: &str,
+    center: f32,
+    bottom: f32,
+    size: f32,
+    ink: Color,
+) {
     let pitch = size * 1.06;
     let count = text.chars().count() as f32;
     for (index, character) in text.chars().enumerate() {
@@ -649,9 +1550,20 @@ fn paint_vertical(canvas: &mut dyn Canvas, face: &Face, text: &str, center: f32,
         };
         let middle = bottom - (count - index as f32 - 0.5) * pitch;
         let place = if character == 'ー' {
-            Affine { a: 0.0, b: size, c: size, d: 0.0, dx: center + face.middle() * size, dy: middle - glyph.advance / 2.0 * size }
+            Affine {
+                a: 0.0,
+                b: size,
+                c: size,
+                d: 0.0,
+                dx: center + face.middle() * size,
+                dy: middle - glyph.advance / 2.0 * size,
+            }
         } else {
-            Affine::placed(center - glyph.advance / 2.0 * size, middle + face.middle() * size, size)
+            Affine::placed(
+                center - glyph.advance / 2.0 * size,
+                middle + face.middle() * size,
+                size,
+            )
         };
         canvas.fill_outline(&glyph.outline, place, ink);
     }

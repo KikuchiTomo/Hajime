@@ -10,10 +10,10 @@
 mod drawing;
 mod nodes;
 mod placement;
-mod side;
-mod snapshot;
 mod scene;
 mod show;
+mod side;
+mod snapshot;
 mod stage;
 
 use super::ffi::d2d::{Graphics, Surface};
@@ -28,7 +28,7 @@ use super::ffi::os::{
 use super::ffi::uia;
 use super::ffi::{self, Window};
 use super::input_source::{InputSource, InputState};
-use super::paint::{Canvas, Measure, TextStyle};
+use super::paint::{Canvas, TextStyle};
 use super::theme::{Color, Theme};
 use super::window::ForcedTheme;
 use super::Store;
@@ -370,6 +370,35 @@ pub fn open(
     Some(window)
 }
 
+/// 舞台の白い面の上の設定の色．明るい見た目にして，目立たせる色は墨の色にする
+fn stage_theme(dpi: u32) -> Theme {
+    let mut theme = Theme::fixed(false, dpi);
+    let ink = tokens::Rgb {
+        red: 0x17,
+        green: 0x15,
+        blue: 0x1F,
+    };
+    let palette = &mut theme.palette;
+    palette.accent = ink;
+    palette.accent_hover = tokens::Rgb {
+        red: 0x3A,
+        green: 0x36,
+        blue: 0x48,
+    };
+    palette.accent_pressed = tokens::Rgb {
+        red: 0x52,
+        green: 0x4D,
+        blue: 0x62,
+    };
+    palette.text = ink;
+    palette.text_secondary = tokens::Rgb {
+        red: 0x6A,
+        green: 0x65,
+        blue: 0x58,
+    };
+    theme
+}
+
 /// 今日の日付(地方時)
 fn today() -> Today {
     let seconds = std::time::SystemTime::now()
@@ -426,11 +455,14 @@ impl Wizard {
         }
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(1, |elapsed| u64::from(elapsed.subsec_nanos()) + elapsed.as_secs());
+            .map_or(1, |elapsed| {
+                u64::from(elapsed.subsec_nanos()) + elapsed.as_secs()
+            });
         self.show = show::Theatre::new(seed, !self.animations);
         self.faces = self.show.as_ref().map(|show| Rc::clone(&show.faces));
         if self.show.is_some() {
             ffi::fill_screen(self.window);
+            self.theme = stage_theme(self.theme.dpi);
         }
     }
 
@@ -462,7 +494,7 @@ impl Wizard {
 
     /// 今のページを，舞台の上の新しい形で見せるか
     fn uses_scene(&self) -> bool {
-        self.show.is_some() && !matches!(self.scene_id(self.page), show::Scene::Tour(_))
+        self.show.is_some()
     }
 
     /// 窓の左上の，ウィンドウの中での位置
@@ -483,7 +515,8 @@ impl Wizard {
                 return;
             }
             let natural = ffi::dpi(self.window) as f32;
-            let fit = (width as f32 / STAGE_ROOM.0).min(height as f32 / STAGE_ROOM.1) * ffi::BASE_DPI as f32;
+            let fit = (width as f32 / STAGE_ROOM.0).min(height as f32 / STAGE_ROOM.1)
+                * ffi::BASE_DPI as f32;
             let dpi = natural.min(fit).max(ffi::BASE_DPI as f32 / 2.0) as u32;
             if dpi != self.theme.dpi {
                 self.reload_theme(dpi);
@@ -549,6 +582,13 @@ impl Wizard {
             None => Theme::load(dpi),
         };
         self.animations = ffi::animations_enabled();
+        if self.staged() && !self.theme.high_contrast {
+            self.theme = stage_theme(dpi);
+            let calm = !self.animations;
+            if let Some(show) = &mut self.show {
+                show.set_calm(calm);
+            }
+        }
         self.apply_theme();
         ffi::invalidate(self.window);
     }
@@ -914,7 +954,11 @@ impl Wizard {
             return;
         };
         // 入力モードの表示は，Windows ではタスクバーの右の端，GNOME などでは上のバーの右の端にある
-        let target = if cfg!(windows) { (area.max_x() - 190.0, area.max_y() + 10.0) } else { (area.max_x() - 150.0, area.y - 10.0) };
+        let target = if cfg!(windows) {
+            (area.max_x() - 190.0, area.max_y() + 10.0)
+        } else {
+            (area.max_x() - 150.0, area.y - 10.0)
+        };
         show.step(now);
         show.finish(target, now);
         ffi::invalidate(self.window);
@@ -1064,7 +1108,9 @@ impl Wizard {
         let widest = setting
             .options
             .iter()
-            .map(|option| self.graphics.width(option.label.text(), TextStyle::Body))
+            .map(|option| {
+                self.measured(|measure| measure.width(option.label.text(), TextStyle::Body))
+            })
             .fold(0.0, f32::max);
         let width = control
             .width
@@ -1330,7 +1376,11 @@ impl Wizard {
     /// 始まりの場面を見せているあいだなら，飛ばして true
     fn hurry(&mut self) -> bool {
         let now = self.now();
-        let Some(show) = self.show.as_mut().filter(|show| show.phase == show::Phase::Intro) else {
+        let Some(show) = self
+            .show
+            .as_mut()
+            .filter(|show| show.phase == show::Phase::Intro)
+        else {
             return false;
         };
         show.step(now);
@@ -1413,10 +1463,17 @@ impl Wizard {
             return (index >= 0.0).then_some(Target::MenuItem(index as usize));
         }
         if self.uses_scene() {
+            let viewport = self
+                .layout_kind()
+                .filter(|layout| *layout != show::Layout::Open)
+                .map(|_| self.side_layout().viewport);
             return self
                 .targets()
                 .into_iter()
                 .filter(|(target, rect)| self.enabled(*target) && inside(rect, x, y))
+                .filter(|(target, _)| {
+                    !side::scrolls(*target) || viewport.is_none_or(|area| inside(&area, x, y))
+                })
                 .map(|(target, _)| target)
                 .next();
         }
@@ -1580,20 +1637,13 @@ impl Wizard {
     }
 
     /// 舞台と，その上のページを描く
-    fn paint_show(&self, canvas: &mut dyn Canvas, show: &mut show::Theatre, now: f64) {
+    fn paint_show(&self, canvas: &mut dyn Canvas, show: &mut show::Theatre) {
         let area = self.stage_area();
         canvas.translate(-area.x, -area.y);
         show.paint(canvas, area);
         self.paint_notice(canvas, show, area);
         canvas.translate(show::WINDOW.x, show::WINDOW.y);
-        if matches!(show.scene, show::Scene::Tour(_)) {
-            let (alpha, _) = show.content();
-            if show.phase == show::Phase::Open && alpha > 0.0 {
-                self.paint_window(canvas, now);
-            }
-        } else {
-            self.paint_scene(canvas, show);
-        }
+        self.paint_scene(canvas, show);
         canvas.translate(area.x - show::WINDOW.x, area.y - show::WINDOW.y);
     }
 
@@ -1616,13 +1666,21 @@ impl Wizard {
         if let Some(show) = &mut show {
             show.step(now);
         }
-        let clear = if show.is_some() { show::BACKDROP } else { clear };
-        let _ = surface.draw_layers(&self.graphics, size, dpi, clear, &previews, |canvas| match &mut show {
-            Some(show) => self.paint_show(canvas, show, now),
-            None => self.paint_window(canvas, now),
+        let clear = if show.is_some() {
+            show::BACKDROP
+        } else {
+            clear
+        };
+        let _ = surface.draw_layers(&self.graphics, size, dpi, clear, &previews, |canvas| {
+            match &mut show {
+                Some(show) => self.paint_show(canvas, show),
+                None => self.paint_window(canvas, now),
+            }
         });
         self.surface = surface;
-        let closed = show.as_ref().is_some_and(|show| show.phase == show::Phase::Closed);
+        let closed = show
+            .as_ref()
+            .is_some_and(|show| show.phase == show::Phase::Closed);
         self.show = show;
         if closed {
             ffi::post(self.window, WM_CLOSE_NOW, 0, 0);
@@ -1656,7 +1714,11 @@ impl Wizard {
             .then(|| self.frame_length() - (now - self.frame_started))
             .filter(|remaining| *remaining > 0.0);
         // 舞台の予定(打つキー・次の場面)と，光の面のゆっくりした流れ
-        let drift = self.show.as_ref().filter(|show| !show.calm()).map(|show| show.rest().map_or(DRIFT, |rest| rest.min(DRIFT)));
+        let drift = self
+            .show
+            .as_ref()
+            .filter(|show| !show.calm())
+            .map(|show| show.rest().map_or(DRIFT, |rest| rest.min(DRIFT)));
         let wait = [frame, self.scroll.bar_rest(now), drift]
             .into_iter()
             .flatten()
@@ -1814,7 +1876,7 @@ mod tests {
         for id in ["welcome", "switch", "live", "ai"] {
             assert!(needs_settings(page(id)), "{id}");
         }
-        for id in ["ready", "nn", "undo", "segment", "end"] {
+        for id in ["ready", "undo", "segment", "end"] {
             assert!(!needs_settings(page(id)), "{id}");
         }
     }

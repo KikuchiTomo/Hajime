@@ -13,20 +13,18 @@ use tokens::size::settings_windows as size;
 use windows::Win32::Foundation::{D2DERR_RECREATE_TARGET, HWND};
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED,
-    D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN,
-    D2D1_FILL_MODE_WINDING, D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT, D2D_RECT_F, D2D_SIZE_F,
-    D2D_SIZE_U,
+    D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN, D2D1_FILL_MODE_WINDING,
+    D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT, D2D_RECT_F, D2D_SIZE_F, D2D_SIZE_U,
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1CreateFactory, ID2D1Bitmap, ID2D1Factory, ID2D1HwndRenderTarget, ID2D1PathGeometry,
     ID2D1RenderTarget, ID2D1SolidColorBrush, ID2D1StrokeStyle, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-    D2D1_ARC_SEGMENT, D2D1_BITMAP_BRUSH_PROPERTIES, D2D1_BRUSH_PROPERTIES,
-    D2D1_QUADRATIC_BEZIER_SEGMENT,
-    D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
-    D2D1_BITMAP_PROPERTIES, D2D1_CAP_STYLE_ROUND, D2D1_DASH_STYLE_SOLID,
-    D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE,
-    D2D1_EXTEND_MODE_CLAMP, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAMMA_2_2,
-    D2D1_HWND_RENDER_TARGET_PROPERTIES, D2D1_LINE_JOIN_ROUND, D2D1_PRESENT_OPTIONS_NONE,
+    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_BRUSH_PROPERTIES,
+    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BITMAP_PROPERTIES, D2D1_BRUSH_PROPERTIES,
+    D2D1_CAP_STYLE_ROUND, D2D1_DASH_STYLE_SOLID, D2D1_DRAW_TEXT_OPTIONS_CLIP,
+    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, D2D1_EXTEND_MODE_CLAMP,
+    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAMMA_2_2, D2D1_HWND_RENDER_TARGET_PROPERTIES,
+    D2D1_LINE_JOIN_ROUND, D2D1_PRESENT_OPTIONS_NONE, D2D1_QUADRATIC_BEZIER_SEGMENT,
     D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES, D2D1_RENDER_TARGET_PROPERTIES, D2D1_ROUNDED_RECT,
     D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
     D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
@@ -163,7 +161,11 @@ impl Graphics {
     }
 
     /// 折れ線の形(その場で作る)
-    fn polyline(&self, points: impl Iterator<Item = (f32, f32)>, closed: bool) -> Option<ID2D1PathGeometry> {
+    fn polyline(
+        &self,
+        points: impl Iterator<Item = (f32, f32)>,
+        closed: bool,
+    ) -> Option<ID2D1PathGeometry> {
         let points: Vec<_> = points.map(|(x, y)| vector!(x, y)).collect();
         let (first, rest) = points.split_first()?;
         if rest.is_empty() {
@@ -174,10 +176,18 @@ impl Graphics {
             let path = self.d2d.CreatePathGeometry().ok()?;
             let sink = path.Open().ok()?;
             sink.SetFillMode(D2D1_FILL_MODE_WINDING);
-            let begin = if closed { D2D1_FIGURE_BEGIN_FILLED } else { D2D1_FIGURE_BEGIN_HOLLOW };
+            let begin = if closed {
+                D2D1_FIGURE_BEGIN_FILLED
+            } else {
+                D2D1_FIGURE_BEGIN_HOLLOW
+            };
             sink.BeginFigure(*first, begin);
             sink.AddLines(rest);
-            sink.EndFigure(if closed { D2D1_FIGURE_END_CLOSED } else { D2D1_FIGURE_END_OPEN });
+            sink.EndFigure(if closed {
+                D2D1_FIGURE_END_CLOSED
+            } else {
+                D2D1_FIGURE_END_OPEN
+            });
             sink.Close().ok()?;
             Some(path)
         }
@@ -303,7 +313,11 @@ impl Graphics {
                 size::ABOUT_TITLE_FONT_SIZE,
                 DWRITE_FONT_WEIGHT_SEMI_BOLD,
             ),
-            TextStyle::Window { size, weight, serif } => (
+            TextStyle::Window {
+                size,
+                weight,
+                serif,
+            } => (
                 if serif { SERIF_FAMILY } else { JAPANESE_FAMILY },
                 f32::from(size) / 10.0,
                 DWRITE_FONT_WEIGHT(i32::from(weight)),
@@ -602,6 +616,7 @@ impl Surface {
                 dy: 0.0,
                 opacity: 1.0,
                 pixel: BASE_DPI / dpi as f32,
+                scales: Vec::new(),
                 previews: bitmaps,
             };
             draw(&mut canvas);
@@ -679,10 +694,23 @@ struct D2dCanvas<'a> {
     dy: f32,
     opacity: f32,
     pixel: f32,
+    /// 重ねている拡大(push_scale)
+    scales: Vec<(f32, f32, f32)>,
     previews: Vec<Option<ID2D1Bitmap>>,
 }
 
 impl D2dCanvas<'_> {
+    /// 今の拡大(倍率と，掛けたあとのずれ)
+    fn base(&self) -> (f32, f32, f32) {
+        self.scales.last().copied().unwrap_or((1.0, 0.0, 0.0))
+    }
+
+    fn apply_base(&self) {
+        let (s, x, y) = self.base();
+        // SAFETY: target は生きている COM の参照
+        unsafe { self.target.SetTransform(&matrix!(s, 0.0, 0.0, s, x, y)) };
+    }
+
     fn paint(&self, value: Color) {
         // SAFETY: brush は生きている COM の参照
         unsafe { self.brush.SetColor(&color(value, self.opacity)) };
@@ -733,43 +761,45 @@ impl Canvas for D2dCanvas<'_> {
             return;
         };
         self.paint(value);
-        let moved = matrix!(place.a, place.b, place.c, place.d, place.dx + self.dx, place.dy + self.dy);
+        // 形を置いてから，全体の拡大(push_scale)を掛ける
+        let (s, x, y) = self.base();
+        let moved = matrix!(
+            place.a * s,
+            place.b * s,
+            place.c * s,
+            place.d * s,
+            (place.dx + self.dx) * s + x,
+            (place.dy + self.dy) * s + y
+        );
         // SAFETY: target・geometry・brush は生きている COM の参照．座標の移し方は，塗ったあとに戻す
         unsafe {
             self.target.SetTransform(&moved);
             self.target.FillGeometry(&geometry, &self.brush, None);
-            self.target.SetTransform(&matrix!(1.0, 0.0, 0.0, 1.0, 0.0, 0.0));
+            self.target.SetTransform(&matrix!(s, 0.0, 0.0, s, x, y));
         }
-    }
-
-    fn fill_shape(&mut self, points: &[(f32, f32)], value: Color) {
-        if value.alpha * self.opacity <= 0.0 {
-            return;
-        }
-        let moved = points.iter().map(|point| (point.0 + self.dx, point.1 + self.dy));
-        let Some(geometry) = self.graphics.polyline(moved, true) else {
-            return;
-        };
-        self.paint(value);
-        // SAFETY: 同上
-        unsafe { self.target.FillGeometry(&geometry, &self.brush, None) };
     }
 
     fn stroke_line(&mut self, points: &[(f32, f32)], width: f32, value: Color) {
         if value.alpha * self.opacity <= 0.0 {
             return;
         }
-        let moved = points.iter().map(|point| (point.0 + self.dx, point.1 + self.dy));
+        let moved = points
+            .iter()
+            .map(|point| (point.0 + self.dx, point.1 + self.dy));
         let Some(geometry) = self.graphics.polyline(moved, false) else {
             return;
         };
         self.paint(value);
         // SAFETY: 同上
-        unsafe { self.target.DrawGeometry(&geometry, &self.brush, width, None) };
+        unsafe {
+            self.target
+                .DrawGeometry(&geometry, &self.brush, width, None)
+        };
     }
 
     fn fill_picture(&mut self, picture: &Picture, area: Rect, shape: Option<&[(f32, f32)]>) {
-        let (Ok(width), Ok(height)) = (u32::try_from(picture.width), u32::try_from(picture.height)) else {
+        let (Ok(width), Ok(height)) = (u32::try_from(picture.width), u32::try_from(picture.height))
+        else {
             return;
         };
         if width == 0 || height == 0 || picture.pixels.len() < picture.width * picture.height * 4 {
@@ -794,7 +824,13 @@ impl Canvas for D2dCanvas<'_> {
                 return;
             };
             let Some(points) = shape else {
-                self.target.DrawBitmap(&bitmap, Some(&self.rect(area)), self.opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None);
+                self.target.DrawBitmap(
+                    &bitmap,
+                    Some(&self.rect(area)),
+                    self.opacity,
+                    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                    None,
+                );
                 return;
             };
             let stretch = D2D1_BITMAP_BRUSH_PROPERTIES {
@@ -804,12 +840,24 @@ impl Canvas for D2dCanvas<'_> {
             };
             let place = D2D1_BRUSH_PROPERTIES {
                 opacity: self.opacity,
-                transform: matrix!(area.width / width as f32, 0.0, 0.0, area.height / height as f32, area.x + self.dx, area.y + self.dy),
+                transform: matrix!(
+                    area.width / width as f32,
+                    0.0,
+                    0.0,
+                    area.height / height as f32,
+                    area.x + self.dx,
+                    area.y + self.dy
+                ),
             };
-            let Ok(brush) = self.target.CreateBitmapBrush(&bitmap, Some(&stretch), Some(&place)) else {
+            let Ok(brush) = self
+                .target
+                .CreateBitmapBrush(&bitmap, Some(&stretch), Some(&place))
+            else {
                 return;
             };
-            let moved = points.iter().map(|point| (point.0 + self.dx, point.1 + self.dy));
+            let moved = points
+                .iter()
+                .map(|point| (point.0 + self.dx, point.1 + self.dy));
             if let Some(geometry) = self.graphics.polyline(moved, true) {
                 self.target.FillGeometry(&geometry, &brush, None);
             }
@@ -1036,6 +1084,22 @@ impl Canvas for D2dCanvas<'_> {
         unsafe { self.target.PopAxisAlignedClip() };
     }
 
+    fn push_scale(&mut self, x: f32, y: f32, scale: f32) {
+        let (s, left, top) = self.base();
+        let (x, y) = (x + self.dx, y + self.dy);
+        self.scales.push((
+            s * scale,
+            (x - x * scale) * s + left,
+            (y - y * scale) * s + top,
+        ));
+        self.apply_base();
+    }
+
+    fn pop_scale(&mut self) {
+        self.scales.pop();
+        self.apply_base();
+    }
+
     fn translate(&mut self, dx: f32, dy: f32) {
         self.dx += dx;
         self.dy += dy;
@@ -1133,6 +1197,7 @@ pub fn write_png(
         dy: 0.0,
         opacity: 1.0,
         pixel: 1.0 / scale,
+        scales: Vec::new(),
         previews: vec![preview],
     };
     draw(&mut canvas);

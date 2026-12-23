@@ -31,7 +31,23 @@ impl Wizard {
             ("contrast", ForcedTheme::Contrast),
         ];
         for (name, look) in looks {
-            self.theme = look.theme(ffi::BASE_DPI);
+            // 舞台の見た目は OS の明暗で変わらない．高コントラストだけ，今までの画面で見せる
+            self.theme = if name == "contrast" || self.show.is_none() {
+                look.theme(ffi::BASE_DPI)
+            } else {
+                stage_theme(ffi::BASE_DPI)
+            };
+            if name == "dark" && self.show.is_some() {
+                continue;
+            }
+            let faces = if name == "contrast" {
+                None
+            } else {
+                self.show
+                    .as_ref()
+                    .map(|show| std::rc::Rc::clone(&show.faces))
+            };
+            self.faces = faces;
             self.stage.reset();
             self.write_preparing(directory, name);
             for index in 0..self.guide.pages.len() {
@@ -81,37 +97,42 @@ impl Wizard {
         }
         self.animations = true;
         self.fixed_area = Some(show::STAGE);
-        self.theme = ForcedTheme::Light.theme(ffi::BASE_DPI);
+        self.theme = stage_theme(ffi::BASE_DPI);
         if let Some(model) = &mut self.model {
             let _ = model.restore_defaults();
         }
         self.show = show::Theatre::new(5, false);
-        self.faces = self.show.as_ref().map(|show| std::rc::Rc::clone(&show.faces));
+        self.faces = self
+            .show
+            .as_ref()
+            .map(|show| std::rc::Rc::clone(&show.faces));
         self.page = 0;
         let mut clock = 0.0;
         let mut costs: Vec<(f64, f64)> = Vec::new();
         self.film_clock = Some(clock);
         self.open_stage();
         let mut count = 0;
-        let mut play = |wizard: &mut Self, length: f64, press: Option<(f64, usize)>, clock: &mut f64| {
-            let (start, mut press) = (*clock, press);
-            while *clock < start + length {
-                *clock += STEP;
-                wizard.film_clock = Some(*clock);
-                if let Some((at, index)) = press.filter(|(at, _)| *clock >= start + at) {
-                    let _ = at;
-                    press = None;
-                    wizard.choose(0, index);
+        let mut play =
+            |wizard: &mut Self, length: f64, press: Option<(f64, usize)>, clock: &mut f64| {
+                let (start, mut press) = (*clock, press);
+                while *clock < start + length {
+                    *clock += STEP;
+                    wizard.film_clock = Some(*clock);
+                    if let Some((at, index)) = press.filter(|(at, _)| *clock >= start + at) {
+                        let _ = at;
+                        press = None;
+                        wizard.choose(0, index);
+                    }
+                    let began = std::time::Instant::now();
+                    let path = (count % EVERY == 0)
+                        .then(|| directory.join(format!("film-{:06}.png", clock.round() as u64)));
+                    wizard.film_frame(path.as_deref(), *clock);
+                    if path.is_none() {
+                        costs.push((*clock, began.elapsed().as_secs_f64() * 1000.0));
+                    }
+                    count += 1;
                 }
-                let began = std::time::Instant::now();
-                let path = (count % EVERY == 0).then(|| directory.join(format!("film-{:06}.png", clock.round() as u64)));
-                wizard.film_frame(path.as_deref(), *clock);
-                if path.is_none() {
-                    costs.push((*clock, began.elapsed().as_secs_f64() * 1000.0));
-                }
-                count += 1;
-            }
-        };
+            };
         for (index, (length, press)) in PAGES.into_iter().enumerate() {
             if index > 0 {
                 self.go(index);
@@ -121,11 +142,24 @@ impl Wizard {
         self.leave();
         play(self, 4000.0, None, &mut clock);
         let mut report = String::new();
-        for (from, to, name) in [(0.0, 3200.0, "始まりの帯"), (6300.0, 7600.0, "窓に集まる"), (9000.0, clock - 4000.0, "ページ"), (clock - 4000.0, clock, "終わり")] {
-            let mut part: Vec<f64> = costs.iter().filter(|(at, _)| (from..to).contains(at)).map(|(_, cost)| *cost).collect();
+        for (from, to, name) in [
+            (0.0, 3200.0, "始まりの帯"),
+            (6300.0, 7600.0, "窓に集まる"),
+            (9000.0, clock - 4000.0, "ページ"),
+            (clock - 4000.0, clock, "終わり"),
+        ] {
+            let mut part: Vec<f64> = costs
+                .iter()
+                .filter(|(at, _)| (from..to).contains(at))
+                .map(|(_, cost)| *cost)
+                .collect();
             part.sort_by(f64::total_cmp);
             if let Some(last) = part.last() {
-                report += &format!("{name}: 中央値 {:.1} ms  最大 {last:.1} ms  {} 枚\n", part[part.len() / 2], part.len());
+                report += &format!(
+                    "{name}: 中央値 {:.1} ms  最大 {last:.1} ms  {} 枚\n",
+                    part[part.len() / 2],
+                    part.len()
+                );
             }
         }
         let _ = std::fs::write(directory.join("film.txt"), report);
@@ -137,9 +171,17 @@ impl Wizard {
             show.step(now);
             // 書き出さないコマも，かかる時間を測るために描く
             let missing = std::path::PathBuf::new();
-            let _ = d2d::write_png(&self.graphics, show::STAGE, 1.0, show::BACKDROP, path.unwrap_or(&missing), self.stage.pixels(), |canvas| {
-                self.paint_show(canvas, show, now);
-            });
+            let _ = d2d::write_png(
+                &self.graphics,
+                show::STAGE,
+                1.0,
+                show::BACKDROP,
+                path.unwrap_or(&missing),
+                self.stage.pixels(),
+                |canvas| {
+                    self.paint_show(canvas, show);
+                },
+            );
         }
         self.show = show;
     }
@@ -161,9 +203,17 @@ impl Wizard {
             if let Some(mut show) = self.show.take() {
                 show.set_facts(facts, now, None);
                 show.settle(scene);
-                let _ = d2d::write_png(&self.graphics, show::STAGE, 1.0, show::BACKDROP, path, self.stage.pixels(), |canvas| {
-                    self.paint_show(canvas, &mut show, now);
-                });
+                let _ = d2d::write_png(
+                    &self.graphics,
+                    show::STAGE,
+                    1.0,
+                    show::BACKDROP,
+                    path,
+                    self.stage.pixels(),
+                    |canvas| {
+                        self.paint_show(canvas, &mut show);
+                    },
+                );
                 self.show = Some(show);
                 return;
             }

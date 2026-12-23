@@ -48,10 +48,12 @@ fn u32_at(data: &[u8], at: usize) -> Option<u32> {
 
 fn table(data: &[u8], name: &[u8; 4]) -> Option<usize> {
     let count = usize::from(u16_at(data, 4)?);
-    (0..count).find_map(|index| {
-        let record = 12 + index * 16;
-        (data.get(record..record + 4)? == name).then(|| u32_at(data, record + 8))?
-    }).map(|offset| offset as usize)
+    (0..count)
+        .find_map(|index| {
+            let record = 12 + index * 16;
+            (data.get(record..record + 4)? == name).then(|| u32_at(data, record + 8))?
+        })
+        .map(|offset| offset as usize)
 }
 
 impl Face {
@@ -114,11 +116,19 @@ impl Face {
             }
         };
         let (start, end) = (offset(index)?, offset(index + 1)?);
-        self.data.get(self.glyf.checked_add(start)?..self.glyf.checked_add(end)?).filter(|data| !data.is_empty())
+        self.data
+            .get(self.glyf.checked_add(start)?..self.glyf.checked_add(end)?)
+            .filter(|data| !data.is_empty())
     }
 
     /// index の字の輪郭を，matrix([xx, xy, yx, yy, dx, dy]．単位は書体の座標)で移して加える．部品を組み合わせた字は，部品ごとに読む
-    fn contours(&self, index: usize, matrix: [f32; 6], depth: usize, out: &mut Vec<Segment>) -> Option<()> {
+    fn contours(
+        &self,
+        index: usize,
+        matrix: [f32; 6],
+        depth: usize,
+        out: &mut Vec<Segment>,
+    ) -> Option<()> {
         const MAXIMUM_DEPTH: usize = 6;
         let data = self.glyph_data(index)?;
         let count = i16_at(data, 0)?;
@@ -135,14 +145,24 @@ impl Face {
             at += 4;
             let (x, y);
             if flags & 0x0001 != 0 {
-                (x, y) = (f32::from(i16_at(data, at)?), f32::from(i16_at(data, at + 2)?));
+                (x, y) = (
+                    f32::from(i16_at(data, at)?),
+                    f32::from(i16_at(data, at + 2)?),
+                );
                 at += 4;
             } else {
-                (x, y) = (f32::from(*data.get(at)? as i8), f32::from(*data.get(at + 1)? as i8));
+                (x, y) = (
+                    f32::from(*data.get(at)? as i8),
+                    f32::from(*data.get(at + 1)? as i8),
+                );
                 at += 2;
             }
             // 位置を点の番号で決める部品(0x0002 が立っていない)は，ずらさずに置く
-            let (x, y) = if flags & 0x0002 != 0 { (x, y) } else { (0.0, 0.0) };
+            let (x, y) = if flags & 0x0002 != 0 {
+                (x, y)
+            } else {
+                (0.0, 0.0)
+            };
             let fixed = |at: usize| i16_at(data, at).map(|value| f32::from(value) / 16384.0);
             let part_matrix = if flags & 0x0008 != 0 {
                 let scale = fixed(at)?;
@@ -176,11 +196,19 @@ impl Face {
         }
     }
 
-    fn simple(&self, data: &[u8], count: usize, matrix: [f32; 6], out: &mut Vec<Segment>) -> Option<()> {
+    fn simple(
+        &self,
+        data: &[u8],
+        count: usize,
+        matrix: [f32; 6],
+        out: &mut Vec<Segment>,
+    ) -> Option<()> {
         if count == 0 {
             return Some(());
         }
-        let ends: Vec<usize> = (0..count).map(|index| u16_at(data, 10 + index * 2).map(usize::from)).collect::<Option<_>>()?;
+        let ends: Vec<usize> = (0..count)
+            .map(|index| u16_at(data, 10 + index * 2).map(usize::from))
+            .collect::<Option<_>>()?;
         let total = ends.last()? + 1;
         let mut at = 10 + count * 2;
         at += 2 + usize::from(u16_at(data, at)?);
@@ -199,17 +227,21 @@ impl Face {
         }
         let mut axis = |short: u8, same: u8| -> Option<Vec<f32>> {
             let mut value = 0i32;
-            flags.iter().take(total).map(|flag| {
-                if flag & short != 0 {
-                    let delta = i32::from(*data.get(at)?);
-                    at += 1;
-                    value += if flag & same != 0 { delta } else { -delta };
-                } else if flag & same == 0 {
-                    value += i32::from(i16_at(data, at)?);
-                    at += 2;
-                }
-                Some(value as f32)
-            }).collect()
+            flags
+                .iter()
+                .take(total)
+                .map(|flag| {
+                    if flag & short != 0 {
+                        let delta = i32::from(*data.get(at)?);
+                        at += 1;
+                        value += if flag & same != 0 { delta } else { -delta };
+                    } else if flag & same == 0 {
+                        value += i32::from(i16_at(data, at)?);
+                        at += 2;
+                    }
+                    Some(value as f32)
+                })
+                .collect()
         };
         let xs = axis(0x02, 0x10)?;
         let ys = axis(0x04, 0x20)?;
@@ -217,7 +249,10 @@ impl Face {
         // 画面は下が正なので，上下を返す
         let place = |index: usize| {
             let (x, y) = (xs[index], ys[index]);
-            ((a * x + c * y + dx) / self.units, -(b * x + d * y + dy) / self.units)
+            (
+                (a * x + c * y + dx) / self.units,
+                -(b * x + d * y + dy) / self.units,
+            )
         };
         let middle = |p: (f32, f32), q: (f32, f32)| ((p.0 + q.0) / 2.0, (p.1 + q.1) / 2.0);
         let mut start = 0;
@@ -235,7 +270,11 @@ impl Face {
                 None => (0, middle(point(0), point(length - 1))),
             };
             out.push(Segment::Move(origin.0, origin.1));
-            let steps = if first.is_some() { 1..=length } else { 0..=length - 1 };
+            let steps = if first.is_some() {
+                1..=length
+            } else {
+                0..=length - 1
+            };
             let mut control: Option<(f32, f32)> = None;
             for step in steps {
                 let next = point(from + step);
@@ -286,7 +325,8 @@ fn characters(data: &[u8], cmap: usize) -> Option<HashMap<u32, u16>> {
                         let glyph = if range == 0 {
                             code.wrapping_add(delta)
                         } else {
-                            let position = ranges + segment * 2 + range + usize::from(code - start) * 2;
+                            let position =
+                                ranges + segment * 2 + range + usize::from(code - start) * 2;
                             match u16_at(data, position) {
                                 Some(0) | None => 0,
                                 Some(glyph) => glyph.wrapping_add(delta),
@@ -325,8 +365,12 @@ pub struct Faces {
 impl Faces {
     pub fn load() -> Option<Self> {
         Some(Self {
-            heavy: Face::new(include_bytes!("../../../../../../resources/fonts/LINESeedJP-ExtraBold.subset.ttf"))?,
-            bold: Face::new(include_bytes!("../../../../../../resources/fonts/LINESeedJP-Bold.subset.ttf"))?,
+            heavy: Face::new(include_bytes!(
+                "../../../../../../resources/fonts/LINESeedJP-ExtraBold.subset.ttf"
+            ))?,
+            bold: Face::new(include_bytes!(
+                "../../../../../../resources/fonts/LINESeedJP-Bold.subset.ttf"
+            ))?,
         })
     }
 }
@@ -354,7 +398,9 @@ mod tests {
         let source = include_str!("../../../../../../../../design/onboarding/pages.json");
         let missing: std::collections::BTreeSet<char> = source
             .chars()
-            .filter(|character| !character.is_control() && !crate::app::wizard::show::is_pictograph(*character))
+            .filter(|character| {
+                !character.is_control() && !crate::app::wizard::show::is_pictograph(*character)
+            })
             .filter(|character| faces.bold.glyph(*character).is_none())
             .collect();
         assert!(missing.is_empty(), "書体に無い字: {missing:?}");

@@ -37,7 +37,11 @@ pub enum TextStyle {
     /// テーマの見本の文字
     Swatch,
     /// 初期設定の，拡大して見せる候補ウィンドウの文字．大きさ(10 分の 1 ピクセル)と太さと，明朝の書体か
-    Window { size: u16, weight: u16, serif: bool },
+    Window {
+        size: u16,
+        weight: u16,
+        serif: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -115,6 +119,8 @@ impl Outline {
         }
     }
 
+    /// 形の番号(Direct2D の描き方が，作った形を引くのに使う)
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn id(&self) -> u64 {
         self.id
     }
@@ -142,17 +148,34 @@ impl Affine {
     }
 
     pub fn stretched(x: f32, y: f32, width: f32, height: f32) -> Self {
-        Self { a: width, b: 0.0, c: 0.0, d: height, dx: x, dy: y }
+        Self {
+            a: width,
+            b: 0.0,
+            c: 0.0,
+            d: height,
+            dx: x,
+            dy: y,
+        }
     }
 
     /// 角度 angle(ラジアン．時計回り)に傾けて置く
     pub fn turned(x: f32, y: f32, width: f32, height: f32, angle: f32) -> Self {
         let (sin, cos) = angle.sin_cos();
-        Self { a: cos * width, b: sin * width, c: -sin * height, d: cos * height, dx: x, dy: y }
+        Self {
+            a: cos * width,
+            b: sin * width,
+            c: -sin * height,
+            d: cos * height,
+            dx: x,
+            dy: y,
+        }
     }
 
     pub fn apply(&self, x: f32, y: f32) -> (f32, f32) {
-        (self.a * x + self.c * y + self.dx, self.b * x + self.d * y + self.dy)
+        (
+            self.a * x + self.c * y + self.dx,
+            self.b * x + self.d * y + self.dy,
+        )
     }
 }
 
@@ -175,7 +198,12 @@ impl Picture {
         let at = (y * self.width + x) * 4;
         let alpha = alpha.clamp(0.0, 1.0);
         let level = |value: f32| (value.clamp(0.0, 1.0) * alpha * 255.0 + 0.5) as u8;
-        self.pixels[at..at + 4].copy_from_slice(&[level(color[2]), level(color[1]), level(color[0]), (alpha * 255.0 + 0.5) as u8]);
+        self.pixels[at..at + 4].copy_from_slice(&[
+            level(color[2]),
+            level(color[1]),
+            level(color[0]),
+            (alpha * 255.0 + 0.5) as u8,
+        ]);
     }
 }
 
@@ -183,10 +211,6 @@ pub trait Canvas: Measure {
     /// 輪郭を place で移して塗る
     fn fill_outline(&mut self, outline: &Outline, place: Affine, color: Color) {
         let _ = (outline, place, color);
-    }
-    /// 閉じた折れ線の中を塗る
-    fn fill_shape(&mut self, points: &[(f32, f32)], color: Color) {
-        let _ = (points, color);
     }
     /// 折れ線(角と端は丸くしない)
     fn stroke_line(&mut self, points: &[(f32, f32)], width: f32, color: Color) {
@@ -217,6 +241,11 @@ pub trait Canvas: Measure {
     fn pop_clip(&mut self);
     /// これから描くものを (dx, dy) ずらす(元に戻すときは -dx, -dy を足す)
     fn translate(&mut self, dx: f32, dy: f32);
+    /// これから描くものを，(x, y) を動かさずに scale 倍する(pop_scale と対にする)
+    fn push_scale(&mut self, x: f32, y: f32, scale: f32) {
+        let _ = (x, y, scale);
+    }
+    fn pop_scale(&mut self) {}
     /// これから描くものの濃さ(0〜1)
     fn set_opacity(&mut self, opacity: f32);
 }

@@ -108,17 +108,46 @@ fn overview_page(id: &str) -> SettingsPage {
 impl Wizard {
     /// text を，語の切れ目で折り返した形にする(行のあいだに改行を入れる)
     pub(super) fn broken(&self, text: &str, style: TextStyle, width: f32) -> String {
-        crate::onboarding::lines::lines(text, width, &|line| self.graphics.width(line, style))
-            .join("\n")
+        crate::onboarding::lines::lines(text, width, &|line| {
+            self.measured(|measure| measure.width(line, style))
+        })
+        .join("\n")
     }
 
     pub(super) fn side_layout(&self) -> Layout {
+        self.measured(|measure| self.side_layout_with(measure))
+    }
+
+    /// 文字を測る道具で f を行う．舞台では，舞台の書体で測る
+    pub(super) fn measured<T>(&self, f: impl FnOnce(&dyn Measure) -> T) -> T {
+        match &self.faces {
+            Some(faces) => f(&show::lettering::Ruler {
+                faces: Rc::clone(faces),
+                other: &self.graphics,
+            }),
+            None => f(&self.graphics),
+        }
+    }
+
+    /// 設定を並べる面の左の端と右の端
+    fn side_edges(&self) -> (f32, f32) {
+        match self.layout_kind() {
+            // 白い面は，窓の縁から 12 だけ内側にある
+            Some(show::Layout::Left) => (12.0, 460.0),
+            Some(_) => (440.0, 888.0),
+            None => (board::STAGE_WIDTH, board::WIDTH),
+        }
+    }
+
+    fn side_layout_with(&self, measure: &dyn Measure) -> Layout {
         let page = self.current_page();
-        let measure: &dyn Measure = &self.graphics;
         let gap = board::CARD_GAP;
-        let x = board::STAGE_WIDTH + board::PADDING;
-        let width = board::WIDTH - board::STAGE_WIDTH - board::PADDING * 2.0;
-        let mut y = board::PADDING;
+        let (left, right) = self.side_edges();
+        let staged = self.staged();
+        let padding = if staged { 36.0 } else { board::PADDING };
+        let x = left + padding;
+        let width = right - left - padding * 2.0;
+        let mut y = if staged { 34.0 } else { board::PADDING };
         let counter = Rect::new(x, y, width, board::COUNTER_HEIGHT);
         y = counter.max_y() + space::STACK;
         let title_height = measure.wrapped_height(
@@ -137,7 +166,11 @@ impl Wizard {
         });
         let notice = Rect::new(x, y, width, notice_height);
         y = notice.max_y() + gap;
-        let footer = board::HEIGHT - board::PADDING - size::CONTROL_HEIGHT;
+        let footer = if staged {
+            506.0
+        } else {
+            board::HEIGHT - board::PADDING - size::CONTROL_HEIGHT
+        };
         let viewport = Rect::new(x, y, width, (footer - gap - y).max(0.0));
         let (parts, content_height) = self.parts(width);
         Layout {
@@ -263,7 +296,7 @@ impl Wizard {
 
     /// 行の右の「編集」のボタン
     fn edit_rect(&self, y: f32, width: f32, height: f32) -> Rect {
-        let label = self.graphics.width(&self.guide.ui.edit, TextStyle::Body);
+        let label = self.measured(|measure| measure.width(&self.guide.ui.edit, TextStyle::Body));
         let button = (label + size::BUTTON_PADDING_X * 2.0).ceil();
         Rect::new(
             width - board::CARD_PADDING - button,
@@ -346,10 +379,21 @@ impl Wizard {
 
     /// 名前と，右の部品の 1 行
     fn row_parts(&self, row: usize, name: &str, y: f32, width: f32, parts: &mut Vec<Part>) -> f32 {
+        self.measured(|measure| self.row_parts_with(measure, row, name, y, width, parts))
+    }
+
+    fn row_parts_with(
+        &self,
+        measure: &dyn Measure,
+        row: usize,
+        name: &str,
+        y: f32,
+        width: f32,
+        parts: &mut Vec<Part>,
+    ) -> f32 {
         let Some(setting) = self.guide.settings.get(name) else {
             return y;
         };
-        let measure: &dyn Measure = &self.graphics;
         let width_all = width;
         let kind = self.row_kind(name);
         let has_card = matches!(
@@ -552,14 +596,19 @@ impl Wizard {
             .map(|part| self.placed(&layout, part.rect))
     }
 
-    /// 右側の押せるものと場所(ウィンドウの座標)
-    pub(super) fn side_targets(&self) -> Vec<(Target, Rect)> {
+    /// 設定の並びの中の，押せるものと場所
+    pub(super) fn part_targets(&self) -> Vec<(Target, Rect)> {
         let layout = self.side_layout();
-        let mut targets: Vec<(Target, Rect)> = layout
+        layout
             .parts
             .iter()
             .filter_map(|part| Some((part.target?, self.placed(&layout, part.rect))))
-            .collect();
+            .collect()
+    }
+
+    /// 右側の押せるものと場所(ウィンドウの座標)
+    pub(super) fn side_targets(&self) -> Vec<(Target, Rect)> {
+        let mut targets = self.part_targets();
         targets.extend(
             self.foot_buttons()
                 .into_iter()
@@ -606,6 +655,10 @@ impl Wizard {
         let layout = self.side_layout();
         let page = self.current_page();
         let range = self.guide.chapter_pages(self.chapter());
+        if self.staged() {
+            self.paint_side_parts(canvas, &layout, now);
+            return;
+        }
         canvas.set_opacity(1.0);
         canvas.text(
             layout.counter,
@@ -632,6 +685,13 @@ impl Wizard {
                 TextLayout::WRAP,
             );
         }
+        self.paint_side_parts(canvas, &layout, now);
+        self.paint_foot(canvas, now);
+    }
+
+    /// 設定の並び(スクロールする)
+    fn paint_side_parts(&self, canvas: &mut dyn Canvas, layout: &Layout, now: f64) {
+        let theme = &self.theme;
         // フォーカスの印と枠線が左右で切れないように，group だけ広く切り抜く
         canvas.push_clip(Rect::new(
             layout.viewport.x - space::GROUP,
@@ -640,13 +700,13 @@ impl Wizard {
             layout.viewport.height,
         ));
         for part in &layout.parts {
-            let rect = self.placed(&layout, part.rect);
+            let rect = self.placed(layout, part.rect);
             if rect.max_y() >= layout.viewport.y && rect.y <= layout.viewport.max_y() {
                 self.paint_part(canvas, part, rect, now);
             }
         }
         if self.shows_loading() {
-            self.paint_loading(canvas, &layout, now);
+            self.paint_loading(canvas, layout, now);
         }
         canvas.pop_clip();
         canvas.set_opacity(1.0);
@@ -663,7 +723,6 @@ impl Wizard {
             &self.scroll,
             now,
         );
-        self.paint_foot(canvas, now);
     }
 
     /// 設定を読んでいるあいだの，回る輪を出しているか(選ぶものがあるページだけ)

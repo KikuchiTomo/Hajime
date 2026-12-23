@@ -83,7 +83,9 @@ pub struct Light {
     /// 日の高さ(-0.32 は夜明け前，0.3 が昼)
     pub day: f32,
     pub center_x: f32,
+    /// 色を置く広さ(半分の幅と高さ)．窓では窓の，始まりでは画面の広さに合わせる
     pub width: f32,
+    pub height: f32,
     /// 全体を明るくする割合
     pub flash: f32,
 }
@@ -94,7 +96,7 @@ fn sky(light: &Light, ripples: &[Ripple], at: (f32, f32), palette: &Palette) -> 
     let limit = |value: f32| value.clamp(-1.25, 1.25);
     let mut q = (
         limit((moved.0 - light.center_x) / light.width.max(250.0)),
-        limit((moved.1 - CENTER.1) / 330.0),
+        limit((moved.1 - CENTER.1) / light.height.max(200.0)),
     );
     let drift = (
         layered(q.0 * 0.55 + time * 0.045, q.1 * 0.55 + seed) - 0.47,
@@ -104,17 +106,35 @@ fn sky(light: &Light, ripples: &[Ripple], at: (f32, f32), palette: &Palette) -> 
     q.1 += drift.1 * 1.15;
     let lit = smoothstep(-0.25, 0.3, light.day);
     let u = light.day - 0.3;
-    let near = |x: f32, y: f32, sharp: f32| (-((q.0 - x).powi(2) + (q.1 - y).powi(2)) * sharp).exp();
-    let w1 = near(-0.62 + 0.16 * (time * 0.23 + u * 3.0).sin(), -0.72 - 0.2 * u, 1.15) * 1.25;
+    let near =
+        |x: f32, y: f32, sharp: f32| (-((q.0 - x).powi(2) + (q.1 - y).powi(2)) * sharp).exp();
+    let w1 = near(
+        -0.62 + 0.16 * (time * 0.23 + u * 3.0).sin(),
+        -0.72 - 0.2 * u,
+        1.15,
+    ) * 1.25;
     let w2 = near(0.74 + 0.14 * (time * 0.19).cos(), -0.42 + 0.9 * u, 1.35);
-    let w3 = near(0.5 + 0.2 * (time * 0.16 + 2.0).sin(), 0.86 - 1.15 * u + (1.0 - lit) * 0.75, 1.2) * 1.1;
-    let w4 = near(-0.78 + 1.35 * u + 0.12 * (time * 0.21).cos(), 0.92 - 0.35 * u + (1.0 - lit) * 0.9, 1.5);
+    let w3 = near(
+        0.5 + 0.2 * (time * 0.16 + 2.0).sin(),
+        0.86 - 1.15 * u + (1.0 - lit) * 0.75,
+        1.2,
+    ) * 1.1;
+    let w4 = near(
+        -0.78 + 1.35 * u + 0.12 * (time * 0.21).cos(),
+        0.92 - 0.35 * u + (1.0 - lit) * 0.9,
+        1.5,
+    );
     let w5 = near(0.05 + 0.3 * (time * 0.13).sin(), 0.16 - 0.3 * u, 1.9) * 0.55;
     let sum = w1 + w2 + w3 + w4 + w5 + 1e-4;
     let night = ((w3 * 0.42 + w4 * 0.42) * (0.35 + lit)).clamp(0.0, 1.0);
     let shown = night + (1.0 - night) * lit;
     std::array::from_fn(|index| {
-        let [a, b, c, d] = [palette[0][index], palette[1][index], palette[2][index], palette[3][index]];
+        let [a, b, c, d] = [
+            palette[0][index],
+            palette[1][index],
+            palette[2][index],
+            palette[3][index],
+        ];
         let color = (a * w1 + b * w2 + c * w3 + d * w4 + (b + c) / 2.0 * w5) / sum;
         let dark = a * 0.085 + [0.004, 0.005, 0.02][index];
         dark + (color - dark) * shown
@@ -131,18 +151,33 @@ pub struct Flood {
 }
 
 /// 光の面を，area を覆う画像にする．cell は格子の幅
-pub fn paint_sky(picture: &mut Picture, area: Rect, cell: f32, light: &Light, ripples: &[Ripple], from: &Palette, flood: Option<&Flood>) -> Rect {
+pub fn paint_sky(
+    picture: &mut Picture,
+    area: Rect,
+    cell: f32,
+    light: &Light,
+    ripples: &[Ripple],
+    from: &Palette,
+    flood: Option<&Flood>,
+) -> Rect {
     let columns = (area.width / cell).ceil() as usize + MARGIN * 2;
     let rows = (area.height / cell).ceil() as usize + MARGIN * 2;
     let origin = (area.x - cell * MARGIN as f32, area.y - cell * MARGIN as f32);
     picture.resize(columns, rows);
     for row in 0..rows {
         for column in 0..columns {
-            let at = (origin.0 + (column as f32 + 0.5) * cell, origin.1 + (row as f32 + 0.5) * cell);
+            let at = (
+                origin.0 + (column as f32 + 0.5) * cell,
+                origin.1 + (row as f32 + 0.5) * cell,
+            );
             let mut color = sky(light, ripples, at, from);
             if let Some(flood) = flood {
                 let edge = (at.0 - flood.x).hypot(at.1 - flood.y)
-                    + (noise(at.0 * 0.0026 + light.time * 0.2, at.1 * 0.0026 + light.time * 0.2) - 0.5) * 260.0
+                    + (noise(
+                        at.0 * 0.0026 + light.time * 0.2,
+                        at.1 * 0.0026 + light.time * 0.2,
+                    ) - 0.5)
+                        * 260.0
                     - flood.radius;
                 let share = smoothstep(190.0, -190.0, edge);
                 if share > 0.0 {
@@ -152,11 +187,19 @@ pub fn paint_sky(picture: &mut Picture, area: Rect, cell: f32, light: &Light, ri
                     }
                 }
             }
-            let bright = 1.0 + light.flash * 0.22 * (-(at.0 - light.center_x).hypot(at.1 - CENTER.1) * 0.003).exp();
+            let bright = 1.0
+                + light.flash
+                    * 0.22
+                    * (-(at.0 - light.center_x).hypot(at.1 - CENTER.1) * 0.003).exp();
             picture.set(column, row, color.map(|value| value * bright), 1.0);
         }
     }
-    Rect::new(origin.0, origin.1, columns as f32 * cell, rows as f32 * cell)
+    Rect::new(
+        origin.0,
+        origin.1,
+        columns as f32 * cell,
+        rows as f32 * cell,
+    )
 }
 
 /// 液体のかたまり
@@ -202,7 +245,8 @@ fn capsule(p: (f32, f32), blob: &Blob) -> f32 {
     let along = ((from.0 * tail.0 + from.1 * tail.1) / square.max(1.0)).clamp(0.0, 1.0);
     let thin = 1.0 + (0.05 - 1.0) * along.powf(0.7);
     let share = smoothstep(0.0, blob.radius * 2.0 + 1.0, square.sqrt());
-    (from.0 - tail.0 * along).hypot(from.1 - tail.1 * along) - blob.radius * (1.0 + (thin - 1.0) * share)
+    (from.0 - tail.0 * along).hypot(from.1 - tail.1 * along)
+        - blob.radius * (1.0 + (thin - 1.0) * share)
 }
 
 pub fn rounded(p: (f32, f32), center: (f32, f32), half: (f32, f32), corner: f32) -> f32 {
@@ -240,7 +284,11 @@ impl Shape<'_> {
             return window;
         }
         let width = 24.0 + 60.0 * (self.sway * 0.01).clamp(0.0, 1.0);
-        let drops = self.blobs.iter().filter(|blob| blob.radius > 0.1).fold(1e5, |near, blob| blend(near, capsule(p, blob), width));
+        let drops = self
+            .blobs
+            .iter()
+            .filter(|blob| blob.radius > 0.1)
+            .fold(1e5, |near, blob| blend(near, capsule(p, blob), width));
         drops + (window - drops) * united
     }
 
@@ -258,7 +306,11 @@ impl Shape<'_> {
         let mut points = Vec::with_capacity(400);
         let still = self.ripples.is_empty();
         let mut side = |from: (f32, f32), to: (f32, f32)| {
-            let steps = if still { 1 } else { ((to.0 - from.0).hypot(to.1 - from.1) / 9.0).ceil().max(1.0) as usize };
+            let steps = if still {
+                1
+            } else {
+                ((to.0 - from.0).hypot(to.1 - from.1) / 9.0).ceil().max(1.0) as usize
+            };
             for step in 0..=steps {
                 let t = step as f32 / steps as f32;
                 points.push((from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t));
@@ -286,10 +338,13 @@ impl Shape<'_> {
             last = round(x, y, start, 10);
         }
         // 縁の点が，波とカメラの動きでどこに見えるか(moved の逆．動きは小さいので 1 回の近似で足りる)
-        points.iter().map(|point| {
-            let moved = self.moved(*point);
-            (point.0 * 2.0 - moved.0, point.1 * 2.0 - moved.1)
-        }).collect()
+        points
+            .iter()
+            .map(|point| {
+                let moved = self.moved(*point);
+                (point.0 * 2.0 - moved.0, point.1 * 2.0 - moved.1)
+            })
+            .collect()
     }
 }
 
@@ -297,35 +352,65 @@ impl Shape<'_> {
 fn contours(area: Rect, cell: f32, distance: impl Fn((f32, f32)) -> f32) -> Vec<Vec<(f32, f32)>> {
     let columns = (area.width / cell).ceil() as usize + 1;
     let rows = (area.height / cell).ceil() as usize + 1;
-    let place = |column: usize, row: usize| (area.x + column as f32 * cell, area.y + row as f32 * cell);
-    let values: Vec<f32> = (0..rows).flat_map(|row| (0..columns).map(move |column| (column, row)))
+    let place =
+        |column: usize, row: usize| (area.x + column as f32 * cell, area.y + row as f32 * cell);
+    let values: Vec<f32> = (0..rows)
+        .flat_map(|row| (0..columns).map(move |column| (column, row)))
         .map(|(column, row)| {
             // 端は必ず外にして，線を閉じる
             let edge = column == 0 || row == 0 || column + 1 == columns || row + 1 == rows;
             let value = distance(place(column, row));
-            if edge { value.max(0.01) } else { value }
-        }).collect();
+            if edge {
+                value.max(0.01)
+            } else {
+                value
+            }
+        })
+        .collect();
     let value = |column: usize, row: usize| values[row * columns + column];
     // 線が横切る辺の番号: 横の辺は 2 × 点の番号，縦の辺は 2 × 点の番号 + 1
     let mut next = std::collections::HashMap::new();
     let cross = |edge: usize| -> (f32, f32) {
         let (column, row) = (edge / 2 % columns, edge / 2 / columns);
-        let (other_column, other_row) = if edge % 2 == 0 { (column + 1, row) } else { (column, row + 1) };
+        let (other_column, other_row) = if edge.is_multiple_of(2) {
+            (column + 1, row)
+        } else {
+            (column, row + 1)
+        };
         let (a, b) = (value(column, row), value(other_column, other_row));
-        let t = if (a - b).abs() < 1e-6 { 0.5 } else { a / (a - b) };
+        let t = if (a - b).abs() < 1e-6 {
+            0.5
+        } else {
+            a / (a - b)
+        };
         let (from, to) = (place(column, row), place(other_column, other_row));
         (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t)
     };
     for row in 0..rows - 1 {
         for column in 0..columns - 1 {
-            let corner = [value(column, row), value(column + 1, row), value(column + 1, row + 1), value(column, row + 1)].map(|value| value < 0.0);
+            let corner = [
+                value(column, row),
+                value(column + 1, row),
+                value(column + 1, row + 1),
+                value(column, row + 1),
+            ]
+            .map(|value| value < 0.0);
             let index = row * columns + column;
             // 上・右・下・左の辺
-            let edges = [index * 2, (index + 1) * 2 + 1, (index + columns) * 2, index * 2 + 1];
+            let edges = [
+                index * 2,
+                (index + 1) * 2 + 1,
+                (index + columns) * 2,
+                index * 2 + 1,
+            ];
             // 中から外へ替わる辺と，外から中へ替わる辺を，回りながらつなぐ
-            let leaves: Vec<usize> = (0..4).filter(|side| corner[*side] && !corner[(side + 1) % 4]).collect();
+            let leaves: Vec<usize> = (0..4)
+                .filter(|side| corner[*side] && !corner[(side + 1) % 4])
+                .collect();
             for leave in leaves {
-                let enter = (1..4).map(|step| (leave + step) % 4).find(|side| !corner[*side] && corner[(side + 1) % 4]);
+                let enter = (1..4)
+                    .map(|step| (leave + step) % 4)
+                    .find(|side| !corner[*side] && corner[(side + 1) % 4]);
                 if let Some(enter) = enter {
                     next.insert(edges[enter], edges[leave]);
                 }
@@ -352,7 +437,16 @@ mod tests {
     use super::*;
 
     fn shape<'a>(blobs: &'a [Blob], ripples: &'a [Ripple], united: f32) -> Shape<'a> {
-        Shape { blobs, united, sway: 20.0, time: 1.0, seed: 3.0, ripples, shift: (0.0, 0.0), zoom: 1.0 }
+        Shape {
+            blobs,
+            united,
+            sway: 20.0,
+            time: 1.0,
+            seed: 3.0,
+            ripples,
+            shift: (0.0, 0.0),
+            zoom: 1.0,
+        }
     }
 
     #[test]
@@ -369,8 +463,18 @@ mod tests {
 
     #[test]
     fn かたまりの縁は閉じた線になる() {
-        let blob = Blob { x: 600.0, y: 380.0, radius: 80.0, ..Blob::default() };
-        let far = Blob { x: 200.0, y: 200.0, radius: 40.0, ..Blob::default() };
+        let blob = Blob {
+            x: 600.0,
+            y: 380.0,
+            radius: 80.0,
+            ..Blob::default()
+        };
+        let far = Blob {
+            x: 200.0,
+            y: 200.0,
+            radius: 40.0,
+            ..Blob::default()
+        };
         let blobs = [blob, far];
         let made = shape(&blobs, &[], 0.0);
         let lines = made.outline(Rect::new(0.0, 0.0, 1200.0, 760.0), 10.0);
@@ -387,11 +491,29 @@ mod tests {
     #[test]
     fn 光の面は不透明で領域を覆う() {
         let mut picture = Picture::default();
-        let light = Light { time: 2.0, seed: 1.0, day: 0.3, center_x: 600.0, width: 450.0, flash: 0.0 };
-        let palette = [[0.2, 0.1, 0.8], [0.5, 0.4, 1.0], [1.0, 0.4, 0.5], [1.0, 0.8, 0.6]];
+        let light = Light {
+            time: 2.0,
+            seed: 1.0,
+            day: 0.3,
+            center_x: 600.0,
+            width: 450.0,
+            height: 330.0,
+            flash: 0.0,
+        };
+        let palette = [
+            [0.2, 0.1, 0.8],
+            [0.5, 0.4, 1.0],
+            [1.0, 0.4, 0.5],
+            [1.0, 0.8, 0.6],
+        ];
         let area = Rect::new(150.0, 88.0, 900.0, 600.0);
         let covered = paint_sky(&mut picture, area, 12.0, &light, &[], &palette, None);
-        assert!(covered.x <= area.x && covered.y <= area.y && covered.max_x() >= area.max_x() && covered.max_y() >= area.max_y());
+        assert!(
+            covered.x <= area.x
+                && covered.y <= area.y
+                && covered.max_x() >= area.max_x()
+                && covered.max_y() >= area.max_y()
+        );
         assert!(picture.pixels.chunks(4).all(|pixel| pixel[3] == 255));
     }
 }

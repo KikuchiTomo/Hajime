@@ -6,6 +6,7 @@
 
 pub mod field;
 pub mod glyph;
+pub mod lettering;
 pub mod motion;
 pub mod real;
 pub mod ribbon;
@@ -25,12 +26,28 @@ use std::rc::Rc;
 /// 舞台の大きさ
 pub const STAGE: (f32, f32) = (1200.0, 760.0);
 /// 窓の左上と大きさ
-pub const WINDOW: Rect = Rect { x: 150.0, y: 88.0, width: 900.0, height: 600.0 };
+pub const WINDOW: Rect = Rect {
+    x: 150.0,
+    y: 88.0,
+    width: 900.0,
+    height: 600.0,
+};
 /// 暗い舞台の色
-pub const BACKDROP: Color = Color { red: 0.0235, green: 0.0275, blue: 0.102, alpha: 1.0 };
-const PAPER: Color = Color { red: 0.996, green: 0.992, blue: 0.982, alpha: 1.0 };
+pub const BACKDROP: Color = Color {
+    red: 0.0235,
+    green: 0.0275,
+    blue: 0.102,
+    alpha: 1.0,
+};
+const PAPER: Color = Color {
+    red: 0.996,
+    green: 0.992,
+    blue: 0.982,
+    alpha: 1.0,
+};
 
-/// 絵文字・矢印・キーの記号のように，OS の書体で描く字か
+/// 絵文字・矢印・キーの記号のように，OS の書体で描く字か(書体に無い字を調べるテストで使う)
+#[cfg(test)]
 pub fn is_pictograph(character: char) -> bool {
     matches!(character, '\u{2190}'..='\u{21FF}' | '\u{2300}'..='\u{23FF}' | '\u{2460}'..='\u{27BF}' | '\u{27F0}'..='\u{27FF}' | '\u{2B00}'..='\u{2BFF}' | '\u{200D}' | '\u{FE00}'..='\u{FE0F}' | '\u{1F000}'..)
         || "鯘鯝鯥鯧鯪鯫".contains(character)
@@ -47,12 +64,26 @@ pub enum Scene {
     Theme,
     Updates,
     Done,
-    /// 機能の紹介(章の番号)．左に実演，右に設定
-    Tour(usize),
+    /// 機能の紹介(章とページの番号と，組み立て)
+    Tour {
+        chapter: usize,
+        page: usize,
+        layout: Layout,
+    },
+}
+
+/// 機能の紹介のページの組み立て
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Layout {
+    /// 実演を窓いっぱいに見せ，設定は下のボタンで選ぶ
+    Open,
+    /// 実演の右か左に，設定を並べる白い面を置く
+    Right,
+    Left,
 }
 
 impl Scene {
-    pub fn of(page: &str, chapter: usize) -> Self {
+    pub fn of(page: &str, chapter: usize, index: usize, layout: Layout) -> Self {
         match page {
             "welcome" => Scene::Hero,
             "switch" => Scene::Switch,
@@ -62,7 +93,11 @@ impl Scene {
             "theme" => Scene::Theme,
             "updates" => Scene::Updates,
             "ready" => Scene::Done,
-            _ => Scene::Tour(chapter),
+            _ => Scene::Tour {
+                chapter,
+                page: index,
+                layout,
+            },
         }
     }
 
@@ -77,7 +112,8 @@ impl Scene {
             Scene::Theme => 0.44,
             Scene::Updates => 0.16,
             Scene::Done => 0.9,
-            Scene::Tour(chapter) => [0.3, 0.46, 0.2, 0.7][chapter % 4],
+            // 同じ章でも，ページごとに日の高さを変える
+            Scene::Tour { page, .. } => [0.3, 0.52, 0.2, 0.66, 0.4, 0.12, 0.58, 0.34][page % 8],
         }
     }
 
@@ -86,18 +122,34 @@ impl Scene {
         match self {
             Scene::Switch => Some([if japanese { 822.0 } else { 378.0 }, 369.0, 216.0, 189.0]),
             Scene::Done => Some([788.0, 388.0, 250.0, 288.0]),
-            Scene::Tour(_) => Some([814.0, 388.0, 224.0, 288.0]),
+            Scene::Tour {
+                layout: Layout::Right,
+                ..
+            } => Some([814.0, 388.0, 224.0, 288.0]),
+            Scene::Tour {
+                layout: Layout::Left,
+                ..
+            } => Some([386.0, 388.0, 224.0, 288.0]),
             _ => None,
         }
     }
 }
 
 const fn rgb(value: u32) -> field::Rgb3 {
-    [((value >> 16) & 255) as f32 / 255.0, ((value >> 8) & 255) as f32 / 255.0, (value & 255) as f32 / 255.0]
+    [
+        ((value >> 16) & 255) as f32 / 255.0,
+        ((value >> 8) & 255) as f32 / 255.0,
+        (value & 255) as f32 / 255.0,
+    ]
 }
 
 const fn palette(colors: [u32; 4]) -> Palette {
-    [rgb(colors[0]), rgb(colors[1]), rgb(colors[2]), rgb(colors[3])]
+    [
+        rgb(colors[0]),
+        rgb(colors[1]),
+        rgb(colors[2]),
+        rgb(colors[3]),
+    ]
 }
 
 /// テーマごとの光の面の色(テーマの選択肢の順)
@@ -130,20 +182,81 @@ const SENTENCES: [Sentence; 3] = [
     Sentence {
         world: RAIN,
         day: 0.42,
-        plain: &["あ", "あs", "あさ", "あさh", "あさは", "あさはあ", "あさはあm", "あさはあめ"],
-        live: &["あ", "あs", "あさ", "あさh", "朝は", "朝はあ", "朝はあm", "朝はあめ", "朝は雨"],
+        plain: &[
+            "あ",
+            "あs",
+            "あさ",
+            "あさh",
+            "あさは",
+            "あさはあ",
+            "あさはあm",
+            "あさはあめ",
+        ],
+        live: &[
+            "あ",
+            "あs",
+            "あさ",
+            "あさh",
+            "朝は",
+            "朝はあ",
+            "朝はあm",
+            "朝はあめ",
+            "朝は雨",
+        ],
     },
     Sentence {
         world: SUN,
         day: 0.8,
-        plain: &["ひ", "ひr", "ひる", "ひるh", "ひるは", "ひるはh", "ひるはは", "ひるははr", "ひるははれ"],
-        live: &["ひ", "ひr", "ひる", "ひるh", "昼は", "昼はh", "昼はは", "昼ははr", "昼ははれ", "昼は晴れ"],
+        plain: &[
+            "ひ",
+            "ひr",
+            "ひる",
+            "ひるh",
+            "ひるは",
+            "ひるはh",
+            "ひるはは",
+            "ひるははr",
+            "ひるははれ",
+        ],
+        live: &[
+            "ひ",
+            "ひr",
+            "ひる",
+            "ひるh",
+            "昼は",
+            "昼はh",
+            "昼はは",
+            "昼ははr",
+            "昼ははれ",
+            "昼は晴れ",
+        ],
     },
     Sentence {
         world: NIGHT,
         day: 0.2,
-        plain: &["よ", "よr", "よる", "よるh", "よるは", "よるはh", "よるはほ", "よるはほs", "よるはほし"],
-        live: &["よ", "よr", "よる", "よるh", "夜は", "夜はh", "夜はほ", "夜はほs", "夜はほし", "夜は星"],
+        plain: &[
+            "よ",
+            "よr",
+            "よる",
+            "よるh",
+            "よるは",
+            "よるはh",
+            "よるはほ",
+            "よるはほs",
+            "よるはほし",
+        ],
+        live: &[
+            "よ",
+            "よr",
+            "よる",
+            "よるh",
+            "夜は",
+            "夜はh",
+            "夜はほ",
+            "夜はほs",
+            "夜はほし",
+            "夜は星",
+        ],
     },
 ];
 
@@ -295,7 +408,12 @@ impl Theatre {
             pace: 1.0,
             pace_goal: 1.0,
             united: Spring::new(1.0, 60.0, 9.0),
-            card: [Spring::new(980.0, 78.0, 11.5), Spring::new(630.0, 78.0, 12.0), Spring::new(0.0, 78.0, 11.5), Spring::new(0.0, 78.0, 12.0)],
+            card: [
+                Spring::new(980.0, 78.0, 11.5),
+                Spring::new(630.0, 78.0, 12.0),
+                Spring::new(0.0, 78.0, 11.5),
+                Spring::new(0.0, 78.0, 12.0),
+            ],
             light_x: Spring::new(600.0, 60.0, 13.0),
             light_width: Spring::new(450.0, 60.0, 13.0),
             day: Spring::new(0.3, 9.0, 5.4),
@@ -306,7 +424,14 @@ impl Theatre {
             flash: 0.0,
             sway: 60.0,
             seed: chance.between(0.0, 40.0),
-            blobs: [Blob { x: CENTER.0, y: CENTER.1, goal: CENTER, drag: 6.0, growth: 9.0, ..Blob::default() }; 10],
+            blobs: [Blob {
+                x: CENTER.0,
+                y: CENTER.1,
+                goal: CENTER,
+                drag: 6.0,
+                growth: 9.0,
+                ..Blob::default()
+            }; 10],
             ripples: Vec::new(),
             colors: THEMES[0],
             flood: None,
@@ -405,7 +530,9 @@ impl Theatre {
         self.colors = self.scene_colors(scene);
         let (text, place) = Self::title(scene);
         self.word.set(&self.faces, text, place);
-        self.typed = TYPING[self.facts.style.min(4)].last().map_or("", |last| last.1);
+        self.typed = TYPING[self.facts.style.min(4)]
+            .last()
+            .map_or("", |last| last.1);
         self.tree = Tree::still(scene == Scene::View);
         self.list = List::still();
         self.slot = self.slot_x();
@@ -418,9 +545,18 @@ impl Theatre {
 
     fn show_sentence_still(&mut self) {
         let sentence = &SENTENCES[0];
-        let texts = if self.facts.live { sentence.live } else { sentence.plain };
-        self.colors = if self.facts.live { sentence.world } else { STILL };
-        self.word.set(&self.faces, texts[texts.len() - 1], Place::Live);
+        let texts = if self.facts.live {
+            sentence.live
+        } else {
+            sentence.plain
+        };
+        self.colors = if self.facts.live {
+            sentence.world
+        } else {
+            STILL
+        };
+        self.word
+            .set(&self.faces, texts[texts.len() - 1], Place::Live);
     }
 
     fn title(scene: Scene) -> (&'static str, Place) {
@@ -433,7 +569,7 @@ impl Theatre {
 
     fn scene_colors(&self, scene: Scene) -> Palette {
         match scene {
-            Scene::Tour(chapter) => CHAPTERS[chapter % CHAPTERS.len()],
+            Scene::Tour { chapter, .. } => CHAPTERS[chapter % CHAPTERS.len()],
             _ => THEMES[self.facts.theme.min(THEMES.len() - 1)],
         }
     }
@@ -444,8 +580,24 @@ impl Theatre {
 
     /// 白い面を，今のページの形へ動かす
     fn place_card(&mut self, at_once: bool) {
-        let goal = self.scene.card(self.japanese).unwrap_or([self.card[0].value, self.card[1].value, 0.0, 0.0]);
-        let light = if matches!(self.scene, Scene::Done | Scene::Tour(_)) { (344.0, 194.0) } else { (600.0, 450.0) };
+        let goal = self.scene.card(self.japanese).unwrap_or([
+            self.card[0].value,
+            self.card[1].value,
+            0.0,
+            0.0,
+        ]);
+        let light = match self.scene {
+            Scene::Done
+            | Scene::Tour {
+                layout: Layout::Right,
+                ..
+            } => (344.0, 230.0),
+            Scene::Tour {
+                layout: Layout::Left,
+                ..
+            } => (856.0, 230.0),
+            _ => (600.0, 450.0),
+        };
         for (spring, value) in self.card.iter_mut().zip(goal) {
             spring.goal = value;
             if at_once {
@@ -462,7 +614,12 @@ impl Theatre {
 
     fn ripple(&mut self, x: f32, y: f32, strength: f32) {
         if !self.calm {
-            self.ripples.push(Ripple { x, y, age: 0.0, strength });
+            self.ripples.push(Ripple {
+                x,
+                y,
+                age: 0.0,
+                strength,
+            });
             if self.ripples.len() > 6 {
                 self.ripples.remove(0);
             }
@@ -542,7 +699,10 @@ impl Theatre {
         self.lit = None;
         self.renewed = None;
         self.place_card(false);
-        let at = (self.chance.between(260.0, 940.0), self.chance.between(200.0, 600.0));
+        let at = (
+            self.chance.between(260.0, 940.0),
+            self.chance.between(200.0, 600.0),
+        );
         self.kick(at.0, at.1);
         let push = (self.chance.around(0.0, 30.0), self.chance.around(0.0, 20.0));
         self.shove(push.0, push.1, -0.35);
@@ -600,7 +760,9 @@ impl Theatre {
         self.now = now;
         let before = std::mem::replace(&mut self.facts, facts);
         if before == facts || self.phase != Phase::Open {
-            if before.theme != facts.theme && self.phase == Phase::Open || self.phase == Phase::Intro {
+            if before.theme != facts.theme && self.phase == Phase::Open
+                || self.phase == Phase::Intro
+            {
                 self.colors = self.scene_colors(self.scene);
             }
             return;
@@ -685,7 +847,10 @@ impl Theatre {
         self.sway = 60.0;
         self.day.goal = 0.36;
         for index in 0..self.blobs.len() {
-            let (angle, distance) = (self.chance.between(0.0, std::f32::consts::TAU), self.chance.between(60.0, 330.0));
+            let (angle, distance) = (
+                self.chance.between(0.0, std::f32::consts::TAU),
+                self.chance.between(60.0, 330.0),
+            );
             self.blobs[index] = Blob {
                 x: CENTER.0 + angle.cos() * distance * 1.2,
                 y: CENTER.1 + angle.sin() * distance * 0.75,
@@ -715,13 +880,19 @@ impl Theatre {
         self.flash = 0.75;
         self.night.goal = 0.0;
         self.zoom.goal = 1.0;
-        let push = (self.chance.around(0.0, 150.0), self.chance.around(0.0, 150.0));
+        let push = (
+            self.chance.around(0.0, 150.0),
+            self.chance.around(0.0, 150.0),
+        );
         self.shove(push.0, push.1, -2.2);
         self.ripple(480.0, 440.0, 1.6);
         let mut angle = self.chance.between(0.0, std::f32::consts::TAU);
         for index in 0..self.blobs.len() {
             angle += 2.399 + self.chance.around(0.0, 0.55);
-            let (distance, push) = (self.chance.between(60.0, 330.0), self.chance.between(200.0, 1100.0));
+            let (distance, push) = (
+                self.chance.between(60.0, 330.0),
+                self.chance.between(200.0, 1100.0),
+            );
             self.blobs[index] = Blob {
                 x: CENTER.0 + angle.cos() * distance * 1.3,
                 y: CENTER.1 + angle.sin() * distance * 0.8,
@@ -768,8 +939,16 @@ impl Theatre {
             Cue::Quick => self.pace_goal = 1.15,
             Cue::Scatter => {
                 let mut spots = [
-                    (250.0, 190.0), (520.0, 160.0), (800.0, 180.0), (960.0, 300.0), (940.0, 560.0),
-                    (700.0, 610.0), (450.0, 600.0), (230.0, 520.0), (420.0, 380.0), (740.0, 400.0),
+                    (250.0, 190.0),
+                    (520.0, 160.0),
+                    (800.0, 180.0),
+                    (960.0, 300.0),
+                    (940.0, 560.0),
+                    (700.0, 610.0),
+                    (450.0, 600.0),
+                    (230.0, 520.0),
+                    (420.0, 380.0),
+                    (740.0, 400.0),
                 ];
                 for index in (1..spots.len()).rev() {
                     let other = (self.chance.unit() * (index + 1) as f32) as usize;
@@ -792,7 +971,10 @@ impl Theatre {
             Cue::Form => self.united.tune(1.0, 92.0, 9.0),
             Cue::Land => {
                 self.pace_goal = 1.0;
-                let at = (self.chance.between(250.0, 950.0), self.chance.between(300.0, 620.0));
+                let at = (
+                    self.chance.between(250.0, 950.0),
+                    self.chance.between(300.0, 620.0),
+                );
                 self.kick(at.0, at.1);
                 self.shove(0.0, 0.0, 0.4);
                 self.word.set(&self.faces, "始める", Place::Hero);
@@ -846,7 +1028,10 @@ impl Theatre {
             }
             Cue::Roll(index) => {
                 self.list.row = [0, 1, 2, 1][index % 4];
-                self.after(if self.list.row == 0 { 900.0 } else { 1300.0 }, Cue::Roll(index + 1));
+                self.after(
+                    if self.list.row == 0 { 900.0 } else { 1300.0 },
+                    Cue::Roll(index + 1),
+                );
             }
             Cue::Fresh => self.renewed = Some(self.now),
             Cue::Arrived => {
@@ -862,27 +1047,51 @@ impl Theatre {
             Cue::Swirl => {
                 for index in 0..self.blobs.len() {
                     let turn = self.chance.between(3.2, 7.5);
-                    let (pull, drag) = (self.chance.between(38.0, 90.0), self.chance.between(7.0, 12.0));
-                    let (radius, growth) = (self.chance.between(16.0, 34.0), self.chance.between(3.0, 6.5));
+                    let (pull, drag) = (
+                        self.chance.between(38.0, 90.0),
+                        self.chance.between(7.0, 12.0),
+                    );
+                    let (radius, growth) = (
+                        self.chance.between(16.0, 34.0),
+                        self.chance.between(3.0, 6.5),
+                    );
                     let blob = &mut self.blobs[index];
                     let (dx, dy) = (blob.x - CENTER.0, blob.y - CENTER.1);
                     (blob.vx, blob.vy) = (-dy * turn, dx * turn);
                     blob.goal = CENTER;
-                    (blob.pull, blob.drag, blob.target_radius, blob.growth) = (pull, drag, radius, growth);
+                    (blob.pull, blob.drag, blob.target_radius, blob.growth) =
+                        (pull, drag, radius, growth);
                 }
             }
             Cue::Letter => {
                 self.sway = 9.0;
                 for index in 0..self.blobs.len() {
-                    let goal = (CENTER.0 + self.chance.around(0.0, 20.0), CENTER.1 + self.chance.around(0.0, 20.0));
+                    let goal = (
+                        CENTER.0 + self.chance.around(0.0, 20.0),
+                        CENTER.1 + self.chance.around(0.0, 20.0),
+                    );
                     let radius = self.chance.between(52.0, 84.0);
                     let blob = &mut self.blobs[index];
                     blob.goal = goal;
-                    (blob.pull, blob.drag, blob.wander, blob.target_radius, blob.growth) = (110.0, 11.0, 260.0, radius, 7.0);
+                    (
+                        blob.pull,
+                        blob.drag,
+                        blob.wander,
+                        blob.target_radius,
+                        blob.growth,
+                    ) = (110.0, 11.0, 260.0, radius, 7.0);
                 }
                 let mut scale = Spring::new(0.6, 150.0, 13.0);
                 scale.goal = 1.75;
-                self.letter = Some(Letter { x: CENTER.0, y: CENTER.1, scale, wide: 1.0, tall: 1.0, alpha: 0.0, flight: None });
+                self.letter = Some(Letter {
+                    x: CENTER.0,
+                    y: CENTER.1,
+                    scale,
+                    wide: 1.0,
+                    tall: 1.0,
+                    alpha: 0.0,
+                    flight: None,
+                });
             }
             Cue::Launch => {
                 self.energy = 0.7;
@@ -911,8 +1120,18 @@ impl Theatre {
         let mut at = 0.0;
         for (step, text) in texts.iter().enumerate() {
             let converts = live && step + 1 == texts.len();
-            at += if converts { 430.0 } else { f64::from(self.chance.between(75.0, 170.0)) + if step > 1 && text.ends_with(['は', 'ほ']) { 90.0 } else { 0.0 } };
-            let big = converts || live && has_kanji(text) && step > 0 && !has_kanji(texts[step - 1]);
+            at += if converts {
+                430.0
+            } else {
+                f64::from(self.chance.between(75.0, 170.0))
+                    + if step > 1 && text.ends_with(['は', 'ほ']) {
+                        90.0
+                    } else {
+                        0.0
+                    }
+            };
+            let big =
+                converts || live && has_kanji(text) && step > 0 && !has_kanji(texts[step - 1]);
             self.after(at, Cue::Utter(text, big, converts));
             if converts {
                 self.after(at, Cue::Become(index));
@@ -952,18 +1171,38 @@ impl Theatre {
         if self.calm {
             return;
         }
-        self.pace += (self.pace_goal - self.pace) * (real * if self.pace_goal < self.pace { 26.0 } else { 7.0 }).min(1.0);
+        self.pace += (self.pace_goal - self.pace)
+            * (real
+                * if self.pace_goal < self.pace {
+                    26.0
+                } else {
+                    7.0
+                })
+            .min(1.0);
         let seconds = real * self.pace;
         self.time += seconds;
         for _ in 0..2 {
             let part = seconds / 2.0;
-            for spring in self.card.iter_mut().chain(self.shift.iter_mut()).chain([&mut self.united, &mut self.light_x, &mut self.light_width, &mut self.day, &mut self.night, &mut self.zoom]) {
+            for spring in self.card.iter_mut().chain(self.shift.iter_mut()).chain([
+                &mut self.united,
+                &mut self.light_x,
+                &mut self.light_width,
+                &mut self.day,
+                &mut self.night,
+                &mut self.zoom,
+            ]) {
                 spring.step(part);
             }
             for blob in &mut self.blobs {
-                let angle = (blob.x * 0.011 + self.time * 2.3 + self.seed).sin() * (blob.y * 0.013 - self.time * 1.7).cos() * std::f32::consts::TAU;
-                blob.vx += ((blob.goal.0 - blob.x) * blob.pull - blob.vx * blob.drag + angle.cos() * blob.wander) * part;
-                blob.vy += ((blob.goal.1 - blob.y) * blob.pull - blob.vy * blob.drag + angle.sin() * blob.wander) * part;
+                let angle = (blob.x * 0.011 + self.time * 2.3 + self.seed).sin()
+                    * (blob.y * 0.013 - self.time * 1.7).cos()
+                    * std::f32::consts::TAU;
+                blob.vx += ((blob.goal.0 - blob.x) * blob.pull - blob.vx * blob.drag
+                    + angle.cos() * blob.wander)
+                    * part;
+                blob.vy += ((blob.goal.1 - blob.y) * blob.pull - blob.vy * blob.drag
+                    + angle.sin() * blob.wander)
+                    * part;
                 blob.x += blob.vx * part;
                 blob.y += blob.vy * part;
                 blob.radius += (blob.target_radius - blob.radius) * (part * blob.growth).min(1.0);
@@ -989,7 +1228,10 @@ impl Theatre {
         match self.scene {
             Scene::View if self.facts.view > 0 => {
                 self.list.step(real);
-                let springs = [(&mut self.tree.width, List::SIZE.0), (&mut self.tree.height, List::SIZE.1)];
+                let springs = [
+                    (&mut self.tree.width, List::SIZE.0),
+                    (&mut self.tree.height, List::SIZE.1),
+                ];
                 for (spring, goal) in springs {
                     spring.goal = goal;
                     spring.step(real / 2.0);
@@ -1024,7 +1266,11 @@ impl Theatre {
         let up = self.target.1 < CENTER.1;
         let start = if up { (556.0, 446.0) } else { (548.0, 338.0) };
         let first = if up { (520.0, 690.0) } else { (500.0, 120.0) };
-        let second = if up { (self.target.0 + 34.0, 470.0) } else { (self.target.0 + 26.0, 330.0) };
+        let second = if up {
+            (self.target.0 + 34.0, 470.0)
+        } else {
+            (self.target.0 + 26.0, 330.0)
+        };
         if time < BACK {
             let eased = 1.0 - (1.0 - time / BACK).powi(3);
             letter.x = CENTER.0 + (start.0 - CENTER.0) * eased;
@@ -1034,7 +1280,13 @@ impl Theatre {
             for (index, blob) in self.blobs.iter_mut().enumerate() {
                 let angle = index as f32 * 2.4;
                 blob.goal = (letter.x + angle.cos() * 17.0, letter.y + angle.sin() * 13.0);
-                (blob.pull, blob.drag, blob.wander, blob.target_radius, blob.growth) = (210.0, 21.0, 120.0, 46.0 - 8.0 * eased, 9.0);
+                (
+                    blob.pull,
+                    blob.drag,
+                    blob.wander,
+                    blob.target_radius,
+                    blob.growth,
+                ) = (210.0, 21.0, 120.0, 46.0 - 8.0 * eased, 9.0);
             }
             return;
         }
@@ -1048,19 +1300,35 @@ impl Theatre {
         let target = self.target;
         let curve = |u: f32| {
             let v = 1.0 - u;
-            let mix = |a: f32, b: f32, c: f32, d: f32| v * v * v * a + 3.0 * v * v * u * b + 3.0 * v * u * u * c + u * u * u * d;
-            (mix(start.0, first.0, second.0, target.0), mix(start.1, first.1, second.1, target.1))
+            let mix = |a: f32, b: f32, c: f32, d: f32| {
+                v * v * v * a + 3.0 * v * v * u * b + 3.0 * v * u * u * c + u * u * u * d
+            };
+            (
+                mix(start.0, first.0, second.0, target.0),
+                mix(start.1, first.1, second.1, target.1),
+            )
         };
         let before = (letter.x, letter.y);
         (letter.x, letter.y) = curve(along);
-        let speed = ((letter.x - before.0).hypot(letter.y - before.1) / seconds.max(0.001) / 2600.0).min(1.0);
+        let speed =
+            ((letter.x - before.0).hypot(letter.y - before.1) / seconds.max(0.001) / 2600.0)
+                .min(1.0);
         letter.scale.set(0.25 + 1.08 * (1.0 - along).powf(0.8));
         (letter.wide, letter.tall) = (1.0 - 0.2 * speed, 1.0 + 0.3 * speed);
         for (index, blob) in self.blobs.iter_mut().enumerate() {
             let order = index as f32 / 9.0;
             let at = curve((along - order * 0.17 * (1.0 - along * 0.35)).max(0.0));
-            let radius = ((44.0 * (1.0 - order).powf(1.35) + 3.0) * (0.2 + 0.8 * (1.0 - along).powf(0.7))).max(2.0);
-            *blob = Blob { x: at.0, y: at.1, radius, target_radius: radius, goal: at, ..Blob::default() };
+            let radius = ((44.0 * (1.0 - order).powf(1.35) + 3.0)
+                * (0.2 + 0.8 * (1.0 - along).powf(0.7)))
+            .max(2.0);
+            *blob = Blob {
+                x: at.0,
+                y: at.1,
+                radius,
+                target_radius: radius,
+                goal: at,
+                ..Blob::default()
+            };
         }
         self.sway = 8.0 * (1.0 - along) + 1.0;
         if t >= 1.0 {
@@ -1085,7 +1353,11 @@ impl Theatre {
                 || self.flood.is_some()
                 || self.word.moving()
                 || matches!(self.scene, Scene::View | Scene::Theme)
-                || self.card.iter().chain([&self.day, &self.zoom, &self.united]).any(Spring::moving))
+                || self
+                    .card
+                    .iter()
+                    .chain([&self.day, &self.zoom, &self.united])
+                    .any(Spring::moving))
     }
 
     /// 次に起こすことまでの時間(ミリ秒)
@@ -1111,18 +1383,35 @@ impl Theatre {
     /// 奥から，暗い舞台・光の面・白い面・大きい字・始まりの帯・「あ」．area は描く所の全体
     pub fn paint(&mut self, canvas: &mut dyn Canvas, area: Rect) {
         let night = self.night.value.clamp(0.0, 1.0);
+        // 始まりの場面では，画面の広さに合わせて色を置く．窓に集まるときに，窓の広さへ戻る
+        let spread = |length: f32, natural: f32| 1.0 + ((length / natural).max(1.0) - 1.0) * night;
+        let (wide, tall) = (spread(area.width, STAGE.0), spread(area.height, STAGE.1));
         let light = Light {
             time: self.time,
             seed: self.seed,
             day: self.day.value,
             center_x: self.light_x.value,
-            width: self.light_width.value,
+            width: self.light_width.value * wide,
+            height: 330.0 * tall,
             flash: self.flash,
         };
-        let flood = self.flood.map(|(x, y, age, to)| Flood { x, y, radius: -320.0 + 1900.0 * (1.0 - (1.0 - (age / 1.35).min(1.0)).powf(2.4)), to });
+        let flood = self.flood.map(|(x, y, age, to)| Flood {
+            x,
+            y,
+            radius: -320.0 + 1900.0 * (1.0 - (1.0 - (age / 1.35).min(1.0)).powf(2.4)),
+            to,
+        });
         if self.visible && night > 0.5 {
             // 始まり: 舞台の全体が空
-            let covered = field::paint_sky(&mut self.sky, area, 24.0, &light, &self.ripples, &self.colors, flood.as_ref());
+            let covered = field::paint_sky(
+                &mut self.sky,
+                area,
+                24.0,
+                &light,
+                &self.ripples,
+                &self.colors,
+                flood.as_ref(),
+            );
             canvas.fill_picture(&self.sky, covered, None);
         } else if self.visible {
             let shape = Shape {
@@ -1137,12 +1426,40 @@ impl Theatre {
             };
             let glow = self.energy * 0.26 + (1.0 - self.united.value) * 0.12;
             if glow > 0.008 {
-                paint_halo(&mut self.halo, canvas, area, &shape, &self.colors, glow, self.time);
+                paint_halo(
+                    &mut self.halo,
+                    canvas,
+                    area,
+                    &shape,
+                    &self.colors,
+                    glow,
+                    self.time,
+                );
             }
             let settled = self.united.value >= 0.999;
-            let (region, cell) = if settled { (Rect::new(130.0, 68.0, 940.0, 640.0), 12.0) } else { (Rect::new(area.x - 20.0, area.y - 20.0, area.width + 40.0, area.height + 40.0), 14.0) };
+            let (region, cell) = if settled {
+                (Rect::new(130.0, 68.0, 940.0, 640.0), 12.0)
+            } else {
+                (
+                    Rect::new(
+                        area.x - 20.0,
+                        area.y - 20.0,
+                        area.width + 40.0,
+                        area.height + 40.0,
+                    ),
+                    14.0,
+                )
+            };
             let lines = shape.outline(region, 11.0);
-            let covered = field::paint_sky(&mut self.sky, region, cell, &light, &self.ripples, &self.colors, flood.as_ref());
+            let covered = field::paint_sky(
+                &mut self.sky,
+                region,
+                cell,
+                &light,
+                &self.ripples,
+                &self.colors,
+                flood.as_ref(),
+            );
             for line in &lines {
                 canvas.fill_picture(&self.sky, covered, Some(line));
             }
@@ -1155,7 +1472,12 @@ impl Theatre {
         }
         let [x, y, half_width, half_height] = std::array::from_fn(|index| self.card[index].value);
         if self.united.value > 0.6 && half_width > 14.0 && half_height > 14.0 {
-            let card = Rect::new(x - half_width, y - half_height, half_width * 2.0, half_height * 2.0);
+            let card = Rect::new(
+                x - half_width,
+                y - half_height,
+                half_width * 2.0,
+                half_height * 2.0,
+            );
             soft_shadow(canvas, card, 18.0, 18.0, 4.0, 0.3);
             canvas.fill_round(card, 18.0, PAPER);
         }
@@ -1175,8 +1497,22 @@ impl Theatre {
             if let Some(glyph) = self.faces.heavy.glyph('あ') {
                 let size = 66.0 * letter.scale.value;
                 let (wide, tall) = (size * letter.wide, size * letter.tall);
-                let white = Color { red: 1.0, green: 1.0, blue: 1.0, alpha: letter.alpha };
-                canvas.fill_outline(&glyph.outline, Affine::stretched(letter.x - glyph.advance / 2.0 * wide, letter.y + (self.faces.heavy.middle() + 0.03) * tall, wide, tall), white);
+                let white = Color {
+                    red: 1.0,
+                    green: 1.0,
+                    blue: 1.0,
+                    alpha: letter.alpha,
+                };
+                canvas.fill_outline(
+                    &glyph.outline,
+                    Affine::stretched(
+                        letter.x - glyph.advance / 2.0 * wide,
+                        letter.y + (self.faces.heavy.middle() + 0.03) * tall,
+                        wide,
+                        tall,
+                    ),
+                    white,
+                );
             }
         }
     }
@@ -1198,42 +1534,72 @@ const CHAPTERS: [Palette; 11] = [
 ];
 
 /// 窓のまわりににじむ光
-fn paint_halo(picture: &mut Picture, canvas: &mut dyn Canvas, area: Rect, shape: &Shape, colors: &Palette, glow: f32, time: f32) {
+fn paint_halo(
+    picture: &mut Picture,
+    canvas: &mut dyn Canvas,
+    area: Rect,
+    shape: &Shape,
+    colors: &Palette,
+    glow: f32,
+    time: f32,
+) {
     const CELL: f32 = 26.0;
-    let (columns, rows) = ((area.width / CELL).ceil() as usize + 1, (area.height / CELL).ceil() as usize + 1);
+    let (columns, rows) = (
+        (area.width / CELL).ceil() as usize + 1,
+        (area.height / CELL).ceil() as usize + 1,
+    );
     picture.resize(columns, rows);
     for row in 0..rows {
         for column in 0..columns {
-            let at = (area.x + (column as f32 + 0.5) * CELL, area.y + (row as f32 + 0.5) * CELL);
+            let at = (
+                area.x + (column as f32 + 0.5) * CELL,
+                area.y + (row as f32 + 0.5) * CELL,
+            );
             let strength = (-shape.distance(at).max(0.0) * 0.012).exp() * glow;
             let share = 0.5 + 0.5 * (at.0 * 0.004 + time).sin();
-            let color = std::array::from_fn(|index| colors[1][index] + (colors[2][index] - colors[1][index]) * share);
+            let color = std::array::from_fn(|index| {
+                colors[1][index] + (colors[2][index] - colors[1][index]) * share
+            });
             picture.set(column, row, color, strength);
         }
     }
-    canvas.fill_picture(picture, Rect::new(area.x, area.y, columns as f32 * CELL, rows as f32 * CELL), None);
+    canvas.fill_picture(
+        picture,
+        Rect::new(area.x, area.y, columns as f32 * CELL, rows as f32 * CELL),
+        None,
+    );
 }
 
 /// 縁の，光の当たる側を細く明るくする
 fn paint_rim(canvas: &mut dyn Canvas, line: &[(f32, f32)], live: f32, tint: field::Rgb3) {
     let count = line.len();
     // 折れ線の回る向き(囲む面積の符号)から，外向きを決める
-    let area: f32 = (0..count).map(|index| {
-        let (a, b) = (line[index], line[(index + 1) % count]);
-        a.0 * b.1 - b.0 * a.1
-    }).sum();
+    let area: f32 = (0..count)
+        .map(|index| {
+            let (a, b) = (line[index], line[(index + 1) % count]);
+            a.0 * b.1 - b.0 * a.1
+        })
+        .sum();
     let side = if area > 0.0 { 1.0 } else { -1.0 };
     for index in 0..count {
         let (from, to) = (line[index], line[(index + 1) % count]);
         let length = (to.0 - from.0).hypot(to.1 - from.1);
-        if length < 0.5 || length > 60.0 {
+        if !(0.5..=60.0).contains(&length) {
             continue;
         }
-        let outward = ((to.1 - from.1) / length * side, -(to.0 - from.0) / length * side);
+        let outward = (
+            (to.1 - from.1) / length * side,
+            -(to.0 - from.0) / length * side,
+        );
         let facing = (outward.0 * -0.45 + outward.1 * -0.89).max(0.0);
         let alpha = facing * facing * 0.3 * live;
         if alpha > 0.015 {
-            let color = Color { red: (1.0 + tint[0]) / 2.0, green: (1.0 + tint[1]) / 2.0, blue: (1.0 + tint[2]) / 2.0, alpha };
+            let color = Color {
+                red: (1.0 + tint[0]) / 2.0,
+                green: (1.0 + tint[1]) / 2.0,
+                blue: (1.0 + tint[2]) / 2.0,
+                alpha,
+            };
             let inset = |point: (f32, f32)| (point.0 - outward.0 * 1.5, point.1 - outward.1 * 1.5);
             canvas.stroke_line(&[inset(from), inset(to)], 3.0, color);
         }
@@ -1241,24 +1607,54 @@ fn paint_rim(canvas: &mut dyn Canvas, line: &[(f32, f32)], live: f32, tint: fiel
 }
 
 /// にじむ影．blur はにじみの幅，drop は下へのずれ
-pub fn soft_shadow(canvas: &mut dyn Canvas, rect: Rect, corner: f32, blur: f32, drop: f32, strength: f32) {
+pub fn soft_shadow(
+    canvas: &mut dyn Canvas,
+    rect: Rect,
+    corner: f32,
+    blur: f32,
+    drop: f32,
+    strength: f32,
+) {
     const CELL: f32 = 8.0;
     let reach = blur * 2.4;
-    let area = Rect::new(rect.x - reach, rect.y - reach + drop, rect.width + reach * 2.0, rect.height + reach * 2.0);
-    let (columns, rows) = ((area.width / CELL).ceil() as usize + 1, (area.height / CELL).ceil() as usize + 1);
-    let (center, half) = ((area.x + area.width / 2.0, area.y + area.height / 2.0), (rect.width / 2.0, rect.height / 2.0));
+    let area = Rect::new(
+        rect.x - reach,
+        rect.y - reach + drop,
+        rect.width + reach * 2.0,
+        rect.height + reach * 2.0,
+    );
+    let (columns, rows) = (
+        (area.width / CELL).ceil() as usize + 1,
+        (area.height / CELL).ceil() as usize + 1,
+    );
+    let (center, half) = (
+        (area.x + area.width / 2.0, area.y + area.height / 2.0),
+        (rect.width / 2.0, rect.height / 2.0),
+    );
     let mut picture = Picture::default();
     picture.resize(columns, rows);
     for row in 0..rows {
         for column in 0..columns {
-            let at = (area.x + (column as f32 + 0.5) * CELL, area.y + (row as f32 + 0.5) * CELL);
+            let at = (
+                area.x + (column as f32 + 0.5) * CELL,
+                area.y + (row as f32 + 0.5) * CELL,
+            );
             let edge = field::rounded(at, center, half, corner);
             // ぼかした縁の濃さ(縁で半分)．端では必ず消えるようにする
             let share = 1.0 / (1.0 + (edge / (blur * 0.55)).exp()) - 0.012;
-            picture.set(column, row, [0.047, 0.031, 0.196], share.max(0.0) * strength);
+            picture.set(
+                column,
+                row,
+                [0.047, 0.031, 0.196],
+                share.max(0.0) * strength,
+            );
         }
     }
-    canvas.fill_picture(&picture, Rect::new(area.x, area.y, columns as f32 * CELL, rows as f32 * CELL), None);
+    canvas.fill_picture(
+        &picture,
+        Rect::new(area.x, area.y, columns as f32 * CELL, rows as f32 * CELL),
+        None,
+    );
 }
 
 #[cfg(test)]
@@ -1282,7 +1678,20 @@ mod tests {
         let mut now = run(&mut theatre, 0.0, 9000.0);
         assert_eq!((theatre.phase, theatre.scene), (Phase::Open, Scene::Hero));
         assert!((theatre.united.value - 1.0).abs() < 0.02);
-        for scene in [Scene::Switch, Scene::Style, Scene::Live, Scene::View, Scene::Theme, Scene::Updates, Scene::Done, Scene::Tour(4)] {
+        for scene in [
+            Scene::Switch,
+            Scene::Style,
+            Scene::Live,
+            Scene::View,
+            Scene::Theme,
+            Scene::Updates,
+            Scene::Done,
+            Scene::Tour {
+                chapter: 4,
+                page: 40,
+                layout: Layout::Left,
+            },
+        ] {
             theatre.go(scene, now);
             now = run(&mut theatre, now, 3000.0);
             assert_eq!(theatre.scene, scene);
@@ -1322,7 +1731,14 @@ mod tests {
         theatre.go(Scene::Updates, 0.0);
         let now = run(&mut theatre, 0.0, 4000.0);
         assert!(theatre.renewed.is_none());
-        theatre.set_facts(Facts { updates: true, ..Facts::default() }, now, None);
+        theatre.set_facts(
+            Facts {
+                updates: true,
+                ..Facts::default()
+            },
+            now,
+            None,
+        );
         let now = run(&mut theatre, now, 4000.0);
         assert!(theatre.renewed.is_some() && theatre.notified.is_some());
         theatre.set_facts(Facts::default(), now, None);

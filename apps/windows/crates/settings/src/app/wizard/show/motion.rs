@@ -14,11 +14,18 @@ pub struct Spring {
 
 impl Spring {
     pub const fn new(value: f32, stiffness: f32, drag: f32) -> Self {
-        Self { value, speed: 0.0, goal: value, stiffness, drag }
+        Self {
+            value,
+            speed: 0.0,
+            goal: value,
+            stiffness,
+            drag,
+        }
     }
 
     pub fn step(&mut self, seconds: f32) {
-        self.speed += ((self.goal - self.value) * self.stiffness - self.speed * self.drag) * seconds;
+        self.speed +=
+            ((self.goal - self.value) * self.stiffness - self.speed * self.drag) * seconds;
         self.value += self.speed * seconds;
     }
 
@@ -36,7 +43,8 @@ impl Spring {
     }
 
     pub fn moving(&self) -> bool {
-        (self.goal - self.value).abs() > 0.002 * self.goal.abs().max(1.0) || self.speed.abs() > 0.01 * self.goal.abs().max(1.0)
+        (self.goal - self.value).abs() > 0.002 * self.goal.abs().max(1.0)
+            || self.speed.abs() > 0.01 * self.goal.abs().max(1.0)
     }
 }
 
@@ -74,7 +82,10 @@ pub struct Agenda<T> {
 
 impl<T> Default for Agenda<T> {
     fn default() -> Self {
-        Self { items: Vec::new(), count: 0 }
+        Self {
+            items: Vec::new(),
+            count: 0,
+        }
     }
 }
 
@@ -92,7 +103,12 @@ impl<T> Agenda<T> {
     pub fn due(&mut self, now: f64) -> Option<(f64, T)> {
         let index = (0..self.items.len())
             .filter(|index| self.items[*index].0 <= now)
-            .min_by(|a, b| self.items[*a].0.total_cmp(&self.items[*b].0).then(self.items[*a].1.cmp(&self.items[*b].1)))?;
+            .min_by(|a, b| {
+                self.items[*a]
+                    .0
+                    .total_cmp(&self.items[*b].0)
+                    .then(self.items[*a].1.cmp(&self.items[*b].1))
+            })?;
         let (at, _, item) = self.items.swap_remove(index);
         Some((at, item))
     }
@@ -125,7 +141,9 @@ mod tests {
         agenda.add(10.0, 'b');
         assert_eq!(agenda.next(), Some(10.0));
         assert_eq!(agenda.due(5.0), None);
-        let order: String = std::iter::from_fn(|| agenda.due(40.0)).map(|item| item.1).collect();
+        let order: String = std::iter::from_fn(|| agenda.due(40.0))
+            .map(|item| item.1)
+            .collect();
         assert_eq!(order, "abc");
     }
 

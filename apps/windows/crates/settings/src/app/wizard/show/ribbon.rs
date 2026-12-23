@@ -59,19 +59,22 @@ pub struct Ribbon {
 
 fn title(faces: &Faces, text: &str) -> Title {
     let mut left = TITLE_LEFT;
-    text.chars().filter_map(|character| {
-        let glyph = faces.heavy.glyph(character)?;
-        let width = glyph.advance * TITLE_SIZE;
-        let placed = (glyph.outline, left, width);
-        left += width + TITLE_SIZE * TITLE_SPACING;
-        Some(placed)
-    }).collect()
+    text.chars()
+        .filter_map(|character| {
+            let glyph = faces.heavy.glyph(character)?;
+            let width = glyph.advance * TITLE_SIZE;
+            let placed = (glyph.outline, left, width);
+            left += width + TITLE_SIZE * TITLE_SPACING;
+            Some(placed)
+        })
+        .collect()
 }
 
 impl Ribbon {
     pub fn new(faces: &Faces, chance: &mut Chance) -> Self {
         // 帯の通り道．左の下から入り，大きく 1 周して，字を書く行に入る．形は毎回少し変わる
-        let mut near = |x: f32, dx: f32, y: f32, dy: f32| (chance.around(x, dx), chance.around(y, dy));
+        let mut near =
+            |x: f32, dx: f32, y: f32, dy: f32| (chance.around(x, dx), chance.around(y, dy));
         let knots = [
             near(-700.0, 0.0, 760.0, 60.0),
             near(-120.0, 0.0, 700.0, 50.0),
@@ -92,11 +95,17 @@ impl Ribbon {
             for step in 0..40 {
                 let t = step as f32 / 40.0;
                 let curve = |pick: fn(&(f32, f32)) -> f32| {
-                    let [a, b, c, d] = [index - 1, index, index + 1, index + 2].map(|at| pick(&knots[at]));
-                    0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (3.0 * b - a - 3.0 * c + d) * t * t * t)
+                    let [a, b, c, d] =
+                        [index - 1, index, index + 1, index + 2].map(|at| pick(&knots[at]));
+                    0.5 * (2.0 * b
+                        + (c - a) * t
+                        + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t
+                        + (3.0 * b - a - 3.0 * c + d) * t * t * t)
                 };
                 let point = (curve(|knot| knot.0), curve(|knot| knot.1));
-                let length = rough.last().map_or(0.0, |last| last.2 + (point.0 - last.0).hypot(point.1 - last.1));
+                let length = rough.last().map_or(0.0, |last| {
+                    last.2 + (point.0 - last.0).hypot(point.1 - last.1)
+                });
                 if entrance == 0.0 && rough.len() > 300 && point.0 > 190.0 {
                     entrance = length;
                 }
@@ -114,10 +123,17 @@ impl Ribbon {
             }
             let (a, b) = (rough[at - 1], rough[at]);
             let t = (distance - a.2) / (b.2 - a.2).max(1e-3);
-            path.push((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, (b.1 - a.1).atan2(b.0 - a.0)));
+            path.push((
+                a.0 + (b.0 - a.0) * t,
+                a.1 + (b.1 - a.1) * t,
+                (b.1 - a.1).atan2(b.0 - a.0),
+            ));
             distance += 6.0;
         }
-        let song: Vec<_> = SONG.chars().filter_map(|character| faces.bold.glyph(character)).collect();
+        let song: Vec<_> = SONG
+            .chars()
+            .filter_map(|character| faces.bold.glyph(character))
+            .collect();
         let mut pieces = Vec::with_capacity(LINES * LENGTH);
         for line in 0..LINES {
             for index in 0..LENGTH {
@@ -174,7 +190,11 @@ impl Ribbon {
     fn caret(&self) -> Option<f32> {
         self.sweep.map(|time| {
             let t = (time / 0.8).min(1.0);
-            let eased = if t < 0.5 { 8.0 * t.powi(4) } else { 1.0 - (-2.0 * t + 2.0).powi(4) / 2.0 };
+            let eased = if t < 0.5 {
+                8.0 * t.powi(4)
+            } else {
+                1.0 - (-2.0 * t + 2.0).powi(4) / 2.0
+            };
             190.0 + 790.0 * eased
         })
     }
@@ -186,7 +206,9 @@ impl Ribbon {
         }
         let t = (self.time / WRITING).min(1.0);
         self.head = self.run * (t - 0.092 * (3.0 * std::f32::consts::PI * t).sin());
-        self.pen = 200.0 + 800.0 * ((self.head - self.entrance) / (self.run - self.entrance - 60.0)).clamp(0.0, 1.0);
+        self.pen = 200.0
+            + 800.0
+                * ((self.head - self.entrance) / (self.run - self.entrance - 60.0)).clamp(0.0, 1.0);
         if t >= 1.0 {
             self.pieces.clear();
             return;
@@ -210,18 +232,45 @@ impl Ribbon {
             piece.twist = cos;
             piece.turn = angle * (1.0 - landed);
             piece.x = x - angle.sin() * across;
-            piece.y = (y + angle.cos() * across) * (1.0 - landed) + (TITLE_MIDDLE + piece.height) * landed;
+            piece.y = (y + angle.cos() * across) * (1.0 - landed)
+                + (TITLE_MIDDLE + piece.height) * landed;
             piece.size = 21.0 * (1.0 + 0.5 * piece.depth) * (1.0 - 0.35 * landed);
-            piece.alpha = (0.3 + 0.35 * (piece.depth + 1.0)) * (distance / 200.0).min(1.0) * if past > 0.0 { (1.0 - past / 60.0).max(0.0) } else { 1.0 };
+            piece.alpha = (0.3 + 0.35 * (piece.depth + 1.0))
+                * (distance / 200.0).min(1.0)
+                * if past > 0.0 {
+                    (1.0 - past / 60.0).max(0.0)
+                } else {
+                    1.0
+                };
         }
         self.pieces.sort_by(|a, b| a.depth.total_cmp(&b.depth));
     }
 
     pub fn paint(&self, canvas: &mut dyn Canvas) {
-        const FRONT: Color = Color { red: 0.957, green: 0.945, blue: 1.0, alpha: 1.0 };
-        const BACK: Color = Color { red: 1.0, green: 0.612, blue: 0.576, alpha: 1.0 };
-        const INK: Color = Color { red: 1.0, green: 0.992, blue: 0.98, alpha: 1.0 };
-        const CARET: Color = Color { red: 1.0, green: 0.498, blue: 0.529, alpha: 1.0 };
+        const FRONT: Color = Color {
+            red: 0.957,
+            green: 0.945,
+            blue: 1.0,
+            alpha: 1.0,
+        };
+        const BACK: Color = Color {
+            red: 1.0,
+            green: 0.612,
+            blue: 0.576,
+            alpha: 1.0,
+        };
+        const INK: Color = Color {
+            red: 1.0,
+            green: 0.992,
+            blue: 0.98,
+            alpha: 1.0,
+        };
+        const CARET: Color = Color {
+            red: 1.0,
+            green: 0.498,
+            blue: 0.529,
+            alpha: 1.0,
+        };
         for piece in &self.pieces {
             if piece.alpha < 0.01 {
                 continue;
@@ -230,8 +279,19 @@ impl Ribbon {
             let tall = piece.size * (0.18 + 0.82 * piece.twist.abs());
             // 字の真ん中を中心に回す
             let place = Affine::turned(piece.x, piece.y, piece.size, tall, piece.turn);
-            let (dx, dy) = (place.apply(-0.5, self.middle).0 - piece.x, place.apply(-0.5, self.middle).1 - piece.y);
-            canvas.fill_outline(&piece.outline, Affine { dx: piece.x + dx, dy: piece.y + dy, ..place }, color.with_alpha(piece.alpha));
+            let (dx, dy) = (
+                place.apply(-0.5, self.middle).0 - piece.x,
+                place.apply(-0.5, self.middle).1 - piece.y,
+            );
+            canvas.fill_outline(
+                &piece.outline,
+                Affine {
+                    dx: piece.x + dx,
+                    dy: piece.y + dy,
+                    ..place
+                },
+                color.with_alpha(piece.alpha),
+            );
         }
         let caret = self.caret();
         let settled = self.sweep.is_some_and(|sweep| sweep > 1.6);
@@ -242,34 +302,84 @@ impl Ribbon {
             if written && caret.is_none() {
                 self.title(canvas, &self.before, None, 0.0, INK);
             } else {
-                self.strips(canvas, &self.before, from, 1100.0, INK, |x| if written { 1.0 } else { (self.pen - x) / 150.0 }, |age| 26.0 * (1.0 - age.min(1.0)).powi(2));
+                self.strips(
+                    canvas,
+                    &self.before,
+                    from,
+                    1100.0,
+                    INK,
+                    |x| if written { 1.0 } else { (self.pen - x) / 150.0 },
+                    |age| 26.0 * (1.0 - age.min(1.0)).powi(2),
+                );
             }
         }
         if let Some(caret) = caret {
             if settled {
                 self.title(canvas, &self.after, None, 0.0, INK);
             } else {
-                self.strips(canvas, &self.after, 100.0, caret, INK, |x| (caret - x) / 34.0, |age| if age > 9.0 { 0.0 } else { -44.0 * (-age * 0.55).exp() * (age * 0.95).cos() });
+                self.strips(
+                    canvas,
+                    &self.after,
+                    100.0,
+                    caret,
+                    INK,
+                    |x| (caret - x) / 34.0,
+                    |age| {
+                        if age > 9.0 {
+                            0.0
+                        } else {
+                            -44.0 * (-age * 0.55).exp() * (age * 0.95).cos()
+                        }
+                    },
+                );
             }
         }
         if self.caret_shown {
             let running = self.sweep.is_some_and(|sweep| sweep < 0.8);
             if running || (self.time * 1.9).fract() < 0.55 {
-                canvas.fill_round(crate::layout::Rect::new(caret.unwrap_or(986.0), 334.0, 6.0, 192.0), 3.0, CARET);
+                canvas.fill_round(
+                    crate::layout::Rect::new(caret.unwrap_or(986.0), 334.0, 6.0, 192.0),
+                    3.0,
+                    CARET,
+                );
             }
         }
     }
 
-    fn title(&self, canvas: &mut dyn Canvas, title: &Title, clip: Option<(f32, f32)>, rise: f32, color: Color) {
+    fn title(
+        &self,
+        canvas: &mut dyn Canvas,
+        title: &Title,
+        clip: Option<(f32, f32)>,
+        rise: f32,
+        color: Color,
+    ) {
         for (outline, left, width) in title {
             if clip.is_none_or(|(from, to)| *left < to && left + width > from) {
-                canvas.fill_outline(outline, Affine::placed(*left, TITLE_MIDDLE + self.middle * TITLE_SIZE + rise, TITLE_SIZE), color);
+                canvas.fill_outline(
+                    outline,
+                    Affine::placed(
+                        *left,
+                        TITLE_MIDDLE + self.middle * TITLE_SIZE + rise,
+                        TITLE_SIZE,
+                    ),
+                    color,
+                );
             }
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn strips(&self, canvas: &mut dyn Canvas, title: &Title, from: f32, to: f32, color: Color, age: impl Fn(f32) -> f32, rise: impl Fn(f32) -> f32) {
+    fn strips(
+        &self,
+        canvas: &mut dyn Canvas,
+        title: &Title,
+        from: f32,
+        to: f32,
+        color: Color,
+        age: impl Fn(f32) -> f32,
+        rise: impl Fn(f32) -> f32,
+    ) {
         let mut x = from.max(100.0);
         // 落ち着いた所は，まとめて 1 枚で描く
         let mut steady: Option<f32> = None;
@@ -294,7 +404,15 @@ impl Ribbon {
         }
     }
 
-    fn strip(&self, canvas: &mut dyn Canvas, title: &Title, from: f32, to: f32, rise: f32, color: Color) {
+    fn strip(
+        &self,
+        canvas: &mut dyn Canvas,
+        title: &Title,
+        from: f32,
+        to: f32,
+        rise: f32,
+        color: Color,
+    ) {
         canvas.push_clip(crate::layout::Rect::new(from, 200.0, to - from, 460.0));
         self.title(canvas, title, Some((from, to)), rise, color);
         canvas.pop_clip();

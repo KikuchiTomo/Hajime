@@ -44,7 +44,12 @@ const ROWS: usize = 125;
 /// 縁までの距離を数える上限(格子の数)
 const REACH: f32 = 15.0;
 const SPACING: f32 = -0.055;
-const INK: Color = Color { red: 1.0, green: 0.994, blue: 0.984, alpha: 1.0 };
+const INK: Color = Color {
+    red: 1.0,
+    green: 0.994,
+    blue: 0.984,
+    alpha: 1.0,
+};
 
 pub struct Word {
     text: String,
@@ -95,7 +100,11 @@ impl Word {
         self.text = text.to_string();
         self.place = place;
         self.share.set(0.0);
-        self.share.tune(1.0, if slow { 58.0 } else { 330.0 }, if slow { 12.5 } else { 27.0 });
+        self.share.tune(
+            1.0,
+            if slow { 58.0 } else { 330.0 },
+            if slow { 12.5 } else { 27.0 },
+        );
         self.jitter = if slow { 1.0 } else { 0.55 };
     }
 
@@ -116,7 +125,15 @@ impl Word {
         if !self.moving() {
             let (left, size) = self.place.left_and_size();
             let area = self.place.area();
-            line(canvas, faces, &self.text, area.x + left, area.y + area.height / 2.0, size, INK);
+            line(
+                canvas,
+                faces,
+                &self.text,
+                area.x + left,
+                area.y + area.height / 2.0,
+                size,
+                INK,
+            );
             return;
         }
         let share = self.share.value.clamp(0.0, 1.0);
@@ -128,12 +145,23 @@ impl Word {
                 let (mut x, mut y) = (column as f32, row as f32);
                 if shake > 0.01 {
                     let (px, py) = ((area.x + x * CELL) * 0.008, (area.y + y * CELL) * 0.008);
-                    x += (noise(px + time * 1.2, py + time * 1.2) - 0.5) * shake * 0.03 * COLUMNS as f32;
-                    y += (noise(px - time * 1.1 + 4.0, py - time * 1.1 + 4.0) - 0.5) * shake * 0.1 * ROWS as f32;
+                    x += (noise(px + time * 1.2, py + time * 1.2) - 0.5)
+                        * shake
+                        * 0.03
+                        * COLUMNS as f32;
+                    y += (noise(px - time * 1.1 + 4.0, py - time * 1.1 + 4.0) - 0.5)
+                        * shake
+                        * 0.1
+                        * ROWS as f32;
                 }
                 let (before, after) = (sample(&self.from, x, y), sample(&self.to, x, y));
                 let distance = (before + (after - before) * share) * CELL - shake * 5.0;
-                self.picture.set(column, row, [INK.red, INK.green, INK.blue], smoothstep(1.0, -1.0, distance));
+                self.picture.set(
+                    column,
+                    row,
+                    [INK.red, INK.green, INK.blue],
+                    smoothstep(1.0, -1.0, distance),
+                );
             }
         }
         canvas.fill_picture(&self.picture, area, None);
@@ -148,17 +176,33 @@ fn sample(values: &[f32], x: f32, y: f32) -> f32 {
     let (fx, fy) = (x - column as f32, y - row as f32);
     let at = row * COLUMNS + column;
     let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
-    mix(mix(values[at], values[at + 1], fx), mix(values[at + COLUMNS], values[at + COLUMNS + 1], fx), fy)
+    mix(
+        mix(values[at], values[at + 1], fx),
+        mix(values[at + COLUMNS], values[at + COLUMNS + 1], fx),
+        fy,
+    )
 }
 
 /// 1 行の大きい字を塗り，右の端を返す
-pub fn line(canvas: &mut dyn Canvas, faces: &Faces, text: &str, left: f32, middle: f32, size: f32, color: Color) -> f32 {
+pub fn line(
+    canvas: &mut dyn Canvas,
+    faces: &Faces,
+    text: &str,
+    left: f32,
+    middle: f32,
+    size: f32,
+    color: Color,
+) -> f32 {
     let mut x = left;
     for character in text.chars() {
         let Some(glyph) = faces.heavy.glyph(character) else {
             continue;
         };
-        canvas.fill_outline(&glyph.outline, Affine::placed(x, middle + faces.heavy.middle() * size, size), color);
+        canvas.fill_outline(
+            &glyph.outline,
+            Affine::placed(x, middle + faces.heavy.middle() * size, size),
+            color,
+        );
         x += (glyph.advance + SPACING) * size;
     }
     x
@@ -215,7 +259,11 @@ fn distances(faces: &Faces, text: &str, place: Place) -> Vec<f32> {
     let mut inside = vec![false; COLUMNS * ROWS];
     let mut crossings: Vec<Vec<(f32, i32)>> = vec![Vec::new(); ROWS];
     for (from, to) in edges {
-        let (top, bottom, winding) = if from.1 < to.1 { (from, to, 1) } else { (to, from, -1) };
+        let (top, bottom, winding) = if from.1 < to.1 {
+            (from, to, 1)
+        } else {
+            (to, from, -1)
+        };
         let first = (top.1 - 0.5).ceil().max(0.0) as usize;
         let mut row = first;
         while row < ROWS && (row as f32 + 0.5) < bottom.1 {
@@ -240,15 +288,28 @@ fn distances(faces: &Faces, text: &str, place: Place) -> Vec<f32> {
     }
     let outer = spread(|at| inside[at]);
     let inner = spread(|at| !inside[at]);
-    outer.iter().zip(inner).map(|(outer, inner)| (outer.sqrt().min(REACH) - inner.sqrt().min(REACH)) + if *outer > 0.0 { -0.5 } else { 0.5 }).collect()
+    outer
+        .iter()
+        .zip(inner)
+        .map(|(outer, inner)| {
+            (outer.sqrt().min(REACH) - inner.sqrt().min(REACH))
+                + if *outer > 0.0 { -0.5 } else { 0.5 }
+        })
+        .collect()
 }
 
 /// いちばん近い，target の格子までの距離の 2 乗(縦と横に 1 回ずつ，放物線の下側をたどる)
 fn spread(target: impl Fn(usize) -> bool) -> Vec<f32> {
     const FAR: f32 = 1.0e6;
-    let mut values: Vec<f32> = (0..COLUMNS * ROWS).map(|at| if target(at) { 0.0 } else { FAR }).collect();
+    let mut values: Vec<f32> = (0..COLUMNS * ROWS)
+        .map(|at| if target(at) { 0.0 } else { FAR })
+        .collect();
     let mut pass = |count: usize, length: usize, index: &dyn Fn(usize, usize) -> usize| {
-        let (mut line, mut roots, mut bounds) = (vec![0.0f32; length], vec![0usize; length], vec![0.0f32; length + 1]);
+        let (mut line, mut roots, mut bounds) = (
+            vec![0.0f32; length],
+            vec![0usize; length],
+            vec![0.0f32; length + 1],
+        );
         for item in 0..count {
             for (step, value) in line.iter_mut().enumerate() {
                 *value = values[index(item, step)];
@@ -260,7 +321,9 @@ fn spread(target: impl Fn(usize) -> bool) -> Vec<f32> {
             for at in 1..length {
                 loop {
                     let root = roots[last];
-                    let meet = ((line[at] + (at * at) as f32) - (line[root] + (root * root) as f32)) / (2.0 * (at as f32 - root as f32));
+                    let meet = ((line[at] + (at * at) as f32)
+                        - (line[root] + (root * root) as f32))
+                        / (2.0 * (at as f32 - root as f32));
                     if meet <= bounds[last] && last > 0 {
                         last -= 1;
                         continue;
@@ -298,7 +361,9 @@ mod tests {
         let inside = values.iter().filter(|value| **value < 0.0).count();
         assert!(inside > 4000 && inside < 20000, "{inside}");
         assert_eq!(values[0], REACH - 0.5);
-        assert!(distances(&faces, "", Place::Hero).iter().all(|value| *value == REACH));
+        assert!(distances(&faces, "", Place::Hero)
+            .iter()
+            .all(|value| *value == REACH));
     }
 
     #[test]
