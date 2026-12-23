@@ -201,7 +201,7 @@ struct StageArtist {
         canvas.fillRound(badge, radius: min(28, badge.width / 2), white.opacity(0.2 + 0.8 * lit))
         if wide > 0.3 { heavy(64 * wide).center(canvas, showsJapanese ? "あ" : "A", at: badge.midX, middle: badge.midY, white.mixed(ink, lit)) }
         // 移動のキー．日本語を打っているあいだは控えめにする
-        let isPlaying = chat.isEmpty, cell = 68.0, gap = 8.0, left = room.maxX - cell * 3 - gap * 2, top = room.y + 46
+        let isPlaying = chat.isEmpty, cell = 68.0, gap = 8.0, left = room.maxX - cell * 3 - gap * 2 - 20, top = room.y + 46
         for (key, column, row) in [("W", 1.0, 0.0), ("A", 0, 1), ("S", 1, 1), ("D", 2, 1)] {
             let down = key == "W" && isPressed ? 1 - eased((elapsed - 180) / 220) : 0
             let place = StageRect(left + column * (cell + gap), top + row * (cell + gap) + 4 * down, cell, cell), alpha = isPlaying ? 0.2 : 0.08

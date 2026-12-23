@@ -127,7 +127,7 @@ extension StageTheatre {
         canvas.translate(from.0 * rest, from.1 * rest)
         if let art = demo.value.art {
             let artist = StageArtist(faces: faces, canvas: canvas, room: StageCamera.room(layout))
-            artist.paint(art, elapsed: isCalm ? 1e6 : now - demo.started, now: isCalm ? 1300 : now)
+            artist.paint(art, elapsed: isCalm ? 1e6 : now - demo.started, now: isCalm ? 42_550 : now)
         } else if let line = demo.value.line {
             paintLine(canvas, line, demo)
         }

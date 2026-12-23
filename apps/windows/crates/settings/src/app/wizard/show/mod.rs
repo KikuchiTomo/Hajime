@@ -948,7 +948,8 @@ impl Theatre {
         Some((&hint.text, age * 1000.0, alpha))
     }
 
-    fn shows_hint_only(&self) -> bool {
+    /// 終わりの動きが済み，案内だけを出しているか
+    pub fn shows_hint_only(&self) -> bool {
         self.phase == Phase::Ending && self.letter.is_none() && !self.visible
     }
 

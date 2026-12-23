@@ -614,7 +614,8 @@ public final class StageTheatre {
         hurry(now)
     }
 
-    private var showsHintOnly: Bool { phase == .ending && letter == nil && !isVisible }
+    /// 終わりの動きが済み，案内だけを出しているか
+    public var showsHintOnly: Bool { phase == .ending && letter == nil && !isVisible }
 
     /// 案内の時計を進める．「あ」が着いて少ししてから出し，読める長さのあとで閉じる
     private func stepHint(_ seconds: Double) {
