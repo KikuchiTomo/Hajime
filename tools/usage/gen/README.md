@@ -9,6 +9,8 @@ Mozc の辞書から同音異義語のグループを抜き出し，claude -p �
 
 できた out/usage_dict_extra.tsv を data/usage/usage_dict_extra.tsv に置くと，アプリが data/usage/usage_dict.txt に続けて読みます．
 
+usage_dict.txt は，取ってきたまま手を加えません(tools/usage/update.sh)．説明を直すときは，usage_dict_extra.tsv の終わりに，同じ読みと語の行を 6 列目に「上書き」と書いて足します．先に読んだ行を置き換えます．いまあるのは，辞す・忍ぶ・強迫・木工・業 の 5 行です．usage_dict_extra.tsv を作り直したときは，この 5 行を足し直してください(UsageDictionaryFileTests が確かめます)．
+
 ## 準備
 
 ```sh
