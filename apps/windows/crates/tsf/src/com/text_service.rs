@@ -165,7 +165,8 @@ struct Inner {
     menu_selection: Option<(ITfContext, ITfRange)>,
     /// 候補のウィンドウをそろえる字．そろえる字を添えない返事でも，組み立て中の文字が同じあいだは前の字にそろえる
     panel_anchor: PanelAnchor,
-    timer: usize,
+    /// 時計を鳴らす時刻．掛けていなければ None
+    timer: Option<Instant>,
     application_id: Option<String>,
     mode_item: Option<ComObject<InputModeItem>>,
     /// 予約したキー(Alt の付いた表のキー．preserved)
@@ -213,6 +214,16 @@ fn arrival(wparam: WPARAM) -> Arrival {
     }
 }
 
+/// 返事．エンジンが起動し直していて，このセッションを知らないときも，接続が切れたのと同じに扱う
+fn outcome(pending: &Pending, wait: Duration) -> Outcome {
+    match pending.outcome(wait) {
+        Outcome::Reply(ResponseBody::Error {
+            code: ErrorCode::UnknownSession,
+        }) => Outcome::Unavailable,
+        outcome => outcome,
+    }
+}
+
 /// 送ったキーが，このスレッドの窓に届くか(別の窓やアプリが前に出ていれば false)
 fn receives_keys() -> bool {
     let mut info = GUITHREADINFO {
@@ -251,6 +262,16 @@ struct Unshown {
 }
 
 impl Inner {
+    /// 時計が鳴るのを待っているものがあるか(つなぐ・返事を受け取る・溜めたキーを流す・モードや断られた組み立ての片付け)
+    fn awaits(&self) -> bool {
+        self.session.is_none()
+            || !self.late.is_empty()
+            || !self.after_tab.is_empty()
+            || !self.hold.is_empty()
+            || self.returns_to_direct
+            || self.refusal.is_pending()
+    }
+
     /// アプリの側が range の組み立てを終わらせた．その欄に打ったキーの返事は，届いても欄に書かない(出ている文字に，もう一度全文を
     /// 書いてしまう)．まだ出ていなかった分があれば返す
     fn cut_late(&mut self, range: Option<&ITfRange>, shown: String) -> Option<Unshown> {
@@ -837,12 +858,9 @@ impl TextService_Impl {
                 self.defer(pending, Some(input), Some(context));
                 return Ok(true.into());
             }
-            match pending.outcome(timeout) {
+            match outcome(&pending, timeout) {
                 // エンジンが落ちたか，起動し直していて，このセッションを知らない
-                Outcome::Unavailable
-                | Outcome::Reply(ResponseBody::Error {
-                    code: ErrorCode::UnknownSession,
-                }) => {
+                Outcome::Unavailable => {
                     self.forget_session();
                     Ok(self.survive_engine_loss(context, input).into())
                 }
@@ -1150,7 +1168,7 @@ impl TextService_Impl {
         // 何も出ないままキーを受け取り続けないように)．エンジンにやめさせるのは，ここでは通信しないので時計に任せる
         let refusal = self.inner.borrow().refusal;
         if refusal.passes_keys() {
-            if refusal.is_pending() && self.inner.borrow().timer == 0 {
+            if refusal.is_pending() {
                 self.schedule_timer(Some(0));
             }
             return None;
@@ -1186,9 +1204,7 @@ impl TextService_Impl {
 
     /// エンジンにつながっていないときのキー．溜めるなら Some．つなぎ直すのは時計に任せる(ここでは通信しない)
     fn waits_for_engine(&self, input: ipc::KeyInput) -> Option<ipc::KeyInput> {
-        if self.inner.borrow().timer == 0 {
-            self.schedule_timer(Some(0));
-        }
+        self.schedule_timer(Some(0));
         let expected = self.expected_mode();
         let waiting = self.inner.borrow().hold.decide(&input, expected);
         match waiting {
@@ -1598,6 +1614,8 @@ impl TextService_Impl {
         if let Some(element) = element {
             element.end();
         }
+        // 次に打つのを待たず，すぐつなぎに行く
+        self.schedule_timer(Some(0));
     }
 
     fn ensure_session(&self) {
@@ -1637,7 +1655,7 @@ impl TextService_Impl {
         let Some(opening) = self.inner.borrow_mut().opening.take() else {
             return;
         };
-        let body = match opening.outcome(wait) {
+        let body = match outcome(&opening, wait) {
             Outcome::Reply(body) => body,
             // 動きはじめたエンジンは，準備ができてから答える．頼み直すとセッションが余分に開くので，返事を待ち続ける
             Outcome::TimedOut => {
@@ -1661,7 +1679,10 @@ impl TextService_Impl {
                 self.send_mode(kept);
             }
             self.activate();
-            self.send_held();
+            // 知らせている途中で切れていたら，溜めたキーは次につながってから送る(今送ると，打ったままの字で確定する)
+            if self.inner.borrow().session.is_some() {
+                self.send_held();
+            }
         }
     }
 
@@ -1726,7 +1747,7 @@ impl TextService_Impl {
             }
         };
         let pending = engine.send(RequestBody::Activate { session, context });
-        match pending.outcome(RESPONSE_TIMEOUT) {
+        match outcome(&pending, RESPONSE_TIMEOUT) {
             Outcome::Reply(body) => match (body, &target) {
                 (body, Some(target)) => {
                     self.apply_response(target, body);
@@ -1775,7 +1796,7 @@ impl TextService_Impl {
             self.defer(pending, None, context.as_ref());
             return;
         }
-        match pending.outcome(RESPONSE_TIMEOUT) {
+        match outcome(&pending, RESPONSE_TIMEOUT) {
             Outcome::Reply(body) => match (body, &context) {
                 (body, Some(context)) => {
                     self.apply_response(context, body);
@@ -1914,15 +1935,12 @@ impl TextService_Impl {
                 break;
             };
             let remaining = deadline.saturating_duration_since(Instant::now());
-            let body = match late.pending.outcome(remaining) {
+            let body = match outcome(&late.pending, remaining) {
                 Outcome::TimedOut => {
                     self.inner.borrow_mut().late.push_front(late);
                     break;
                 }
-                Outcome::Unavailable
-                | Outcome::Reply(ResponseBody::Error {
-                    code: ErrorCode::UnknownSession,
-                }) => {
+                Outcome::Unavailable => {
                     self.inner.borrow_mut().late.push_front(late);
                     return Some(self.recover());
                 }
@@ -2306,8 +2324,8 @@ impl TextService_Impl {
         if !read_range(&range, client_id).is_some_and(|now| remains::is_lost(&settled, &now)) {
             return;
         }
-        self.cancel_timer();
         self.forget_lost();
+        self.schedule_timer(None);
         // SAFETY: 上と同じ範囲
         if let Ok(context) = unsafe { range.GetContext() } {
             let target = context.clone();
@@ -2444,28 +2462,37 @@ impl TextService_Impl {
             self.defer(pending, None, target.as_ref());
             return;
         }
-        match (pending.outcome(RESPONSE_TIMEOUT), target) {
+        match (outcome(&pending, RESPONSE_TIMEOUT), target) {
             (Outcome::Reply(body), Some(target)) => {
                 self.apply_response(&target, body);
             }
             (Outcome::Reply(ResponseBody::Edit { state, .. }), None) => self.set_state(state),
             (Outcome::TimedOut, target) => self.defer(pending, None, target.as_ref()),
-            _ => {}
+            // 打つ前に気づけば，初めの字から日本語になる
+            (Outcome::Unavailable, _) => self.lose_session(),
+            (Outcome::Reply(_), None) => {}
         }
     }
 
+    /// 時計を milliseconds 後に鳴らす(None なら止める)．待っているものがあれば，先に掛けた時刻を延ばさず，止めもしない(wake)
     fn schedule_timer(&self, milliseconds: Option<u32>) {
-        self.cancel_timer();
-        let Some(milliseconds) = milliseconds else {
+        let now = Instant::now();
+        let wanted = milliseconds.map(|wait| now + Duration::from_millis(u64::from(wait)));
+        let set = self.inner.borrow().timer;
+        let next = crate::wake::next(set, wanted, self.inner.borrow().awaits(), now);
+        if next == set {
             return;
-        };
-        timer::schedule(milliseconds, on_timer);
-        self.inner.borrow_mut().timer = 1;
+        }
+        self.cancel_timer();
+        if let Some(next) = next {
+            let wait = next.saturating_duration_since(now).as_millis();
+            timer::schedule(u32::try_from(wait).unwrap_or(u32::MAX), on_timer);
+            self.inner.borrow_mut().timer = Some(next);
+        }
     }
 
     fn cancel_timer(&self) {
-        let timer = std::mem::take(&mut self.inner.borrow_mut().timer);
-        if timer != 0 {
+        if self.inner.borrow_mut().timer.take().is_some() {
             timer::cancel();
         }
     }
@@ -2773,7 +2800,7 @@ impl TextService_Impl {
         };
         let field = self.field_context(context);
         let pending = engine.send(make(session, field));
-        match pending.outcome(RESPONSE_TIMEOUT) {
+        match outcome(&pending, RESPONSE_TIMEOUT) {
             Outcome::Reply(body) => {
                 self.apply_response(context, body);
             }
@@ -2921,7 +2948,7 @@ fn on_terminated() {
 fn on_timer() {
     let service = ACTIVE.with(|active| active.borrow().clone());
     if let Some(service) = service {
-        service.inner.borrow_mut().timer = 0;
+        service.inner.borrow_mut().timer = None;
         service.on_wake();
     }
 }
@@ -2941,7 +2968,7 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
         _pdimprevfocus: Ref<ITfDocumentMgr>,
     ) -> Result<()> {
         guard(|| {
-            self.cancel_timer();
+            self.schedule_timer(None);
             // 注目が動いたら，前の入力先に組み立てを断られていても，次の入力先ではまた試す．
             // 断られたままエンジンが組み立て中なら，下の finish_composition がやめさせる
             self.inner.borrow_mut().refusal.focus_changed();
@@ -2959,6 +2986,9 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
                 .and_then(|state| state.wake_after_milliseconds);
             self.schedule_timer(wake);
             self.await_late();
+            if self.inner.borrow().session.is_none() {
+                self.schedule_timer(Some(0));
+            }
             // つながるのを待っている途中なら，注目が動いても見に来続ける
             self.keep_holding();
             Ok(())
@@ -2991,7 +3021,7 @@ impl ITfThreadFocusSink_Impl for TextService_Impl {
             // 組み立て中の文字を確定する．モードは，変わるたびにエンジンが覚えている
             self.leave_held();
             self.finish_composition(None);
-            self.cancel_timer();
+            self.schedule_timer(None);
             self.await_late();
             self.inner.borrow_mut().kept_mode = None;
             Ok(())
@@ -3076,7 +3106,7 @@ impl ITfCompositionSink_Impl for TextService_Impl {
                 // 入力先が組み立てを終えたら，見せていた文字の扱いは入力先が決めた．エンジンに送り直さない
                 inner.hold.clear();
             }
-            self.cancel_timer();
+            self.schedule_timer(None);
             timer::defer(Deferred::Terminated, on_terminated);
             Ok(())
         })
