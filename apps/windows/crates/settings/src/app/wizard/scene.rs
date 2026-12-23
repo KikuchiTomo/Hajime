@@ -1187,6 +1187,8 @@ impl Wizard {
         let chosen = self.facts().theme;
         let opened = DOOR.apply(((show.now() - show.flipped) / 750.0).clamp(0.0, 1.0) as f32);
         let names = self.guide.settings.get("theme");
+        // 下からせり上がるあいだ，足元のボタンと重ならないように，ボタンの上までで切る
+        canvas.push_clip(Rect::new(0.0, 0.0, WINDOW.width, FOOT - 12.0));
         for (target, rect) in self.scene_places(&show.faces) {
             let Target::Theme(_, index) = target else {
                 continue;
@@ -1220,6 +1222,7 @@ impl Wizard {
                 ink,
             );
         }
+        canvas.pop_clip();
         let mut pen = Pen {
             canvas,
             x: show.slot + 12.0,

@@ -341,11 +341,29 @@ fn distances(faces: &Faces, text: &str, place: Place) -> Vec<f32> {
     };
     let outer = spread(covered.iter().map(|share| start(*share)).collect());
     let inner = spread(covered.iter().map(|share| start(1.0 - share)).collect());
-    outer
+    let far = outer
         .iter()
         .zip(inner)
         .map(|(outer, inner)| outer.sqrt().min(REACH) - inner.sqrt().min(REACH))
-        .collect()
+        .collect();
+    smooth(far)
+}
+
+/// 隣の目とならす(1・2・1 の重みで，横と縦に 1 回ずつ)．縁が通る目から数えた距離のわずかなずれが，形を変えるあいだに，縁の細かい凹凸になるのを防ぐ．
+/// 距離はなだらかに変わる値なので，縁の場所はほとんど動かない
+fn smooth(values: Vec<f32>) -> Vec<f32> {
+    let mut across = values.clone();
+    for row in 0..ROWS {
+        for column in 1..COLUMNS - 1 {
+            let at = row * COLUMNS + column;
+            across[at] = (values[at - 1] + values[at] * 2.0 + values[at + 1]) / 4.0;
+        }
+    }
+    let mut made = across.clone();
+    for at in COLUMNS..COLUMNS * (ROWS - 1) {
+        made[at] = (across[at - COLUMNS] + across[at] * 2.0 + across[at + COLUMNS]) / 4.0;
+    }
+    made
 }
 
 /// 始めの値(縁までの距離の 2 乗)から，どの格子からも，いちばん近い縁までの距離の 2 乗を求める(縦と横に 1 回ずつ，放物線の下側をたどる)
