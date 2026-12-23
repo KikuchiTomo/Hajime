@@ -31,6 +31,8 @@ const PILL_HEIGHT: f32 = 46.0;
 const FOOT: f32 = 506.0;
 const FOOT_CHOICES: f32 = 508.0;
 const LEFT: f32 = 42.0;
+/// 選ぶボタンの左に出す，設定の名前の字の大きさ
+const CHOICE_NAME: f32 = 15.0;
 /// 開いた帯と閉じた帯の幅
 const SLAT_OPEN: f32 = 322.0;
 const SLAT: f32 = 48.0;
@@ -83,14 +85,14 @@ fn scatter(index: usize, kind: usize) -> f32 {
     value - value.floor()
 }
 
-struct Text<'a> {
-    face: &'a Face,
-    size: f32,
-    spacing: f32,
+pub(super) struct Text<'a> {
+    pub face: &'a Face,
+    pub size: f32,
+    pub spacing: f32,
 }
 
 impl Text<'_> {
-    fn width(&self, text: &str) -> f32 {
+    pub fn width(&self, text: &str) -> f32 {
         let count = text.chars().count() as f32;
         text.chars()
             .filter_map(|c| self.face.glyph(c))
@@ -100,7 +102,7 @@ impl Text<'_> {
             + self.spacing * self.size * (count - 1.0).max(0.0)
     }
 
-    fn paint(&self, canvas: &mut dyn Canvas, text: &str, left: f32, middle: f32, color: Color) {
+    pub fn paint(&self, canvas: &mut dyn Canvas, text: &str, left: f32, middle: f32, color: Color) {
         let mut x = left;
         for character in text.chars() {
             let Some(glyph) = self.face.glyph(character) else {
@@ -115,7 +117,7 @@ impl Text<'_> {
         }
     }
 
-    fn centered(
+    pub fn centered(
         &self,
         canvas: &mut dyn Canvas,
         text: &str,
@@ -316,6 +318,21 @@ impl Wizard {
         }
     }
 
+    /// 機能の紹介で，選ぶボタンの左に出す設定の名前．題と同じなら出さない
+    fn choice_name(&self, scene: Scene) -> Option<&str> {
+        let open = matches!(
+            scene,
+            Scene::Tour {
+                layout: show::Layout::Open,
+                ..
+            }
+        );
+        let page = self.current_page();
+        let name = page.set.first().filter(|_| open && self.ready())?;
+        let label = self.guide.settings.get(name)?.label.as_str();
+        (label != page.title).then_some(label)
+    }
+
     /// 今のページの，下に並べる選択肢の名前
     fn scene_choices(&self) -> Vec<String> {
         let page = self.current_page();
@@ -444,7 +461,10 @@ impl Wizard {
                     Scene::View => (15.0, part::PILL_PADDING_X_CHOICE, PILL_HEIGHT),
                     _ => (15.0, part::PILL_PADDING_X, PILL_HEIGHT),
                 };
-                let mut x = LEFT;
+                let mut x = LEFT
+                    + self
+                        .choice_name(scene)
+                        .map_or(0.0, |name| pill(name, CHOICE_NAME, 0.0) + space::WINDOW);
                 let edits = self
                     .current_page()
                     .set
@@ -811,6 +831,22 @@ impl Wizard {
         canvas.translate(from.0 * left_over, from.1 * left_over);
         if self.is_grand() {
             self.paint_grand(canvas, show, layout, now);
+        } else if let Some(art) = self
+            .frames
+            .get(self.frame)
+            .and_then(|frame| self.art(frame))
+        {
+            let (elapsed, open) = if self.is_still() {
+                (1.0e6, 1300.0)
+            } else {
+                (now - self.frame_started, now)
+            };
+            let room = camera::room(layout);
+            show::art::paint(canvas, &show.faces, &art, room, elapsed as f32, open as f32);
+            // パソコンの中に残るものの絵は，入力先のアプリの話ではない
+            if !matches!(art, show::art::Art::Privacy { .. }) {
+                self.paint_demo_keys(canvas, show, layout);
+            }
         } else {
             let camera = self.camera(now);
             canvas.translate(camera.x, camera.y);
@@ -822,14 +858,7 @@ impl Wizard {
             canvas.pop_scale();
             canvas.pop_scale();
             canvas.translate(-camera.x, -camera.y);
-            if let Some(frame) = self.frames.get(self.frame) {
-                let (left, top) = match layout {
-                    show::Layout::Open => (50.0, 88.0),
-                    show::Layout::Left => (500.0, 40.0),
-                    show::Layout::Right => (40.0, 40.0),
-                };
-                self.paint_grand_keys(canvas, show, frame, left, top);
-            }
+            self.paint_demo_keys(canvas, show, layout);
         }
         canvas.translate(-from.0 * left_over, -from.1 * left_over);
         canvas.set_opacity(1.0);
@@ -840,6 +869,90 @@ impl Wizard {
             };
             self.paint_side(&mut lettering, now);
         }
+    }
+
+    /// 実演の上に，入力先のアプリの名前と押したキーを並べる
+    fn paint_demo_keys(&self, canvas: &mut dyn Canvas, show: &Theatre, layout: show::Layout) {
+        let Some(frame) = self.frames.get(self.frame) else {
+            return;
+        };
+        let (left, top) = match layout {
+            show::Layout::Open => (50.0, 88.0),
+            show::Layout::Left => (500.0, 40.0),
+            show::Layout::Right => (40.0, 40.0),
+        };
+        self.paint_grand_keys(canvas, show, frame, left, top);
+    }
+
+    /// 舞台の上で描く絵(製品に部品の無いこと)．無ければ None
+    pub(super) fn art(&self, frame: &Frame) -> Option<show::art::Art> {
+        use show::art::Art;
+        let panel = frame.panel.as_ref()?;
+        let label = |name: &str| {
+            self.guide
+                .panel
+                .labels
+                .get(name)
+                .cloned()
+                .unwrap_or_default()
+        };
+        let words = |name: &str| -> Vec<String> {
+            let list = panel.get(name).and_then(Value::as_array);
+            list.into_iter()
+                .flatten()
+                .filter_map(|word| word.as_str().map(String::from))
+                .collect()
+        };
+        let text = |name: &str| {
+            panel
+                .get(name)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        };
+        let count = |name: &str| panel.get(name).and_then(Value::as_u64).unwrap_or(0) as usize;
+        Some(match frame.panel_kind()? {
+            "ai" => {
+                let segments = frame.segments();
+                let marked = segments.iter().map(|segment| segment.text.as_str());
+                let choices = words("c");
+                let chosen = words("b").first().cloned().unwrap_or_default();
+                Art::Mode {
+                    line: std::iter::once(frame.committed.as_str())
+                        .chain(marked)
+                        .collect(),
+                    reading: words("a").concat(),
+                    chosen: choices.iter().position(|word| *word == chosen)?,
+                    words: choices,
+                    step: count("on"),
+                }
+            }
+            "hand" => Art::Handwriting {
+                drawn: count("n"),
+                candidate: text("w"),
+            },
+            "game" => Art::Game {
+                pressed: frame.keys.iter().any(|key| key == "W"),
+                japanese: frame.mode.as_deref() == Some("あ"),
+                chat: text("chat"),
+                sent: text("sent"),
+            },
+            "privacy" => Art::Privacy {
+                device: label("device"),
+                kept: vec![label("typed"), label("learned")],
+            },
+            "sync" => Art::Sync {
+                device: label("device"),
+                other: label("other"),
+                folder: label("sharedFolder"),
+                items: words("a"),
+                synced: count("on") > 0,
+            },
+            "calcapp" => Art::Calculator {
+                title: label("calculator"),
+            },
+            _ => return None,
+        })
     }
 
     /// 打つ文だけを見せるページか(候補のウィンドウや絵を出さない)．文を大きく見せる
@@ -1055,6 +1168,10 @@ impl Wizard {
         self.paint_menu(canvas, now);
         let choices = self.scene_choices();
         let chosen = self.scene_chosen();
+        if let Some(name) = self.choice_name(scene) {
+            let middle = FOOT_CHOICES + PILL_HEIGHT / 2.0;
+            bold(CHOICE_NAME).paint(canvas, name, LEFT, middle, WHITE);
+        }
         for (target, rect) in self.scene_places(&show.faces) {
             let state = self.state(target, now);
             let middle = rect.y + rect.height / 2.0;

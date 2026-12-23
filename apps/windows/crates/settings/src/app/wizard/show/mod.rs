@@ -4,6 +4,7 @@
 //! 見本は design/onboarding の外にある HTML で，利用者と決めた(2026-12-23)．動きの式と数は，見本と同じにしてある．
 //! 座標は，窓が (150, 88) から 900 × 600 に来る 1200 × 760 の舞台で数える．画面がこれより広ければ，まわりも暗い舞台にする
 
+pub mod art;
 pub mod field;
 pub mod glyph;
 pub mod lettering;

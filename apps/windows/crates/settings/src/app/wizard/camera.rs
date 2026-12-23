@@ -50,7 +50,7 @@ impl Camera {
 }
 
 /// 実演に使える範囲(窓の座標)．題・押したキー・下のボタンを除く
-fn room(layout: Layout) -> Rect {
+pub(super) fn room(layout: Layout) -> Rect {
     match layout {
         Layout::Open => Rect::new(46.0, 132.0, 808.0, 358.0),
         Layout::Left => Rect::new(494.0, 84.0, 388.0, 456.0),

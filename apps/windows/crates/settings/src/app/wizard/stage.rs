@@ -731,8 +731,8 @@ impl Wizard {
             || since(self.commit_changed, pace::COMMIT)
             || since(self.camera_changed, camera::LENGTH)
             || frame.panel.is_some() && since(self.panel_changed, pace::SCREEN_OPEN)
-            // 手書きの線は，コマごとに少しずつ引く
-            || frame.panel_kind() == Some("hand") && since(self.frame_started, pace::CONVERT)
+            // 舞台の絵は，コマを見せているあいだ動く
+            || self.staged() && self.art(frame).is_some()
     }
 
     // MARK: - 描く

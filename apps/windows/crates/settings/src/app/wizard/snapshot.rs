@@ -97,15 +97,20 @@ impl Wizard {
             (2600.0, None),
         ];
         /// 基本の設定のあとに見せる，機能の紹介のページと長さ
-        const TOUR: [(&str, f64); 8] = [
+        const TOUR: [(&str, f64); 13] = [
             ("contents", 2000.0),
             ("english", 2400.0),
             ("both", 2400.0),
             ("typo", 3000.0),
             ("tree", 2400.0),
-            ("segment", 3000.0),
+            ("reconvert", 9000.0),
+            ("ai", 5600.0),
+            ("commands", 12000.0),
             ("kanji-palette", 2400.0),
-            ("privacy", 2400.0),
+            ("handwriting", 6800.0),
+            ("games", 5600.0),
+            ("privacy", 5200.0),
+            ("sync", 4400.0),
         ];
         if std::fs::create_dir_all(directory).is_err() {
             return;
@@ -160,8 +165,10 @@ impl Wizard {
             play(self, length, press, &mut clock);
         }
         let tour = clock;
+        let mut marks = String::new();
         for (id, length) in TOUR {
             if let Some(index) = self.guide.page_index(id) {
+                marks += &format!("{id} {clock:.0}\n");
                 self.go(index);
                 play(self, length, None, &mut clock);
             }
@@ -210,7 +217,7 @@ impl Wizard {
                 );
             }
         }
-        let _ = std::fs::write(directory.join("film.txt"), report);
+        let _ = std::fs::write(directory.join("film.txt"), report + &marks);
     }
 
     fn film_frame(&mut self, path: Option<&Path>, now: f64) {
