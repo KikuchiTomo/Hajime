@@ -11,12 +11,16 @@ struct PredictionFromDictionaryTests {
     private static let engine: AzooKeyConverterEngine? = {
         guard let path = ProcessInfo.processInfo.environment["HAJIME_BUNDLED_DICTIONARY"] else { return nil }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-prediction-\(UUID().uuidString)")
-        return try? AzooKeyConverterEngine(memoryDirectory: directory, versionString: "prediction-tests", dictionaryDirectory: URL(fileURLWithPath: path, isDirectory: true))
+        let dictionary = URL(fileURLWithPath: path, isDirectory: true)
+        // アプリと同じく，辞書と一緒に作った索引のファイルを渡す(本文を 1 つのファイルにまとめた辞書からは，索引を作れない)
+        return try? AzooKeyConverterEngine(memoryDirectory: directory, versionString: "prediction-tests", dictionaryDirectory: dictionary,
+                                           readingIndexFile: dictionary.appendingPathComponent(DefaultSettings.readingIndexFileName))
     }()
 
     private func session() throws -> any KanaKanjiConverting {
         let engine = try #require(Self.engine)
         engine.waitForReadingIndex()
+        #expect((engine.readingIndexSummary?.words ?? 0) > 0)
         return engine.makeSession()
     }
 
