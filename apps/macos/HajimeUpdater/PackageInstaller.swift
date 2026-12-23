@@ -10,19 +10,18 @@ struct PackageInstaller {
     private let logger = Logger(subsystem: UpdaterIdentity.subsystem, category: "update")
 
     func install(_ package: URL) async throws(UpdateFailure) {
-        // パスはスクリプトに埋め込まず引数で渡し，quoted form of でシェルに渡す
-        let script = [
-            "on run argv",
-            "do shell script \"/usr/sbin/installer -pkg \" & quoted form of (item 1 of argv) & \" -target /\" with administrator privileges",
-            "end run",
-        ]
-        let arguments = script.flatMap { ["-e", $0] } + [package.path]
-        guard let outcome = await ProcessRunner.run("/usr/bin/osascript", arguments, timeout: DefaultSettings.updateInstallTimeout) else {
+        // パスワードのウィンドウにこのアプリの名前とアイコンが出るよう，自分自身を別のプロセスで起動して頼む(InstallCommand)
+        guard let executable = Bundle.main.executablePath,
+              let outcome = await ProcessRunner.run(executable, [InstallCommand.argument, package.path], timeout: DefaultSettings.updateInstallTimeout) else {
             throw .installFailed
         }
-        if outcome.status == 0, !outcome.timedOut { return }
-        // パスワードのウィンドウでキャンセルを押した(AppleScript の -128)
-        if outcome.output.contains("(-128)") { throw .cancelled }
+        if !outcome.timedOut {
+            switch InstallCommand.Status(rawValue: outcome.status) {
+            case .installed: return
+            case .cancelled: throw .cancelled
+            case .failed, nil: break
+            }
+        }
         logger.error("インストールに失敗しました: status=\(outcome.status, privacy: .public) timedOut=\(outcome.timedOut, privacy: .public)")
         throw .installFailed
     }
