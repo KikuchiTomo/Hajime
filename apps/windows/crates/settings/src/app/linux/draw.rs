@@ -8,7 +8,9 @@
 use super::icons::{self, Shape};
 use super::os::HWND;
 use super::win32;
-use crate::app::paint::{Align, Arc, Canvas, Measure, TextLayout, TextStyle};
+use crate::app::paint::{
+    Affine, Align, Arc, Canvas, Measure, Outline, Picture, Segment, TextLayout, TextStyle,
+};
 use crate::app::theme::Color;
 use crate::layout::Rect;
 use linux_ui::cairo::{Cap, Context, ImageSurface, Join};
@@ -29,6 +31,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// 英数字は Noto Sans か Cantarell(GNOME の既定)，日本語は Noto Sans CJK JP と，その別名・IPA・VL ゴシック
 pub(super) const UI_FAMILY: &str =
     "Noto Sans, Cantarell, Noto Sans CJK JP, Source Han Sans JP, IPAexGothic, VL PGothic, sans-serif";
+/// 明朝の書体(和紙のテーマの候補ウィンドウ)
+const SERIF_FAMILY: &str = "Noto Serif CJK JP, Source Han Serif JP, IPAexMincho, VL PGothic, serif";
 /// 等幅の書体(日本語は等幅の日本語の書体で出る)
 const MONO_FAMILY: &str =
     "Noto Sans Mono, DejaVu Sans Mono, Liberation Mono, Noto Sans Mono CJK JP, IPAGothic, monospace";
@@ -76,6 +80,15 @@ fn font(style: TextStyle) -> (&'static str, f32, u32) {
         TextStyle::Mono => (MONO_FAMILY, size::CAPTION_FONT_SIZE, WEIGHT_NORMAL),
         TextStyle::Code => (MONO_FAMILY, size::BODY_FONT_SIZE, WEIGHT_NORMAL),
         TextStyle::Subtitle => (UI_FAMILY, size::ABOUT_TITLE_FONT_SIZE, WEIGHT_SEMI_BOLD),
+        TextStyle::Window {
+            size,
+            weight,
+            serif,
+        } => (
+            if serif { SERIF_FAMILY } else { UI_FAMILY },
+            f32::from(size) / 10.0,
+            u32::from(weight),
+        ),
         TextStyle::Swatch => (UI_FAMILY, size::THEME_SWATCH_FONT_SIZE, WEIGHT_SEMI_BOLD),
     }
 }
@@ -304,6 +317,7 @@ fn paint(
         opacity: 1.0,
         pixel: 1.0 / scale,
         clips: 0,
+        scales: Vec::new(),
         previews,
     };
     // 描き先の端まで塗る(描き先の大きさはピクセルに切り上げてある)
@@ -329,6 +343,8 @@ struct CairoCanvas<'a> {
     pixel: f32,
     /// 重ねている切り抜きの数
     clips: usize,
+    /// 重ねている拡大の，掛ける前の pixel
+    scales: Vec<f32>,
     previews: Vec<Option<Rc<ImageSurface>>>,
 }
 
@@ -470,7 +486,97 @@ impl Measure for CairoCanvas<'_> {
     }
 }
 
+impl CairoCanvas<'_> {
+    fn polyline(&self, points: &[(f32, f32)], closed: bool) -> bool {
+        let Some((first, rest)) = points.split_first() else {
+            return false;
+        };
+        let place =
+            |point: &(f32, f32)| (f64::from(point.0 + self.dx), f64::from(point.1 + self.dy));
+        self.context.new_path();
+        let (x, y) = place(first);
+        self.context.move_to(x, y);
+        for point in rest {
+            let (x, y) = place(point);
+            self.context.line_to(x, y);
+        }
+        if closed {
+            self.context.close_path();
+        }
+        !rest.is_empty()
+    }
+}
+
 impl Canvas for CairoCanvas<'_> {
+    fn fill_outline(&mut self, outline: &Outline, place: Affine, color: Color) {
+        if color.alpha * self.opacity <= 0.0 || outline.segments().is_empty() {
+            return;
+        }
+        self.source(color);
+        self.context.new_path();
+        let point = |x: f32, y: f32| {
+            let (x, y) = place.apply(x, y);
+            (f64::from(x + self.dx), f64::from(y + self.dy))
+        };
+        let mut from = (0.0, 0.0);
+        for segment in outline.segments() {
+            match *segment {
+                Segment::Move(x, y) => {
+                    from = point(x, y);
+                    self.context.move_to(from.0, from.1);
+                }
+                Segment::Line(x, y) => {
+                    from = point(x, y);
+                    self.context.line_to(from.0, from.1);
+                }
+                Segment::Curve(cx, cy, x, y) => {
+                    // cairo は 3 次の曲線だけなので，2 次の曲線を同じ形の 3 次の曲線にする
+                    let (control, to) = (point(cx, cy), point(x, y));
+                    let toward = |end: (f64, f64)| {
+                        (
+                            end.0 + (control.0 - end.0) * 2.0 / 3.0,
+                            end.1 + (control.1 - end.1) * 2.0 / 3.0,
+                        )
+                    };
+                    self.context.curve_to(toward(from), toward(to), to);
+                    from = to;
+                }
+                Segment::Close => self.context.close_path(),
+            }
+        }
+        self.context.fill();
+    }
+
+    fn stroke_line(&mut self, points: &[(f32, f32)], width: f32, color: Color) {
+        if color.alpha * self.opacity > 0.0 && self.polyline(points, false) {
+            self.source(color);
+            self.context
+                .set_line(f64::from(width), Cap::Flat, Join::Miter, 4.0, &[]);
+            self.context.stroke();
+        }
+    }
+
+    fn fill_picture(&mut self, picture: &Picture, area: Rect, shape: Option<&[(f32, f32)]>) {
+        let Ok(surface) =
+            ImageSurface::from_pixels(picture.width as u32, picture.height as u32, &picture.pixels)
+        else {
+            return;
+        };
+        let (x, y) = (f64::from(area.x + self.dx), f64::from(area.y + self.dy));
+        let (width, height) = (f64::from(area.width), f64::from(area.height));
+        match shape {
+            Some(points) => {
+                if self.polyline(points, true) {
+                    self.context.fill_surface(&surface, x, y, width, height);
+                }
+            }
+            None => {
+                self.context
+                    .draw_stretched(&surface, x, y, width, height, f64::from(self.opacity))
+            }
+        }
+    }
+
     fn fill_rect(&mut self, rect: Rect, color: Color) {
         if color.alpha <= 0.0 {
             return;
@@ -647,6 +753,23 @@ impl Canvas for CairoCanvas<'_> {
     fn pop_clip(&mut self) {
         if self.clips > 0 {
             self.clips -= 1;
+            self.context.restore();
+        }
+    }
+
+    fn push_scale(&mut self, x: f32, y: f32, scale: f32) {
+        let (x, y) = (f64::from(x + self.dx), f64::from(y + self.dy));
+        self.context.save();
+        self.context.translate(x, y);
+        self.context.scale(f64::from(scale), f64::from(scale));
+        self.context.translate(-x, -y);
+        self.scales.push(self.pixel);
+        self.pixel /= scale;
+    }
+
+    fn pop_scale(&mut self) {
+        if let Some(pixel) = self.scales.pop() {
+            self.pixel = pixel;
             self.context.restore();
         }
     }

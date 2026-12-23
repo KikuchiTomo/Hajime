@@ -200,6 +200,26 @@ public struct OnboardingGuide: Sendable, Equatable, Decodable {
         return guide
     }
 
+    /// index のページを，舞台の窓にどう組み立てるか．設定が 1 つだけで，下のボタンで選べるページは，実演を窓いっぱいに見せる．
+    /// 白い面に並べるページは，右と左を交互にする(apps/windows の scene::page_layout と同じ決まり)
+    public func stageLayout(of index: Int) -> StageLayout {
+        let page = pages[index], names = page.set ?? []
+        let isShort = names.count <= 1 && (page.more ?? []).isEmpty && page.kind == nil && page.notice == nil
+        let fits = names.first.flatMap { settings[$0] }.map { setting in
+            switch setting.kind {
+            case .num: false
+            case .pick: (setting.options ?? []).count <= 3
+            default: true
+            }
+        } ?? true
+        return isShort && fits ? .open : index.isMultiple(of: 2) ? .right : .left
+    }
+
+    /// index のページを見せる場面
+    public func stageScene(of index: Int) -> StageScene {
+        StageScene(page: pages[index].id, chapter: chapterIndex(ofPage: index), index: index, layout: stageLayout(of: index))
+    }
+
     /// chapter のページの番号の範囲(ページは章の順に並ぶ)
     public func pages(in chapter: Chapter) -> Range<Int> {
         let start = pages.firstIndex { $0.chapter == chapter.id } ?? 0

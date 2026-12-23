@@ -40,6 +40,11 @@ targets:
       - path: ../../LICENSES
         type: folder
         buildPhase: resources
+      # 初期設定の画面の書体(LINE Seed JP．OFL 1.1)．tools/fonts/subset_wizard.py で，使う字だけに絞る
+      - path: ../../design/onboarding/fonts/LINESeedJP-ExtraBold.subset.ttf
+        buildPhase: resources
+      - path: ../../design/onboarding/fonts/LINESeedJP-Bold.subset.ttf
+        buildPhase: resources
       # 郵便番号のデータ(R-13)．data/postal は tools/postal/update.sh で作る
       - path: ../../data/postal/postal-codes.tsv
         buildPhase: resources

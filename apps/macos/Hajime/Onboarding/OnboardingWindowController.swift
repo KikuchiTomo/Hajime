@@ -83,15 +83,22 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             logger.fault("初期設定のデータを読めませんでした: \(String(describing: error), privacy: .public)")
             return
         }
-        model?.stop()
+        model?.close()
         let model = OnboardingModel(guide: guide, store: settings, progress: progress, start: start,
                                     reducesMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, input: input, openSettings: openSettings, settingsPreview: settingsPreview)
-        let window = window ?? Self.makeWindow(title: guide.text("windowTitle"))
+        // 光の面の舞台は，枠の無い画面いっぱいのウィンドウに置く．使えないときは，今までのウィンドウで見せる
+        let stage = model.useStage()
+        if let window, (window is OnboardingStageWindow) != (stage != nil) {
+            window.close()
+            self.window = nil
+        }
+        let window = window ?? Self.makeWindow(title: guide.text("windowTitle"), isStage: stage != nil)
         model.onEnd = { [weak window] in window?.close() }
         window.delegate = self
-        window.contentView = Self.makeContent(model: model)
+        window.contentView = stage.map { Self.makeStage(model: model, renderer: $0) } ?? Self.makeContent(model: model)
         self.window = window
         self.model = model
+        model.window = window
         fit(window, opening: true)
         watchKeys()
         ForegroundWindow.present(window)
@@ -105,7 +112,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     /// 閉じた．どう閉じても済んだことにし，次からは自動では開かない
     func windowWillClose(_ notification: Notification) {
         progress.complete()
-        model?.stop()
+        model?.close()
         model = nil
         window?.contentView = nil
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
@@ -126,6 +133,11 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     /// 画面の使える範囲(メニューバーと Dock を除いた所)に入り切らないときだけ，全体を同じ割合で縮め，はみ出していれば中へ動かす．
     /// 入る画面では，大きさも位置も変えない(Windows の wizard/placement.rs と同じ決まり)
     private func fit(_ window: NSWindow, opening: Bool = false, moves: Bool = true) {
+        if window is OnboardingStageWindow {
+            // 舞台は，メニューバーと Dock の後ろまで広げる(どちらも舞台の手前に見える)
+            if let screen = window.screen ?? NSScreen.main, window.frame != screen.frame { window.setFrame(screen.frame, display: true) }
+            return
+        }
         guard let area = (window.screen ?? NSScreen.main)?.visibleFrame, area.width > 0, area.height > 0 else { return }
         let natural = OnboardingView.size
         let scale = min(1, area.width / natural.width, area.height / natural.height)
@@ -176,8 +188,26 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         return hosting
     }
 
+    /// 舞台と，その上のボタン
+    static func makeStage(model: OnboardingModel, renderer: OnboardingStageRenderer) -> NSView {
+        let hosting = NSHostingView(rootView: OnboardingStageScreen(model: model, renderer: renderer))
+        hosting.sizingOptions = []
+        return hosting
+    }
+
     /// 初期設定のウィンドウを作る．書き出し(デバッグビルド)でも同じウィンドウを使う
-    static func makeWindow(title: String) -> NSWindow {
+    static func makeWindow(title: String, isStage: Bool = false) -> NSWindow {
+        if isStage {
+            let window = OnboardingStageWindow(contentRect: NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1200, height: 760), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.title = title
+            window.isOpaque = true
+            window.backgroundColor = NSColor(srgbRed: StageTokens.backdrop.red, green: StageTokens.backdrop.green, blue: StageTokens.backdrop.blue, alpha: 1)
+            window.isMovable = false
+            // 舞台は明るさの設定によらず同じ色なので，その上の部品も明るい外観にそろえる
+            window.appearance = NSAppearance(named: .aqua)
+            ForegroundWindow.configure(window)
+            return window
+        }
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: OnboardingView.size),
             styleMask: [.titled, .closable, .fullSizeContentView],

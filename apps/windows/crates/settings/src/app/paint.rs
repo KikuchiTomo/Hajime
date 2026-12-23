@@ -36,6 +36,12 @@ pub enum TextStyle {
     Subtitle,
     /// テーマの見本の文字
     Swatch,
+    /// 初期設定の，拡大して見せる候補ウィンドウの文字．大きさ(10 分の 1 ピクセル)と太さと，明朝の書体か
+    Window {
+        size: u16,
+        weight: u16,
+        serif: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -88,7 +94,132 @@ pub trait Measure {
     fn baseline(&self, text: &str, style: TextStyle) -> f32;
 }
 
+/// 輪郭の 1 区切り(曲線は制御点が 1 つの 2 次の曲線)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Segment {
+    Move(f32, f32),
+    Line(f32, f32),
+    Curve(f32, f32, f32, f32),
+    Close,
+}
+
+/// 塗る形．何度も同じ形を塗るので，描く側は番号(id)で，作った形を覚えておける
+#[derive(Debug, PartialEq)]
+pub struct Outline {
+    id: u64,
+    segments: Vec<Segment>,
+}
+
+impl Outline {
+    pub fn new(segments: Vec<Segment>) -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Self {
+            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            segments,
+        }
+    }
+
+    /// 形の番号(Direct2D の描き方が，作った形を引くのに使う)
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    pub fn segments(&self) -> &[Segment] {
+        &self.segments
+    }
+}
+
+/// 形の移し方．点 (x, y) を (a x + c y + dx, b x + d y + dy) に移す
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Affine {
+    pub a: f32,
+    pub b: f32,
+    pub c: f32,
+    pub d: f32,
+    pub dx: f32,
+    pub dy: f32,
+}
+
+impl Affine {
+    /// (x, y) に，大きさ scale で置く
+    pub fn placed(x: f32, y: f32, scale: f32) -> Self {
+        Self::stretched(x, y, scale, scale)
+    }
+
+    pub fn stretched(x: f32, y: f32, width: f32, height: f32) -> Self {
+        Self {
+            a: width,
+            b: 0.0,
+            c: 0.0,
+            d: height,
+            dx: x,
+            dy: y,
+        }
+    }
+
+    /// 角度 angle(ラジアン．時計回り)に傾けて置く
+    pub fn turned(x: f32, y: f32, width: f32, height: f32, angle: f32) -> Self {
+        let (sin, cos) = angle.sin_cos();
+        Self {
+            a: cos * width,
+            b: sin * width,
+            c: -sin * height,
+            d: cos * height,
+            dx: x,
+            dy: y,
+        }
+    }
+
+    pub fn apply(&self, x: f32, y: f32) -> (f32, f32) {
+        (
+            self.a * x + self.c * y + self.dx,
+            self.b * x + self.d * y + self.dy,
+        )
+    }
+}
+
+/// 引き伸ばして塗る小さい画像(アルファを掛けた BGRA)
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Picture {
+    pub width: usize,
+    pub height: usize,
+    pub pixels: Vec<u8>,
+}
+
+impl Picture {
+    pub fn resize(&mut self, width: usize, height: usize) {
+        self.width = width;
+        self.height = height;
+        self.pixels.resize(width * height * 4, 0);
+    }
+
+    pub fn set(&mut self, x: usize, y: usize, color: [f32; 3], alpha: f32) {
+        let at = (y * self.width + x) * 4;
+        let alpha = alpha.clamp(0.0, 1.0);
+        let level = |value: f32| (value.clamp(0.0, 1.0) * alpha * 255.0 + 0.5) as u8;
+        self.pixels[at..at + 4].copy_from_slice(&[
+            level(color[2]),
+            level(color[1]),
+            level(color[0]),
+            (alpha * 255.0 + 0.5) as u8,
+        ]);
+    }
+}
+
 pub trait Canvas: Measure {
+    /// 輪郭を place で移して塗る
+    fn fill_outline(&mut self, outline: &Outline, place: Affine, color: Color) {
+        let _ = (outline, place, color);
+    }
+    /// 折れ線(角と端は丸くしない)
+    fn stroke_line(&mut self, points: &[(f32, f32)], width: f32, color: Color) {
+        let _ = (points, width, color);
+    }
+    /// picture を area に引き伸ばし，閉じた折れ線の中だけに塗る．shape が無ければ area の全体に，今の濃さで重ねる
+    fn fill_picture(&mut self, picture: &Picture, area: Rect, shape: Option<&[(f32, f32)]>) {
+        let _ = (picture, area, shape);
+    }
     fn fill_rect(&mut self, rect: Rect, color: Color);
     fn fill_round(&mut self, rect: Rect, radius: f32, color: Color);
     /// 角の丸い枠．線は rect の内側に描く
@@ -110,6 +241,11 @@ pub trait Canvas: Measure {
     fn pop_clip(&mut self);
     /// これから描くものを (dx, dy) ずらす(元に戻すときは -dx, -dy を足す)
     fn translate(&mut self, dx: f32, dy: f32);
+    /// これから描くものを，(x, y) を動かさずに scale 倍する(pop_scale と対にする)
+    fn push_scale(&mut self, x: f32, y: f32, scale: f32) {
+        let _ = (x, y, scale);
+    }
+    fn pop_scale(&mut self) {}
     /// これから描くものの濃さ(0〜1)
     fn set_opacity(&mut self, opacity: f32);
 }

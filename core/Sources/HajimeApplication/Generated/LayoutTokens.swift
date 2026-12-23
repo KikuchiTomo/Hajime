@@ -49,6 +49,12 @@ public enum LayoutTokens {
         public static let iconPadding: Double = 3
         public static let iconRadius: Double = 4
         public static let stroke: Double = 1
+        public static let pillPaddingX: Double = 28
+        public static let pillPaddingXChoice: Double = 20
+        public static let pillPaddingXSmall: Double = 18
+        public static let keyPillPaddingX: Double = 13
+        public static let keyPillGap: Double = 6
+        public static let pageDotGap: Double = 7
     }
     public enum Candidate {
         public static let rowHeight: Double = 28

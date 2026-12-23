@@ -79,6 +79,7 @@ def render(tokens: dict) -> str:
     lines += render_mode_colors("handwriting_windows", tokens["handwriting-windows"])
     lines += render_mode_colors("onboarding_stage", tokens["onboarding-stage"])
     lines += render_mode_colors("onboarding_parts", tokens["onboarding-parts"])
+    lines += render_sky(tokens["onboarding-sky"])
     for group, sections in (("size", tokens["size"]), ("motion", tokens["motion"]), ("opacity", tokens["opacity"])):
         lines.append("")
         lines.append(f"pub mod {group} {{")
@@ -125,6 +126,23 @@ def render_mode_colors(module: str, modes: dict) -> list[str]:
         lines += [f"    pub mod {snake(mode)} {{", "        use crate::Rgb;", ""]
         lines += [f"        pub const {upper(name)}: Rgb = {rgb(token['$value'])};" for name, token in body["color"].items()]
         lines.append("    }")
+    lines.append("}")
+    return lines
+
+
+def render_sky(sky: dict) -> list[str]:
+    """初期設定の舞台の色．面の色は 4 色の配列にし，テーマと章は並びのまま配列にまとめる"""
+    lines = ["", "pub mod onboarding_sky {", "    use crate::Rgb;", ""]
+    lines += [f"    pub const {upper(name)}: Rgb = {rgb(token['$value'])};" for name, token in sky["part"]["color"].items()]
+    for group in ("theme", "chapter"):
+        items = [body["color"] for name, body in sky[group].items() if not name.startswith("$")]
+        lines.append(f"    pub const {upper(group)}S: [[Rgb; 4]; {len(items)}] = [")
+        for colors in items:
+            lines += ["        ["] + [f"            {rgb(token['$value'])}," for token in colors.values()] + ["        ],"]
+        lines.append("    ];")
+    for name, body in sky["world"].items():
+        if not name.startswith("$"):
+            lines += [f"    pub const {upper(name)}: [Rgb; 4] = ["] + [f"        {rgb(token['$value'])}," for token in body["color"].values()] + ["    ];"]
     lines.append("}")
     return lines
 
