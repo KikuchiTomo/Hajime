@@ -177,7 +177,7 @@ public struct SearchLanguageModel: Sendable {
     }
 
     /// 文字の並びのデータ．値は log(並びの回数 / 最後の 1 字を除いた並びの回数)
-    public let sequences: FingerprintTable
+    public let sequences: SequenceTable
     /// 文全体の候補の再ランキングに使う，まとまりの組のデータと，まとまりのデータ．nil なら再ランキングしない
     public let pairs: FingerprintTable?
     public let runs: FingerprintTable?
@@ -196,10 +196,11 @@ public struct SearchLanguageModel: Sendable {
     /// 1 回の計算で並べる文字の数の目安(足りなければ伸びる)
     private static let reservedScalars = 32
 
-    public init(sequences: FingerprintTable, pairs: FingerprintTable? = nil, runs: FingerprintTable? = nil,
+    public init(sequences: SequenceTable, pairs: FingerprintTable? = nil, runs: FingerprintTable? = nil,
                 readingContext: FingerprintTable? = nil, wordSplits: WordSplitTable? = nil, ranking: SentenceRankingWeights? = nil,
                 alwaysCountsEnd: Bool = false) throws(FormatError) {
-        guard sequences.kind == .sequences, sequences.order >= 1, (pairs == nil) == (runs == nil),
+        if case .hashed(let table) = sequences, table.kind != .sequences { throw .wrongKind }
+        guard sequences.order >= 1, (pairs == nil) == (runs == nil),
               pairs.map({ $0.kind == .pairs }) ?? true, runs.map({ $0.kind == .runs }) ?? true,
               readingContext.map({ $0.kind == .readingContext }) ?? true, ranking == nil || pairs != nil else { throw .wrongKind }
         self.sequences = sequences
@@ -209,7 +210,14 @@ public struct SearchLanguageModel: Sendable {
         self.wordSplits = wordSplits
         self.ranking = ranking
         self.alwaysCountsEnd = alwaysCountsEnd
-        unknown = log(1 / (sequences.total + sequences.vocabulary)) + Double(sequences.order) * sequences.backoff
+        unknown = sequences.unknown
+    }
+
+    public init(sequences: FingerprintTable, pairs: FingerprintTable? = nil, runs: FingerprintTable? = nil,
+                readingContext: FingerprintTable? = nil, wordSplits: WordSplitTable? = nil, ranking: SentenceRankingWeights? = nil,
+                alwaysCountsEnd: Bool = false) throws(FormatError) {
+        try self.init(sequences: .hashed(sequences), pairs: pairs, runs: runs, readingContext: readingContext, wordSplits: wordSplits, ranking: ranking,
+                      alwaysCountsEnd: alwaysCountsEnd)
     }
 
     /// history のあとに word を足したときの，word の各文字の点の合計(自然対数)
@@ -237,18 +245,8 @@ public struct SearchLanguageModel: Sendable {
     }
 
     /// 並び(window)の最後の文字の点．window は最後の文字までの「次数」個までの文字(文の始まりの印も 1 字に数える)．
-    /// 長い並びから順にデータを引き，無ければ 1 字ずつ短くして点を引く
     func term(ofLastIn window: UnsafeBufferPointer<Unicode.Scalar>, in raw: UnsafeRawBufferPointer) -> Double {
-        for length in stride(from: window.count, through: 1, by: -1) {
-            var key = FingerprintTable.emptyKey
-            for scalar in window[(window.count - length)...] {
-                UTF8.encode(scalar) { key = FingerprintTable.key(key, adding: $0) }
-            }
-            if let value = sequences.value(for: key, in: raw) {
-                return value + Double(sequences.order - length) * sequences.backoff
-            }
-        }
-        return unknown
+        sequences.term(ofLastIn: window, in: raw) ?? unknown
     }
 
     /// 読み(reading)の range の位置にある語(word)の点: 重み × 文脈の点 + 重み × 読みごとの表記の出やすさの点．データが無ければ 0．

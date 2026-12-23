@@ -5,7 +5,8 @@ import Foundation
 /// 辞書の語のコストと品詞のつながりだけでは選べない同音の語(「学校に遅れる」と「学校に送れる」)を，
 /// 前後の文字とのつながりで選ぶために使う．語の区切りに頼らないので，どの候補の文字列にも同じ基準で点が付く．
 ///
-/// ファイルの形は 2 つある(どちらもリトルエンディアン)．同梱する言語モデルは小さい HJLM2 で，HJLM1 は試しに作ったデータを読むために残してある．
+/// ファイルの形は 3 つある(どれもリトルエンディアン)．同梱する言語モデルは，直前の 2 字が同じ並びを近くに集めた GroupedSequenceTable の形
+/// (知らない文字の点と下がるときの点は，ヘッダーの vocabulary と backoff に入れる)で，HJLM2 は文脈を別に渡す試しのデータや前の版，HJLM1 は試しに作ったデータを読むために残してある．
 /// - HJLM1: 印 8 バイト「HJLM1」，次数 UInt32，項目の数 UInt32，知らない文字の点 Float32，短い並びに下がるときの点 Float32，
 ///   並びのハッシュ(FNV-1a 64 ビット．昇順)UInt64 × 項目の数，条件付き確率の対数 Float32 × 項目の数
 /// - HJLM2: 印 8 バイト「HJLM2」，次数，項目の数，知らない文字の点，下がるときの点，区画の数 UInt32，指紋のビット数 UInt32，
@@ -26,6 +27,8 @@ public struct CharacterNGramModel: Sendable {
     private let fingerprintBits: Int
     private let minimum: Float
     private let step: Float
+    /// 直前の 2 字ごとに集めた形．ほかの形なら nil
+    private let grouped: GroupedSequenceTable?
 
     private static let magic: [UInt8] = Array("HJLM1".utf8) + [0, 0, 0]
     private static let compactMagic: [UInt8] = Array("HJLM2".utf8) + [0, 0, 0]
@@ -40,6 +43,20 @@ public struct CharacterNGramModel: Sendable {
     /// - Parameter checksOrder: HJLM1 の並びが昇順かを，全部の項目を読んで確かめるか．ハッシュを確かめたファイルでは確かめない
     ///   (ファイルのまま引くデータの全体を読むと，使わない所までメモリーに載る)
     public init(data: Data, checksOrder: Bool = true) throws {
+        if let grouped = try? GroupedSequenceTable(data: data) {
+            self.grouped = grouped
+            self.data = data
+            order = grouped.order
+            unknown = Float(grouped.vocabulary)
+            backoff = Float(grouped.backoff)
+            count = 0
+            bucketCount = 0
+            fingerprintBits = 0
+            minimum = 0
+            step = 0
+            return
+        }
+        grouped = nil
         guard data.count >= Self.headerSize else { throw FormatError.invalid }
         func read<T>(_ offset: Int, as type: T.Type) -> T { data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: type) } }
         func number(_ offset: Int) -> Int { Int(UInt32(littleEndian: read(offset, as: UInt32.self))) }
@@ -123,6 +140,11 @@ public struct CharacterNGramModel: Sendable {
     /// 長い並びがデータに無ければ，短い並びに下げて点を引く
     func term(ofLastIn window: UnsafeBufferPointer<Unicode.Scalar>, in bytes: UnsafeRawBufferPointer) -> Float {
         var penalty: Float = 0
+        if let grouped {
+            let found = grouped.longest(in: window, bytes)
+            for _ in (found?.length ?? 0)..<window.count { penalty += backoff }
+            return (found?.value ?? unknown) + penalty
+        }
         for length in stride(from: window.count, through: 1, by: -1) {
             if let value = value(for: Self.hash(window[(window.count - length)...]), in: bytes) { return value + penalty }
             penalty += backoff
