@@ -181,6 +181,10 @@ public final class FakeConverter: KanaKanjiConverting {
     public func plausibility(of reading: String) -> Double {
         if defers("p:" + reading) { return -.infinity }
         if let score = scores[reading] { return score }
+        // 動作の名詞を置いた文は，決めていなければ，名詞を置いた文と同じ点にする
+        if reading.contains(DefaultSettings.englishActionPlaceholder) {
+            return plausibility(of: reading.replacing(DefaultSettings.englishActionPlaceholder, with: DefaultSettings.englishWordPlaceholder))
+        }
         // 英単語の代わりに名詞を置いた文(EnglishSentence)は，決めていなければ，前と後ろの読みの点の和にする
         let parts = reading.components(separatedBy: DefaultSettings.englishWordPlaceholder)
         if parts.count == 2 { return parts.reduce(0) { $0 + ($1.isEmpty ? 0 : plausibility(of: $1)) } }
@@ -292,6 +296,9 @@ public final class FakeLexicon: EnglishLexicon {
     /// 日本語の書き方のほうが多く使われる語
     public var japaneseWords: Set<String> = []
     public func isOftenerJapanese(_ word: String) -> Bool { japaneseWords.contains(word) }
+    /// 読みが日本語の書き方としてありえない語
+    public var impossibleReadings: Set<String> = ["file", "save", "hello", "line"]
+    public func hasImpossibleReading(_ word: String) -> Bool { impossibleReadings.contains(word) }
     public func logRatio(of word: String) -> Double { logRatios[word] ?? DefaultSettings.uncountedEnglishWordLogRatio }
 
     /// OS のスペルチェッカーだけが知る語

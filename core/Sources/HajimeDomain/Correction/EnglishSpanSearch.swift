@@ -253,8 +253,9 @@ public struct EnglishSpanSearch {
         if !isKnown, best.span.kind == .unlisted || best.span.kind == .word, nasalHeadCount(in: best.span.keys) == 0,
            let first = nearby.first, let last = nearby.last, last.upperBound - first.lowerBound <= DefaultSettings.maximumTypoStrays,
            nearby.contains(target), nearby.allSatisfy({ $0.count == 1 && keys[$0.lowerBound].isLowercase }) {
-            // 文の中では選ばないときは，1 か所だけの手がかりでは，辞書に無い並びを名前とみなさない
-            if !searchesSentences, best.span.kind == .unlisted { return nil }
+            // 文の中では選ばないときは，1 か所だけの手がかりでは，辞書に無い並びを名前とみなさない．
+            // 打ち終えたとき(変換・確定の前)の部分の全体(「uvicorn」)は，下で日本語の打ち間違いと比べて決める
+            if !searchesSentences, best.span.kind == .unlisted, !(isFinal && best.span.keys == 0..<keys.count) { return nil }
             guard let typo = typoCost(at: nearby.map(\.lowerBound), in: left..<right) else { return best.span }
             let isPending = base.pending.contains(target.lowerBound) && best.span.keys.lowerBound > 0
             if typo <= best.cost + (isPending ? costs.pendingMargin : 0) { return nil }
