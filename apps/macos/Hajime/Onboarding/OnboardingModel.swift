@@ -39,6 +39,9 @@ final class OnboardingModel: ObservableObject {
     @Published private(set) var resumePage: Int?
     /// 実演のコマごとの構図(ウィンドウか絵の出るページだけ)
     var demoCameras: [StageCamera] = []
+    /// 構図を決め直した回数(途中で替わったら，前の測りかけをやめる)と，前に測ったウィンドウ
+    var demoPlan = 0
+    var demoWindow: (key: DemoWindow, shot: StageCamera.Shot)?
     /// 実演の文の幅を測る，メインスレッド用の書体
     let demoMeasure = OnboardingStageRenderer.faces().map { StageLineMeasure(faces: $0) { Double($0.size(withAttributes: [.font: NSFont.systemFont(ofSize: StageLine.size)]).width) } }
     let demoWindows = OnboardingWindowsView()
