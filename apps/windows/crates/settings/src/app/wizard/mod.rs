@@ -9,6 +9,7 @@
 
 mod drawing;
 mod nodes;
+mod placement;
 mod side;
 mod snapshot;
 mod stage;
@@ -309,6 +310,7 @@ pub fn open(
     with_wizard(|wizard| {
         wizard.apply_theme();
         wizard.fit_window();
+        wizard.center_window();
         wizard.defaults = super::connect_sample(&wizard.catalog.timing)
             .and_then(|store| SettingsModel::load(store, &wizard.catalog).ok())
             .and_then(|mut model| model.restore_defaults().ok().map(|()| model));
@@ -392,6 +394,15 @@ impl Wizard {
             width * 2 - client_width,
             height * 2 - client_height,
         );
+    }
+
+    /// 今ある画面の，使える範囲の真ん中に置く．OS に任せると，開くたびに右下へずれ，下の「次へ」が画面の外に出る
+    fn center_window(&self) {
+        let Some((width, height)) = ffi::outer_size(self.window) else {
+            return;
+        };
+        let (x, y) = placement::centered(ffi::work_area(self.window), (width, height));
+        ffi::place(self.window, x, y, width, height);
     }
 
     fn apply_theme(&mut self) {
