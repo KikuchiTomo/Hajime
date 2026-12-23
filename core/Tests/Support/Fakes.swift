@@ -165,8 +165,17 @@ public final class FakeConverter: KanaKanjiConverting {
     }
     public func plausibility(of reading: String) -> Double {
         if defers("p:" + reading) { return -.infinity }
-        return scores[reading] ?? (table[reading] == nil ? -.infinity : 0)
+        if let score = scores[reading] { return score }
+        // 英単語の代わりに名詞を置いた文(EnglishSentence)は，決めていなければ，前と後ろの読みの点の和にする
+        let parts = reading.components(separatedBy: DefaultSettings.englishWordPlaceholder)
+        if parts.count == 2 { return parts.reduce(0) { $0 + ($1.isEmpty ? 0 : plausibility(of: $1)) } }
+        // ローマ字として読めずに残った英字があれば，本物のエンジンと同じくもっともらしくない
+        if table[reading] == nil, reading.contains(where: { $0.isASCII && $0.isLetter && $0.isLowercase }) { return DefaultSettings.unconvertiblePlausibility }
+        // 点を決めていなければ，訂正の候補の読みは辞書でも支持するものとする
+        if corrections.values.joined().contains(where: { $0.cost > 0 && KanaWidth.hiragana(from: $0.reading) == reading }) { return Self.supportedPlausibility }
+        return table[reading] == nil ? -.infinity : 0
     }
+    private static let supportedPlausibility = 100.0
     /// 打ったキーごとの，打ち間違いを直した読みの候補
     public var corrections: [String: [ReadingCorrection]] = [:]
     public func typoCorrections(forKeys keys: String) -> [ReadingCorrection] { corrections[keys] ?? [] }
@@ -254,17 +263,18 @@ public final class FakeConverter: KanaKanjiConverting {
 public final class FakeLexicon: EnglishLexicon {
     public var words: Set<String>
     public var suggestionTable: [String: [String]]
-    /// 日本語の文の中でもよく使う英単語
-    public var commonWords: Set<String> = []
     /// 小文字で打った語の決まった書き方(「iphone」→ iPhone)
     public var spellings: [String: String] = [:]
+
+    /// 日本語の文の中に出る割合の対数(DefaultSettings.uncountedEnglishWordLogRatio と違う語だけ)
+    public var logRatios: [String: Double] = [:]
 
     public init(words: Set<String> = [], suggestions: [String: [String]] = [:]) {
         self.words = words
         self.suggestionTable = suggestions
     }
 
-    public func isCommonWord(_ word: String) -> Bool { commonWords.contains(word) }
+    public func logRatio(of word: String) -> Double { logRatios[word] ?? DefaultSettings.uncountedEnglishWordLogRatio }
 
     public func isWord(_ text: String) -> Bool { words.contains(text.lowercased()) }
     public func spelling(of word: String) -> String? { spellings[word] }

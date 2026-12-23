@@ -61,8 +61,8 @@ targets:
       # 英単語のデータ(R-24)．tools/english/update-words.sh が SCOWL から作る
       - path: ../../data/english/english-words.txt
         buildPhase: resources
-      # 日本語の文の中でもよく使う英単語のデータ(R-02)．このリポジトリで書いた一覧
-      - path: ../../data/english/common-words.txt
+      # 日本語の文の中に英単語が出る回数のデータ(R-02)．tools/english/count_words.py が作る
+      - path: ../../data/english/word-counts.txt
         buildPhase: resources
       # 絵文字と記号のパレットのデータ(R-26)．palette.tsv は tools/palette/update.sh で作る
       - path: ../../data/palette/palette.tsv

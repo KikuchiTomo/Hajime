@@ -1,0 +1,35 @@
+import Foundation
+import HajimeDomain
+import Testing
+
+@Suite("日本語の文の中の英単語の回数")
+struct EnglishWordFrequenciesTests {
+    private func frequencies(_ text: String) -> EnglishWordFrequencies? { EnglishWordFrequencies(bytes: Array(text.utf8)) }
+
+    @Test("R-02: 語の回数を，物差しの名詞の回数で割った値の対数を返す．大文字と小文字は区別しない")
+    func ratios() throws {
+        let data = try #require(frequencies("# 注記\n=noun\t100\n=unseen3\t1.5\n=unseen5\t0.5\nact\t2\ngit\t50\ngithub\t200\nzoom\t10"))
+        #expect(data.logRatio(of: "git") == log(0.5))
+        #expect(data.logRatio(of: "Git") == log(0.5))
+        #expect(data.logRatio(of: "github") == log(2.0))
+        #expect(data.logRatio(of: "act") == log(0.02))
+        #expect(data.logRatio(of: "zoom") == log(0.1))
+    }
+
+    @Test("R-02: 1 回も出なかった語は，長さごとの見積もりにする．見積もりの無い長さは，いちばん近い長さの値にする")
+    func unseen() throws {
+        let data = try #require(frequencies("=noun\t100\n=unseen3\t1.5\n=unseen5\t0.5\ngit\t50\n"))
+        #expect(data.logRatio(of: "gif") == log(0.015))
+        #expect(data.logRatio(of: "tides") == log(0.005))
+        #expect(data.logRatio(of: "gi") == log(0.015))
+        #expect(data.logRatio(of: "international") == log(0.005))
+    }
+
+    @Test("R-02: 物差しの名詞の回数・語・見積もりのどれかが無いデータは読まない")
+    func invalid() {
+        #expect(frequencies("") == nil)
+        #expect(frequencies("git\t50\n=unseen3\t1.5\n") == nil)
+        #expect(frequencies("=noun\t100\n=unseen3\t1.5\n") == nil)
+        #expect(frequencies("=noun\t100\ngit\t50\n") == nil)
+    }
+}
