@@ -53,8 +53,10 @@ public struct ReadingShares: Sendable {
     static let stemMark = "stem"
     /// 2 つの語をつなげた字と，並べた読みの行に付ける印
     static let joinedMark = "joined"
+    /// 行の先頭での割合の行に付ける印
+    static let startMark = "start"
 
-    /// - Parameter text: 1 行に「読み(カタカナ)<TAB>表記<TAB>値(0 以下)」か「読み<TAB>表記<TAB>stem か joined<TAB>値」
+    /// - Parameter text: 1 行に「読み(カタカナ)<TAB>表記<TAB>値(0 以下)」か「読み<TAB>表記<TAB>stem か joined か start<TAB>値」
     public init(text: String) throws(FormatError) {
         var values: [String: Float] = [:]
         for line in text.utf8.split(separator: UInt8(ascii: "\n")) {
@@ -98,8 +100,11 @@ public struct ReadingShares: Sendable {
                     continue
                 }
                 if index == 0, preceding?.isEmpty == true {
-                    // 欄の先頭でも，語の途中から打つことがある(表のセル，書き直し)．行の先頭が付く語である割合より下には下げない
-                    total += Self.mixed(Double(value), attached: DefaultSettings.attachedLineStartShare)
+                    // 欄の先頭でも，語の途中から打つことがある(表のセル，書き直し)．行の先頭でその読みになる割合が分かっていれば，それを使う(症により)．
+                    // 分からなければ，行の先頭が付く語である割合より下には下げない
+                    // 割合は，後ろに助詞などが続く行で数えたものなので，その 1 字だけの入力(だい，でん)には使わない
+                    let atStart = endsInKana || words.count == 1 ? nil : values[word.ruby + "\t" + word.surface + "\t" + Self.startMark].map(Double.init)
+                    total += max(atStart ?? -.infinity, Self.mixed(Double(value), attached: DefaultSettings.attachedLineStartShare))
                     continue
                 }
             } else if word.kind == .attaching {
