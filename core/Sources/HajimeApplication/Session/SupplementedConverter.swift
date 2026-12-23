@@ -276,7 +276,42 @@ public final class SupplementedConverter: KanaKanjiConverting {
         recentDictionaryCommits = Array(recentDictionaryCommits.suffix(DefaultSettings.importedDictionaryContextWindow))
     }
 
-    public func plausibility(of reading: String) -> Double { base.plausibility(of: reading) }
+    /// 利用者が登録した語(ユーザー辞書・リンクした辞書・取り込んだ辞書)の読みは，エンジンが知らなくても，その語の点数を持つ語として見る．
+    /// エンジンには渡さない語(入れるときに中身を決める「日報 {date}」，短縮よみ，ローマ字の読み)と，渡しても文の中でたどれない読みの語があり，
+    /// そのままでは，登録したとおりに打った読み(にっぽう)が知らない読みに見えて，打ち間違いとして直される
+    public func plausibility(of reading: String) -> Double {
+        let known = base.plausibility(of: reading)
+        let characters = Array(reading)
+        // 登録した語と，その前と後ろの読みに分けたときの点の和．後ろの読みにある登録した語も，同じように見る
+        return registeredWords(in: characters).reduce(known) { best, word in
+            let before = String(characters[..<word.range.lowerBound]), after = String(characters[word.range.upperBound...])
+            return max(best, word.cost + (before.isEmpty ? 0 : base.plausibility(of: before)) + (after.isEmpty ? 0 : plausibility(of: after)))
+        }
+    }
+
+    /// 読みの中にある，利用者が登録した語の読みの範囲と点数．長い語から DefaultSettings.maximumRegisteredWordsInReading 個まで
+    private func registeredWords(in reading: [Character]) -> [(range: Range<Int>, cost: Double)] {
+        var found: [Range<Int>: Double] = [:]
+        updateDictionaryIndex(entries: settings.current.userDictionary, linked: linkedDictionaries?.entries ?? [])
+        if !dictionaryIndex.words.isEmpty {
+            for start in reading.indices {
+                for end in (start + 1)...reading.count where dictionaryIndex.words[String(reading[start..<end])] != nil {
+                    found[start..<end] = Double(DefaultSettings.userDictionaryWordCost)
+                }
+            }
+        }
+        for entry in auxiliary where auxiliarySources[entry.word]?.id != nil {
+            let word = Array(entry.word.reading), cost = Double(DefaultSettings.importedWordCost + entry.costOffset)
+            guard !word.isEmpty, word.count <= reading.count else { continue }
+            for start in 0...(reading.count - word.count) where Array(reading[start..<(start + word.count)]) == word {
+                found[start..<(start + word.count)] = max(found[start..<(start + word.count)] ?? -.infinity, cost)
+            }
+        }
+        return found.map { (range: $0.key, cost: $0.value) }
+            .sorted { ($0.range.count, $1.range.lowerBound) > ($1.range.count, $0.range.lowerBound) }
+            .prefix(DefaultSettings.maximumRegisteredWordsInReading).map { $0 }
+    }
+
     public func languageModelScores(forKeys keys: [String]) -> [Double?] { base.languageModelScores(forKeys: keys) }
     /// 打っているあいだの予測にも，エンジンの辞書から来る絵文字は出さない
     public func predictions(for reading: String) -> [Candidate] { base.predictions(for: reading).filter { !EmojiPlacement.containsEmoji($0.text) } }
@@ -741,6 +776,11 @@ public final class SupplementedConverter: KanaKanjiConverting {
     /// linked はリンクした辞書の単語．ユーザー辞書の単語のあとに並べ，同じ読みと単語はユーザー辞書の方を使う(LinkedDictionaryMerging)
     private func userDictionaryWords(for reading: String, in entries: [UserDictionaryEntry],
                                      linked: [UserDictionaryEntry]) -> [(word: String, comment: String)] {
+        updateDictionaryIndex(entries: entries, linked: linked)
+        return dictionaryIndex.words[reading] ?? []
+    }
+
+    private func updateDictionaryIndex(entries: [UserDictionaryEntry], linked: [UserDictionaryEntry]) {
         // 設定を写しても配列の中身は共有されるので，変わっていなければ比べるのはすぐ済む
         if dictionaryIndex.source != entries || dictionaryIndex.linked != linked {
             // ローマ字の読み(「gh」「toyota」)は，打ったときと同じ読みにそろえて引く(ReadingNormalization)
@@ -748,7 +788,6 @@ public final class SupplementedConverter: KanaKanjiConverting {
                 .compactMap { entry in entry.isValid ? entry.lookupReading.map { ($0, entry) } : nil }
             dictionaryIndex = (entries, linked, Dictionary(grouping: valid, by: \.0).mapValues { $0.map { (word: $0.1.word, comment: $0.1.comment) } })
         }
-        return dictionaryIndex.words[reading] ?? []
     }
 
     /// 読み全体と一致したユーザー辞書の語のコメントを，同じ語の候補に付ける．

@@ -21,6 +21,15 @@ struct InputExtrasTests {
         #expect(!HandShift.variants(of: "pq", layout: .qwerty).contains { $0.shift == HandShift.Shift(hands: .both, offset: 1) })
     }
 
+    @Test("R-20: 手がずれたまま打ったときの並びを求める．違うキーが同じキーになることがある(左手を右にずらすと，g も h も h)")
+    func typedWithShift() {
+        #expect(HandShift.typed("arigatou", shift: .init(hands: .both, offset: 1), layout: .qwerty) == "stohsypi")
+        #expect(HandShift.typed("ohayougozaimasu", shift: .init(hands: .left, offset: 1), layout: .qwerty) == "ohsyouhoxsimsdu")
+        #expect(HandShift.typed("ra-", shift: .init(hands: .left, offset: 1), layout: .qwerty) == "ts-")
+        // 段の端のキーは，ずれた先にキーが無い
+        #expect(HandShift.typed("q", shift: .init(hands: .left, offset: -1), layout: .qwerty) == nil)
+    }
+
     @Test("R-20: Dvorak の配列では，Dvorak の位置で戻す")
     func dvorakShift() {
         // Dvorak の中の段は aoeuidhtns．右手が右に 1 つずれると h→t，t→n になる
