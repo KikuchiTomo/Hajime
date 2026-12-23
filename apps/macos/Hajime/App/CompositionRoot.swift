@@ -309,7 +309,6 @@ final class CompositionRoot {
 
     /// 入力メニュー．入力欄ごとのコントローラで 1 つを共有する(InputMenuBuilder の説明)
     private(set) lazy var inputMenu = InputMenuBuilder(settings: settings, openSettings: { [unowned self] in self.settingsWindow.show() },
-                                                       openTour: { [unowned self] in self.onboarding.show(from: .tour) },
                                                        checkForUpdates: Self.checkForUpdates,
                                                        openWordRegistration: { [unowned self] in self.settingsWindow.showUserDictionary(word: $0, reading: $1) })
 

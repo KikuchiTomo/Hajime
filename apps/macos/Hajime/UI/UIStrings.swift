@@ -1148,7 +1148,6 @@ enum UIStrings {
         static let handwriting = "手書き入力"
         static let palette = "絵文字と記号"
         static let reconvert = "再変換"
-        static let tour = "機能の紹介…"
         static let checkForUpdates = "更新を確認…"
         static let registerWord = "単語の登録…"
         static let userDictionary = "ユーザー辞書…"
