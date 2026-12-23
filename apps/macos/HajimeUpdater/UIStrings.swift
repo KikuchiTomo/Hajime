@@ -7,6 +7,8 @@ enum UIStrings {
     static func downloadingPercent(_ percent: Int) -> String { "ダウンロード中… \(percent)%" }
     static let verifying = "検証中…"
     static let installing = "インストール中…"
+    /// 管理者のパスワードのウィンドウに出す文
+    static let installPrompt = "Hajime IME の新しいバージョンをインストールします。"
     static let cancel = "キャンセル"
 
     static let upToDate = "最新のバージョンです"
