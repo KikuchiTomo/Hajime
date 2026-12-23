@@ -12,6 +12,7 @@ public static class Win {
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out RECT rect);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr window, uint message, IntPtr first, IntPtr second);
     static IntPtr At(int x, int y) { return (IntPtr)((y << 16) | (x & 0xffff)); }
     public static void Press(IntPtr window, int x, int y) {
@@ -41,6 +42,8 @@ function Save-Frames([double]$Seconds) {
     while ($clock.Elapsed.TotalSeconds -lt $until -and -not $app.HasExited) {
         if ([Win]::GetForegroundWindow() -eq $window) {
             $image = New-Object Drawing.Bitmap $width, $height; $g = [Drawing.Graphics]::FromImage($image); $g.CopyFromScreen($rect.L, $rect.T, 0, 0, $image.Size); $g.Dispose()
+            # 写しているあいだに閉じたか，ほかのウィンドウが手前に来たら，その写しは保存せずに捨てる(後ろの画面が写っているかもしれない)
+            if (-not [Win]::IsWindow($window) -or [Win]::GetForegroundWindow() -ne $window) { $image.Dispose(); $script:skipped++; continue }
             $image.Save("$Output\$('{0:d4}' -f $script:count)-$('{0:d6}' -f [int]$clock.ElapsedMilliseconds).jpg", $codec, $quality); $image.Dispose(); $script:count++
         } else { $script:skipped++ }
         Start-Sleep -Milliseconds 60
