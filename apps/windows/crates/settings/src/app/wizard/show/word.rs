@@ -44,12 +44,7 @@ const ROWS: usize = 125;
 /// 縁までの距離を数える上限(格子の数)
 const REACH: f32 = 15.0;
 const SPACING: f32 = -0.055;
-const INK: Color = Color {
-    red: 1.0,
-    green: 0.994,
-    blue: 0.984,
-    alpha: 1.0,
-};
+const INK: Color = Color::token(tokens::onboarding_sky::WHITE, 1.0);
 
 pub struct Word {
     text: String,

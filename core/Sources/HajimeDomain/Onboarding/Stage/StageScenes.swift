@@ -7,7 +7,6 @@ extension StageTheatre {
         ["qwertyuiop", "asdfghjkl;", "zxcvbnm,./"], ["。かたこさらちくつ、", "うしてけせはときいん", ".ひすふへめそねほ・"],
     ]
     /// 版の数字の，替わる前・替わったあと・回る回数(0 は回らない)
-    private static let version: [(before: String, after: String, turns: Int)] = [("0", "0", 1), (".", ".", 0), ("4", "5", 2), (".", ".", 0), ("2", "0", 3), ("0", "", 2)]
     /// 開いた帯と閉じた帯の幅
     public static let slatWidths = (open: 322.0, closed: 48.0)
 
@@ -26,15 +25,15 @@ extension StageTheatre {
         let title = StageType(face: faces.heavy, size: scene.layout == nil || scene.layout == .open ? 30 : 27, spacing: -0.02)
         switch scene {
         case .hero:
-            StageType(face: faces.bold, size: 19).draw(canvas, facts.title.first ?? "", left: 58, middle: 67.3, Self.white.opacity(elapsed / 300))
+            StageType(face: faces.bold, size: 19).draw(canvas, facts.title.first ?? "", left: 58, middle: 67.3, StageTokens.white.opacity(elapsed / 300))
         case .done:
-            StageType(face: faces.heavy, size: 34, spacing: -0.02).gather(canvas, facts.title.first ?? "", left: 436, middle: 85, Self.inkColor, elapsed: elapsed)
+            StageType(face: faces.heavy, size: 34, spacing: -0.02).gather(canvas, facts.title.first ?? "", left: 436, middle: 85, StageTokens.ink, elapsed: elapsed)
         case .tour(_, _, let layout) where layout != .open:
             for (index, line) in facts.title.enumerated() {
-                title.gather(canvas, line, left: layout == .left ? 48 : 476, middle: 53 + Double(index) * 39, Self.inkColor, elapsed: elapsed)
+                title.gather(canvas, line, left: layout == .left ? 48 : 476, middle: 53 + Double(index) * 39, StageTokens.ink, elapsed: elapsed)
             }
         default:
-            title.gather(canvas, facts.title.joined(), left: 46, middle: 53.5, Self.white, elapsed: elapsed)
+            title.gather(canvas, facts.title.joined(), left: 46, middle: 53.5, StageTokens.white, elapsed: elapsed)
         }
         switch scene {
         case .setupSwitch: paintHalves(canvas, facts)
@@ -55,7 +54,7 @@ extension StageTheatre {
         let turned = StageEasing(0.16, 1.5, 0.35, 1)(clamped((now - flipped) / 700))
         for (index, character) in [Character("A"), Character("あ")].enumerated() {
             let isOn = isJapanese == (index == 1), share = isOn ? turned : 1 - turned, left = Double(index) * 444
-            let size = 250 * (0.74 + 0.26 * share), ink = Self.white.opacity(0.62).mixed(Self.inkColor, share)
+            let size = 250 * (0.74 + 0.26 * share), ink = StageTokens.white.opacity(0.62).mixed(StageTokens.ink, share)
             // 縦の軸で回って起き上がる
             let wide = isOn ? cosine((1 - min(turned, 1)) * 70 * .pi / 180) : 1
             if let glyph = faces.heavy.glyph(character) {
@@ -70,7 +69,7 @@ extension StageTheatre {
     /// 入力方式: キーが中央から起き上がり，打つキーが光って，右上に文字が出る
     private func paintKeyboard(_ canvas: any StageCanvas, _ facts: StageFacts, _ elapsed: Double) {
         let type = StageType(face: faces.heavy, size: 92, spacing: -0.05)
-        type.draw(canvas, typed, left: 854 - type.width(typed), middle: 138.6, Self.white)
+        type.draw(canvas, typed, left: 854 - type.width(typed), middle: 138.6, StageTokens.white)
         let changed = min(now - flipped, elapsed), size = 25.0
         for (row, keys) in Self.legends[min(facts.style, 4)].enumerated() {
             for (column, key) in keys.enumerated() {
@@ -79,9 +78,9 @@ extension StageTheatre {
                 let tall = max(cosine((1 - StageEasing(0.2, 1.5, 0.4, 1)(t)) * -100 * .pi / 180), 0)
                 guard t > 0, tall > 0.01 else { continue }
                 let x = 50 + Double(column) * 76 + Double(row) * 20, y = 270 + Double(row) * 76, isLit = lit == index
-                canvas.fillRound(StageRect(x, y - 34 * tall, 68, 68 * tall), radius: 15 * min(tall, 1), isLit ? Self.white : Self.white.opacity(0.17 * t))
+                canvas.fillRound(StageRect(x, y - 34 * tall, 68, 68 * tall), radius: 15 * min(tall, 1), isLit ? StageTokens.white : StageTokens.white.opacity(0.17 * t))
                 if let glyph = faces.bold.glyph(key) {
-                    canvas.fill(glyph.outline, .stretched(x + 34 - glyph.advance / 2 * size, y + faces.bold.middle * size * tall, size, size * tall), isLit ? Self.inkColor : Self.white.opacity(t))
+                    canvas.fill(glyph.outline, .stretched(x + 34 - glyph.advance / 2 * size, y + faces.bold.middle * size * tall, size, size * tall), isLit ? StageTokens.ink : StageTokens.white.opacity(t))
                 }
             }
         }
@@ -92,7 +91,7 @@ extension StageTheatre {
         guard let look = facts.look else { return }
         let scale = 1.2, x = 142.0, isList = facts.view > 0, isWhole = facts.view == 2
         let word = isList ? StageList.rows[min(facts.view, 2) - 1][list.row] : tree.word
-        let font = StageFont(size: 36, weight: 500, isSerif: look.isSerif), ink = Self.white.opacity(tree.textShown)
+        let font = StageFont(size: 36, weight: 500, isSerif: look.isSerif), ink = StageTokens.white.opacity(tree.textShown)
         let parts: [String] = isWhole ? [word] : ["写真を", word], chosen = isWhole ? 0 : (isList || tree.isOnSecond ? 1 : 0)
         var left = x
         for (index, text) in parts.enumerated() {
@@ -116,15 +115,15 @@ extension StageTheatre {
     /// テーマ: 縦の帯が扉のように開き，開いた所に，そのテーマの本物のツリー表示が出る
     private func paintSlats(_ canvas: any StageCanvas, _ facts: StageFacts, _ elapsed: Double) {
         let opened = StageEasing(0.2, 1.12, 0.3, 1)(clamped((now - flipped) / 750))
-        for (index, name) in facts.themeNames.enumerated().prefix(Self.themes.count) where index != facts.theme {
+        for (index, name) in facts.themeNames.enumerated().prefix(StageTokens.themes.count) where index != facts.theme {
             let rise = (1 - StageEasing(0.16, 1.15, 0.3, 1)(clamped((elapsed - 60 - Double(index) * 45) / 900))) * 420 - (facts.hoveredTheme == index ? 8 : 0)
             // 帯は，前に開いていた所から寄ってくる
             var place = Self.slat(index, chosen: facts.theme)
             place.x += (1 - opened) * (index > facts.theme ? 24 : -24)
             place.y += rise
-            canvas.paintSlat(place, Self.themes[index])
-            let last = Self.themes[index][3], isPale = last.red * 0.3 + last.green * 0.59 + last.blue * 0.11 > 0.62
-            paintVertical(canvas, name, center: place.midX, bottom: place.maxY - 16, size: 15, isPale ? Self.inkColor : Self.white)
+            canvas.paintSlat(place, StageTokens.themes[index])
+            let last = StageTokens.themes[index][3], isPale = last.red * 0.3 + last.green * 0.59 + last.blue * 0.11 > 0.62
+            paintVertical(canvas, name, center: place.midX, bottom: place.maxY - 16, size: 15, isPale ? StageTokens.ink : StageTokens.white)
         }
         guard let look = facts.look else { return }
         let scale = 1.08, pen = StagePen(canvas: canvas, x: slot + 12, y: 118, scale: scale)
@@ -133,7 +132,7 @@ extension StageTheatre {
         tree.paint(pen, look)
         canvas.popClip()
         if facts.themeNames.indices.contains(facts.theme) {
-            StageType(face: faces.heavy, size: 34, spacing: -0.03).gather(canvas, facts.themeNames[facts.theme], left: slot + 14, middle: 444.4, Self.white, elapsed: min(now - flipped, elapsed))
+            StageType(face: faces.heavy, size: 34, spacing: -0.03).gather(canvas, facts.themeNames[facts.theme], left: slot + 14, middle: 444.4, StageTokens.white, elapsed: min(now - flipped, elapsed))
         }
     }
 
@@ -152,21 +151,23 @@ extension StageTheatre {
 
     /// 更新を自動で確認: 大きな版の数字が回って，新しい版になる
     private func paintVersion(_ canvas: any StageCanvas, _ facts: StageFacts, _ elapsed: Double) {
-        let top = 150.0, height = 262.0, face = StageType(face: faces.heavy, size: 236)
+        let digits = facts.versionDigits.digits, natural = digits.reduce(0) { $0 + ($1.turns == 0 ? 62 : 166.0) }
+        // 桁の多い版では，窓に収まるまで縮める
+        let fit = min(1, 830 / max(natural, 1)), height = 262 * fit, top = 281 - height / 2, face = StageType(face: faces.heavy, size: 236 * fit)
         let shown = clamped(elapsed / 400), strength = shown * (facts.checksUpdates ? 1 : 0.38), since = renewed.map { min(now - $0, 1e7) }
         // 選ぶ前に知らせること(接続する先と回数)
-        if let notice = facts.notice { StageType(face: faces.bold, size: 14).draw(canvas, notice, left: 46, middle: 470, Self.white.opacity(0.9 * shown)) }
+        if let notice = facts.notice { StageType(face: faces.bold, size: 14).draw(canvas, notice, left: 46, middle: 470, StageTokens.white.opacity(0.9 * shown)) }
         var x = 36.0
-        for (index, digit) in Self.version.enumerated() {
+        for (index, digit) in digits.enumerated() {
             // 無くなる桁は，回りながら幅が縮む
             let gone = digit.after.isEmpty ? since : nil
             let shrink = gone.map { StageEasing(0.2, 1, 0.3, 1)(clamped(($0 - 500) / 800)) } ?? 0
-            let width = digit.turns == 0 ? 62 : 166 * (1 - shrink), alpha = strength * (1 - (gone.map { clamped(($0 - 400) / 500) } ?? 0))
+            let width = (digit.turns == 0 ? 62 : 166 * (1 - shrink)) * fit, alpha = strength * (1 - (gone.map { clamped(($0 - 400) / 500) } ?? 0))
             defer { x += width }
             guard width > 1, alpha > 0 else { continue }
             canvas.pushClip(StageRect(x - 8, top, width + 16, height))
             if digit.turns == 0 {
-                face.center(canvas, digit.before, at: x + width / 2, middle: top + height / 2, Self.white.opacity(alpha))
+                face.center(canvas, digit.before, at: x + width / 2, middle: top + height / 2, StageTokens.white.opacity(alpha))
             } else {
                 let from = Double(digit.before) ?? 0, to = (Double(digit.after) ?? 0) + Double(digit.turns * 10)
                 let turned = since.map { StageEasing(0.45, 0, 0.1, 1.06)(clamped(($0 - Double(index) * 50) / (1250 + Double(index) * 90))) } ?? 0
@@ -175,7 +176,7 @@ extension StageTheatre {
                     let y = top + height / 2 + (base + Double(step) - at) * height
                     // 上と下の端で薄くする
                     let edge = 1 - power(min(abs(y - top - height / 2) / (height * 0.9), 1), 2)
-                    face.center(canvas, String(((Int(base) + step) % 10 + 10) % 10), at: x + width / 2, middle: y, Self.white.opacity(alpha * edge))
+                    face.center(canvas, String(((Int(base) + step) % 10 + 10) % 10), at: x + width / 2, middle: y, StageTokens.white.opacity(alpha * edge))
                 }
             }
             canvas.popClip()
@@ -188,9 +189,9 @@ extension StageTheatre {
         for (index, row) in facts.summary.enumerated() where row.count == 2 {
             let t = clamped((elapsed - 200 - Double(index) * 65) / 850), rest = 1 - StageEasing(0.16, 1.12, 0.3, 1)(t), alpha = min(t * 2, 1)
             let dx = 34 * rest, y = 152.7 + Double(index) * 48.4 + 22 * rest
-            names.draw(canvas, row[0], left: 438 + dx, middle: y, Self.quietInk.opacity(alpha))
-            values.draw(canvas, row[1], left: 838 - values.width(row[1]) + dx, middle: y, Self.inkColor.opacity(alpha))
-            canvas.fillRound(StageRect(436 + dx, y + 23.2, 404, 1), radius: 0, StageColor(0.91, 0.89, 0.855).opacity(alpha))
+            names.draw(canvas, row[0], left: 438 + dx, middle: y, StageTokens.quietInk.opacity(alpha))
+            values.draw(canvas, row[1], left: 838 - values.width(row[1]) + dx, middle: y, StageTokens.ink.opacity(alpha))
+            canvas.fillRound(StageRect(436 + dx, y + 23.2, 404, 1), radius: 0, StageTokens.rule.opacity(alpha))
         }
     }
 
@@ -200,12 +201,12 @@ extension StageTheatre {
         let slide = (1 - StageEasing(0.16, 1.2, 0.3, 1)(clamped((now - notified) / 800))) * 380
         let rect = StageRect(area.maxX - 352 + slide, area.y + 16, 336, 76)
         canvas.softShadow(rect, corner: 18, blur: 25, drop: 14, strength: 0.4)
-        canvas.fillRound(rect, radius: 18, Self.white)
+        canvas.fillRound(rect, radius: 18, StageTokens.white)
         let icon = StageRect(rect.x + 18, rect.y + 16, 44, 44)
-        canvas.paintSlat(icon, Self.themes[min(shownFacts.theme, Self.themes.count - 1)])
-        StageType(face: faces.heavy, size: 24).center(canvas, "あ", at: icon.midX, middle: icon.midY + 1, Self.white)
-        StageType(face: faces.bold, size: 13.5, spacing: -0.02).draw(canvas, "新しいバージョンがあります", left: rect.x + 76, middle: rect.y + 28, Self.inkColor)
-        StageType(face: faces.bold, size: 12.5).draw(canvas, "Hajime IME v0.5.0", left: rect.x + 76, middle: rect.y + 50, Self.quietInk)
+        canvas.paintSlat(icon, StageTokens.themes[min(shownFacts.theme, StageTokens.themes.count - 1)])
+        StageType(face: faces.heavy, size: 24).center(canvas, "あ", at: icon.midX, middle: icon.midY + 1, StageTokens.white)
+        StageType(face: faces.bold, size: 13.5, spacing: -0.02).draw(canvas, "新しいバージョンがあります", left: rect.x + 76, middle: rect.y + 28, StageTokens.ink)
+        StageType(face: faces.bold, size: 12.5).draw(canvas, "Hajime IME v\(shownFacts.versionDigits.next)", left: rect.x + 76, middle: rect.y + 50, StageTokens.quietInk)
     }
 }
 

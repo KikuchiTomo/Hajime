@@ -686,18 +686,8 @@ impl Pen<'_> {
     }
 
     fn badge(&mut self, area: [f32; 4], corner: f32, look: &Look, on: bool, shown: f32) {
-        const LIT: Color = Color {
-            red: 1.0,
-            green: 1.0,
-            blue: 1.0,
-            alpha: 0.26,
-        };
-        const QUIET: Color = Color {
-            red: 0.5,
-            green: 0.5,
-            blue: 0.59,
-            alpha: 0.22,
-        };
+        const LIT: Color = Color::token(tokens::onboarding_sky::WHITE, 0.26);
+        const QUIET: Color = Color::token(tokens::onboarding_sky::KEY, 0.22);
         self.block(area, corner, if on { LIT } else { QUIET }.with_alpha(shown));
         if !on && corner < 8.0 {
             self.frame(area, corner, look.line.with_alpha(shown));

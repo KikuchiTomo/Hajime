@@ -50,7 +50,7 @@ def main(argv: list[str]) -> int:
     # Windows の設定の画面の色は「settings-windows.light」のように名前を付けて同じ形で確かめる
     # 初期設定ウィザードの舞台の色(onboarding-stage.indigo など)と，舞台の部品の色も同じ形で確かめる
     # Windows の手書きのウィンドウだけの色(handwriting-windows.light など)も同じ形で確かめる
-    for group in ("settings-windows", "handwriting-windows", "onboarding-stage", "onboarding-parts"):
+    for group in ("settings-windows", "handwriting-windows", "onboarding-stage", "onboarding-parts", "onboarding-sky"):
         for mode, body in tokens.get(group, {}).items():
             if not mode.startswith("$"):
                 themes[f"{group}.{mode}"] = body

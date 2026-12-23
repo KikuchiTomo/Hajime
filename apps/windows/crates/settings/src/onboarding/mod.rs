@@ -51,14 +51,12 @@ pub struct Texts {
     pub edit_in: String,
     pub pages: String,
     pub seen: String,
-    pub quick: String,
     /// 基本の設定の，控えめなボタン(ここで終える)
     pub later: String,
     /// 推奨の選択肢に付けるタグ
     pub recommended: String,
     /// 設定の画面で編集する行のボタン
     pub edit: String,
-    pub quick_note: String,
     /// 入力ソースに無いときに出すボタンと，その説明
     pub add_input: String,
     pub add_input_note: String,

@@ -81,6 +81,8 @@ impl Wizard {
     pub(super) fn write_film(&mut self, directory: &Path) {
         const STEP: f64 = 1000.0 / 60.0;
         const EVERY: usize = 12;
+        /// 終わりの場面を動かす長さ
+        const ENDING: f64 = 4000.0;
         /// 始まりの場面のあと，ページを見せておく長さ(ミリ秒)と，そのあいだに選ぶもの(時刻と選択肢)
         const PAGES: [(f64, Option<(f64, usize)>); 8] = [
             (9000.0, None),
@@ -140,13 +142,13 @@ impl Wizard {
             play(self, length, press, &mut clock);
         }
         self.leave();
-        play(self, 4000.0, None, &mut clock);
+        play(self, ENDING, None, &mut clock);
         let mut report = String::new();
         for (from, to, name) in [
             (0.0, 3200.0, "始まりの帯"),
             (6300.0, 7600.0, "窓に集まる"),
-            (9000.0, clock - 4000.0, "ページ"),
-            (clock - 4000.0, clock, "終わり"),
+            (9000.0, clock - ENDING, "ページ"),
+            (clock - ENDING, clock, "終わり"),
         ] {
             let mut part: Vec<f64> = costs
                 .iter()

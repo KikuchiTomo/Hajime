@@ -156,7 +156,7 @@ final class StageRibbon {
     }
 
     func paint(_ canvas: any StageCanvas) {
-        let front = StageColor(0.957, 0.945, 1), back = StageColor(1, 0.612, 0.576), ink = StageColor(1, 0.992, 0.98)
+        let front = StageTokens.ribbon, back = StageTokens.ribbonBack, ink = StageTokens.white
         for piece in pieces where piece.alpha >= 0.01 {
             let tall = piece.size * (0.18 + 0.82 * abs(piece.twist))
             // 字の真ん中を中心に回す
@@ -184,7 +184,7 @@ final class StageRibbon {
         if showsCaret {
             let blink = (time * 1.9).truncatingRemainder(dividingBy: 1) < 0.55
             if blink || (sweepTime ?? 9) < 0.8 {
-                canvas.fillRound(StageRect(caret ?? 986, 334, 6, 192), radius: 3, StageColor(1, 0.498, 0.529))
+                canvas.fillRound(StageRect(caret ?? 986, 334, 6, 192), radius: 3, StageTokens.ribbonCaret)
             }
         }
     }

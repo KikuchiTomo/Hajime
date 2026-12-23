@@ -264,6 +264,12 @@ enum DesignTokens {
             static let iconPadding: CGFloat = 3
             static let iconRadius: CGFloat = 4
             static let stroke: CGFloat = 1
+            static let pillPaddingX: CGFloat = 28
+            static let pillPaddingXChoice: CGFloat = 20
+            static let pillPaddingXSmall: CGFloat = 18
+            static let keyPillPaddingX: CGFloat = 13
+            static let keyPillGap: CGFloat = 6
+            static let pageDotGap: CGFloat = 7
         }
         enum Candidate {
             static let rowHeight: CGFloat = 28
