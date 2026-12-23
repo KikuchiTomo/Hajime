@@ -34,7 +34,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\work" | Out-Null
           Get-PSDrive C | Format-Table -AutoSize | Out-Host
-          Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "& tools/windows/check_public.ps1 -From $env:FROM -Expected $env:NEXT -Work '$env:RUNNER_TEMP\work' *>&1 | ForEach-Object { `"`$(Get-Date -Format HH:mm:ss) `$_`" | Add-Content -Encoding utf8 '$env:RUNNER_TEMP\work\out.log' }; 'おわり' | Set-Content '$env:RUNNER_TEMP\work\done.log'"
+          Start-Process pwsh -WindowStyle Hidden -WorkingDirectory $pwd -ArgumentList '-NoProfile', '-File', "$pwd\tools\windows\check_public_logged.ps1"
       - shell: pwsh
         if: ${{ !cancelled() }}
         run: |
