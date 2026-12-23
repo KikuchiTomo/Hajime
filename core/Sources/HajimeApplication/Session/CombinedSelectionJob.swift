@@ -240,6 +240,13 @@ public struct CombinedSelectionJob {
         }
     }
 
+    /// 並びの順の候補．2 つの見込みがそろって 1 番目に選んだ候補には印を付ける．見込みが割れたときは 1 番目が替わらないので，付かない
+    private func ranked(_ order: [Int]) -> [Candidate] {
+        var candidates = order.map { items[$0].candidate }
+        if let boundaryChallenger, order.first == boundaryChallenger { candidates[0].isWordEndChoice = true }
+        return candidates
+    }
+
     /// 1 語だけの入力の 1 番目を，語が切れる見込みと文がここで終わる見込みで替えてよいか．
     /// 1 語の名前と，1 語なら漢字で書くと決めてある語(KanjiPreferredWords．稲，最も)は替えない
     private static func mayReplace(_ first: Candidate, reading: String, among candidates: [Candidate]) -> Bool {
@@ -315,7 +322,7 @@ public struct CombinedSelectionJob {
     private mutating func updateDecision(modelCount: Int, weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) {
         guard decidedFirst == nil, isResolved(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: promotionMargin),
               endProbability <= 0 || endContenders != nil, nextEndWork(scoresTogether: Array(repeating: true, count: modelCount)) == nil else { return }
-        decidedFirst = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first.map { items[$0].candidate }
+        decidedFirst = ranked(ordered(weights, alternative: alternative, promotionMargin: promotionMargin)).first
     }
 
     /// 言語モデルの文の点数．文の終わりの点は，句点などで終わる候補にだけ足す(文の変換の再ランキングと同じ)
@@ -348,7 +355,7 @@ public struct CombinedSelectionJob {
     private func outcome(_ weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) -> Outcome {
         let entries = items.map(\.entry)
         let totals = CombinedSelection.totals(entries, weights: weights)
-        let ranking = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).map { items[$0].candidate }
+        let ranking = ranked(ordered(weights, alternative: alternative, promotionMargin: promotionMargin))
         var arbitration: FirstCandidateArbitration.Scores?
         let current = items[0].entry.models
         if let challengerText, items[0].candidate.text != challengerText,

@@ -73,6 +73,12 @@ struct CombinedSelectionJobTests {
             return try run(&job, fake, reading: reading, endProbability: 0.9).outcome.ranking.first?.text
         }
         #expect(try first(word("運"), fake("運", "うん"), reading: "うん") == "うん")
+        // 選んだ候補には印が付く(あとの決まりで替えないため)
+        var marked = CombinedSelectionJob(current: word("運"), challenger: nil)
+        #expect(try run(&marked, fake("運", "うん"), reading: "うん", endProbability: 0.9).outcome.ranking.map(\.isWordEndChoice) == [true, false])
+        // 見込みが割れたときは，どの候補にも付かない
+        var split = CombinedSelectionJob(current: word("運"), challenger: nil)
+        #expect(try run(&split, fake("運", "うん", ended: -0.5), reading: "うん", endProbability: 0.9).outcome.ranking.allSatisfy { !$0.isWordEndChoice })
         // 文がここで終わる見込みが漢字の側なら替えない
         #expect(try first(word("運"), fake("運", "うん", ended: -0.5), reading: "うん") == "運")
         #expect(try first(word("運", name: true), fake("運", "うん"), reading: "うん") == "運")
