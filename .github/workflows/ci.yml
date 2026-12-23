@@ -202,9 +202,13 @@ jobs:
           xcodebuild -project Hajime.xcodeproj -scheme Hajime -configuration Debug -destination "platform=macOS" -derivedDataPath build build -quiet
       - run: |
           app=$(find apps/macos/build/Build/Products/Debug -maxdepth 1 -name '*Debug.app' | head -1)
-          out=$("$app/Contents/MacOS/$(basename "$app" .app)" --render-snapshots --settings-pages-only | head -1)
-          mkdir -p settings-pages && cp "$out"/page-*.png settings-pages/
-          ls settings-pages | wc -l
+          bin="$app/Contents/MacOS/$(basename "$app" .app)"
+          mkdir -p settings-pages
+          system_profiler SPDisplaysDataType | head -30
+          out=$("$bin" --render-snapshots | head -1); ls "$out" | wc -l
+          which magick cwebp || brew install -q imagemagick webp
+          python3 -I tools/site/make_site_images.py "$out" --only=input-styles,thumb-shift,addresses,auto-pairs,reading-edit,kanji-palette,units,missing-n,linked-files,sync,games,grid
+          git status --short; for n in input-styles thumb-shift addresses auto-pairs reading-edit kanji-palette units missing-n linked-files sync games grid; do cp "apps/docs-site/static/images/catalog/$n.webp" settings-pages/; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: settings-pages-macos
