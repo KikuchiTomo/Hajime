@@ -70,6 +70,8 @@ pub struct Texts {
     /// %@ は OS の切り替えのキー
     pub input_switch: String,
     pub as_on: String,
+    /// %@ は選択肢の名前
+    pub as_chosen: String,
     pub play: String,
     pub keys: String,
     #[serde(rename = "try")]

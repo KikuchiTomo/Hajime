@@ -908,21 +908,33 @@ impl Wizard {
         self.paint_grand_keys(canvas, show, frame, left, top);
     }
 
-    /// 設定がオフのまま，オンにしたときの動きを見せているか(既定がオフの機能のページ)
-    fn pretends(&self) -> bool {
+    /// 今の設定ではなく，ほかの値にしたときの動きを見せているとき(既定がオフの機能のページ)に，添える文
+    fn pretense(&self) -> Option<String> {
         let page = self.current_page();
-        page.set.iter().chain(&page.more).any(|name| {
+        let name = page.set.iter().chain(&page.more).find(|name| {
             page.show.contains_key(name.as_str())
                 && self.ready()
                 && self.value(name) != self.shown(name)
-        })
+        })?;
+        // 選択肢が「オン・オフ」でない設定では，選択肢の名前を書く
+        let shown = self.shown(name);
+        let option = self.guide.settings.get(name).and_then(|setting| {
+            setting
+                .options
+                .iter()
+                .find(|option| shown.as_ref().and_then(Value::as_str) == Some(&option.value))
+        });
+        Some(option.map_or_else(
+            || self.guide.ui.as_on.clone(),
+            |option| self.guide.ui.as_chosen.replace("%@", option.label.text()),
+        ))
     }
 
-    /// 見本が，今の設定ではなく，オンにしたときの動きであることを知らせる
+    /// 見本が，今の設定の動きではないことを知らせる
     fn paint_pretense(&self, canvas: &mut dyn Canvas, show: &Theatre, layout: show::Layout) {
-        if !self.pretends() {
+        let Some(text) = self.pretense() else {
             return;
-        }
+        };
         let label = Text {
             face: &show.faces.bold,
             size: 13.5,
@@ -933,12 +945,11 @@ impl Wizard {
             show::Layout::Left => (880.0, 40.0),
             show::Layout::Right => (416.0, 40.0),
         };
-        let text = &self.guide.ui.as_on;
         let middle = top + KEY_PILL / 2.0;
         label.paint(
             canvas,
-            text,
-            right - label.width(text),
+            &text,
+            right - label.width(&text),
             middle,
             WHITE.with_alpha(0.86),
         );

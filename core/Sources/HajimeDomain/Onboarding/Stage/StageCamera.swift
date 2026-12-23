@@ -53,8 +53,8 @@ public struct StageCamera: Sendable, Equatable {
     public static func room(_ layout: StageLayout) -> StageRect {
         switch layout {
         case .open: StageRect(46, 132, 808, 358)
-        case .left: StageRect(494, 84, 388, 456)
-        case .right: StageRect(30, 84, 388, 456)
+        case .left: StageRect(494, 84, 376, 456)
+        case .right: StageRect(30, 84, 380, 456)
         }
     }
 
