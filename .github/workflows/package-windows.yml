@@ -1,32 +1,26 @@
 name: Package Windows
-run-name: "最後のパッケージの確かめ ${{ inputs.sign }}"
+run-name: "公開の確かめ ${{ inputs.from }} → ${{ inputs.sign }}"
 
-# 確認用の枝だけの中身: 組み立て済みの本物のインストーラーで，打ちながら上書きする(インストーラーは作らない)
+# 確認用の枝だけの中身: 公開中の配布物だけを使い，前の版の「更新を確認」から新しい版にして，打って，削除する
 on:
   workflow_dispatch:
     inputs:
       sign:
-        description: 新しい版の組み立ての番号
+        description: 公開された版(0.4.19 など)
         type: string
         required: true
-      only_idle:
-        description: 置く試験だけを流す
-        type: boolean
-        default: false
+      from:
+        description: 前の版のタグ
+        type: string
+        default: v0.4.4
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
-  update:
-    if: ${{ !inputs.only_idle }}
+  public:
     runs-on: windows-2022
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        place: [update, Switched, Removed]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,76 +29,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NEXT: ${{ inputs.sign }}
-          PLACE: ${{ matrix.place }}
-        run: |
-          function Get-Package([scriptblock]$Download, [string]$Folder) {
-            foreach ($attempt in 1..4) {
-              Remove-Item $Folder -Recurse -Force -ErrorAction SilentlyContinue
-              & $Download
-              if ($LASTEXITCODE -eq 0) { return }
-              Write-Host "取れなかったのでやり直す ($attempt 回目)"; Start-Sleep (20 * $attempt)
-            }
-            throw "$Folder に取れません"
-          }
-          $base = "$env:RUNNER_TEMP\base"; $next = "$env:RUNNER_TEMP\next"
-          Get-Package { gh release download v0.4.4 -p 'Hajime-IME-*.msi' -D $base } $base
-          Get-Package { gh run download $env:NEXT -n package-windows -D $next } $next
-          Get-ChildItem $base, $next -Recurse -File | ForEach-Object { Write-Host "$($_.Name) $([Math]::Round($_.Length / 1MB, 1)) MB $((Get-FileHash $_).Hash)" }
-          gh run view $env:NEXT --json headBranch,headSha -q '.headBranch+" "+.headSha' | ForEach-Object { Write-Host "新しい版の組み立て: $env:NEXT $_" }
-          $arguments = @{
-            Base = (Get-ChildItem $base -Recurse -Filter *.msi | Select-Object -First 1).FullName
-            Next = (Get-ChildItem $next -Recurse -Filter *.msi | Where-Object Name -notlike '*-fail.msi' | Select-Object -First 1).FullName
-            Work = "$env:RUNNER_TEMP\work"
-          }
-          if ($env:PLACE -eq 'update') { tools/windows/check_real_update.ps1 @arguments }
-          else { tools/windows/check_rollback_loop.ps1 @arguments -Place $env:PLACE -Count 3 }
+          FROM: ${{ inputs.from }}
+        run: tools/windows/check_public.ps1 -From $env:FROM -Expected $env:NEXT -Work "$env:RUNNER_TEMP\work"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: final-${{ matrix.place }}
+          name: public-check
           path: |
+            ${{ runner.temp }}\work\*.png
             ${{ runner.temp }}\work\*.log
-            ${{ runner.temp }}\work\*.txt
-  engine:
-    runs-on: windows-2022
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ${{ fromJSON(inputs.only_idle && '["idle-1", "idle-2", "idle-3", "idle-4"]' || '["stop", "idle-1", "idle-2", "idle-3", "idle-4"]') }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NEXT: ${{ inputs.sign }}
-          PART: ${{ matrix.part }}
-        run: |
-          function Get-Package([scriptblock]$Download, [string]$Folder) {
-            foreach ($attempt in 1..4) {
-              Remove-Item $Folder -Recurse -Force -ErrorAction SilentlyContinue
-              & $Download
-              if ($LASTEXITCODE -eq 0) { return }
-              Write-Host "取れなかったのでやり直す ($attempt 回目)"; Start-Sleep (20 * $attempt)
-            }
-            throw "$Folder に取れません"
-          }
-          Get-Package { gh run download $env:NEXT -n package-windows -D "$env:RUNNER_TEMP\msi" } "$env:RUNNER_TEMP\msi"
-          $msi = (Get-ChildItem "$env:RUNNER_TEMP\msi" -Recurse -Filter *.msi | Where-Object Name -notlike '*-fail.msi' | Select-Object -First 1).FullName
-          Write-Host $msi
-          $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -PassThru -Wait
-          if ($process.ExitCode -notin 0, 3010) { throw "入りません $($process.ExitCode)" }
-          @'
-          $list = New-WinUserLanguageList ja-JP
-          $list[0].InputMethodTips.Add('0411:{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}{240DDA33-3137-46F6-86E5-B7EB79B110F4}')
-          Set-WinUserLanguageList $list -Force
-          '@ | Set-Content "$env:RUNNER_TEMP\language.ps1"
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\language.ps1" | Out-Host
-          Start-Sleep 30
-          Get-Process hajime-* | Format-Table Name, Id, SessionId | Out-Host
-          $results = @()
-          if ($env:PART -eq 'stop') { $results = @(tools/windows/check_wpf_clear.ps1 -Work "$env:RUNNER_TEMP\work" -Count 1 -Mode stall, stallenter, twice, normal, restart) }
-          tools/windows/check_idle.ps1 -Work "$env:RUNNER_TEMP\idle"
-          if ($results | Where-Object { $_.Crashed + $_.Returned + $_.Untested -gt 0 }) { throw '期待と違う結果があります' }
