@@ -4,7 +4,7 @@
 #   - DLL の登録のあと・エンジンの切り替えのあと・古い版を消したあとで失敗したとき，前の版のまま打てるか
 #   - 前の版の DLL が無くなった PC(-Broken)でも，上書きで打てるようになり，新しい版の DLL が無くなっても削除できるか
 #   - ふつうに打って確定できるか(-Typing．check_wpf_clear.ps1)
-param([Parameter(Mandatory = $true)][string]$Base, [Parameter(Mandatory = $true)][string]$Next, [int]$Count = 15, [Parameter(Mandatory = $true)][string]$Work)
+param([Parameter(Mandatory = $true)][string]$Base, [Parameter(Mandatory = $true)][string]$Next, [int]$Count = 15, [string]$Place = 'Switched', [Parameter(Mandatory = $true)][string]$Work)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 New-Item -ItemType Directory -Force $Work | Out-Null
@@ -151,7 +151,7 @@ function Show-Events([datetime]$Since) {
 function Get-Pipes { @([IO.Directory]::GetFiles('\\.\pipe\') | Where-Object { $_ -match 'hajime|haji' } | ForEach-Object { $_ -replace '^\\\\\.\\pipe\\', '' }) }
 function Stop-Engine { Get-Process -Name ($engines + 'hajime-candidate-ui' + 'hajime-candidates') -ErrorAction SilentlyContinue | Stop-Process -Force }
 
-$failing = New-FailingMsi $Next 'Switched'
+$failing = New-FailingMsi $Next $Place
 $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$Base`"", '/qn', '/norestart' -PassThru -Wait
 if ($process.ExitCode -notin 0, 3010) { throw "前の版が入りません ($($process.ExitCode))" }
 @"
@@ -165,24 +165,6 @@ if (-not (Wait-Typing '前の版を入れて')) { throw '前の版で打てま�
 $before = Get-Engine
 Write-Host "前の版のエンジン: $before"
 Write-Host "パイプ: $(Get-Pipes)"
-
-# (1) 止めたエンジンにつないだまま，何もしていないアプリがあると，次のエンジンが始まれないか
-foreach ($idle in 'なし', 'あり') {
-    foreach ($attempt in 1..3) {
-        $client = $null
-        if ($idle -eq 'あり') {
-            $client = [IO.Pipes.NamedPipeClientStream]::new('.', (Get-Pipes | Where-Object { $_ -match 'engine' } | Select-Object -First 1), [IO.Pipes.PipeDirection]::InOut)
-            $client.Connect(3000)
-        }
-        Stop-Engine; Start-Sleep 2
-        $pipes = Get-Pipes
-        $started = Start-Process $before -PassThru; $null = $started.Handle
-        $ended = $started.WaitForExit(4000)
-        Write-Host "結果 idle つないだままのアプリ ${idle}: 止めて 2 秒後のパイプ [$pipes]，始めた前の版は $(if ($ended) { "終わった 値 $($started.ExitCode)" } else { '動き続けた' })"
-        if ($client) { $client.Dispose() }
-        if ($ended) { Start-Sleep 1; Start-Process $before; Start-Sleep 3 }
-    }
-}
 
 # (2) 切り替えたすぐあとの失敗を，打ちながらくり返す
 $lost = 0
@@ -198,8 +180,11 @@ foreach ($attempt in 1..$Count) {
     Start-Sleep 5
     $now = Get-Engine
     Set-Content $stop 1; if (-not $app.WaitForExit(20000)) { Stop-Process $app -Force }
-    $good = $now -eq $before
-    Write-Host "$(if ($good) { 'ok' } else { 'だめ' }): $attempt 回目 終了コード $($process.ExitCode)，5 秒後のエンジン [$now]，パイプ [$(Get-Pipes)]"
+    $class = 'CLSID\{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}\InprocServer32'
+    $dlls = @((Get-Item "HKLM:\Software\Classes\$class").GetValue(''), (Get-Item "HKLM:\Software\Classes\WOW6432Node\$class").GetValue(''))
+    $typed = if ($now) { (Invoke-App 'kana')['確定した'] } else { '' }
+    $good = $now -eq $before -and $typed -match '今日' -and @($dlls | Where-Object { $_ -like '*\tsf\0.4.4\*' -and (Test-Path $_) }).Count -eq 2
+    Write-Host "$(if ($good) { 'ok' } else { 'だめ' }): $attempt 回目 終了コード $($process.ExitCode)，5 秒後のエンジン [$now]，打てるか [$typed]，パイプ [$(Get-Pipes)]"
     Show-Events $since
     if (-not $good) {
         $lost++
@@ -211,4 +196,5 @@ foreach ($attempt in 1..$Count) {
         Write-Host "    登録の値を始めたあとのエンジン [$(Get-Engine)]，打てるか $((Invoke-App 'kana')['確定した'])"
     }
 }
-Write-Host "結果 loop: $Count 回のうち，前の版のエンジンに戻らなかった $lost"
+Write-Host "結果 loop ${Place}: $Count 回のうち，前の版のエンジンに戻らなかった $lost"
+if ($lost) { throw "戻らなかった回が $lost あります" }

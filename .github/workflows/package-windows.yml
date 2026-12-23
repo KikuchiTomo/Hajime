@@ -1,5 +1,5 @@
 name: Package Windows
-run-name: "切り替えのすぐあとの失敗のくり返し ${{ inputs.sign }}"
+run-name: "巻き戻しのくり返し ${{ inputs.sign }}"
 
 # 確認用の枝だけの中身: 組み立て済みの本物のインストーラーで，打ちながら上書きする(インストーラーは作らない)
 on:
@@ -17,11 +17,16 @@ permissions:
 jobs:
   real-update:
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        include:
+          - { part: switched-1, place: Switched, count: 15 }
+          - { part: switched-2, place: Switched, count: 15 }
+          - { part: removed-1, place: Removed, count: 8 }
+          - { part: removed-2, place: Removed, count: 8 }
+          - { part: removed-3, place: Removed, count: 8 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,6 +36,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE: v0.4.4
+          PLACE: ${{ matrix.place }}
+          COUNT: ${{ matrix.count }}
           NEXT: ${{ inputs.sign }}
         run: |
           function Get-Package([scriptblock]$Download, [string]$Folder) {
@@ -53,6 +60,7 @@ jobs:
             Work = "$env:RUNNER_TEMP\work"
           }
           gh run view $env:NEXT --json headBranch,headSha -q '.headBranch+" "+.headSha' | ForEach-Object { Write-Host "新しい版の組み立て: $env:NEXT $_" }
+          $arguments.Place = $env:PLACE; $arguments.Count = [int]$env:COUNT
           tools/windows/check_real_update.ps1 @arguments
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
