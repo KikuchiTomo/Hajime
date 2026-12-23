@@ -384,6 +384,9 @@ pub fn fill_screen(window: HWND) {
     with_top(window, |top| top.window.fill_screen());
 }
 
+/// ほかのウィンドウの上に重ねる．デスクトップが，見せたときに上に重ねるので，何もしない(Windows では，隠れることがある)
+pub fn raise(_window: HWND) {}
+
 /// 位置を変えずに，ウィンドウの中の大きさだけを変える(Win32 は枠を含む大きさ．GTK のウィンドウは中の大きさで決める)
 pub fn resize(window: HWND, width: i32, height: i32) {
     with_top(window, |top| {

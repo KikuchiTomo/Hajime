@@ -264,6 +264,26 @@ pub fn show(window: HWND, visible: bool) {
     let _ = unsafe { ShowWindow(window, if visible { SW_SHOW } else { SW_HIDE }) };
 }
 
+/// ほかのウィンドウの上に重ねる(キーボードの入力先は変えない)．ログオンのときのように，利用者の操作でなく開いたウィンドウは，
+/// 前に出す許しが無く，ほかのアプリのウィンドウの後ろに隠れることがある．いちばん手前の印を付けてすぐ外すと，許しが無くても上に重なる
+pub fn raise(window: HWND) {
+    use windows::Win32::UI::WindowsAndMessaging::{HWND_NOTOPMOST, HWND_TOPMOST};
+    for order in [HWND_TOPMOST, HWND_NOTOPMOST] {
+        // SAFETY: このスレッドのウィンドウ
+        let _ = unsafe {
+            SetWindowPos(
+                window,
+                Some(order),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            )
+        };
+    }
+}
+
 /// 描き直しを待っている子のウィンドウ(入力欄)を，今すぐ描かせる．待っていない子には何もしない．
 /// WM_PAINT は，ほかにすることが無いときに親から順に 1 つずつ届く．親が動き(スクロールバーが消えるまでなど)で毎フレーム
 /// 描き直しているあいだは子に届かず，欄に案内の文字が出ないか，使い回す前の文字が残る．親が描いたあとに呼ぶ．
