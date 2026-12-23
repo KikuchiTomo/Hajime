@@ -198,11 +198,7 @@ impl Wizard {
             (6300.0, 7600.0, "窓に集まる"),
             (9000.0, tour, "基本の設定"),
             (tour, ready, "機能の紹介"),
-            (
-                clock - ENDING * 2.0 - STAY,
-                clock - ENDING - STAY,
-                "終わり",
-            ),
+            (clock - ENDING * 2.0 - STAY, clock - ENDING - STAY, "終わり"),
             (clock - ENDING, clock, "機能の紹介の終わり"),
         ] {
             let mut part: Vec<f64> = costs

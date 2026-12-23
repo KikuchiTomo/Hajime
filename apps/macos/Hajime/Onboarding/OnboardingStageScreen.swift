@@ -254,7 +254,7 @@ struct OnboardingStageScreen: View {
 
     private var navigation: some View {
         let right: CGFloat = scene == .done ? 60 : scene.layout == .right ? 48 : scene.layout == .left ? 476 : 42
-        return HStack(spacing: Space.inline) {
+        return HStack(spacing: scene == .done ? Space.group + Space.inline : Space.inline) {
             if model.pageIndex > 0 {
                 Button(model.guide.text("back")) { model.back() }
                     .buttonStyle(StagePill(fill: .clear, ink: isDark ? StageInkColor.ink : StageInkColor.white))
@@ -401,6 +401,12 @@ struct OnboardingStageDemo: View {
                         .scaleEffect(camera.scale, anchor: .topLeading)
                         .offset(x: camera.x, y: camera.y)
                         .animation(model.reducesMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: StageCamera.length / 1000), value: camera)
+                }
+                if model.pretends {
+                    // 見本が，今の設定ではなく，オンにしたときの動きであることを知らせる
+                    Text(model.guide.text("asOn")).font(StageLettering.bold(13.5)).foregroundStyle(StageInkColor.white.opacity(0.86)).fixedSize()
+                        .frame(width: layout == .open ? 852 : layout == .left ? 880 : 416, height: 34, alignment: .trailing)
+                        .offset(y: layout == .open ? 88 : 40)
                 }
                 if let frame = model.playback.frame, art?.showsKeys ?? true {
                     OnboardingDemoKeys(model: model, frame: frame).offset(x: layout == .open ? 50 : layout == .left ? 500 : 40, y: layout == .open ? 88 : 40)

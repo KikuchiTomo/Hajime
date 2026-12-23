@@ -127,6 +127,11 @@ extension OnboardingModel {
 
     // MARK: - 実演
 
+    /// 設定がオフのまま，オンにしたときの動きを見せているか(既定がオフの機能のページ)
+    var pretends: Bool {
+        ((page.set ?? []) + (page.more ?? [])).contains { page.show?[$0] != nil && value($0) != shown($0) }
+    }
+
     /// 実演の中の，ウィンドウを収める範囲の下の端(実演の座標)
     static func demoFloor(_ layout: StageLayout) -> CGFloat { layout == .open ? (490 - demoOrigin(layout).y) / demoScale(layout) : 528 }
     /// 絵を写す倍率と位置
@@ -165,7 +170,10 @@ extension OnboardingModel {
         if case .drawing? = panel(for: frame) {
             // キーの絵は，打つ文と合わせて真ん中に収める
             guard let height = keysHeight(frame) else { return .drawing }
-            let keys = CGRect(x: stage.paper.minX, y: stage.paper.maxY + DesignTokens.Size.Onboarding.cardGap * 2, width: stage.paper.width, height: height)
+            // 親指キーの絵は，欄より狭い
+            typealias Size = DesignTokens.Size.Onboarding
+            let width = frame.panelKind == "thumb" ? Size.sliderWidth * 2 + Size.cardGap * 2 : stage.paper.width
+            let keys = CGRect(x: stage.paper.midX - width / 2, y: stage.paper.maxY + Size.cardGap * 2, width: width, height: height)
             let whole = line.map(keys.union) ?? keys
             return .window(StageRect(Double(whole.minX), Double(whole.minY), Double(whole.width), Double(whole.height)))
         }

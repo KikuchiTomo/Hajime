@@ -132,11 +132,16 @@ pub(super) fn plan(
     let mut scene = scene::surround(scene, theme, surround);
     match placement {
         Placement::TopLeft { ground } | Placement::Fit { ground } => {
-            // 角の丸みの外を背景の色で塗る(画像は不透明)
+            // 角の丸みの外を背景の色で塗る(画像は不透明)．描き先の幅と高さはピクセルに切り上げるので，端の 1 列も塗れるよう四方に広く塗る
             scene.draws.insert(
                 0,
                 Draw::Rect {
-                    frame: Frame::new(0.0, 0.0, scene.width, scene.height),
+                    frame: Frame::new(
+                        -BLEED,
+                        -BLEED,
+                        scene.width + BLEED * 2.0,
+                        scene.height + BLEED * 2.0,
+                    ),
                     color: Color::rgb(ground),
                 },
             );

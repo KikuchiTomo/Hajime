@@ -383,6 +383,7 @@ pub const GDK_MOD1_MASK: c_uint = 1 << 3;
 #[link(name = "cairo")]
 extern "C" {
     pub fn cairo_region_create() -> *mut cairo_region_t;
+    pub fn cairo_region_create_rectangle(rectangle: *const GdkRectangle) -> *mut cairo_region_t;
     pub fn cairo_region_destroy(region: *mut cairo_region_t);
 }
 

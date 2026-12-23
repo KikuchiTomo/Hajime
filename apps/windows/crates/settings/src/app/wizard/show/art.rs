@@ -406,7 +406,7 @@ fn paint_game(
     // 移動のキー．日本語を打っているあいだは控えめにする
     let playing = chat.is_empty();
     let (cell, gap) = (68.0, 8.0);
-    let origin = (room.x + room.width - cell * 3.0 - gap * 2.0, room.y + 46.0);
+    let origin = (room.max_x() - cell * 3.0 - gap * 2.0 - 20.0, room.y + 46.0);
     for (key, column, row) in [
         ("W", 1.0, 0.0),
         ("A", 0.0, 1.0),

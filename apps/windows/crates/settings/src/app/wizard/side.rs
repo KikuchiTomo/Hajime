@@ -1095,23 +1095,28 @@ impl Wizard {
     ) {
         let palette = &self.theme.palette;
         self.card(canvas, rect, highlighted, state);
-        canvas.text(
-            Rect::new(
-                rect.x + board::CARD_PADDING,
-                rect.y,
-                board::INFO_SYMBOL_WIDTH,
-                rect.height,
-            ),
-            &icon.glyph().to_string(),
-            TextStyle::Icon,
-            Color::from(if highlighted {
-                palette.accent
-            } else {
-                palette.text_secondary
-            }),
-            TextLayout::CENTER,
-        );
-        let x = rect.x + Self::name_x();
+        // 舞台の大きい書体では，絵を省いて，長い章の名前を収める
+        let x = if self.staged() {
+            rect.x + board::CARD_PADDING
+        } else {
+            canvas.text(
+                Rect::new(
+                    rect.x + board::CARD_PADDING,
+                    rect.y,
+                    board::INFO_SYMBOL_WIDTH,
+                    rect.height,
+                ),
+                &icon.glyph().to_string(),
+                TextStyle::Icon,
+                Color::from(if highlighted {
+                    palette.accent
+                } else {
+                    palette.text_secondary
+                }),
+                TextLayout::CENTER,
+            );
+            rect.x + Self::name_x()
+        };
         canvas.text(
             Rect::new(
                 x,

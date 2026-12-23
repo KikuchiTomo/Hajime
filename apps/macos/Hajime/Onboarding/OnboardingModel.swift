@@ -146,6 +146,11 @@ final class OnboardingModel: ObservableObject {
         guard stage != nil else { return }
         stageStatus = status
         if status.phase == .closed { onEnd() }
+        // 案内だけになったら，押すのも打つのも，後ろのアプリに返す
+        if status.showsHintOnly, window?.ignoresMouseEvents == false {
+            window?.ignoresMouseEvents = true
+            NSApp.deactivate()
+        }
     }
 
     /// 日本語をまだ打てない人が終えようとしたら，一度だけ，基本の設定の最後のページの案内を見せる．見せたら true

@@ -323,7 +323,12 @@ impl Wizard {
                 Style::Uncertain => (1.7, caret),
                 _ => (0.7, ink),
             };
-            let line = Rect::new(left + LINE_INSET, rule, (edge - left - space::FINE).max(1.0), thick);
+            let line = Rect::new(
+                left + LINE_INSET,
+                rule,
+                (edge - left - space::FINE).max(1.0),
+                thick,
+            );
             canvas.fill_round(line, thick / 2.0, color);
         }
         self.draw_line(canvas, &frame.after, right, middle, ink);
@@ -555,7 +560,14 @@ impl Wizard {
                 return Shot::Drawing;
             };
             let top = paper.max_y() + board::CARD_GAP * 2.0;
-            let keys = Rect::new(paper.x, top, paper.width, height);
+            // 親指キーの絵は，欄より狭い
+            let width = if frame.panel_kind() == Some("thumb") {
+                board::SLIDER_WIDTH * 2.0 + board::CARD_GAP * 2.0
+            } else {
+                paper.width
+            };
+            let left = paper.x + (paper.width - width) / 2.0;
+            let keys = Rect::new(left, top, width, height);
             return Shot::Window(line.map_or(keys, |line| union(line, keys)));
         }
         let shown = content.as_ref().and_then(shown);
