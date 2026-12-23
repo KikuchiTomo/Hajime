@@ -79,6 +79,14 @@ SKIPPED_DIRS = {"Generated"}
 # 動きの曲線の式を書くファイル．位置や余白を決めないので見ない
 MOTION_FILES = {"motion.rs", "anim.rs", "PaletteMotion.swift"}
 
+# 部品を並べて組む画面ではなく，決まった大きさの 1 枚の絵を座標で描くファイル．絵の中の座標は余白ではないので，数値で書いてよい．
+# その上に置くボタンの余白と間隔には，トークンを使う
+PICTURES = {
+    "初期設定の舞台(900 × 600 の窓と，そのまわりの 1200 × 760 の絵)": (
+        "apps/windows/crates/settings/src/app/wizard/show/", "apps/windows/crates/settings/src/app/wizard/scene.rs",
+    ),
+}
+
 # 決まりを入れる前からの画面で，あとの PR で直すもの(トークンの節とファイル)．直したら外す．今は無い
 PENDING_SECTIONS: dict[str, str] = {}
 PENDING_FILES: dict[str, str] = {}
@@ -216,11 +224,14 @@ def check_tokens(raw: dict) -> list[str]:
 
 def code_files() -> list[Path]:
     files: list[Path] = []
+    pictures = tuple(path for paths in PICTURES.values() for path in paths)
     for directory in CODE_DIRS:
         for path in sorted(directory.rglob("*")):
             if path.suffix not in (".swift", ".rs") or path.name in MOTION_FILES or SKIPPED_DIRS & set(path.relative_to(ROOT).parts):
                 continue
             if "core/Sources" in str(path) and not CORE_LAYOUT.search(path.name):
+                continue
+            if str(path.relative_to(ROOT)).startswith(pictures):
                 continue
             files.append(path)
     return files

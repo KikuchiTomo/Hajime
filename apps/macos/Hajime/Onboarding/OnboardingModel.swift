@@ -28,6 +28,14 @@ final class OnboardingModel: ObservableObject {
     /// システム設定を開けなかった
     @Published private(set) var inputFailed = false
     @Published var showsDetails = false
+    /// 光の面の舞台．使えないとき(書体が読めない・「コントラストを上げる」)は nil にして，今までの画面で見せる
+    private(set) var stage: OnboardingStageRenderer?
+    /// 舞台が今見せているページ
+    @Published private(set) var stageStatus = OnboardingStageRenderer.Status()
+    /// ポインターを載せているテーマの帯
+    @Published var hoveredTheme: Int?
+    /// 舞台を置いたウィンドウ
+    weak var window: NSWindow?
     /// ウィンドウを閉じる処理
     var onEnd: () -> Void = {}
     private let store: any SettingsStoring
@@ -94,9 +102,25 @@ final class OnboardingModel: ObservableObject {
         if page.kind == .end { finish() } else { go(to: pageIndex + 1) }
     }
 
-    /// 選んだ値を書いて閉じる
+    /// 選んだ値を書いて閉じる．基本の設定を終えたときは，舞台の終わりの場面を見せてから閉じる
     func finish() {
-        if save(), !guidesInput() { onEnd() }
+        if save(), !guidesInput(), !endStage() { onEnd() }
+    }
+
+    /// 舞台を使う．ウィンドウを作るときに 1 度だけ呼ぶ
+    func useStage() -> OnboardingStageRenderer? {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast else { return nil }
+        stage = OnboardingStageRenderer(isCalm: reducesMotion) { [weak self] status in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.showStage(status) } }
+        }
+        startStage()
+        return stage
+    }
+
+    private func showStage(_ status: OnboardingStageRenderer.Status) {
+        guard stage != nil else { return }
+        stageStatus = status
+        if status.phase == .closed { onEnd() }
     }
 
     /// 日本語をまだ打てない人が終えようとしたら，一度だけ，基本の設定の最後のページの案内を見せる．見せたら true
@@ -110,12 +134,6 @@ final class OnboardingModel: ObservableObject {
     /// 入力ソースを足すシステム設定を開く．戻ってきたら，足されたかを確かめ直す(reload)
     func addInput() { inputFailed = !input.openSettings() }
 
-    /// 「推奨設定で開始」: 基本の設定の項目に推奨の値を適用して閉じる
-    func startWithRecommended() {
-        values.chooseRecommended(guide)
-        finish()
-    }
-
     private func enter(_ index: Int) {
         pageIndex = index
         seen.insert(page.id)
@@ -126,7 +144,9 @@ final class OnboardingModel: ObservableObject {
             inputFailed = false
             if inputState == .missing { hasShownInputGuide = true }
         }
+        hoveredTheme = nil
         play()
+        moveStage()
     }
 
     // MARK: - 設定の値
@@ -161,6 +181,7 @@ final class OnboardingModel: ObservableObject {
             values.touch(name)
         }
         play()
+        updateStage()
     }
 
     /// 設定の画面やシステム設定で変わった値を読み直す
@@ -169,6 +190,7 @@ final class OnboardingModel: ObservableObject {
         guard settings != store.current else { return }
         settings = store.current
         play()
+        updateStage()
     }
 
     /// 基本の設定で選んだ値をまとめて書く
@@ -213,6 +235,13 @@ final class OnboardingModel: ObservableObject {
     func stop() {
         timer?.invalidate()
         timer = nil
+    }
+
+    /// ウィンドウを閉じた
+    func close() {
+        stop()
+        stage?.stop()
+        stage = nil
     }
 
     private func schedule() {

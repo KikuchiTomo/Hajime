@@ -61,6 +61,8 @@ pub struct PangoRectangle {
 pub const CAIRO_FORMAT_ARGB32: c_int = 0;
 pub const CAIRO_STATUS_SUCCESS: c_int = 0;
 pub const CAIRO_OPERATOR_CLEAR: c_int = 0;
+pub const CAIRO_EXTEND_PAD: std::ffi::c_int = 3;
+pub const CAIRO_FILTER_BILINEAR: std::ffi::c_int = 4;
 pub const CAIRO_OPERATOR_SOURCE: c_int = 1;
 pub const CAIRO_OPERATOR_OVER: c_int = 2;
 pub const CAIRO_LINE_CAP_BUTT: c_int = 0;
@@ -633,6 +635,9 @@ extern "C" {
         alpha: c_double,
     );
     pub fn cairo_pattern_destroy(pattern: *mut cairo_pattern_t);
+    pub fn cairo_pattern_set_extend(pattern: *mut cairo_pattern_t, extend: std::ffi::c_int);
+    pub fn cairo_pattern_set_filter(pattern: *mut cairo_pattern_t, filter: std::ffi::c_int);
+    pub fn cairo_get_source(cr: *mut cairo_t) -> *mut cairo_pattern_t;
     pub fn cairo_set_source(cr: *mut cairo_t, source: *mut cairo_pattern_t);
 }
 
@@ -737,6 +742,8 @@ extern "C" {
     pub fn gtk_window_set_title(window: *mut GtkWidget, title: *const c_char);
     pub fn gtk_window_set_default_size(window: *mut GtkWidget, width: c_int, height: c_int);
     pub fn gtk_window_set_resizable(window: *mut GtkWidget, resizable: gboolean);
+    pub fn gtk_window_set_decorated(window: *mut GtkWidget, setting: gboolean);
+    pub fn gtk_window_maximize(window: *mut GtkWidget);
     pub fn gtk_window_set_transient_for(window: *mut GtkWidget, parent: *mut GtkWidget);
     pub fn gtk_window_set_type_hint(window: *mut GtkWidget, hint: c_int);
     pub fn gtk_window_set_geometry_hints(

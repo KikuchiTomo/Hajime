@@ -40,14 +40,21 @@ impl Color {
     }
 }
 
+impl Color {
+    /// トークンの色を，定数にも書ける形で
+    pub const fn token(color: Rgb, alpha: f32) -> Self {
+        Self {
+            red: color.red as f32 / 255.0,
+            green: color.green as f32 / 255.0,
+            blue: color.blue as f32 / 255.0,
+            alpha,
+        }
+    }
+}
+
 impl From<Rgb> for Color {
     fn from(color: Rgb) -> Self {
-        Self {
-            red: f32::from(color.red) / 255.0,
-            green: f32::from(color.green) / 255.0,
-            blue: f32::from(color.blue) / 255.0,
-            alpha: 1.0,
-        }
+        Self::token(color, 1.0)
     }
 }
 

@@ -816,6 +816,16 @@ impl Window {
         }
     }
 
+    /// 枠とタイトルバーを外し，パネルを除いた画面いっぱいに広げる(初期設定の舞台)
+    pub fn fill_screen(&self) {
+        // SAFETY: widget はこのウィンドウ
+        unsafe {
+            sys::gtk_window_set_resizable(self.widget, sys::gboolean::from(true));
+            sys::gtk_window_set_decorated(self.widget, sys::gboolean::from(false));
+            sys::gtk_window_maximize(self.widget);
+        }
+    }
+
     /// ウィンドウの中の大きさの下限(デバイスのピクセル)
     pub fn set_min_size(&self, width: i32, height: i32) {
         let factor = self.scale_factor();

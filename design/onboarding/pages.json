@@ -18,11 +18,9 @@
     "editIn": "設定の「%@」で編集",
     "pages": "ページ",
     "seen": "閲覧済み",
-    "quick": "推奨設定で開始",
     "later": "あとで設定する",
     "recommended": "推奨",
     "edit": "編集",
-    "quickNote": "すべての項目に推奨の値を適用し、設定を省略します。",
     "addInput": "入力ソースに追加",
     "addInputNote": "Hajime IME は、入力ソースに未登録です。追加後に日本語を入力できます。",
     "addInputFailed": "追加できませんでした。OS の設定で Hajime IME を入力ソースに追加してください。",
@@ -665,32 +663,6 @@
         {
           "steps": [
             { "cap": "設定画面を開くキー", "key": ["Ctrl", "Opt", ","], "p": { "k": "settings", "page": "live" }, "ms": 3200 }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "nn",
-      "chapter": "type",
-      "title": "「ん」の入力",
-      "body": "「nn」は、常に「ん」として入力されます。",
-      "set": [],
-      "ops": [{ "key": "Tab", "text": "もしかして補正の候補を選択" }],
-      "see": ["maybe"],
-      "try": { "input": "minnna", "text": "「みんな」は n を 3 回入力" },
-      "scenes": [
-        {
-          "steps": [
-            { "cap": "「みんな」は n を 3 回入力", "key": ["M", "I"], "m": "_み", "ms": 500 },
-            { "key": ["N", "N"], "m": "_みん", "ms": 900 },
-            { "key": ["N", "A"], "m": "_みんな", "ms": 900 },
-            { "m": "みんな", "ms": 900 },
-            { "key": "Enter", "c": "みんな", "ms": 900 },
-            { "cap": "n が 2 回の場合", "c": "", "key": ["M", "I"], "m": "_み", "ms": 500 },
-            { "key": ["N", "N"], "m": "_みん", "ms": 900 },
-            { "key": "A", "m": "_みんあ", "ms": 700 },
-            { "cap": "修正候補を表示", "p": { "k": "note", "tone": "suggest", "title": "もしかして", "text": "みんな", "key": "Tab", "act": "修正" }, "ms": 1300 },
-            { "cap": "Tab で修正", "key": "Tab", "m": "みんな", "p": null, "ms": 1500 }
           ]
         }
       ]

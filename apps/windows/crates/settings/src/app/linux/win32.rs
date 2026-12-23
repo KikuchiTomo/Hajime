@@ -379,6 +379,11 @@ pub fn place(window: HWND, x: i32, y: i32, width: i32, height: i32) {
     resize(window, width, height);
 }
 
+/// 枠を外し，パネルを除いた画面いっぱいに広げる(初期設定の舞台)．広がった大きさは WM_SIZE で届く
+pub fn fill_screen(window: HWND) {
+    with_top(window, |top| top.window.fill_screen());
+}
+
 /// 位置を変えずに，ウィンドウの中の大きさだけを変える(Win32 は枠を含む大きさ．GTK のウィンドウは中の大きさで決める)
 pub fn resize(window: HWND, width: i32, height: i32) {
     with_top(window, |top| {

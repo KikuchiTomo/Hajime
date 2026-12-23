@@ -65,26 +65,6 @@ struct OnboardingValuesTests {
         #expect(OnboardingValues.value(OnboardingValues.keymapPreset, in: defaults) == .string("standard"))
     }
 
-    @Test("推奨設定は基本の設定の項目だけを既定の値にする")
-    func recommended() {
-        var settings = defaults
-        settings.inputStyle = .kana
-        settings.theme = .washi
-        settings.rereading = true
-        settings.keymap = ModeSwitchStyle.single.applied(to: settings.keymap)
-        var values = makeValues()
-        values.chooseRecommended(guide)
-        values.apply(to: &settings)
-        #expect(settings.inputStyle == defaults.inputStyle)
-        #expect(settings.theme == defaults.theme)
-        #expect(ModeSwitchStyle.current(in: settings.keymap) == .separate)
-        #expect(settings.rereading)
-        // 初めて使う人の設定は変わらない
-        var fresh = defaults
-        values.apply(to: &fresh)
-        #expect(OnboardingValues.value(OnboardingValues.keymapPreset, in: fresh) == .string("standard"))
-    }
-
     @Test("選んだ値は書くまで設定を変えず，見本には使う")
     func pendingValues() throws {
         var values = makeValues()
