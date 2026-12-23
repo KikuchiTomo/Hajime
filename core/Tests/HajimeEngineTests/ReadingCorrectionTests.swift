@@ -267,7 +267,7 @@ struct ReadingCorrectionTests {
         // 「nn」のあとの母音を打ち間違えた文(honno → honwo)と，ローマ字として読めない並びを英単語にした文(がくsり)
         "honnoyondekudasai", "watasihagakusridesita", "konichiha",
         // そこで文が終われない読みと，覚え違い
-        "sumimasengaosietekudasaii", "arigatougozaimasi", "konoAPIhabenridesyu", "mizurai", "nanteyuttano", "huinkigaii",
+        "sumimasengaosietekudasaii", "arigatougozaimasi", "konoAPIhabenridesyu", "mizurai", "karegasouyutta", "huinkigaii",
     ])
     func appFlow(keys: String) async throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
