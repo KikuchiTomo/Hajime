@@ -15,12 +15,23 @@ public struct AssociationGroup: Sendable, Equatable, Hashable {
     /// 説明と語の長さが上限以内で，タブと改行を含まない(索引のファイルの区切りのため)．語は 2 つ以上
     public var isValid: Bool {
         words.count >= 2 && words.count <= DefaultSettings.maximumAssociationGroupWords
-            && label.count <= DefaultSettings.maximumAssociationLabelLength && !Self.containsSeparator(label)
-            && words.allSatisfy { !$0.isEmpty && $0.count <= DefaultSettings.maximumAssociationWordLength && !Self.containsSeparator($0) }
+            && Self.isLength(of: label, atMost: DefaultSettings.maximumAssociationLabelLength) && !Self.containsSeparator(label)
+            && words.allSatisfy { !$0.isEmpty && Self.isLength(of: $0, atMost: DefaultSettings.maximumAssociationWordLength) && !Self.containsSeparator($0) }
     }
 
     private static func containsSeparator(_ text: String) -> Bool {
-        text.contains { $0 == "\t" || $0.isNewline }
+        text.unicodeScalars.contains {
+            switch $0.value {
+            // タブと，改行として扱う字(Character.isNewline と同じ)
+            case 0x09...0x0D, 0x85, 0x2028, 0x2029: true
+            default: false
+            }
+        }
+    }
+
+    /// 字の数が limit 以下か．バイトの数で決まるときは字を数えない(候補を選ぶたびに，辞書の行ごとに確かめるため)
+    private static func isLength(of text: String, atMost limit: Int) -> Bool {
+        text.utf8.count <= limit || text.count <= limit
     }
 }
 

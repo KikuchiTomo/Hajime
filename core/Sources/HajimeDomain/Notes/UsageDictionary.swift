@@ -1,3 +1,5 @@
+import Foundation
+
 /// 語の意味と同音異義語の使い分けの辞書(R-08)．japanese-usage-dictionary(data/usage/usage_dict.txt)の行を読む．
 ///
 /// 行は「読み<タブ>語<タブ>活用<タブ>説明<タブ>品詞」．品詞の列は無くてもよい(tools/usage/gen/annotate_pos.rb が足す)．
@@ -16,74 +18,171 @@ public struct UsageDictionary: Sendable, Equatable {
         var homophone: UsageGuide.Homophone
     }
 
-    /// 読みごとの語(並びはファイルの順)
-    private var groups: [String: [UsageGuide.Homophone]] = [:]
-    /// 送り仮名を除いた読みの先頭の文字ごとの語．文節の読みの頭で絞ってから当てはめる
-    private var entriesByInitial: [Character: [Entry]] = [:]
+    /// 行の中の，語を探すのに要る所(意味は読まない)
+    private struct Row {
+        var fields: [Substring]
+        var word: String
+        /// 語の漢字の部分と，送り仮名を除いた読み
+        var stem: String
+        var stemReading: String
+        var replacesEarlier: Bool
+
+        /// 使わない行(読みか語が無い，列が足りない，「#」で始まる)なら nil
+        init?(_ line: String) {
+            guard !line.hasPrefix("#") else { return nil }
+            fields = line.split(separator: "\t", omittingEmptySubsequences: false)
+            guard fields.count >= 4, !fields[0].isEmpty, !fields[1].isEmpty else { return nil }
+            word = String(fields[1])
+            stem = UsageGuide.Homophone.stem(of: word)
+            // 送り仮名の分だけ読みの後ろを除く(「撮る」「とる」→「と」)．語より読みが短い(当て字など)ときは読みのまま
+            let okurigana = word.count - stem.count
+            stemReading = fields[0].count > okurigana ? String(fields[0].dropLast(okurigana)) : String(fields[0])
+            replacesEarlier = fields.count > 5 && fields[5] == UsageDictionary.replacementMark
+        }
+
+        var groupReading: Substring { fields[0] }
+
+        var entry: Entry {
+            Entry(reading: stemReading, groupReading: String(fields[0]), conjugation: String(fields[2]),
+                  homophone: UsageGuide.Homophone(word: word, partOfSpeech: fields.count > 4 ? PartOfSpeech(name: fields[4]) : nil,
+                                                  senses: UsageDictionary.senses(of: fields[3])))
+        }
+    }
+
+    /// 辞書の中身．数 MB あるので，値の形に組み立てて持たず，引くときに行だけを読む(ファイルのまま渡せば，使う所だけがメモリーに載る)
+    private let texts: [Data]
+    /// 行ごとの，中身の場所(texts の番号と，行の始まり)．並びはファイルの順．置き換えた行は，置き換えた後の行の場所を持つ
+    private let lines: [UInt64]
+    /// (送り仮名を除いた読みと語の漢字の部分のハッシュ，行の番号)を昇順に並べたもの
+    private let stems: [UInt64]
+    /// (辞書の読みのハッシュ，行の番号)を昇順に並べたもの
+    private let groups: [UInt64]
 
     public init(text: String) {
-        for line in text.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
-            let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
-            guard fields.count >= 4, !fields[0].isEmpty, !fields[1].isEmpty else { continue }
-            let reading = String(fields[0])
-            let homophone = UsageGuide.Homophone(word: String(fields[1]), partOfSpeech: fields.count > 4 ? PartOfSpeech(name: fields[4]) : nil,
-                                                 senses: Self.senses(of: fields[3]))
-            // 送り仮名の分だけ読みの後ろを除く(「撮る」「とる」→「と」)．語より読みが短い(当て字など)ときは読みのまま
-            let okurigana = homophone.word.count - homophone.stem.count
-            let stemReading = reading.count > okurigana ? String(reading.dropLast(okurigana)) : reading
-            let entry = Entry(reading: stemReading, groupReading: reading, conjugation: String(fields[2]), homophone: homophone)
-            if fields.count > 5, fields[5] == Self.replacementMark, replace(with: entry) { continue }
-            groups[reading, default: []].append(homophone)
-            guard let initial = stemReading.first else { continue }
-            entriesByInitial[initial, default: []].append(entry)
+        self.init(texts: [Data(text.utf8)])
+    }
+
+    /// texts を続けて 1 つの辞書として読む．UTF-8 でないものは飛ばす．
+    /// - Parameter kept: 引くときに読む中身(texts と同じ並びで，同じ中身．ファイルのまま引くため)．省けば texts を持つ
+    public init(texts: [Data], kept: [Data]? = nil) {
+        var lines: [UInt64] = [], stems: [UInt64] = [], groups: [UInt64] = []
+        for (number, text) in texts.enumerated() {
+            guard String(data: text, encoding: .utf8) != nil else { continue }
+            text.withUnsafeBytes { bytes in
+                var start = 0
+                while start < bytes.count {
+                    let end = Self.lineEnd(in: bytes, from: start)
+                    defer { start = end + 1 }
+                    guard end > start, let row = Row(String(decoding: UnsafeRawBufferPointer(rebasing: bytes[start..<end]), as: UTF8.self)) else { continue }
+                    let place = UInt64(number) << 32 | UInt64(start)
+                    let group = Self.hash(row.groupReading)
+                    if row.replacesEarlier, let earlier = Self.row(sameAs: row, group: group, groups: groups, lines: lines, texts: texts) {
+                        lines[earlier] = place
+                        continue
+                    }
+                    groups.append(group << 32 | UInt64(lines.count))
+                    if !row.stemReading.isEmpty { stems.append(Self.stemHash(reading: row.stemReading, word: row.stem) << 32 | UInt64(lines.count)) }
+                    lines.append(place)
+                }
+            }
         }
+        self.texts = kept ?? texts
+        self.lines = lines
+        self.stems = stems.sorted()
+        self.groups = groups.sorted()
     }
 
     /// 先に読んだ行を置き換える行の印(6 列目)
     private static let replacementMark = "上書き"
 
-    /// 先に読んだ同じ読みと語の行を，並びを変えずに置き換える．無ければ false
-    private mutating func replace(with entry: Entry) -> Bool {
-        let word = entry.homophone.word
-        guard let initial = entry.reading.first,
-              let row = groups[entry.groupReading]?.firstIndex(where: { $0.word == word }),
-              let index = entriesByInitial[initial]?.firstIndex(where: { $0.groupReading == entry.groupReading && $0.homophone.word == word })
-        else { return false }
-        groups[entry.groupReading]?[row] = entry.homophone
-        entriesByInitial[initial]?[index] = entry
-        return true
+    /// 先に読んだ，同じ読みと語の行の番号．無ければ nil(groups はまだファイルの順)
+    private static func row(sameAs row: Row, group: UInt64, groups: [UInt64], lines: [UInt64], texts: [Data]) -> Int? {
+        guard !row.stemReading.isEmpty else { return nil }
+        return groups.lazy.filter { $0 >> 32 == group }.map { Int($0 & UInt64(UInt32.max)) }.first {
+            guard let earlier = Self.row(at: lines[$0], in: texts) else { return false }
+            return earlier.groupReading == row.groupReading && earlier.word == row.word
+        }
     }
 
-    public var isEmpty: Bool { groups.isEmpty }
+    private static func lineEnd(in bytes: UnsafeRawBufferPointer, from start: Int) -> Int {
+        var end = start
+        while end < bytes.count, bytes[end] != UInt8(ascii: "\n"), bytes[end] != UInt8(ascii: "\r") { end += 1 }
+        return end
+    }
+
+    private static func row(at place: UInt64, in texts: [Data]) -> Row? {
+        texts[Int(place >> 32)].withUnsafeBytes { bytes in
+            let start = Int(place & UInt64(UInt32.max))
+            guard start < bytes.count else { return nil }
+            return Row(String(decoding: UnsafeRawBufferPointer(rebasing: bytes[start..<lineEnd(in: bytes, from: start)]), as: UTF8.self))
+        }
+    }
+
+    private static func hash(_ text: some StringProtocol) -> UInt64 { FingerprintTable.mix(FingerprintTable.key(text.utf8)) >> 32 }
+
+    private static func stemHash(reading: some StringProtocol, word: some StringProtocol) -> UInt64 {
+        FingerprintTable.mix(FingerprintTable.key(word.utf8, after: FingerprintTable.key(FingerprintTable.key(reading.utf8), adding: UInt8(ascii: "\t")))) >> 32
+    }
+
+    /// table の中で，ハッシュが同じ行の番号(ファイルの順)．別の字のハッシュが重なることがあるので，使う側で字を比べる
+    private static func rows(for hash: UInt64, in table: [UInt64]) -> [Int] {
+        var low = 0, high = table.count
+        while low < high {
+            let middle = (low + high) / 2
+            if table[middle] >> 32 < hash { low = middle + 1 } else { high = middle }
+        }
+        var rows: [Int] = []
+        while low < table.count, table[low] >> 32 == hash {
+            rows.append(Int(table[low] & UInt64(UInt32.max)))
+            low += 1
+        }
+        return rows
+    }
+
+    public var isEmpty: Bool { lines.isEmpty }
 
     /// 文節の候補 text(読み reading)に当てはまる語の意味と使い分け．同じ読みのほかの語が無ければ others は空．
     /// 候補が語の漢字の部分で始まり，その後ろ(送り仮名や助詞)が読みの後ろと同じで，語の活用した形として合うときだけ当てはめる
     /// (「撮った」「とった」は「撮る」に当て，「足跡」「あしあと」は「足」に当てない)．
     /// 漢字の部分が同じ語がいくつか当てはまるときは，送り仮名が長く合う語にする(「動かした」は「動かす」，「動かない」は「動く」)
     public func note(for text: String, reading: String) -> HomophoneNote? {
-        guard let initial = reading.first, let entries = entriesByInitial[initial] else { return nil }
-        var best: (entry: Entry, match: Int)?
-        for entry in entries where text.hasPrefix(entry.homophone.stem) && reading.hasPrefix(entry.reading) {
-            let rest = text.dropFirst(entry.homophone.stem.count)
-            guard rest == reading.dropFirst(entry.reading.count), let match = Self.okuriganaMatch(entry, rest: rest) else { continue }
+        // 語の漢字の部分の後ろ(送り仮名や助詞)は，候補と読みで同じ字になる．後ろから同じ字を 1 字ずつ除いた残りが，漢字の部分とその読みの行を引く
+        var candidates: [Int] = []
+        var word = text[...], stemReading = reading[...]
+        while !stemReading.isEmpty {
+            candidates += Self.rows(for: Self.stemHash(reading: stemReading, word: word), in: stems)
+            guard let last = word.last, last == stemReading.last else { break }
+            word.removeLast()
+            stemReading.removeLast()
+        }
+        // ファイルの順に当てはめる(送り仮名が同じ長さだけ合うときは，先の行にするため)
+        var best: (entry: Row, match: Int)?
+        for index in candidates.sorted() {
+            guard let entry = Self.row(at: lines[index], in: texts) else { continue }
+            let stem = entry.stem
+            guard text.hasPrefix(stem), reading.hasPrefix(entry.stemReading) else { continue }
+            let rest = text.dropFirst(stem.count)
+            guard rest == reading.dropFirst(entry.stemReading.count),
+                  let match = Self.okuriganaMatch(word: entry.word, stem: stem, conjugation: entry.fields[2], rest: rest) else { continue }
             // 同じ長さなら先の行
             if match > best?.match ?? -1 { best = (entry, match) }
         }
-        guard let hit = best?.entry, let group = groups[hit.groupReading] else { return nil }
-        let others = group.filter { $0.word != hit.homophone.word }.map(\.word)
+        guard let hit = best?.entry.entry else { return nil }
+        let others = Self.rows(for: Self.hash(hit.groupReading), in: groups).compactMap { Self.row(at: lines[$0], in: texts) }
+            .filter { $0.groupReading == hit.groupReading && $0.word != hit.homophone.word }.map(\.word)
         return HomophoneNote(word: hit.homophone.word, partOfSpeech: hit.homophone.partOfSpeech, senses: hit.homophone.senses, others: others)
     }
 
     /// 候補の漢字の部分の後ろ(rest)が語の形として合うとき，送り仮名の合う長さ．合わなければ nil．
     /// 活用しない語は送り仮名がすべて rest の頭にあるときに合う．活用する語は送り仮名の最後の字を除いた部分(「動かす」の「か」)が
     /// rest の頭にあるときに合い，五段の動詞なら次の字が最後の字と同じ行(「動く」なら「か」「き」…)か音便(い・っ・ん)のときだけにする
-    private static func okuriganaMatch(_ entry: Entry, rest: Substring) -> Int? {
-        let okurigana = entry.homophone.word.dropFirst(entry.homophone.stem.count)
+    private static func okuriganaMatch(word: String, stem: String, conjugation: Substring, rest: Substring) -> Int? {
+        let okurigana = word.dropFirst(stem.count)
         guard let last = okurigana.last else { return 0 }
-        guard entry.conjugation != "*" else { return rest.hasPrefix(okurigana) ? okurigana.count : nil }
+        guard conjugation != "*" else { return rest.hasPrefix(okurigana) ? okurigana.count : nil }
         let fixed = okurigana.dropLast()
         guard rest.hasPrefix(fixed) else { return nil }
-        if entry.conjugation.hasPrefix("五段"), let next = rest.dropFirst(fixed.count).first, let row = godanRows[last],
+        if conjugation.hasPrefix("五段"), let next = rest.dropFirst(fixed.count).first, let row = godanRows[last],
            !row.contains(next), !"いっん".contains(next) {
             return nil
         }
