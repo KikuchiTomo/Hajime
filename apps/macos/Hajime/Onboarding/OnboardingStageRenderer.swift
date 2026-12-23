@@ -17,16 +17,21 @@ final class OnboardingStageRenderer: @unchecked Sendable {
         var isChanging = false
         /// 届く通知の見本を見せているか
         var isNotifying = false
+        /// 終わりの動きが済み，案内だけを出しているか
+        var showsHintOnly = false
     }
 
     let layer = CALayer()
     private let halo = CALayer()
+    private let landing = CALayer()
     private let sky = CALayer()
     private let shape = CAShapeLayer()
     private let ink = CALayer()
     private let queue = DispatchQueue(label: "\(AppIdentity.bundleIdentifier).onboarding-stage", qos: .userInteractive)
     private let report: @Sendable (Status) -> Void
     private let opened = ContinuousClock.now
+    /// 後ろのデスクトップが透けるか
+    private let isSheer: Bool
 
     // ---- ここから下は queue の中だけで使う
     private let theatre: StageTheatre
@@ -44,12 +49,13 @@ final class OnboardingStageRenderer: @unchecked Sendable {
     private static let frame = 1000.0 / 60
     private static let drift = 40.0
 
-    init?(isCalm: Bool, report: @escaping @Sendable (Status) -> Void) {
+    init?(isCalm: Bool, isSheer: Bool, report: @escaping @Sendable (Status) -> Void) {
         guard let faces = Self.faces() else { return nil }
         theatre = StageTheatre(faces: faces, seed: UInt64.random(in: 1...UInt64.max), isCalm: isCalm)
         self.report = report
-        layer.backgroundColor = Self.color(StageTokens.backdrop)
-        for part in [halo, sky, ink] {
+        self.isSheer = isSheer
+        layer.backgroundColor = Self.color(StageTokens.backdrop.opacity(theatre.backdropOpacity(isSheer: isSheer)))
+        for part in [halo, landing, sky, ink] {
             part.contentsGravity = .resize
             part.magnificationFilter = .linear
             layer.addSublayer(part)
@@ -58,7 +64,7 @@ final class OnboardingStageRenderer: @unchecked Sendable {
     }
 
     /// 同梱の書体．読めなければ舞台を使わず，今までの画面で見せる
-    private static func faces() -> StageFaces? {
+    static func faces() -> StageFaces? {
         func bytes(_ name: String) -> [UInt8]? {
             Bundle.main.url(forResource: name, withExtension: "ttf").flatMap { try? Data(contentsOf: $0) }.map { [UInt8]($0) }
         }
@@ -117,7 +123,10 @@ final class OnboardingStageRenderer: @unchecked Sendable {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.frame = CGRect(x: 0, y: 0, width: area.width * unit, height: area.height * unit)
+        layer.backgroundColor = Self.color(StageTokens.backdrop.opacity(theatre.backdropOpacity(isSheer: isSheer)))
+        sky.opacity = Float(backdrop.opacity)
         set(halo, backdrop.halo?.picture, backdrop.halo?.area)
+        set(landing, backdrop.landing?.picture, backdrop.landing?.area)
         set(sky, backdrop.sky?.picture, backdrop.sky?.area)
         if let sky = backdrop.sky {
             let frame = sky.area
@@ -138,7 +147,7 @@ final class OnboardingStageRenderer: @unchecked Sendable {
         CATransaction.commit()
         // 自分の輪(RunLoop)の無いスレッドなので，ここで画面に渡す
         CATransaction.flush()
-        let next = Status(phase: theatre.phase, scene: theatre.scene, isChanging: theatre.left != nil, isNotifying: theatre.isNotifying)
+        let next = Status(phase: theatre.phase, scene: theatre.scene, isChanging: theatre.left != nil, isNotifying: theatre.isNotifying, showsHintOnly: theatre.showsHintOnly)
         if next != status {
             status = next
             report(next)

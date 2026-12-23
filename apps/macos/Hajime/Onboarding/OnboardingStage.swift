@@ -18,12 +18,16 @@ struct OnboardingStageLayout {
     let frame: OnboardingFrame
     /// ウィンドウと絵を収める範囲の下の端
     var floor = Size.height - Size.stagePadding
+    /// 舞台の大きい書体で測るときの測り方．nil なら OS の書体
+    var measure: StageLineMeasure?
 
     static let font = NSFont.systemFont(ofSize: Size.fieldFontSize)
 
     static func width(_ text: some StringProtocol) -> CGFloat {
         String(text).size(withAttributes: [.font: font]).width
     }
+
+    func measured(_ text: some StringProtocol) -> CGFloat { measure.map { CGFloat($0.width(text)) } ?? Self.width(text) }
 
     /// 入力欄
     var paper: CGRect {
@@ -42,13 +46,13 @@ struct OnboardingStageLayout {
     }
 
     var textStart: CGFloat { paper.minX + Size.cardPadding }
-    var committedEnd: CGFloat { textStart + Self.width(frame.committed) }
+    var committedEnd: CGFloat { textStart + measured(frame.committed) }
 
     /// 文節ごとの左端と幅
     var segmentSpans: [(x: CGFloat, width: CGFloat)] {
         var x = committedEnd
         return frame.segments.map { segment in
-            let width = Self.width(segment.text)
+            let width = measured(segment.text)
             defer { x += width + Space.fine }
             return (x, width)
         }
@@ -59,7 +63,7 @@ struct OnboardingStageLayout {
     /// 入力位置の x
     var caretX: CGFloat {
         guard frame.cursor > 0, let text = frame.segments.last?.text else { return textEnd }
-        return textEnd - Self.width(text.suffix(frame.cursor))
+        return textEnd - measured(text.suffix(frame.cursor))
     }
 
     /// ウィンドウを出す位置の x(選んでいる文節の頭)
@@ -116,13 +120,13 @@ struct OnboardingStageView: View {
     // MARK: - 場面
 
     private func scene(_ frame: OnboardingFrame) -> some View {
-        let layout = OnboardingStageLayout(frame: frame, floor: floor ?? Size.height - Size.stagePadding)
+        let layout = OnboardingStageLayout(frame: frame, floor: floor ?? Size.height - Size.stagePadding, measure: floor == nil || showsPanelOnly && model.isGrandPage ? nil : model.demoMeasure)
         let panel = model.panel(for: frame)
         return ZStack(alignment: .topLeading) {
             if !layout.hidesPaper, !showsPanelOnly {
                 if let app = frame.app { applicationTag(app, above: layout.paper) }
                 OnboardingPaper(layout: layout, textChange: model.playback.textChange, commitChange: model.playback.commitChange,
-                                correction: Color(nsColor: ResolvedTheme.resolve(model.theme).correction), reducesMotion: model.reducesMotion, isOnLight: floor != nil)
+                                correction: Color(nsColor: ResolvedTheme.resolve(model.theme).correction), reducesMotion: model.reducesMotion)
             }
             if !frame.keys.isEmpty, !showsPanelOnly { keys(frame, above: layout.paper) }
             self.panel(panel, frame: frame, layout: layout)
@@ -144,9 +148,6 @@ struct OnboardingStageView: View {
     }
 
     @ViewBuilder private func panel(_ panel: OnboardingPanel?, frame: OnboardingFrame, layout: OnboardingStageLayout) -> some View {
-        // 入力モードの表示を選ぶページのほかでは，切り替わったことが分かるように，設定によらず出す(オフなら macOS の表示が出る)
-        let showsMode = model.page.set?.contains("showsModeIndicator") != true || model.shown("showsModeIndicator") == .bool(true)
-        let mode = showsMode && !layout.hidesPaper ? model.playback.modeLabel : nil
         ZStack(alignment: .topLeading) {
             if case .drawing(let drawing)? = panel {
                 // 切り替えキーの絵は，入力欄の下に出るモード表示の分だけ下げる
@@ -155,13 +156,20 @@ struct OnboardingStageView: View {
                     .frame(width: area.width, height: area.height)
                     .offset(x: area.minX, y: area.minY)
             }
-            OnboardingWindows(panel: panel, mode: mode, theme: theme(for: frame), fontSize: model.number("candidateFontSize"),
-                              cellSize: model.number("paletteCellSize"), paletteScale: model.number("paletteScale"), layout: layout)
+            Self.windows(model, frame: frame, mode: model.playback.modeLabel, layout: layout)
         }
     }
 
+    /// コマに出す候補のウィンドウとモード表示
+    static func windows(_ model: OnboardingModel, frame: OnboardingFrame, mode: String?, layout: OnboardingStageLayout) -> OnboardingWindows {
+        // 入力モードの表示を選ぶページのほかでは，切り替わったことが分かるように，設定によらず出す(オフなら macOS の表示が出る)
+        let showsMode = model.page.set?.contains("showsModeIndicator") != true || model.shown("showsModeIndicator") == .bool(true)
+        return OnboardingWindows(panel: model.panel(for: frame), mode: showsMode && !layout.hidesPaper ? mode : nil, theme: theme(model, for: frame), fontSize: model.number("candidateFontSize"),
+                                 cellSize: model.number("paletteCellSize"), paletteScale: model.number("paletteScale"), layout: layout)
+    }
+
     /// 候補のウィンドウの色．カスタムテーマのページは，選択の色と角の丸みを変えて見せる
-    private func theme(for frame: OnboardingFrame) -> ResolvedTheme {
+    private static func theme(_ model: OnboardingModel, for frame: OnboardingFrame) -> ResolvedTheme {
         let theme = ResolvedTheme.resolve(model.theme)
         guard case .object(let panel)? = frame.panel else { return theme }
         var tint: NSColor?
@@ -190,15 +198,9 @@ struct OnboardingStageView: View {
         let shape = RoundedRectangle(cornerRadius: Part.tagRadius, style: .continuous)
         return HStack(spacing: Space.inline) {
             ForEach(Array(frame.keys.enumerated()), id: \.offset) { _, key in
-                if floor != nil {
-                    // 光の面の上では，押したキーを薄い白で添える．押している瞬間だけ濃くする
-                    tag(keyLabel(key), color: frame.isDown ? StageInkColor.ink : StageInkColor.white)
-                        .background(Capsule().fill(StageInkColor.white.opacity(frame.isDown ? 1 : 0.2)))
-                } else {
-                    tag(keyLabel(key), color: Color(nsColor: .labelColor))
-                        .background(shape.fill(Color(nsColor: .textBackgroundColor).opacity(Shade.field)))
-                        .overlay(shape.strokeBorder(frame.isDown ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: Part.stroke))
-                }
+                tag(keyLabel(key), color: Color(nsColor: .labelColor))
+                    .background(shape.fill(Color(nsColor: .textBackgroundColor).opacity(Shade.field)))
+                    .overlay(shape.strokeBorder(frame.isDown ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: Part.stroke))
             }
         }
         .frame(width: paper.width, height: paper.minY - Space.stack, alignment: .bottomTrailing)
@@ -207,8 +209,8 @@ struct OnboardingStageView: View {
 
     /// 入力先のアプリの名前を，ウィンドウの見出しのように出す
     private func applicationTag(_ name: String, above paper: CGRect) -> some View {
-        tag(name, color: floor == nil ? Color(nsColor: .secondaryLabelColor) : StageInkColor.white)
-            .background(Capsule().fill(floor == nil ? Color.accentColor.opacity(Shade.cardSelected) : StageInkColor.white.opacity(0.2)))
+        tag(name, color: Color(nsColor: .secondaryLabelColor))
+            .background(Capsule().fill(Color.accentColor.opacity(Shade.cardSelected)))
             .frame(width: paper.width, height: paper.minY - Space.stack, alignment: .bottomLeading)
             .offset(x: paper.minX)
     }
@@ -258,11 +260,9 @@ private struct OnboardingPaper: View {
     let commitChange: Int
     let correction: Color
     let reducesMotion: Bool
-    /// 光の面の上か(枠を付けず，白い字で見せる)
-    var isOnLight = false
 
-    private var ink: Color { isOnLight ? StageInkColor.white : Color(nsColor: .labelColor) }
-    private var caret: Color { isOnLight ? StageInkColor.caret : .accentColor }
+    private var ink: Color { Color(nsColor: .labelColor) }
+    private var caret: Color { .accentColor }
     private var lineHeight: CGFloat {
         (OnboardingStageLayout.font.ascender - OnboardingStageLayout.font.descender).rounded(.up)
     }
@@ -272,14 +272,12 @@ private struct OnboardingPaper: View {
         let paper = layout.paper
         let shape = RoundedRectangle(cornerRadius: Size.fieldRadius, style: .continuous)
         ZStack(alignment: .topLeading) {
-            if !isOnLight {
-                shape.fill(Color(nsColor: .textBackgroundColor).opacity(Shade.field))
-                    .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Part.stroke))
-                    .frame(width: paper.width, height: paper.height)
-                    .offset(x: paper.minX, y: paper.minY)
-            }
+            shape.fill(Color(nsColor: .textBackgroundColor).opacity(Shade.field))
+                .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Part.stroke))
+                .frame(width: paper.width, height: paper.height)
+                .offset(x: paper.minX, y: paper.minY)
             text
-                .frame(width: isOnLight ? Size.stageWidth : paper.maxX, height: Size.height, alignment: .topLeading)
+                .frame(width: paper.maxX, height: Size.height, alignment: .topLeading)
                 .clipped()
         }
     }

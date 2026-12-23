@@ -392,6 +392,7 @@ pub mod onboarding_sky {
     pub const RIBBON_BACK: Rgb = Rgb { red: 0xFF, green: 0x9C, blue: 0x93 };
     pub const RIBBON_CARET: Rgb = Rgb { red: 0xFF, green: 0x7F, blue: 0x87 };
     pub const KEY: Rgb = Rgb { red: 0x80, green: 0x80, blue: 0x96 };
+    pub const BACKDROP_OPACITY: f32 = 0.62;
     pub const THEMES: [[Rgb; 4]; 10] = [
         [
             Rgb { red: 0x2B, green: 0x1F, blue: 0xC4 },
@@ -1182,6 +1183,7 @@ pub mod opacity {
         pub const STAGE_BUTTON: f32 = 0.16;
         pub const KEYCAP_OLD: f32 = 0.45;
         pub const KEYCAP_SHADOW: f32 = 0.32;
+        pub const STAGE_KEY: f32 = 0.2;
         pub const SELECTION: f32 = 0.35;
         pub const SKY: f32 = 0.85;
     }

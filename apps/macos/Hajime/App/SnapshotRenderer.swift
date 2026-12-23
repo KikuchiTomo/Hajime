@@ -327,7 +327,9 @@ enum SnapshotRenderer {
             DispatchQueue.main.asyncAfter(deadline: .now() + at) { MainActor.assumeIsolated(action) }
         }
         after(0) { watch.report("始まり") }
-        for id in ["switch", "style", "live", "view", "theme", "updates", "edit-reading", "typo", "segment", "both", "date", "kanji-palette", "layout", "privacy", "ready"] {
+        let lengths = ["live": 5, "contents": 2.4, "reconvert": 7, "ai": 5.4, "commands": 11, "handwriting": 6.6, "games": 5.4, "privacy": 5, "sync": 4.2]
+        for id in ["switch", "style", "live", "view", "theme", "updates", "contents", "typo", "segment", "reconvert", "ai", "date", "commands", "kanji-palette", "handwriting", "games", "layout",
+                   "privacy", "sync", "ready"] {
             guard let index = guide.pageIndex(id) else { continue }
             after(0.1) {
                 watch.report("前のページまで → \(id)")
@@ -335,7 +337,7 @@ enum SnapshotRenderer {
             }
             if id == "theme" { after(2.4) { model.choose("neon", of: "theme") } }
             if id == "updates" { after(1) { model.set("checksForUpdates", .bool(true)) } }
-            after(id == "live" ? 5 : 3.4) {}
+            after(lengths[id] ?? 3.4) {}
         }
         after(0.5) { model.finish() }
         app.run()

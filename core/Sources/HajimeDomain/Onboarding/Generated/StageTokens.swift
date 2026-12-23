@@ -15,6 +15,7 @@ public enum StageTokens {
     public static let ribbonBack = StageColor(0xFF9C93)
     public static let ribbonCaret = StageColor(0xFF7F87)
     public static let key = StageColor(0x808096)
+    public static let backdropOpacity = 0.62
     static let themes: [StagePalette] = [
         [StageColor(0x2B1FC4), StageColor(0x7A63FF), StageColor(0xFF6B7E), StageColor(0xFFC7A0)],
         [StageColor(0x1E33D6), StageColor(0x5F86FF), StageColor(0xA6D0FF), StageColor(0xF0DBFF)],
