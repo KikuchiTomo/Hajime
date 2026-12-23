@@ -23,12 +23,12 @@ public struct SearchTables: Sendable {
         /// 一覧(tools/models/search-tables.tsv)と同じ値
         var file: (name: String, size: Int, sha256: String) {
             switch self {
-            case .sequences: ("hajime-search-0.1.0-sequences.hjft", 185_031_416, "5148565f03d2b0f99ba4915f87f02af783dd9b6728d03b5e3903eb8fcc2e4cca")
+            case .sequences: ("hajime-search-0.2.0-sequences.hjct", 184_482_376, "8913a5d6f4620f4bfd522ac7aee90c6290902c1aa3219f12f192c31bdeb963d3")
             case .pairs: ("hajime-search-0.1.0-pairs.hjft", 56_211_088, "8a320bc6fdde20becda1c4b73db043e36ebbfd2b17deaeeb8abc4540749eeb12")
             case .runs: ("hajime-search-0.1.0-runs.hjft", 5_481_280, "28744ee5be0cab29818403932a7da371322cc407c2c13806622f6761cb0c9b72")
             case .readingContext: ("hajime-search-0.1.0-reading-context.hjft", 14_830_400, "6a9e18fe6085b3f242541eb1bc52df75effde390e8c9f91e8f7f58decf9b3293")
             case .wordSplits: ("hajime-search-0.1.0-word-splits.hjft", 8_062_560, "ee4cc2ce2ffed265e3a62c2ce8a4a66ee1142137f3329f543fe789b160156c02")
-            case .languageModel: ("hajime-search-0.1.0-language-model.hjlm2", 33_381_994, "6cdb971e410cd978bf9a8aeaa83f35c2c661a6ad230f5ce382d0d81627150b04")
+            case .languageModel: ("hajime-search-0.2.0-language-model.hjct", 30_466_856, "ea6ceb3479890efbd6fd548b819e42d17977132d0e76c321b5e4376e5497c8bb")
             case .ranking: ("hajime-search-0.1.0-ranking.bin", 4_194_700, "780f4d6336c3ba0cce06eeb81aa3442c3bd1f40bfb8c25b128631a71225c18aa")
             }
         }
@@ -100,7 +100,7 @@ public struct SearchTables: Sendable {
             return try Data(contentsOf: url, options: LanguageModelFile.readingOptions)
         }
         do {
-            let model = try SearchLanguageModel(sequences: FingerprintTable(data: data(.sequences)), pairs: FingerprintTable(data: data(.pairs)),
+            let model = try SearchLanguageModel(sequences: SequenceTable(data: data(.sequences)), pairs: FingerprintTable(data: data(.pairs)),
                                                 runs: FingerprintTable(data: data(.runs)), readingContext: FingerprintTable(data: data(.readingContext)),
                                                 wordSplits: WordSplitTable(table: FingerprintTable(data: data(.wordSplits))),
                                                 ranking: SentenceRankingWeights(data: data(.ranking)))
