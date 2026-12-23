@@ -482,9 +482,11 @@ final class HajimeInputController: IMKInputController {
         // Space で初めに注目する文節の点数は，ほかの先読みより先に求める
         guard await fuse(), await score(focusedOnly: true) else { return }
         startPrefetch()
+        // 要る変換は裏で求め，そろってから 1 歩進める(メインスレッドで求めると，そのあいだに来たキーを待たせる)
+        guard await waitUntilPrepared({ self.session.preparesWarmingSteps() }) else { return }
         for step in session.latticeWarmingSteps {
             await Task.yield()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, await waitUntilPrepared({ self.session.preparesWarming(step) }) else { return }
             InputSignposts.signposter.withIntervalSignpost("warmingStep") { step() }
         }
         _ = await score()

@@ -894,14 +894,17 @@ public final class EngineService {
                 actions += current.input.conversionDidArrive(context: context)
             }
         } else if current.scoresFocused {
-            if current.input.continueScoring(focusedOnly: true) == .finished {
+            if current.input.continueScoring(focusedOnly: true) == .finished, current.input.preparesWarmingSteps() {
                 sessions[session]?.scoresFocused = false
                 sessions[session]?.warming = current.input.latticeWarmingSteps
                 sessions[session]?.scores = true
             }
         } else if let step = current.warming.first {
-            sessions[session]?.warming.removeFirst()
-            step()
+            // 要る変換は裏で求め，そろってから 1 歩進める(求めているあいだは，次の wake で聞き直す)
+            if current.input.preparesWarming(step) {
+                sessions[session]?.warming.removeFirst()
+                step()
+            }
         } else if startsFusion(current) {
             sessions[session]?.fuses = true
         } else if current.input.awaitsReview, reviewDelay(of: current) == 0 {

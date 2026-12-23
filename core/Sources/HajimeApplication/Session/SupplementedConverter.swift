@@ -81,6 +81,8 @@ public final class SupplementedConverter: KanaKanjiConverting {
     private var recentDictionaryCommits: [String] = []
     /// 今エンジンに渡している語と，その語の辞書の名前
     private var auxiliary: [AuxiliaryWord] = []
+    /// 下調べの中か(prepares)
+    private var isPreparing = false
     private var auxiliarySources: [DictionaryWord: Source] = [:]
     /// 読みごとに引いた語と，その語の辞書．効いている辞書か専門用語の分野が変わったときと，入力を終えたときに捨てる
     private var auxiliaryCache: (active: [DictionaryActivation.Active], fields: Set<TermField>, lookups: [String: Lookup]) = ([], [], [:])
@@ -142,6 +144,11 @@ public final class SupplementedConverter: KanaKanjiConverting {
     }
 
     public func candidates(for reading: String) -> [Candidate] {
+        // 下調べ(prepares)では，エンジンに渡す語を入れ替えない．入れ替わる読みは裏で求めず，本番の中で求める(prefetchCandidates と同じ)
+        if isPreparing {
+            if let found = auxiliaryLookup(for: reading), found.words != auxiliary { return [] }
+            return base.candidates(for: reading)
+        }
         prepareAuxiliaryWords(for: reading)
         return applyingCorrections(supplement(base.candidates(for: reading), reading: reading), reading: reading)
     }
@@ -354,6 +361,11 @@ public final class SupplementedConverter: KanaKanjiConverting {
     public func prefetchCandidates(for reading: String) -> Bool {
         if let found = auxiliaryLookup(for: reading), found.words != auxiliary { return true }
         return base.prefetchCandidates(for: reading)
+    }
+    public func prepares(_ body: () -> Void) -> Bool {
+        isPreparing = true
+        defer { isPreparing = false }
+        return base.prepares(body)
     }
     public var hasDeferredConversion: Bool { base.hasDeferredConversion }
     public func performDeferredConversion() { base.performDeferredConversion() }
