@@ -48,6 +48,17 @@ struct CharacterNGramModelTests {
         return data
     }
 
+    @Test("並びの順を確かめずに読んでも，返す点は確かめて読んだときと同じ")
+    func sameWithoutOrderCheck() throws {
+        let bytes = data(order: 2, ["^あ": -1, "あ": -3, "あ$": -0.5, "$": -2])
+        let checked = try CharacterNGramModel(data: bytes), trusted = try CharacterNGramModel(data: bytes, checksOrder: false)
+        for text in ["", "あ", "ああ", "い", "あい"] {
+            #expect(checked.logProbability(of: text) == trusted.logProbability(of: text))
+        }
+        // 大きさの合わないデータは，順を確かめないときも読まない
+        #expect(throws: CharacterNGramModel.FormatError.self) { try CharacterNGramModel(data: bytes.dropLast(), checksOrder: false) }
+    }
+
     @Test("R-25: 小さい形(HJLM2)のデータは，同じ並びと点から作った HJLM1 のデータと，点の刻み幅の範囲で同じ点になる")
     func compactMatchesPlain() throws {
         let entries: [String: Float] = [
