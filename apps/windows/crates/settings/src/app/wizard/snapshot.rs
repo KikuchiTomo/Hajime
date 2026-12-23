@@ -55,11 +55,20 @@ impl Wizard {
         }
     }
 
-    /// エンジンの準備が終わるまでの，最初のページ
+    /// エンジンの準備が終わるまでの，最初のページと，基本の設定の最後のページ
     fn write_preparing(&mut self, directory: &Path, name: &str) {
         let model = self.model.take();
-        self.enter(0);
-        self.write_snapshot(&directory.join(format!("preparing-{name}.png")));
+        let ready = self
+            .guide
+            .pages
+            .iter()
+            .position(|page| page.kind == Some(PageKind::Ready));
+        for (index, id) in [(Some(0), "preparing"), (ready, "preparing-ready")] {
+            if let Some(index) = index {
+                self.enter(index);
+                self.write_snapshot(&directory.join(format!("{id}-{name}.png")));
+            }
+        }
         self.model = model;
     }
 

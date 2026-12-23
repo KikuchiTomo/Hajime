@@ -393,7 +393,10 @@ impl Wizard {
                     Color::from(palette.text),
                     TextLayout::LINE,
                 );
-                let value = self.value(row.path);
+                // まだ読めていなければ，ほかの見本と同じく製品の既定の値で見せる
+                let value = self
+                    .reader()
+                    .and_then(|reader| self.values.current(reader, row.path));
                 match row.control {
                     Control::Toggle => {
                         let on = value.as_ref().and_then(Value::as_bool) == Some(true);
