@@ -2,6 +2,7 @@
 
 pub mod filter;
 pub mod handover;
+pub mod hold;
 pub mod icon;
 pub mod install;
 pub mod key;
