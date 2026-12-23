@@ -15,7 +15,6 @@ struct OnboardingDrawingView: View {
     let drawing: OnboardingDrawing
     let frame: OnboardingFrame
     @ObservedObject var model: OnboardingModel
-    @Environment(\.colorScheme) private var colorScheme
     /// 入力欄を出さず，絵だけを真ん中に見せるか
     let isAlone: Bool
 
@@ -27,7 +26,7 @@ struct OnboardingDrawingView: View {
             switch drawing.kind {
             case .form: form
             case .rule: OnboardingRuleEditor(drawing: drawing)
-            case .settings: OnboardingSettingsPreview(view: model.preview(ofPlace: drawing.text("page"))).id("\(model.playCount) \(colorScheme)")
+            case .settings: OnboardingSettingsPreview(view: model.preview(ofPlace: drawing.text("page"))).id(model.playCount)
             case .table: table
             case .file: file
             case .keyboard: keyboard
@@ -562,11 +561,6 @@ private struct OnboardingSettingsPreview: NSViewRepresentable {
         host.wantsLayer = true
         host.layer?.cornerRadius = Size.fieldRadius
         host.layer?.masksToBounds = true
-        // 浮かび上がり終えたら，画像に替える
-        Task { [weak host] in
-            try? await Task.sleep(for: .milliseconds(DesignTokens.Motion.Onboarding.screenOpen))
-            host?.freeze()
-        }
         return host
     }
 

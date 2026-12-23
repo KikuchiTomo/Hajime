@@ -156,27 +156,12 @@ final class ScaledHost: NSView {
     /// 見本なので，押しても何も起こさない
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// 見えているものをそのまま画像にし，中の部品を外す．本物の部品のままだと，Tab で見えない所へ移ってしまう
-    func freeze() {
-        guard window != nil, let content, let image = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
-        content.cacheDisplay(in: content.bounds, to: image)
-        let picture = NSImage(size: natural)
-        picture.addRepresentation(image)
-        set(NSImageView(image: picture), natural: natural)
-    }
+    /// view が見本の中の部品か
+    static func contains(_ view: NSView) -> Bool { sequence(first: view, next: \.superview).contains { $0 is ScaledHost } }
 
     override func layout() {
         super.layout()
         bounds = NSRect(origin: .zero, size: natural)
-        Self.refuseFocus(in: self)
-    }
-
-    /// 見本の中の部品は，キーボードの選択を受けない(Tab で，ウィザードのボタンの前に見本の中へ移らないように)
-    private static func refuseFocus(in view: NSView) {
-        for child in view.subviews {
-            (child as? NSControl)?.refusesFirstResponder = true
-            refuseFocus(in: child)
-        }
     }
 }
 

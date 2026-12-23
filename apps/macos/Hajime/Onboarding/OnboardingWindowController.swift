@@ -129,7 +129,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 
     /// 初期設定のウィンドウを作る．書き出し(デバッグビルド)でも同じウィンドウを使う
     static func makeWindow(title: String) -> NSWindow {
-        let window = NSWindow(
+        let window = OnboardingWindow(
             contentRect: NSRect(origin: .zero, size: OnboardingView.size),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
@@ -141,5 +141,19 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         ForegroundWindow.configure(window)
         window.center()
         return window
+    }
+}
+
+/// 初期設定のウィンドウ．見本の中の部品は見せるだけなので，Tab で移るときは飛ばして，次のボタンへ移る
+private final class OnboardingWindow: NSWindow {
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        guard var view = responder as? NSView, ScaledHost.contains(view) else { return super.makeFirstResponder(responder) }
+        let goesBack = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
+        var passed: Set<ObjectIdentifier> = []
+        while ScaledHost.contains(view) {
+            guard passed.insert(ObjectIdentifier(view)).inserted, let next = goesBack ? view.previousValidKeyView : view.nextValidKeyView else { return false }
+            view = next
+        }
+        return super.makeFirstResponder(view)
     }
 }
