@@ -889,10 +889,15 @@ impl Window {
         unsafe {
             let display = sys::gdk_display_get_default();
             let window = sys::gtk_widget_get_window(self.widget);
-            if display.is_null() || window.is_null() {
+            if display.is_null() {
                 return None;
             }
-            let monitor = sys::gdk_display_get_monitor_at_window(display, window);
+            // まだ出していないウィンドウには画面が無いので，左上の画面で見込む
+            let monitor = if window.is_null() {
+                sys::gdk_display_get_monitor_at_point(display, 0, 0)
+            } else {
+                sys::gdk_display_get_monitor_at_window(display, window)
+            };
             if monitor.is_null() {
                 return None;
             }
