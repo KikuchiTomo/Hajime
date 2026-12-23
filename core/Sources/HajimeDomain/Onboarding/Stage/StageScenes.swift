@@ -196,10 +196,16 @@ extension StageTheatre {
     }
 
     /// 更新のページの，届く通知(画面の右上から出る)
+    public static func noticePlace(_ area: StageRect) -> StageRect { StageRect(area.maxX - 352, area.y + 84, 336, 76) }
+
+    /// 通知を見せているか
+    public var isNotifying: Bool { notified != nil && phase == .open }
+
     private func paintNotice(_ canvas: any StageCanvas, _ area: StageRect) {
         guard let notified else { return }
         let slide = (1 - StageEasing(0.16, 1.2, 0.3, 1)(clamped((now - notified) / 800))) * 380
-        let rect = StageRect(area.maxX - 352 + slide, area.y + 84, 336, 76)
+        var rect = Self.noticePlace(area)
+        rect.x += slide
         canvas.softShadow(rect, corner: 18, blur: 25, drop: 14, strength: 0.4)
         canvas.fillRound(rect, radius: 18, StageTokens.white)
         let icon = StageRect(rect.x + 18, rect.y + 16, 44, 44)

@@ -126,6 +126,10 @@ public struct StagePicture: Sendable, Equatable {
         pixels = [UInt8](repeating: 0, count: width * height * 4)
     }
 
+    mutating func clear() {
+        pixels.withUnsafeMutableBufferPointer { $0.update(repeating: 0) }
+    }
+
     mutating func set(_ x: Int, _ y: Int, _ red: Double, _ green: Double, _ blue: Double, _ alpha: Double = 1) {
         let at = (y * width + x) * 4
         let a = min(max(alpha, 0), 1)

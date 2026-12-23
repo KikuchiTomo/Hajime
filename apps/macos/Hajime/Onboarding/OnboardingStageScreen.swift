@@ -110,7 +110,7 @@ struct OnboardingStageScreen: View {
             ZStack(alignment: .topLeading) {
                 OnboardingStageSurface(renderer: renderer) { model.hurryStage() }
                 if model.stageStatus.phase == .open {
-                    page
+                    page(in: place.area)
                         .frame(width: StageTheatre.window.width, height: StageTheatre.window.height, alignment: .topLeading)
                         .scaleEffect(place.unit, anchor: .topLeading)
                         .offset(x: place.windowOrigin.x, y: place.windowOrigin.y)
@@ -130,7 +130,7 @@ struct OnboardingStageScreen: View {
     /// 舞台がこのページを見せ終えて，押すものを出してよいか
     private var isReady: Bool { model.stageStatus.scene == scene && !model.stageStatus.isChanging }
 
-    private var page: some View {
+    private func page(in area: StageRect) -> some View {
         ZStack(alignment: .topLeading) {
             // 題は舞台が描くので，読み上げにだけ伝える
             Text(model.page.title).font(StageLettering.bold(15)).opacity(0.001)
@@ -146,7 +146,7 @@ struct OnboardingStageScreen: View {
                 }
                 choices
                 navigation
-                dots
+                dots(in: area)
             }
         }
         .animation(model.reducesMotion ? nil : .easeOut(duration: 0.18), value: isReady)
@@ -238,7 +238,7 @@ struct OnboardingStageScreen: View {
         .offset(y: 506)
     }
 
-    private var dots: some View {
+    private func dots(in area: StageRect) -> some View {
         let pages = model.chapterPages, length = CGFloat(pages.count) * 14 + 10
         let place: CGPoint = switch scene {
         case .done: CGPoint(x: 50, y: 546)
@@ -246,11 +246,15 @@ struct OnboardingStageScreen: View {
         case .tour(_, _, .left): CGPoint(x: 496, y: 554)
         default: CGPoint(x: 852 - length, y: 50)
         }
+        // 通知は，点より手前に出る
+        let notice = StageTheatre.noticePlace(area), x = StageTheatre.window.x + place.x, y = StageTheatre.window.y + place.y
+        let isCovered = model.stageStatus.isNotifying && notice.x < x + length && notice.y < y + 7 && notice.maxY > y
         return HStack(spacing: Part.pageDotGap) {
             ForEach(pages, id: \.self) { index in
                 Capsule().fill(StageInkColor.white.opacity(index == model.pageIndex ? 1 : 0.42)).frame(width: index == model.pageIndex ? 24 : 7, height: 7)
             }
         }
+        .opacity(isCovered ? 0 : 1)
         .offset(x: place.x, y: place.y)
         .accessibilityHidden(true)
     }
