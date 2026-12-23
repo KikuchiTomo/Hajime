@@ -941,6 +941,8 @@ public enum DefaultSettings {
     /// 行の先頭が，前の語に付く語(さん，等，時間)から始まる割合．前に何も無いと分かっているとき(欄の先頭)に使う．
     /// Wikipedia とウェブの文の行を 15 万行ずつ数え，30 万行のうち 2,227 行
     public static let attachedLineStartShare = 0.0074
+    /// 語がそこで切れたとみる，次の字(句読点と，体言に付く助詞の始めの字)
+    public static let wordBoundaryFollowers: [Character] = ["。", "、", "！", "？", "の", "が", "を", "に", "は", "と", "も", "で", "へ", "や", "か", "だ"]
     /// 同梱の辞書の中の，語をその読みで読む割合(ReadingShares)のファイルの名前
     public static let readingSharesFileName = "reading-shares.tsv"
     /// 同梱の辞書の中の，再変換に使う表記の索引(SurfaceIndex)のファイルの名前
