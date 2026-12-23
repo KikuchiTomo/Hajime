@@ -25,16 +25,193 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # 途中で機械が落ちても，落ちる前の記録が残るように，裏で動かして 1 分半ごとに預ける
       - shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           NEXT: ${{ inputs.sign }}
           FROM: ${{ inputs.from }}
-        run: tools/windows/check_public.ps1 -From $env:FROM -Expected $env:NEXT -Work "$env:RUNNER_TEMP\work"
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\work" | Out-Null
+          Get-PSDrive C | Format-Table -AutoSize | Out-Host
+          Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "& tools/windows/check_public.ps1 -From $env:FROM -Expected $env:NEXT -Work '$env:RUNNER_TEMP\work' *>&1 | ForEach-Object { `"`$(Get-Date -Format HH:mm:ss) `$_`" | Add-Content -Encoding utf8 '$env:RUNNER_TEMP\work\out.log' }; 'おわり' | Set-Content '$env:RUNNER_TEMP\work\done.log'"
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($i in 1..9) { if (Test-Path "$env:RUNNER_TEMP\work\done.log") { break }; Start-Sleep 10 }
+          "$(Get-Date -Format HH:mm:ss) 空き $([int]((Get-PSDrive C).Free / 1MB)) MB メモリー $([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)) MB" | Add-Content -Encoding utf8 "$env:RUNNER_TEMP\work\machine.log"
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6006, 6008, 41; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\work\restart.log"
+          Get-Content "$env:RUNNER_TEMP\work\out.log" -Tail 20 -ErrorAction SilentlyContinue | Out-Host
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: public-check
+          name: public-check-01
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}\work\*.png
+            ${{ runner.temp }}\work\*.log
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($i in 1..9) { if (Test-Path "$env:RUNNER_TEMP\work\done.log") { break }; Start-Sleep 10 }
+          "$(Get-Date -Format HH:mm:ss) 空き $([int]((Get-PSDrive C).Free / 1MB)) MB メモリー $([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)) MB" | Add-Content -Encoding utf8 "$env:RUNNER_TEMP\work\machine.log"
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6006, 6008, 41; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\work\restart.log"
+          Get-Content "$env:RUNNER_TEMP\work\out.log" -Tail 20 -ErrorAction SilentlyContinue | Out-Host
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-check-02
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}\work\*.png
+            ${{ runner.temp }}\work\*.log
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($i in 1..9) { if (Test-Path "$env:RUNNER_TEMP\work\done.log") { break }; Start-Sleep 10 }
+          "$(Get-Date -Format HH:mm:ss) 空き $([int]((Get-PSDrive C).Free / 1MB)) MB メモリー $([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)) MB" | Add-Content -Encoding utf8 "$env:RUNNER_TEMP\work\machine.log"
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6006, 6008, 41; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\work\restart.log"
+          Get-Content "$env:RUNNER_TEMP\work\out.log" -Tail 20 -ErrorAction SilentlyContinue | Out-Host
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-check-03
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}\work\*.png
+            ${{ runner.temp }}\work\*.log
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($i in 1..9) { if (Test-Path "$env:RUNNER_TEMP\work\done.log") { break }; Start-Sleep 10 }
+          "$(Get-Date -Format HH:mm:ss) 空き $([int]((Get-PSDrive C).Free / 1MB)) MB メモリー $([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)) MB" | Add-Content -Encoding utf8 "$env:RUNNER_TEMP\work\machine.log"
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6006, 6008, 41; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\work\restart.log"
+          Get-Content "$env:RUNNER_TEMP\work\out.log" -Tail 20 -ErrorAction SilentlyContinue | Out-Host
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-check-04
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}\work\*.png
+            ${{ runner.temp }}\work\*.log
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($i in 1..9) { if (Test-Path "$env:RUNNER_TEMP\work\done.log") { break }; Start-Sleep 10 }
+          "$(Get-Date -Format HH:mm:ss) 空き $([int]((Get-PSDrive C).Free / 1MB)) MB メモリー $([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)) MB" | Add-Content -Encoding utf8 "$env:RUNNER_TEMP\work\machine.log"
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6006, 6008, 41; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\work\restart.log"
+          Get-Content "$env:RUNNER_TEMP\work\out.log" -Tail 20 -ErrorAction SilentlyContinue | Out-Host
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-check-05
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}\work\*.png
+            ${{ runner.temp }}\work\*.log
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($i in 1..9) { if (Test-Path "$env:RUNNER_TEMP\work\done.log") { break }; Start-Sleep 10 }
+          "$(Get-Date -Format HH:mm:ss) 空き $([int]((Get-PSDrive C).Free / 1MB)) MB メモリー $([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)) MB" | Add-Content -Encoding utf8 "$env:RUNNER_TEMP\work\machine.log"
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6006, 6008, 41; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\work\restart.log"
+          Get-Content "$env:RUNNER_TEMP\work\out.log" -Tail 20 -ErrorAction SilentlyContinue | Out-Host
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-check-06
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}\work\*.png
+            ${{ runner.temp }}\work\*.log
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($i in 1..9) { if (Test-Path "$env:RUNNER_TEMP\work\done.log") { break }; Start-Sleep 10 }
+          "$(Get-Date -Format HH:mm:ss) 空き $([int]((Get-PSDrive C).Free / 1MB)) MB メモリー $([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)) MB" | Add-Content -Encoding utf8 "$env:RUNNER_TEMP\work\machine.log"
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6006, 6008, 41; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\work\restart.log"
+          Get-Content "$env:RUNNER_TEMP\work\out.log" -Tail 20 -ErrorAction SilentlyContinue | Out-Host
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-check-07
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}\work\*.png
+            ${{ runner.temp }}\work\*.log
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($i in 1..9) { if (Test-Path "$env:RUNNER_TEMP\work\done.log") { break }; Start-Sleep 10 }
+          "$(Get-Date -Format HH:mm:ss) 空き $([int]((Get-PSDrive C).Free / 1MB)) MB メモリー $([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)) MB" | Add-Content -Encoding utf8 "$env:RUNNER_TEMP\work\machine.log"
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6006, 6008, 41; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\work\restart.log"
+          Get-Content "$env:RUNNER_TEMP\work\out.log" -Tail 20 -ErrorAction SilentlyContinue | Out-Host
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-check-08
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}\work\*.png
+            ${{ runner.temp }}\work\*.log
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($i in 1..9) { if (Test-Path "$env:RUNNER_TEMP\work\done.log") { break }; Start-Sleep 10 }
+          "$(Get-Date -Format HH:mm:ss) 空き $([int]((Get-PSDrive C).Free / 1MB)) MB メモリー $([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)) MB" | Add-Content -Encoding utf8 "$env:RUNNER_TEMP\work\machine.log"
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6006, 6008, 41; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\work\restart.log"
+          Get-Content "$env:RUNNER_TEMP\work\out.log" -Tail 20 -ErrorAction SilentlyContinue | Out-Host
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-check-09
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}\work\*.png
+            ${{ runner.temp }}\work\*.log
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($i in 1..9) { if (Test-Path "$env:RUNNER_TEMP\work\done.log") { break }; Start-Sleep 10 }
+          "$(Get-Date -Format HH:mm:ss) 空き $([int]((Get-PSDrive C).Free / 1MB)) MB メモリー $([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)) MB" | Add-Content -Encoding utf8 "$env:RUNNER_TEMP\work\machine.log"
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6006, 6008, 41; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\work\restart.log"
+          Get-Content "$env:RUNNER_TEMP\work\out.log" -Tail 20 -ErrorAction SilentlyContinue | Out-Host
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-check-10
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}\work\*.png
+            ${{ runner.temp }}\work\*.log
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($i in 1..9) { if (Test-Path "$env:RUNNER_TEMP\work\done.log") { break }; Start-Sleep 10 }
+          "$(Get-Date -Format HH:mm:ss) 空き $([int]((Get-PSDrive C).Free / 1MB)) MB メモリー $([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)) MB" | Add-Content -Encoding utf8 "$env:RUNNER_TEMP\work\machine.log"
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6006, 6008, 41; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\work\restart.log"
+          Get-Content "$env:RUNNER_TEMP\work\out.log" -Tail 20 -ErrorAction SilentlyContinue | Out-Host
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-check-11
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}\work\*.png
+            ${{ runner.temp }}\work\*.log
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($i in 1..9) { if (Test-Path "$env:RUNNER_TEMP\work\done.log") { break }; Start-Sleep 10 }
+          "$(Get-Date -Format HH:mm:ss) 空き $([int]((Get-PSDrive C).Free / 1MB)) MB メモリー $([int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)) MB" | Add-Content -Encoding utf8 "$env:RUNNER_TEMP\work\machine.log"
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6006, 6008, 41; StartTime = (Get-Date).AddHours(-1) } -ErrorAction SilentlyContinue | ForEach-Object { "$($_.TimeCreated) $($_.Id) $($_.Message)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\work\restart.log"
+          Get-Content "$env:RUNNER_TEMP\work\out.log" -Tail 20 -ErrorAction SilentlyContinue | Out-Host
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: public-check-12
+          if-no-files-found: warn
           path: |
             ${{ runner.temp }}\work\*.png
             ${{ runner.temp }}\work\*.log
