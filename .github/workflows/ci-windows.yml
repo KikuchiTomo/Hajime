@@ -106,7 +106,7 @@ jobs:
         working-directory: apps/windows
       - run: rustup target add i686-pc-windows-msvc
         working-directory: apps/windows
-      - run: cargo build --locked --release -p tsf
+      - run: cargo build --locked --release -p tsf -p installer-actions
         working-directory: apps/windows
       - run: cargo build --locked --release -p tsf --target i686-pc-windows-msvc
         working-directory: apps/windows
@@ -125,7 +125,7 @@ jobs:
         shell: pwsh
         run: |
           $new = 'apps\windows\target'; $old = "$env:RUNNER_TEMP\v0.4.4\apps\windows\target"
-          tools/windows/check_upgrade.ps1 -Tsf "$new\release\hajime_tsf.dll" -Tsf32 "$new\i686-pc-windows-msvc\release\hajime_tsf.dll" -OldTsf "$old\release\hajime_tsf.dll" -OldTsf32 "$old\i686-pc-windows-msvc\release\hajime_tsf.dll" -Work "$env:RUNNER_TEMP\upgrade"
+          tools/windows/check_upgrade.ps1 -Tsf "$new\release\hajime_tsf.dll" -Tsf32 "$new\i686-pc-windows-msvc\release\hajime_tsf.dll" -OldTsf "$old\release\hajime_tsf.dll" -OldTsf32 "$old\i686-pc-windows-msvc\release\hajime_tsf.dll" -Actions "$new\release\hajime_installer_actions.dll" -Work "$env:RUNNER_TEMP\upgrade"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

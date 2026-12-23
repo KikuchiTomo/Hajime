@@ -17,6 +17,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "installer-actions"
+version = "0.4.4"
+dependencies = [
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "ipc"
 version = "0.4.4"
 dependencies = [
