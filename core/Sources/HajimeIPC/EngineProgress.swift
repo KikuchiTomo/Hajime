@@ -19,7 +19,8 @@ enum EngineProgress {
     /// 前に答えた量．プロセスとスレッドの量を読む時刻のわずかなずれで，増えたり減ったりして見えないように，減らさない
     nonisolated(unsafe) private static var reported: UInt64 = 0
 
-    /// 今の量．answered は，このスレッドが前に答え終えたときの，スレッドの CPU の量．答えるたびに書き換える
+    /// 今の量．answered は，このスレッドが前に答え終えたか，ほかの要求を処理し終えたときの，スレッドの CPU の量．答えるたびに書き換える．
+    /// 0 から始めると，それまでにスレッドが使った分が全部「答えるのに使った分」になり，計算が進んでいても，止まったように見える
     static func answer(answered: inout UInt64) -> UInt32 {
         lock.lock()
         defer { lock.unlock() }
