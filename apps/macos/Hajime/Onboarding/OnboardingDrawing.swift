@@ -238,7 +238,7 @@ struct OnboardingDrawingView: View {
                             legend("じ", hits.contains("R"))
                         }
                     }
-                    .foregroundStyle(Parts.keycapText.swiftUI)
+                    .foregroundStyle(model.stage == nil ? Parts.keycapText.swiftUI : hits.contains("S") ? StageInkColor.ink : StageInkColor.white)
                 }
             HStack(spacing: Size.cardGap * 2) {
                 ForEach(Array(["leftThumb", "rightThumb"].enumerated()), id: \.offset) { index, name in
@@ -467,18 +467,27 @@ private struct Plate: View {
     var width: CGFloat?
     let height: CGFloat
     var font = Font.body
+    @Environment(\.isOnStage) private var isOnStage
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Part.rowRadius, style: .continuous)
+        // 光の面の上では，透ける白いキーにし，押したキーを白く光らせる
+        let ink = isOnStage ? (isHit ? StageInkColor.ink : StageInkColor.white) : isHit ? Parts.highlightText.swiftUI : Parts.keycapText.swiftUI
+        let face = isOnStage ? StageInkColor.white.opacity(isHit ? 1 : Shade.stageKey) : isHit ? Parts.highlight.swiftUI : Parts.keycap.swiftUI
         Text(label)
             .font(font)
             .multilineTextAlignment(.center)
-            .foregroundStyle(isHit ? Parts.highlightText.swiftUI : Parts.keycapText.swiftUI)
+            .foregroundStyle(ink)
             .padding(.horizontal, width == nil ? Space.group : 0)
             .frame(width: width, height: height)
-            .background(shape.fill(isHit ? Parts.highlight.swiftUI : Parts.keycap.swiftUI))
-            .background(shape.fill(Parts.shadow.swiftUI.opacity(Shade.keycapShadow)).offset(y: isHit ? 0 : Space.fine))
+            .background(shape.fill(face))
+            .background(shape.fill(Parts.shadow.swiftUI.opacity(isOnStage ? 0 : Shade.keycapShadow)).offset(y: isHit ? 0 : Space.fine))
     }
+}
+
+extension EnvironmentValues {
+    /// 光の面の舞台の上に描いているか
+    @Entry var isOnStage = false
 }
 
 /// 手書きの欄．「田」を 1 画ずつ書き，書き終えたら候補を出す

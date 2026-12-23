@@ -32,8 +32,16 @@ final class OnboardingModel: ObservableObject {
     private(set) var stage: OnboardingStageRenderer?
     /// 舞台が今見せているページ
     @Published private(set) var stageStatus = OnboardingStageRenderer.Status()
-    /// ポインターを載せているテーマの帯
+    /// ポインターを載せているテーマの帯と，章の札
     @Published var hoveredTheme: Int?
+    var hoveredChapter: Int?
+    /// 前に閉じたか，一覧に戻る前に見ていた，機能の紹介のページ
+    @Published private(set) var resumePage: Int?
+    /// 実演のコマごとの構図(ウィンドウか絵の出るページだけ)
+    var demoCameras: [StageCamera] = []
+    /// 実演の文の幅を測る，メインスレッド用の書体
+    let demoMeasure = OnboardingStageRenderer.faces().map { StageLineMeasure(faces: $0) { Double($0.size(withAttributes: [.font: NSFont.systemFont(ofSize: StageLine.size)]).width) } }
+    let demoWindows = OnboardingWindowsView()
     /// 舞台を置いたウィンドウ
     weak var window: NSWindow?
     /// ウィンドウを閉じる処理
@@ -61,6 +69,7 @@ final class OnboardingModel: ObservableObject {
         seen = progress.seen
         let today = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date())
         values = OnboardingValues(today: .init(year: today.year ?? 0, month: today.month ?? 0, day: today.day ?? 0))
+        resumePage = closedPage
         enter(start == .tour ? tourPage : 0)
     }
 
@@ -73,30 +82,46 @@ final class OnboardingModel: ObservableObject {
     var chapterPages: Range<Int> { guide.pages(in: chapter) }
     private var isSetup: Bool { chapterIndex == 0 }
 
-    /// 機能の紹介を開くページ．前に閉じたページがあれば，その続き
-    private var tourPage: Int {
+    /// 機能の紹介を開くページ(章の一覧)
+    private var tourPage: Int { guide.contentsPage ?? guide.chapters.first.map { guide.pages(in: $0).upperBound } ?? 0 }
+
+    /// 前に閉じた，機能の紹介のページ(終わりのページは除く)
+    private var closedPage: Int? {
         let first = guide.chapters.first.map { guide.pages(in: $0).upperBound } ?? 0
-        guard let last = progress.last.flatMap(guide.pageIndex), last >= first, guide.pages[last].kind != .end else { return first }
-        return last
+        return progress.last.flatMap(guide.pageIndex).flatMap { $0 >= first && guide.pages[$0].kind != .end ? $0 : nil }
     }
 
     /// 主なボタンの名前．最後のページのほかは，いつも次のページへ進む
-    var nextTitle: String { guide.text(page.kind == .end ? "start" : "next") }
+    var nextTitle: String {
+        switch page.kind {
+        case .end: guide.text("start")
+        case .ready where stage != nil: guide.text("seeTour")
+        case .contents: guide.text("fromFirst")
+        default: guide.text("next")
+        }
+    }
 
     /// 控えめなボタンの名前．選んだ値を書いて閉じる
-    var closeTitle: String { guide.text(page.kind == .ready ? "start" : isSetup ? "later" : "finish") }
+    var closeTitle: String { guide.text(page.kind == .ready ? "start" : isSetup && page.kind != .contents ? "later" : "finish") }
 
     func isSeen(_ index: Int) -> Bool { seen.contains(guide.pages[index].id) }
 
     func go(to index: Int) {
         guard guide.pages.indices.contains(index) else { return }
         // 基本の設定から機能の紹介へ移るときに，選んだ値を書く
-        if isSetup, guide.chapterIndex(ofPage: index) > 0, !save() { return }
+        if isSetup, guide.chapterIndex(ofPage: index) > 0 || guide.pages[index].kind == .contents, !save() { return }
         enter(index)
         progress.visit(page.id, seen: seen)
     }
 
     func back() { go(to: pageIndex - 1) }
+
+    /// 章の一覧へ戻る．見ていたページは，「続きから見る」で開ける
+    func showContents() {
+        guard let contents = guide.contentsPage else { return }
+        resumePage = pageIndex
+        go(to: contents)
+    }
 
     func advance() {
         if page.kind == .end { finish() } else { go(to: pageIndex + 1) }
@@ -145,6 +170,7 @@ final class OnboardingModel: ObservableObject {
             if inputState == .missing { hasShownInputGuide = true }
         }
         hoveredTheme = nil
+        hoveredChapter = nil
         play()
         moveStage()
     }
@@ -229,6 +255,8 @@ final class OnboardingModel: ObservableObject {
         playback = OnboardingPlayback(frames: OnboardingPlayer(page: page, pace: .tokens).frames(shown), mode: .watch, reducesMotion: reducesMotion,
                                       loopGap: DesignTokens.Motion.Onboarding.loopGap)
         playCount += 1
+        planDemo()
+        showDemo(restarts: true)
         schedule()
     }
 
@@ -250,6 +278,7 @@ final class OnboardingModel: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: delay / 1000, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.playback.step()
+                self?.showDemo()
                 self?.schedule()
             }
         }

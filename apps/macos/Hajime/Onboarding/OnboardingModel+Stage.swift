@@ -51,6 +51,14 @@ extension OnboardingModel {
         facts.look = StageLook(ResolvedTheme.resolve(theme))
         facts.variants = ScriptVariant.allCases.map(\.label)
         facts.hoveredTheme = hoveredTheme
+        facts.hoveredChapter = hoveredChapter
+        if page.kind == .contents {
+            let font = StageLettering.heavyFont(20)
+            facts.chapters = guide.chapters.dropFirst().map { chapter in
+                let pages = guide.pages(in: chapter), name = OnboardingLines.lines(chapter.name, width: 128) { Double($0.size(withAttributes: [.font: font]).width) }
+                return .init(name: name, seen: Double(pages.count(where: isSeen)) / Double(max(pages.count, 1)))
+            }
+        }
         facts.version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         return facts
     }
@@ -111,6 +119,93 @@ extension OnboardingModel {
         }
     }
 
+    /// 機能の紹介で，選ぶボタンの左に出す設定の名前．題と同じなら出さない
+    var choiceName: String? {
+        guard guide.stageScene(of: pageIndex).layout == .open, let name = page.set?.first, let label = guide.settings[name]?.label, label != page.title else { return nil }
+        return label
+    }
+
+    // MARK: - 実演
+
+    /// 実演の中の，ウィンドウを収める範囲の下の端(実演の座標)
+    static func demoFloor(_ layout: StageLayout) -> CGFloat { layout == .open ? (490 - demoOrigin(layout).y) / demoScale(layout) : 528 }
+    /// 絵を写す倍率と位置
+    static func demoScale(_ layout: StageLayout) -> CGFloat { layout == .open ? 1.3 : 1 }
+    static func demoOrigin(_ layout: StageLayout) -> CGPoint {
+        let width = DesignTokens.Size.Onboarding.stageWidth
+        return switch layout {
+        case .open: CGPoint(x: (StageTheatre.window.width - width * demoScale(layout)) / 2, y: -14)
+        case .left: CGPoint(x: StageTheatre.window.width - width, y: 0)
+        case .right: .zero
+        }
+    }
+
+    /// 今のコマの構図
+    var demoCamera: StageCamera { playback.index.flatMap { demoCameras.indices.contains($0) ? demoCameras[$0] : nil } ?? StageCamera(scale: 1, x: 0, y: 0) }
+
+    /// 今のコマの，舞台が描く絵
+    var demoArt: StageArt? { playback.frame.flatMap { StageArt($0, guide: guide) } }
+
+    /// コマごとの構図を決め直す(ページか設定が変わったとき)
+    func planDemo() {
+        demoCameras = []
+        guard stage != nil, let layout = guide.stageScene(of: pageIndex).layout, !isGrandPage else { return }
+        let origin = Self.demoOrigin(layout), drawing = StageCamera(scale: Double(Self.demoScale(layout)), x: Double(origin.x), y: Double(origin.y))
+        let shots = playback.frames.indices.map { (shot: demoShot($0, layout), length: playback.frames[$0].duration) }
+        demoCameras = StageCamera.plan(shots, layout: layout, drawing: drawing)
+    }
+
+    /// index のコマに写っているもの
+    private func demoShot(_ index: Int, _ layout: StageLayout) -> StageCamera.Shot {
+        let frame = playback.frames[index], stage = OnboardingStageLayout(frame: frame, floor: Self.demoFloor(layout), measure: demoMeasure)
+        let isEmpty = frame.committed.isEmpty && frame.marked.isEmpty && frame.after.isEmpty
+        let space = DesignTokens.Size.Space.group
+        let line = isEmpty || stage.hidesPaper ? nil : CGRect(x: stage.textStart, y: stage.paper.minY + space, width: stage.textEnd - stage.textStart + stage.measured(frame.after) + space,
+                                                             height: stage.paper.height - space * 2)
+        if case .drawing? = panel(for: frame) {
+            // キーの絵は，打つ文と合わせて真ん中に収める
+            guard let height = keysHeight(frame) else { return .drawing }
+            let keys = CGRect(x: stage.paper.minX, y: stage.paper.maxY + DesignTokens.Size.Onboarding.cardGap * 2, width: stage.paper.width, height: height)
+            let whole = line.map(keys.union) ?? keys
+            return .window(StageRect(Double(whole.minX), Double(whole.minY), Double(whole.width), Double(whole.height)))
+        }
+        demoWindows.show(OnboardingStageView.windows(self, frame: frame, mode: playback.modeLabel(at: index), layout: stage))
+        let windows = demoWindows.shownFrames
+        let whole = (windows + (line.map { [$0] } ?? [])).reduce(CGRect.null) { $0.union($1) }
+        let bounds = StageRect(Double(whole.minX), Double(whole.minY), Double(whole.width), Double(whole.height))
+        return windows.isEmpty ? .line(line == nil ? nil : bounds) : .window(bounds)
+    }
+
+    /// キーの絵の高さ．ほかの絵では nil
+    private func keysHeight(_ frame: OnboardingFrame) -> CGFloat? {
+        typealias Size = DesignTokens.Size.Onboarding
+        guard case .object(let panel)? = frame.panel else { return nil }
+        return switch frame.panelKind {
+        case "kb": (Size.cellSize + Size.cellGap) * (panel["nicola"] == .bool(true) ? 4 : 3)
+        case "thumb": Size.rowHeight * 2 + Size.cellSize + Size.cardGap * 2
+        default: nil
+        }
+    }
+
+    /// 今のコマの文と絵を，舞台に渡す
+    func showDemo(restarts: Bool = false) {
+        guard let stage else { return }
+        var demo: StageDemo?
+        if let index = playback.index, let layout = guide.stageScene(of: pageIndex).layout, !isGrandPage {
+            let frame = playback.frames[index], correction = StageColor(ResolvedTheme.resolve(theme).correction)
+            let hidesLine = OnboardingStageLayout(frame: frame, floor: Self.demoFloor(layout), measure: demoMeasure).hidesPaper
+            demo = StageDemo(art: demoArt, line: hidesLine ? nil : StageLine(frame, correction: correction), camera: demoCamera,
+                             frame: index, textChange: playback.textChange, commitChange: playback.commitChange)
+        }
+        stage.perform { $0.show(demo, restarts: restarts, $1) }
+    }
+
+    func hoverChapter(_ index: Int?) {
+        guard hoveredChapter != index else { return }
+        hoveredChapter = index
+        updateStage()
+    }
+
     /// 打つ文だけを見せるページか(候補のウィンドウや絵を出さない)
     var isGrandPage: Bool {
         guide.stageScene(of: pageIndex).layout != nil
@@ -150,11 +245,13 @@ extension OnboardingModel {
             theatre.update(facts, now)
             if isFirst { theatre.start(now) } else { theatre.settle(scene) }
         }
+        planDemo()
+        showDemo(restarts: true)
     }
 
     /// 終わりの場面を見せる．見せる舞台が無ければ false
     func endStage() -> Bool {
-        guard let stage, !reducesMotion, let window else { return false }
+        guard let stage, let window else { return false }
         if page.kind == .end {
             stage.perform { $0.farewell($1) }
             return true
@@ -163,7 +260,12 @@ extension OnboardingModel {
         let place = OnboardingStageGeometry(window.frame.size)
         // 入力メニューは，メニューバーの右の，時計とコントロールセンターの左にある
         let target = StagePoint(place.area.maxX - 230 / place.unit, place.area.y + 12 / place.unit)
-        stage.perform { $0.finish(target, $1) }
+        // 機能の紹介を見ずに終える人には，どこから見られるかを知らせる
+        let text = guide.text("tourPlace")
+        stage.perform {
+            $0.finish(target, $1)
+            $0.announce(text)
+        }
         return true
     }
 
@@ -183,13 +285,20 @@ extension OnboardingModel {
     }
 }
 
+extension StageColor {
+    init(_ color: NSColor) {
+        guard let color = color.usingColorSpace(.sRGB) else {
+            self.init(0.5, 0.5, 0.5)
+            return
+        }
+        self.init(color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent)
+    }
+}
+
 extension StageLook {
     /// 製品の候補ウィンドウの配色から
     init(_ theme: ResolvedTheme) {
-        func color(_ color: NSColor) -> StageColor {
-            guard let color = color.usingColorSpace(.sRGB) else { return StageColor(0.5, 0.5, 0.5) }
-            return StageColor(color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent)
-        }
+        let color = StageColor.init(_:)
         var surface = color(theme.surface)
         // すりガラスのテーマは後ろが透けるので，見本では後ろの色を足しておく
         if theme.kind == .glass { surface.alpha = 1 }

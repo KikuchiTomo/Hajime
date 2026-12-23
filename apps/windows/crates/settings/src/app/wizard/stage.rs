@@ -547,8 +547,14 @@ impl Wizard {
             .panel
             .as_ref()
             .map(|panel| self.get_shown(|context| context.panel(panel)));
-        if matches!(content, Some(Panel::Drawing(_))) {
-            return Shot::Drawing;
+        if let Some(Panel::Drawing(source)) = &content {
+            // キーの絵は，打つ文と合わせて真ん中に収める
+            let Some(height) = self.keys_height(source) else {
+                return Shot::Drawing;
+            };
+            let top = paper.max_y() + board::CARD_GAP * 2.0;
+            let keys = Rect::new(paper.x, top, paper.width, height);
+            return Shot::Window(line.map_or(keys, |line| union(line, keys)));
         }
         let shown = content.as_ref().and_then(shown);
         let windows = self.stage.preview.as_ref().and_then(|preview| {
@@ -561,6 +567,17 @@ impl Wizard {
             (Some(windows), Some(line)) => Shot::Window(union(windows, line)),
             (Some(windows), None) => Shot::Window(windows),
             (None, line) => Shot::Line(line),
+        }
+    }
+
+    /// キーの絵の高さ．ほかの絵では None
+    fn keys_height(&self, source: &Value) -> Option<f32> {
+        let row = board::CELL_SIZE + board::CELL_GAP;
+        let thumbs = source.get("nicola").and_then(Value::as_bool) == Some(true);
+        match source.get("k").and_then(Value::as_str)? {
+            "kb" => Some(row * if thumbs { 4.0 } else { 3.0 }),
+            "thumb" => Some(board::ROW_HEIGHT * 2.0 + board::CELL_SIZE + board::CARD_GAP * 2.0),
+            _ => None,
         }
     }
 

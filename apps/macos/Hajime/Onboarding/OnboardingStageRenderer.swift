@@ -21,6 +21,7 @@ final class OnboardingStageRenderer: @unchecked Sendable {
 
     let layer = CALayer()
     private let halo = CALayer()
+    private let landing = CALayer()
     private let sky = CALayer()
     private let shape = CAShapeLayer()
     private let ink = CALayer()
@@ -52,7 +53,7 @@ final class OnboardingStageRenderer: @unchecked Sendable {
         self.report = report
         self.isSheer = isSheer
         layer.backgroundColor = Self.color(StageTokens.backdrop.opacity(theatre.backdropOpacity(isSheer: isSheer)))
-        for part in [halo, sky, ink] {
+        for part in [halo, landing, sky, ink] {
             part.contentsGravity = .resize
             part.magnificationFilter = .linear
             layer.addSublayer(part)
@@ -61,7 +62,7 @@ final class OnboardingStageRenderer: @unchecked Sendable {
     }
 
     /// 同梱の書体．読めなければ舞台を使わず，今までの画面で見せる
-    private static func faces() -> StageFaces? {
+    static func faces() -> StageFaces? {
         func bytes(_ name: String) -> [UInt8]? {
             Bundle.main.url(forResource: name, withExtension: "ttf").flatMap { try? Data(contentsOf: $0) }.map { [UInt8]($0) }
         }
@@ -123,6 +124,7 @@ final class OnboardingStageRenderer: @unchecked Sendable {
         layer.backgroundColor = Self.color(StageTokens.backdrop.opacity(theatre.backdropOpacity(isSheer: isSheer)))
         sky.opacity = Float(backdrop.opacity)
         set(halo, backdrop.halo?.picture, backdrop.halo?.area)
+        set(landing, backdrop.landing?.picture, backdrop.landing?.area)
         set(sky, backdrop.sky?.picture, backdrop.sky?.area)
         if let sky = backdrop.sky {
             let frame = sky.area

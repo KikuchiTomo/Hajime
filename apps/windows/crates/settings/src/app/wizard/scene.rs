@@ -462,9 +462,9 @@ impl Wizard {
                     _ => (15.0, part::PILL_PADDING_X, PILL_HEIGHT),
                 };
                 let mut x = LEFT
-                    + self
-                        .choice_name(scene)
-                        .map_or(0.0, |name| pill(name, CHOICE_NAME, 0.0) + space::WINDOW);
+                    + self.choice_name(scene).map_or(0.0, |name| {
+                        pill(name, CHOICE_NAME, 0.0) + space::WINDOW * 2.0
+                    });
                 let edits = self
                     .current_page()
                     .set
@@ -1169,8 +1169,22 @@ impl Wizard {
         let choices = self.scene_choices();
         let chosen = self.scene_chosen();
         if let Some(name) = self.choice_name(scene) {
+            // 名前とボタンを 1 つの枠にまとめる(明るい面の上でも，白い字が読める濃さ)
+            let end = self
+                .scene_places(&show.faces)
+                .iter()
+                .filter(|(target, _)| {
+                    matches!(
+                        target,
+                        Target::Choice(..) | Target::Edit(_) | Target::EditPlace
+                    )
+                })
+                .map(|(_, rect)| rect.max_x())
+                .fold(LEFT, f32::max);
+            let group = Rect::new(LEFT, FOOT_CHOICES, end - LEFT, PILL_HEIGHT);
+            canvas.fill_round(group, PILL_HEIGHT / 2.0, CHIP);
             let middle = FOOT_CHOICES + PILL_HEIGHT / 2.0;
-            bold(CHOICE_NAME).paint(canvas, name, LEFT, middle, WHITE);
+            bold(CHOICE_NAME).paint(canvas, name, LEFT + space::WINDOW, middle, WHITE);
         }
         for (target, rect) in self.scene_places(&show.faces) {
             let state = self.state(target, now);

@@ -1183,6 +1183,7 @@ pub mod opacity {
         pub const STAGE_BUTTON: f32 = 0.16;
         pub const KEYCAP_OLD: f32 = 0.45;
         pub const KEYCAP_SHADOW: f32 = 0.32;
+        pub const STAGE_KEY: f32 = 0.2;
         pub const SELECTION: f32 = 0.35;
         pub const SKY: f32 = 0.85;
     }
