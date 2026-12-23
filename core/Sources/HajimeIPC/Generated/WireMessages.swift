@@ -4,7 +4,7 @@ public enum WireProtocol {
     public static let keyResponseMilliseconds = 50
     public static let conversionResponseMilliseconds = 250
     public static let reconnectMilliseconds = 2000
-    public static let engineStallMilliseconds = 3000
+    public static let engineStallMilliseconds = 10000
     public static let maximumLateKeys = 16
 }
 
@@ -1236,6 +1236,7 @@ extension WireDictionaryAddResult: CustomStringConvertible, CustomDebugStringCon
 }
 
 public enum WireRequestBody: Sendable, Equatable, Codable {
+    case progress
     case hello(protocolVersion: UInt32)
     case openSession
     case openClientSession(drawsWindow: Bool?)
@@ -1322,6 +1323,8 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let kind = try container.decode(String.self, forKey: .type)
         switch kind {
+        case "progress":
+            self = .progress
         case "hello":
             self = try .hello(protocolVersion: container.decode(UInt32.self, forKey: .protocolVersion))
         case "openSession":
@@ -1484,6 +1487,8 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
+        case .progress:
+            try container.encode("progress", forKey: .type)
         case .hello(let protocolVersion):
             try container.encode("hello", forKey: .type)
             try container.encode(protocolVersion, forKey: .protocolVersion)
@@ -1743,6 +1748,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
 extension WireRequestBody: CustomStringConvertible, CustomDebugStringConvertible {
     public var description: String {
         switch self {
+        case .progress: "WireRequestBody.progress"
         case .hello: "WireRequestBody.hello"
         case .openSession: "WireRequestBody.openSession"
         case .openClientSession: "WireRequestBody.openClientSession"
@@ -1841,6 +1847,7 @@ extension WireRequest: CustomStringConvertible, CustomDebugStringConvertible {
 }
 
 public enum WireResponseBody: Sendable, Equatable, Codable {
+    case progress(value: UInt32)
     case hello(protocolVersion: UInt32)
     case sessionOpened(session: UInt32, state: WireSessionState)
     case edit(handled: Bool, operations: [WireEditOperation], state: WireSessionState)
@@ -1873,13 +1880,15 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case wordRegistration(word: String?, reading: String?)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, session, state, handled, operations, settings, status, targets, dictionaries, limit, reason, info, dictionary, preview, added, skipped, note, items, result, values, file, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
+        case type, value, protocolVersion, session, state, handled, operations, settings, status, targets, dictionaries, limit, reason, info, dictionary, preview, added, skipped, note, items, result, values, file, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let kind = try container.decode(String.self, forKey: .type)
         switch kind {
+        case "progress":
+            self = try .progress(value: container.decode(UInt32.self, forKey: .value))
         case "hello":
             self = try .hello(protocolVersion: container.decode(UInt32.self, forKey: .protocolVersion))
         case "sessionOpened":
@@ -1948,6 +1957,9 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
+        case .progress(let value):
+            try container.encode("progress", forKey: .type)
+            try container.encode(value, forKey: .value)
         case .hello(let protocolVersion):
             try container.encode("hello", forKey: .type)
             try container.encode(protocolVersion, forKey: .protocolVersion)
@@ -2054,6 +2066,7 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
 extension WireResponseBody: CustomStringConvertible, CustomDebugStringConvertible {
     public var description: String {
         switch self {
+        case .progress: "WireResponseBody.progress"
         case .hello: "WireResponseBody.hello"
         case .sessionOpened: "WireResponseBody.sessionOpened"
         case .edit: "WireResponseBody.edit"
