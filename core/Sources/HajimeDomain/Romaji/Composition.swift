@@ -70,11 +70,12 @@ public struct Composition: Sendable, Equatable {
         var rawStart: Int
         var word: String
         var romajiReading: String?
+        var evidence: EnglishEvidence
 
         var kanaEnd: Int { kanaStart + word.count }
 
         func shifted(rawBy raw: Int, kanaBy kana: Int) -> FrozenWord {
-            FrozenWord(kanaStart: kanaStart + kana, rawStart: rawStart + raw, word: word, romajiReading: romajiReading)
+            FrozenWord(kanaStart: kanaStart + kana, rawStart: rawStart + raw, word: word, romajiReading: romajiReading, evidence: evidence)
         }
     }
 
@@ -187,27 +188,32 @@ public struct Composition: Sendable, Equatable {
     /// 英単語が綴りの途中で終わるとき(「met」+「やくちゃ」)は，後ろのかなも合わせて読み直す(「めちゃくちゃ」)．
     /// ローマ字としても読める英単語が無ければ nil
     public var conversionReadingWithFrozenWordsAsKana: String? {
-        guard !frozenWords.isEmpty else { return nil }
-        let original = Array(conversionReading)
-        var characters = original
-        var replaced = false
-        for (index, word) in frozenWords.enumerated().reversed() where word.kanaEnd <= original.count {
+        let words = frozenWordsAsKana
+        guard !words.isEmpty else { return nil }
+        var characters = Array(conversionReading)
+        for word in words.reversed() { characters.replaceSubrange(word.range, with: Array(word.reading)) }
+        return String(characters)
+    }
+
+    /// 確定させた英単語のうち，打ったキーをローマ字として読めるものの，読みの中の範囲(後ろのかなも合わせて読んだときは，そこまで)と，読んだかな．前から順に
+    public var frozenWordsAsKana: [(range: Range<Int>, reading: String)] {
+        let count = conversionReading.count
+        var result: [(range: Range<Int>, reading: String)] = []
+        for (index, word) in frozenWords.enumerated() where word.kanaEnd <= count {
             if let reading = word.romajiReading {
-                characters.replaceSubrange(word.kanaStart..<word.kanaEnd, with: Array(reading))
-                replaced = true
+                result.append((word.kanaStart..<word.kanaEnd, reading))
             } else {
                 // 後ろのかなの区切りを近いものから試し，英単語から区切りまでのキーが読めたところまでを置き換える．次の英単語は越えない
-                let limit = frozenWords.indices.contains(index + 1) ? frozenWords[index + 1].kanaStart : original.count
-                let ends = (boundaries.map(\.kanaCount) + [original.count]).filter { $0 > word.kanaEnd && $0 <= limit }.sorted()
+                let limit = frozenWords.indices.contains(index + 1) ? frozenWords[index + 1].kanaStart : count
+                let ends = (boundaries.map(\.kanaCount) + [count]).filter { $0 > word.kanaEnd && $0 <= limit }.sorted()
                 for end in ends {
                     guard let reading = romajiReading(ofReading: word.kanaStart..<end) else { continue }
-                    characters.replaceSubrange(word.kanaStart..<end, with: Array(reading))
-                    replaced = true
+                    result.append((word.kanaStart..<end, reading))
                     break
                 }
             }
         }
-        return replaced ? String(characters) : nil
+        return result
     }
 
     /// 読みの range の部分を打ったキーを，ローマ字として読み直したかな(「met」+「やくちゃ」→「めちゃくちゃ」，「me」→「め」)．
@@ -385,7 +391,7 @@ public struct Composition: Sendable, Equatable {
             // 英単語の前に残った打ちかけの「n」は「ん」にする
             built.flushPending()
             built.freeze(rawStart: item.keys.lowerBound, kanaStart: built.kana.count, keys: String(keys[item.keys]), as: item.word, replaying: "",
-                         countsAsEnglish: item.countsAsEnglish)
+                         evidence: item.evidence)
             built.literals += literals.filter { item.keys.contains($0.rawIndex) }
             position = item.keys.upperBound
         }
@@ -393,18 +399,30 @@ public struct Composition: Sendable, Equatable {
         return built
     }
 
+    /// 英単語とみなした根拠．listed のほかは，日本語の打ち間違いの見直しで読み直せるようにしておく
+    public enum EnglishEvidence: Sendable, Equatable {
+        /// アプリの英単語の一覧にある．英字として入れたものとみなす
+        case listed
+        /// OS のスペルチェッカーだけが知る．日本語の打ち間違いの途中に出る並び(sri)も，本物の名前(Aetna)もあるので，見直しでは，確かなときに示すだけにする
+        case spellCheckerOnly
+        /// どの辞書にも無い
+        case unlisted
+    }
+
+    /// OS のスペルチェッカーだけが知る語を，英単語として確定させているか
+    public var containsSpellCheckerOnlyWord: Bool { frozenWords.contains { $0.evidence == .spellCheckerOnly } }
+
     /// 英単語として確定させる，打ったキーの範囲(rebuilding)
     public struct EnglishRange: Sendable, Equatable {
         public var keys: Range<Int>
         /// 確定させる語
         public var word: String
-        /// 英字として入れたものとみなすか(freeze)
-        public var countsAsEnglish: Bool
+        public var evidence: EnglishEvidence
 
-        public init(keys: Range<Int>, word: String, countsAsEnglish: Bool = true) {
+        public init(keys: Range<Int>, word: String, evidence: EnglishEvidence = .listed) {
             self.keys = keys
             self.word = word
-            self.countsAsEnglish = countsAsEnglish
+            self.evidence = evidence
         }
     }
 
@@ -578,8 +596,8 @@ public struct Composition: Sendable, Equatable {
     ///   - keys: 英単語として打ったキー
     ///   - word: 確定させる英単語
     ///   - after: 英単語のあとに打ったキー
-    ///   - countsAsEnglish: 英字として入れたものとみなすか．false なら，日本語の打ち間違いの見直しで読み直せるようにしておく
-    public mutating func freeze(rawStart: Int, kanaStart: Int, keys: String, as word: String, replaying after: String, countsAsEnglish: Bool = true) {
+    ///   - evidence: 英単語とみなした根拠
+    public mutating func freeze(rawStart: Int, kanaStart: Int, keys: String, as word: String, replaying after: String, evidence: EnglishEvidence = .listed) {
         let prefixKeys = String((rawKeys ?? "").prefix(rawStart))
         boundaries = boundaries.filter { $0.rawCount <= rawStart && $0.kanaCount <= kanaStart }
         kana = String(kana.prefix(kanaStart)) + word
@@ -593,12 +611,12 @@ public struct Composition: Sendable, Equatable {
         literals = literals.filter { $0.rawIndex < rawStart + keys.count }
         symbols = symbols.filter { $0.end.rawCount <= rawStart }
         if word.lowercased() == keys.lowercased() {
-            frozenWords.append(FrozenWord(kanaStart: kanaStart, rawStart: rawStart, word: word, romajiReading: Self.romajiReading(of: keys, table: table)))
+            frozenWords.append(FrozenWord(kanaStart: kanaStart, rawStart: rawStart, word: word, romajiReading: Self.romajiReading(of: keys, table: table), evidence: evidence))
         }
         // 打ったとおりの英単語(「python」)は英字として入れたものとみなす．綴りを直した語(「sride」→「bride」)は，
         // 日本語の打ち間違いを英単語と取り違えたことがあるので，日本語の打ち間違いの見直しで読み直せるようにしておく
         if word.lowercased() == keys.lowercased() {
-            if countsAsEnglish { englishKanaEnd = kana.count }
+            if evidence == .listed { englishKanaEnd = kana.count }
         } else {
             let edits = EditDistance.damerauLevenshtein(keys.lowercased(), word.lowercased())
             correctedWordKeyEdits = max(correctedWordKeyEdits ?? 0, edits)
@@ -791,7 +809,8 @@ public struct Composition: Sendable, Equatable {
         if let word = frozenWords.first(where: { $0.kanaStart < deleted && deleted < $0.kanaEnd }) {
             let rest = String(word.word.prefix(deleted - word.kanaStart))
             frozenWords = frozenWords.filter { $0.kanaEnd <= word.kanaStart }
-                + [FrozenWord(kanaStart: word.kanaStart, rawStart: word.rawStart, word: rest, romajiReading: Self.romajiReading(of: rest.lowercased(), table: table))]
+                + [FrozenWord(kanaStart: word.kanaStart, rawStart: word.rawStart, word: rest, romajiReading: Self.romajiReading(of: rest.lowercased(), table: table),
+                              evidence: word.evidence)]
         } else {
             frozenWords = frozenWords.filter { $0.kanaEnd <= kana.count }
         }
