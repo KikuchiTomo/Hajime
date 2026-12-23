@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: ${{ fromJSON(inputs.first == 'ws' && '[1]' || '[1, 2, 3]') }}
+        machine: ${{ fromJSON((inputs.first == 'ws' || inputs.first == 'refault') && '[1]' || '[1, 2, 3]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,7 +38,7 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           $list = @()
-          foreach ($entry in @(if ($env:FIRST -notin '2', '3') { '044=release' }) + ($env:PACKAGES -split ' ')) {
+          foreach ($entry in @(if ($env:FIRST -notin '2', '3', 'refault') { '044=release' }) + ($env:PACKAGES -split ' ')) {
             $name, $id = $entry -split '='; $folder = "$env:RUNNER_TEMP\msi-$name"
             if ($id -eq 'release') { gh release download v0.4.4 -p '*.msi' -D $folder } else { foreach ($try in 1..3) { gh run download $id -n package-windows -D $folder; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 20 } }
             $msi = (Get-ChildItem $folder -Recurse -Filter *.msi | Select-Object -First 1).FullName; if (-not $msi) { throw "$name の msi がありません" }
@@ -46,6 +46,11 @@ jobs:
             $process = Start-Process msiexec.exe -ArgumentList '/a', "`"$msi`"", '/qn', "TARGETDIR=`"$target`"" -PassThru -Wait; Write-Host "$name $msi $($process.ExitCode)"
             $exe = (Get-ChildItem $target -Recurse -Include hajime-engine.exe, hajime-engine-host.exe | Select-Object -First 1).FullName; if (-not $exe) { Get-ChildItem $target -Recurse | Select-Object -First 40 FullName | Out-Host; throw "$name のエンジンがありません" }
             Write-Host "$name $exe"; $list += "$name=$exe"; Remove-Item $folder -Recurse -Force
+          }
+          if ($env:FIRST -eq 'refault') {
+            & 'C:\Program Files\LLVM\bin\clang.exe' -O2 -w tools/tmp/refault.c -o refault.exe -lpsapi; if ($LASTEXITCODE -ne 0) { throw 'コンパイルできません' }
+            $table = (Get-ChildItem "$env:RUNNER_TEMP\v-0419" -Recurse -Filter '*sequences.hjft' | Select-Object -First 1).FullName; Write-Host $table
+            foreach ($i in 1..3) { & .\refault.exe $table }; exit 0
           }
           if ($env:FIRST -eq 'ws') { python tools/tmp/ws.py @list } else { python tools/tmp/enter.py @list }
           if ($LASTEXITCODE -ne 0) { throw '測れません' }
