@@ -1,0 +1,108 @@
+--- a/ggml/src/ggml-cpu/ggml-cpu.c
++++ b/ggml/src/ggml-cpu/ggml-cpu.c
+@@ -479,6 +479,7 @@
+     atomic_int n_graph;       // updated when there is work to be done (i.e each graph) holds graph and active thread counts.
+     atomic_int GGML_CACHE_ALIGN n_barrier;
+     atomic_int GGML_CACHE_ALIGN n_barrier_passed;
++    atomic_int n_barrier_sleep; // Hajime IME: number of threads that may be sleeping in ggml_barrier
+     atomic_int GGML_CACHE_ALIGN current_chunk; // currently processing chunk during Mat_Mul, shared between all the threads.
+ 
+     // these are atomic as an annotation for thread-sanitizer
+@@ -563,6 +564,66 @@
+ 
+ static struct ggml_state g_state = {0};
+ 
++// Hajime IME: sleep in the barrier instead of spinning forever.
++//
++// Spinning is the fastest way to wait while every thread has its own core. When other processes compete for the cores,
++// the spinning threads use up the CPU time that the last thread needs, and one graph can take seconds. Spin only for
++// GGML_BARRIER_SPIN_US, then sleep until the last thread opens the barrier. The result of the computation does not change.
++//
++// A wake-up cannot be lost. A waiting thread first increments n_barrier_sleep and then compares n_barrier_passed; the last
++// thread first increments n_barrier_passed and then reads n_barrier_sleep. All four are seq_cst, so at least one side sees
++// the other: either the waiting thread sees the new value and does not sleep, or the last thread sees the waiting thread and
++// wakes it. The OS call compares the value once more atomically with going to sleep, so a wake-up that comes just before
++// the sleep is not lost either.
++#if !defined(GGML_USE_OPENMP) && (defined(__linux__) || defined(_WIN32))
++#define GGML_BARRIER_SLEEP
++#ifndef GGML_BARRIER_SPIN_US
++#define GGML_BARRIER_SPIN_US 20
++#endif
++#define GGML_BARRIER_CHECK_ROUNDS 256 // relax rounds between two looks at the clock
++
++#if defined(_WIN32)
++#pragma comment(lib, "Synchronization.lib")
++static void ggml_barrier_sleep(atomic_int * addr, int seen) {
++    WaitOnAddress((volatile VOID *) (uintptr_t) addr, &seen, sizeof(seen), INFINITE);
++}
++static void ggml_barrier_wake(atomic_int * addr) {
++    WakeByAddressAll((PVOID) (uintptr_t) addr);
++}
++#else
++#include <linux/futex.h>
++#include <sys/syscall.h>
++static void ggml_barrier_sleep(atomic_int * addr, int seen) {
++    syscall(SYS_futex, (int *) (uintptr_t) addr, FUTEX_WAIT_PRIVATE, seen, NULL, NULL, 0);
++}
++static void ggml_barrier_wake(atomic_int * addr) {
++    syscall(SYS_futex, (int *) (uintptr_t) addr, FUTEX_WAKE_PRIVATE, INT_MAX, NULL, NULL, 0);
++}
++#endif
++
++static void ggml_barrier_wait(struct ggml_threadpool * tp, int n_passed) {
++    unsigned rounds = 0;
++    int64_t spin_end = 0;
++    while (atomic_load_explicit(&tp->n_barrier_passed, memory_order_relaxed) == n_passed) {
++        ggml_thread_cpu_relax();
++        if (++rounds % GGML_BARRIER_CHECK_ROUNDS != 0) {
++            continue;
++        }
++        const int64_t now = ggml_time_us();
++        if (spin_end == 0) {
++            spin_end = now + GGML_BARRIER_SPIN_US;
++        } else if (now >= spin_end) {
++            atomic_fetch_add_explicit(&tp->n_barrier_sleep, 1, memory_order_seq_cst);
++            while (atomic_load_explicit(&tp->n_barrier_passed, memory_order_seq_cst) == n_passed) {
++                ggml_barrier_sleep(&tp->n_barrier_passed, n_passed);
++            }
++            atomic_fetch_add_explicit(&tp->n_barrier_sleep, -1, memory_order_seq_cst);
++            return;
++        }
++    }
++}
++#endif
++
+ void ggml_barrier(struct ggml_threadpool * tp) {
+     int n_threads = atomic_load_explicit(&tp->n_graph, memory_order_relaxed) & GGML_THREADPOOL_N_THREADS_MASK;
+     if (n_threads == 1) {
+@@ -583,13 +644,22 @@
+ 
+         // exit barrier (full seq-cst fence)
+         atomic_fetch_add_explicit(&tp->n_barrier_passed, 1, memory_order_seq_cst);
++#ifdef GGML_BARRIER_SLEEP
++        if (atomic_load_explicit(&tp->n_barrier_sleep, memory_order_seq_cst) > 0) {
++            ggml_barrier_wake(&tp->n_barrier_passed);
++        }
++#endif
+         return;
+     }
+ 
+     // wait for other threads
++#ifdef GGML_BARRIER_SLEEP
++    ggml_barrier_wait(tp, n_passed);
++#else
+     while (atomic_load_explicit(&tp->n_barrier_passed, memory_order_relaxed) == n_passed) {
+         ggml_thread_cpu_relax();
+     }
++#endif
+ 
+     // exit barrier (full seq-cst fence)
+     // TSAN doesn't support standalone fence yet, we use a dummy read-modify-write instead
+@@ -3281,6 +3351,7 @@
+         threadpool->n_graph          = 0;
+         threadpool->n_barrier        = 0;
+         threadpool->n_barrier_passed = 0;
++        threadpool->n_barrier_sleep  = 0;
+         threadpool->current_chunk    = 0;
+         threadpool->stop             = false;
+         threadpool->pause            = tpp->paused;
