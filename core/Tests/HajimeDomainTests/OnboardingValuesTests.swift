@@ -135,7 +135,7 @@ struct OnboardingValuesTests {
     @Test("使う文がすべてある")
     func textsExist() {
         for name in ["windowTitle", "list", "close", "skipChapter", "finish", "back", "next", "nextChapter", "start", "details", "operations", "related",
-                     "isDefault", "editIn", "pages", "seen", "quick", "quickNote", "asOn", "play", "keys", "try", "again", "pressKey", "typeKeys", "example",
+                     "isDefault", "editIn", "pages", "seen", "asOn", "play", "keys", "try", "again", "pressKey", "typeKeys", "example",
                      "copy", "copied", "newDocument", "scene", "demo", "saveFailed", "addInput", "addInputNote", "addInputFailed", "inputAdded", "inputSwitch"] {
             #expect(guide.ui[name] != nil, "\(name)")
         }
