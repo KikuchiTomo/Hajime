@@ -45,9 +45,10 @@ public final class EnglishWordListLexicon: EnglishLexicon {
     /// 辞書に無い名前(mergify)を別の語に直してしまうため
     public func suggestions(for text: String) -> [String] {
         guard Self.isCheckable(text) else { return [] }
-        let suggestions = base.suggestions(for: text)
-        guard let words = words.englishWords, !words.isEmpty else { return suggestions }
-        return suggestions.filter(words.contains)
+        guard let words = words.englishWords, !words.isEmpty else { return base.suggestions(for: text) }
+        // 使う候補がありえないときは，OS に聞かない(聞くのには時間がかかり，そのあいだに打ったキーを待たせる)
+        guard words.hasCorrection(for: text) else { return [] }
+        return base.suggestions(for: text).filter(words.contains)
     }
 
     /// OS のスペルチェッカーに聞いてよい長さか
