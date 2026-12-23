@@ -55,8 +55,8 @@ impl Camera {
 pub(super) fn room(layout: Layout) -> Rect {
     match layout {
         Layout::Open => Rect::new(46.0, 132.0, 808.0, 358.0),
-        Layout::Left => Rect::new(494.0, 84.0, 388.0, 456.0),
-        Layout::Right => Rect::new(30.0, 84.0, 388.0, 456.0),
+        Layout::Left => Rect::new(494.0, 84.0, 376.0, 456.0),
+        Layout::Right => Rect::new(30.0, 84.0, 380.0, 456.0),
     }
 }
 

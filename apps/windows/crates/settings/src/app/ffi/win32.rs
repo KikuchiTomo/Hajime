@@ -462,8 +462,8 @@ pub fn see_through(window: HWND) -> bool {
 /// キーの入力も，後ろのウィンドウへ返す
 pub fn keep_only(window: HWND, [left, top, width, height]: [i32; 4]) {
     use windows::Win32::Graphics::Gdi::SetWindowRgn;
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsWindowVisible};
-    // SAFETY: このスレッドのウィンドウ．範囲は，渡したあとは OS が持つ．次のウィンドウは読むだけで，前に出すのは見えているものだけ
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    // SAFETY: このスレッドのウィンドウ．範囲は，渡したあとは OS が持つ．次のウィンドウは読むだけで，前に出すのは文字を打てるものだけ
     unsafe {
         let region = CreateRectRgn(left, top, left + width, top + height);
         SetWindowRgn(window, Some(region), true);
@@ -472,15 +472,41 @@ pub fn keep_only(window: HWND, [left, top, width, height]: [i32; 4]) {
         }
         let mut next = GetWindow(window, GW_HWNDNEXT);
         while let Ok(behind) = next {
-            if IsWindowVisible(behind).as_bool()
-                && GetWindowTextLengthW(behind) > 0
-                && !IsIconic(behind).as_bool()
-            {
+            if takes_keys(behind) {
                 let _ = SetForegroundWindow(behind);
                 return;
             }
             next = GetWindow(behind, GW_HWNDNEXT);
         }
+    }
+}
+
+/// 利用者が前に出して使うウィンドウか(Alt + Tab に並ぶもの)．ほかのアプリの重ね表示や，OS が隠しているウィンドウに
+/// 前を渡すと，打った文字がどこにも入らない
+fn takes_keys(window: HWND) -> bool {
+    use windows::Win32::Graphics::Dwm::DWMWA_CLOAKED;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, IsWindowVisible, GWL_EXSTYLE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    };
+    let mut cloaked = 0_u32;
+    // SAFETY: どれも読むだけ．ウィンドウが途中で閉じても，失敗か 0 が返る．cloaked はこの関数の中の値で，大きさを正しく渡す
+    unsafe {
+        let style = WINDOW_EX_STYLE(GetWindowLongPtrW(window, GWL_EXSTYLE) as u32);
+        let is_tool = style.contains(WS_EX_TOOLWINDOW) && !style.contains(WS_EX_APPWINDOW);
+        if is_tool || style.contains(WS_EX_NOACTIVATE) || style.contains(WS_EX_TRANSPARENT) {
+            return false;
+        }
+        let _ = DwmGetWindowAttribute(
+            window,
+            DWMWA_CLOAKED,
+            (&raw mut cloaked).cast(),
+            std::mem::size_of_val(&cloaked) as u32,
+        );
+        cloaked == 0
+            && IsWindowVisible(window).as_bool()
+            && GetWindowTextLengthW(window) > 0
+            && !IsIconic(window).as_bool()
     }
 }
 

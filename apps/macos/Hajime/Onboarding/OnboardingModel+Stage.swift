@@ -139,9 +139,12 @@ extension OnboardingModel {
 
     // MARK: - 実演
 
-    /// 設定がオフのまま，オンにしたときの動きを見せているか(既定がオフの機能のページ)
-    var pretends: Bool {
-        ((page.set ?? []) + (page.more ?? [])).contains { page.show?[$0] != nil && value($0) != shown($0) }
+    /// 今の設定ではなく，ほかの値にしたときの動きを見せているとき(既定がオフの機能のページ)に，添える文
+    var pretense: String? {
+        guard let name = ((page.set ?? []) + (page.more ?? [])).first(where: { page.show?[$0] != nil && value($0) != shown($0) }) else { return nil }
+        // 選択肢が「オン・オフ」でない設定では，選択肢の名前を書く
+        guard let option = guide.settings[name]?.options?.first(where: { shown(name) == .string($0.value) }) else { return guide.text("asOn") }
+        return guide.text("asChosen").replacingOccurrences(of: "%@", with: option.label.macOS)
     }
 
     /// 実演の中の，ウィンドウを収める範囲の下の端(実演の座標)
