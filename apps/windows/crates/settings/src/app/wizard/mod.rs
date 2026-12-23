@@ -52,8 +52,6 @@ use tokens::size::space;
 pub const CLASS: PCWSTR = w!("hajime.setup");
 /// 見本の次のコマを待つ時計
 const DEMO_TIMER: usize = 1;
-/// エンジンにつなぎ直す時計
-const RECONNECT_TIMER: usize = 2;
 /// 読み込みのスレッドが終わった
 const WM_LOADED: u32 = WM_APP + 100;
 /// 見たページと，最後に見たページの印の名前(利用者ごとの画面の状態．後ろにページの名前を付ける)
@@ -68,7 +66,7 @@ const SOFT: Easing = Easing::new(0.22, 1.0, 0.36, 1.0);
 const THEME_COLUMNS: usize = 3;
 
 type Model = SettingsModel<Store>;
-type Loaded = Arc<Mutex<Option<Option<Model>>>>;
+type Loaded = Arc<Mutex<Option<Model>>>;
 
 /// 押せるもの．row はページの設定(set と more を続けたもの)の番号
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -424,8 +422,15 @@ impl Wizard {
         let spawned = std::thread::Builder::new()
             .name("setup-loader".into())
             .spawn(move || {
-                let model = connect(&catalog.timing)
-                    .and_then(|store| SettingsModel::load(store, &catalog).ok());
+                // つながるまで，このスレッドで待って試し直す．ウィンドウの時計(WM_TIMER)は，描き直しが続くあいだ届かない
+                let model = loop {
+                    let model = connect(&catalog.timing)
+                        .and_then(|store| SettingsModel::load(store, &catalog).ok());
+                    match model {
+                        Some(model) => break model,
+                        None => std::thread::sleep(catalog.timing.reconnect_interval()),
+                    }
+                };
                 if let Ok(mut slot) = loaded.lock() {
                     *slot = Some(model);
                 }
@@ -441,20 +446,10 @@ impl Wizard {
         let Some(model) = self.loaded.lock().ok().and_then(|mut slot| slot.take()) else {
             return;
         };
-        if model.is_some() {
-            ffi::kill_timer(self.window, RECONNECT_TIMER);
-            self.use_model(model);
-            self.restart();
-            // 押せるようになったことを，画面の読み上げにも伝える
-            uia::focus_changed(self.window, self.focus_node());
-        } else {
-            let interval = self.catalog.timing.reconnect_interval().as_millis();
-            ffi::set_timer(
-                self.window,
-                RECONNECT_TIMER,
-                u32::try_from(interval).unwrap_or(u32::MAX),
-            );
-        }
+        self.use_model(Some(model));
+        self.restart();
+        // 押せるようになったことを，画面の読み上げにも伝える
+        uia::focus_changed(self.window, self.focus_node());
         ffi::invalidate(self.window);
     }
 
@@ -1472,11 +1467,6 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             ffi::invalidate(window);
             Some(LRESULT(0))
         }
-        WM_TIMER if wparam.0 == RECONNECT_TIMER => {
-            ffi::kill_timer(window, RECONNECT_TIMER);
-            with_wizard(Wizard::start_loading);
-            Some(LRESULT(0))
-        }
         WM_MOUSEMOVE => {
             with_wizard(|wizard| wizard.mouse_move(lparam));
             Some(LRESULT(0))
@@ -1529,7 +1519,6 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             WIZARD_ALIVE.with(|alive| alive.set(false));
             uia::disconnect(window);
             ffi::kill_timer(window, DEMO_TIMER);
-            ffi::kill_timer(window, RECONNECT_TIMER);
             // 借りている途中(ボタンで閉じた)なら，手続きを返したあとに片付ける
             WIZARD.with(|cell| {
                 if let Ok(mut wizard) = cell.try_borrow_mut() {
