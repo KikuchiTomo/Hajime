@@ -73,6 +73,8 @@ VALORANT や League of Legends など Riot Vanguard を使用するゲームで�
 | Fedora | `.rpm` |
 | Arch Linux | `PKGBUILD` |
 
+画面での動作は，Ubuntu 24.04 で確認しています．
+
 1. [最新のリリース](https://github.com/KikuchiTomo/Hajime/releases/latest)から，お使いのディストリビューションの配布物をダウンロードし，インストールします．
 
    ```sh
