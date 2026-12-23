@@ -15,7 +15,7 @@ llama=${LLAMA_DIR:-"$root/build/linux/llama"}
 models=${MODELS_DIR:-"$root/../models"}
 rust=${RUST_TARGET_DIR:-"$root/apps/windows/target"}
 swift=${SWIFT_BIN_DIR:-$(swift build --package-path "$root/core" -c release --show-bin-path)}
-dictionary=$models/hajime-dictionary-0.6.1
+dictionary=$models/hajime-dictionary-0.6.2
 
 # 作り直すときは前の中身を消す．SwiftPM のリソースには書き込めないファイルがあるので，先に書き込めるようにする
 if [ -d "$output" ]; then
