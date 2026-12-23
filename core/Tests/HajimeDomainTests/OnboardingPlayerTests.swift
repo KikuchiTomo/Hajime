@@ -128,6 +128,29 @@ struct OnboardingPlayerTests {
         }
     }
 
+    private struct Templates: Decodable {
+        struct Moment: Decodable {
+            let year: Int, month: Int, day: Int, weekday: Int, hour: Int, minute: Int
+        }
+
+        let now: Moment
+        let values: [String: String]
+    }
+
+    @Test("見本の書式は，製品の TextTemplate で今の値になる")
+    func templatesExpand() throws {
+        let known = try JSONDecoder().decode(Templates.self, from: Self.data("templates.json"))
+        let now = CalendarDate(year: known.now.year, month: known.now.month, day: known.now.day, weekday: known.now.weekday,
+                               hour: known.now.hour, minute: known.now.minute)
+        let values = TextTemplate.Values(now: now)
+        for (template, value) in known.values { #expect(TextTemplate.expand(template, values: values) == value, "\(template)") }
+        // ページで使う書式は，どれも templates.json に値がある(無ければ，見本の比べで確かめられない)
+        for template in try OnboardingGuide.load().pages.flatMap({ ($0.vars ?? [:]).values.compactMap(\.template) }) {
+            let replaced = known.values.reduce(template) { $0.replacingOccurrences(of: $1.key, with: $1.value) }
+            #expect(replaced == TextTemplate.expand(template, values: values), "\(template)")
+        }
+    }
+
     /// パレットのウィンドウが自分で受け取るキー．キー設定の表には無い
     private static let paletteKeys: Set<String> = ["Shift+Enter", "Ctrl+Tab", "Ctrl+D"]
 

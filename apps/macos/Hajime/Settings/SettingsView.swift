@@ -69,6 +69,26 @@ struct SettingsView: View {
     }
 }
 
+/// 設定の画面の見本(初期設定ウィザードの舞台に縮めて出す)．本物と同じ左の一覧とページで，押しても何も起こさない
+struct SettingsPreview: View {
+    @ObservedObject var model: SettingsModel
+    let sync: SyncCoordinator
+    let page: SettingsView.Page
+
+    var body: some View {
+        let navigation = SettingsNavigation(page: page)
+        HStack(spacing: 0) {
+            SettingsSidebar(query: "", selection: .constant(page)).frame(width: DesignTokens.Size.Settings.sidebarWidth)
+            Divider()
+            SettingsView(model: model, sync: sync, navigation: navigation).detail(for: page).environment(navigation)
+        }
+        .frame(width: SettingsView.size.width, height: SettingsView.size.height)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// 左の一覧．見出しごとにまとめ，検索の言葉を含むページだけを並べる
 struct SettingsSidebar: View {
     let query: String

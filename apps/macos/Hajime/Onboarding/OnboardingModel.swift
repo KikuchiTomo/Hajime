@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import HajimeApplication
 import HajimeDomain
+import HajimePersistence
 import os
 
 /// 初期設定ウィザードの状態: 開いているページ，選んだ値，見本のコマ．
@@ -11,7 +12,7 @@ final class OnboardingModel: ObservableObject {
     static let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "onboarding")
 
     let guide: OnboardingGuide
-    /// 「視差効果を減らす」．見本を動かさず，場面を番号で選んで見せる
+    /// 「視差効果を減らす」．見本を動かさず，いちばん分かる場面で止めて見せる
     let reducesMotion: Bool
     @Published private(set) var pageIndex = 0
     @Published private(set) var settings: HajimeDomain.Settings
@@ -27,28 +28,27 @@ final class OnboardingModel: ObservableObject {
     /// システム設定を開けなかった
     @Published private(set) var inputFailed = false
     @Published var showsDetails = false
-    @Published var showsContents = false {
-        didSet { if showsContents != oldValue { play(showsContents ? .watch : playback.mode) } }
-    }
-
     /// ウィンドウを閉じる処理
     var onEnd: () -> Void = {}
     private let store: any SettingsStoring
     private let progress: OnboardingProgress
     private let openSettings: (SettingsView.Page) -> Void
+    private let settingsPreview: (SettingsView.Page) -> NSView
     private let input: OnboardingInputSource
     /// 日本語を打てないことの案内を見せたか
     private var hasShownInputGuide = false
     private var timer: Timer?
 
     init(guide: OnboardingGuide, store: any SettingsStoring, progress: OnboardingProgress, start: OnboardingWindowController.Start = .setup,
-         reducesMotion: Bool, input: OnboardingInputSource, openSettings: @escaping (SettingsView.Page) -> Void) {
+         reducesMotion: Bool, input: OnboardingInputSource, openSettings: @escaping (SettingsView.Page) -> Void,
+         settingsPreview: @escaping (SettingsView.Page) -> NSView) {
         self.guide = guide
         self.store = store
         self.progress = progress
         self.reducesMotion = reducesMotion
         self.openSettings = openSettings
         self.input = input
+        self.settingsPreview = settingsPreview
         settings = store.current
         seen = progress.seen
         let today = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Date())
@@ -72,19 +72,11 @@ final class OnboardingModel: ObservableObject {
         return last
     }
 
-    /// 「章をスキップ」で移る，次の章の最初のページ．基本の設定と最後の章では出さない
-    var nextChapterPage: Int? {
-        let next = chapterIndex + 1
-        return !isSetup && next < guide.chapters.count ? guide.pages(in: guide.chapters[next]).lowerBound : nil
-    }
+    /// 主なボタンの名前．最後のページのほかは，いつも次のページへ進む
+    var nextTitle: String { guide.text(page.kind == .end ? "start" : "next") }
 
-    /// 基本の設定か機能の紹介の終わりのページか
-    var endsHere: Bool { page.kind == .ready || page.kind == .end }
-
-    var nextTitle: String {
-        if endsHere { return guide.text("start") }
-        return guide.text(pageIndex + 1 == chapterPages.upperBound ? "nextChapter" : "next")
-    }
+    /// 控えめなボタンの名前．選んだ値を書いて閉じる
+    var closeTitle: String { guide.text(page.kind == .ready ? "start" : isSetup ? "later" : "finish") }
 
     func isSeen(_ index: Int) -> Bool { seen.contains(guide.pages[index].id) }
 
@@ -99,7 +91,7 @@ final class OnboardingModel: ObservableObject {
     func back() { go(to: pageIndex - 1) }
 
     func advance() {
-        if endsHere { finish() } else { go(to: pageIndex + 1) }
+        if page.kind == .end { finish() } else { go(to: pageIndex + 1) }
     }
 
     /// 選んだ値を書いて閉じる
@@ -134,8 +126,7 @@ final class OnboardingModel: ObservableObject {
             inputFailed = false
             if inputState == .missing { hasShownInputGuide = true }
         }
-        if showsContents { showsContents = false }
-        play(.watch)
+        play()
     }
 
     // MARK: - 設定の値
@@ -143,17 +134,24 @@ final class OnboardingModel: ObservableObject {
     func value(_ name: String) -> JSONValue? { values.current(name, in: settings) }
 
     /// 見本で使う値(既定がオフの機能は，触れるまで仮の値)
-    func shown(_ name: String) -> JSONValue? { values.shown(name, on: page, in: settings) }
-
-    /// 仮の値で見せているか
-    var isAssumed: Bool { values.isAssumed(on: page, in: settings) }
+    func shown(_ name: String) -> JSONValue? {
+        guard name.hasPrefix(OnboardingPlayer.templatePrefix) else { return values.shown(name, on: page, in: settings) }
+        // 単語と変換マクロの書式を，今の日付と時刻にする
+        let now = SystemCalendar(clock: Date.init).now()
+        return .string(TextTemplate.expand(String(name.dropFirst(OnboardingPlayer.templatePrefix.count)), values: .init(now: now)))
+    }
 
     /// カスタムテーマを使っているあいだは，どのテーマも選んでいない
     func isChosen(_ option: String, of name: String) -> Bool {
-        value(name) == .string(option) && !(name == "theme" && values.keepsCustomTheme(in: settings))
+        value(name).map(OnboardingPlayer.keyText) == option && !(name == "theme" && values.keepsCustomTheme(in: settings))
     }
 
     /// 値を選ぶ．基本の設定では章を終えるときに，ほかではすぐに書く
+    /// 選択肢(スイッチの項目なら "true" か "false")を選ぶ
+    func choose(_ option: String, of name: String) {
+        set(name, guide.settings[name]?.kind == .toggle ? .bool(option == "true") : .string(option))
+    }
+
     func set(_ name: String, _ value: JSONValue) {
         guard name == "theme" || self.value(name) != value else { return }
         if isSetup {
@@ -162,7 +160,7 @@ final class OnboardingModel: ObservableObject {
             guard write({ OnboardingValues.write(value, to: name, in: &$0) }) else { return }
             values.touch(name)
         }
-        play(playback.mode)
+        play()
     }
 
     /// 設定の画面やシステム設定で変わった値を読み直す
@@ -170,7 +168,7 @@ final class OnboardingModel: ObservableObject {
         inputState = input.state()
         guard settings != store.current else { return }
         settings = store.current
-        if playback.mode != .trial { play(playback.mode) }
+        play()
     }
 
     /// 基本の設定で選んだ値をまとめて書く
@@ -204,22 +202,11 @@ final class OnboardingModel: ObservableObject {
 
     // MARK: - 見本
 
-    /// 見方を選び，見本を初めから見せる
-    func play(_ mode: OnboardingPlayback.Mode) {
-        // 基本の設定で選んだ値はまだ書いていないので，書いてから試す
-        let mode = mode == .trial && !save() ? .watch : mode
-        let pace = OnboardingPlayer.Pace.tokens
-        playback = OnboardingPlayback(frames: OnboardingPlayer(page: page, pace: pace).frames(shown), mode: mode, reducesMotion: reducesMotion,
+    /// 見本を初めから見せる
+    func play() {
+        playback = OnboardingPlayback(frames: OnboardingPlayer(page: page, pace: .tokens).frames(shown), mode: .watch, reducesMotion: reducesMotion,
                                       loopGap: DesignTokens.Motion.Onboarding.loopGap)
         playCount += 1
-        schedule()
-    }
-
-    func showStill(_ number: Int) { playback.showStill(number) }
-
-    /// 画面のキーを押した
-    func acceptKey() {
-        playback.accept()
         schedule()
     }
 
@@ -230,7 +217,7 @@ final class OnboardingModel: ObservableObject {
 
     private func schedule() {
         stop()
-        guard !showsContents, let delay = playback.delay else { return }
+        guard let delay = playback.delay else { return }
         timer = Timer.scheduledTimer(withTimeInterval: delay / 1000, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.playback.step()
@@ -243,6 +230,9 @@ final class OnboardingModel: ObservableObject {
     func panel(for frame: OnboardingFrame) -> OnboardingPanel? {
         frame.panel.flatMap(OnboardingPanelBuilder(guide: guide, page: page, get: shown).panel)
     }
+
+    /// 舞台に出す，設定の画面の見本(place は places の名前)
+    func preview(ofPlace place: String) -> NSView? { SettingsView.Page(place: place).map(settingsPreview) }
 
     /// 候補のウィンドウのテーマ
     var theme: ThemeChoice {
@@ -261,33 +251,16 @@ final class OnboardingModel: ObservableObject {
 
     // MARK: - キー
 
-    /// 受け取ったら true(ほかの部品と入力メソッドに渡さない)
+    /// 入力メソッドはメニューバーを持たないので，よく使うキーをここで受ける．受け取ったら true
     func handle(_ event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        if event.type == .keyDown, modifiers == .command {
-            // 入力メソッドはメニューバーを持たないので，よく使うキーをここで受ける
-            switch event.charactersIgnoringModifiers {
-            case "]": advance()
-            case "[": back()
-            case "w": onEnd()
-            default: return false
-            }
-            return true
+        guard event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command else { return false }
+        switch event.charactersIgnoringModifiers {
+        case "]": advance()
+        case "[": back()
+        case "w": onEnd()
+        default: return false
         }
-        guard playback.mode == .keys, !showsContents else { return false }
-        if playback.press(matching: { OnboardingKey.matches($0, event: event, single: usesSingleKey) }) {
-            schedule()
-            return true
-        }
-        guard event.type == .keyDown else { return false }
-        // 違うキーで次のページに進んだり，押し続けた文字が鳴ったりしないようにする．ほかのボタンへ移る Tab と，押す Space，やめる Esc は通す
-        switch OnboardingKey(rawValue: event.keyCode) {
-        case .tab, .space: return false
-        case .escape:
-            play(.watch)
-            return true
-        default: return true
-        }
+        return true
     }
 }
 

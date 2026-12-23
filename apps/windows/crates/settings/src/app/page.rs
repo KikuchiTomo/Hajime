@@ -6730,7 +6730,7 @@ fn state_filter(index: usize) -> Option<&'static str> {
 
 /// 置くときに文字を測るインターフェース(layout::Metrics)．DirectWrite で測り，謝辞のカードは中身から高さを決める
 /// 書き方のチップの置き場所を DirectWrite で測る．チップの書き方と値は注記と同じ大きさ(コードは等幅)，切り替えは本文
-struct TemplateMeasure<'a>(&'a dyn paint::Measure);
+pub(super) struct TemplateMeasure<'a>(pub(super) &'a dyn paint::Measure);
 
 impl TemplateMeasure<'_> {
     fn style(face: Face) -> TextStyle {

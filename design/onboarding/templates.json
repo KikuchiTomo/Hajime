@@ -1,0 +1,17 @@
+{
+  "$description": "見本の書式を，本物のエンジンと比べるときの時刻(now)での値．製品の TextTemplate と同じ値になることを OnboardingPlayerTests が確かめる",
+  "now": {
+    "year": 2026,
+    "month": 10,
+    "day": 26,
+    "weekday": 2,
+    "hour": 14,
+    "minute": 5
+  },
+  "values": {
+    "{date}": "2026/10/26",
+    "{date+3b}": "2026/10/29",
+    "{date+2d}": "2026/10/28",
+    "{time:h:mm}": "14:05"
+  }
+}

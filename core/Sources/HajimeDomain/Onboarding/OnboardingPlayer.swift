@@ -24,6 +24,9 @@ public struct OnboardingPlayer: Sendable {
         }
     }
 
+    /// 書式を今の値にしたものを読むときの，名前の頭
+    public static let templatePrefix = "@template:"
+
     /// 設定の値を読む関数．「@os」「@dateSlash」などの，設定ではない値も答える
     public typealias Get = (String) -> JSONValue?
 
@@ -70,6 +73,8 @@ public struct OnboardingPlayer: Sendable {
     private func variable(_ name: String, _ get: Get) -> JSONValue? {
         guard let variable = page.vars?[name] else { return get(name) }
         if let value = variable.value { return resolve(value, get) }
+        // 今の値を求められなければ，書式のまま見せる
+        if let template = variable.template { return get(Self.templatePrefix + template) ?? .string(template) }
         guard let source = variable.of, let current = get(source) else { return nil }
         return variable.map?[Self.keyText(current)].map { resolve($0, get) }
     }

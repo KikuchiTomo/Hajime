@@ -15,7 +15,16 @@ enum OnboardingReplay {
             let id: String
             /// 既定の設定に重ねる値
             let settings: [String: JSONValue]
+            /// 利用者がファイルから取り込んだ語
+            let imports: [ImportedEntry]?
             let steps: [Step]
+        }
+
+        struct ImportedEntry: Decodable {
+            let reading: String
+            let word: String
+            /// 品詞．書かなければ名詞
+            let wordClass: WordClass?
         }
 
         struct Step: Decodable {
@@ -25,6 +34,8 @@ enum OnboardingReplay {
             let text: String?
             /// 押すキー(修飾キーは前に並べる)
             let keys: [String]?
+            /// 選んで変換し直す，確定済みの文字と，その読み
+            let reconvert: ImportedEntry?
         }
 
         /// 今の時刻(1970 年からの秒)
@@ -43,6 +54,17 @@ enum OnboardingReplay {
         private var stored: Result<Void, SearchTables.LoadError>?
         var result: Result<Void, SearchTables.LoadError>? { lock.withLock { stored } }
         func finish(_ result: Result<Void, SearchTables.LoadError>) { lock.withLock { stored = result } }
+    }
+
+    /// 場面に書いた，取り込んだ辞書の語
+    private final class ImportedWords: DictionaryLookup {
+        private let words: [String: [DictionaryWord]]
+
+        init(_ entries: [Script.ImportedEntry]) {
+            words = Dictionary(grouping: entries.map { DictionaryWord(reading: $0.reading, word: $0.word, wordClass: $0.wordClass ?? .noun) }, by: \.reading)
+        }
+
+        func words(reading: String, in dictionary: ImportedDictionary) -> [DictionaryWord] { words[reading] ?? [] }
     }
 
     /// 画面に出ているもの
@@ -76,6 +98,7 @@ enum OnboardingReplay {
                 panel["selected"] = list.selectedEntry
                 panel["notes"] = list.entries.map { $0.annotation ?? "" }
                 panel["details"] = list.entries.map { $0.detail ?? "" }
+                panel["commands"] = list.entries.map { $0.command?.rawValue ?? "" }
                 panel["meaning"] = list.homophone.map(meaning)
                 json["list"] = panel
             }
@@ -94,6 +117,7 @@ enum OnboardingReplay {
                 "total": lattice.total, "position": lattice.position, "trunk": lattice.trunkFocused,
                 "uncertain": lattice.columns.indices.filter { lattice.columns[$0].isUncertain },
                 "notes": column.alternativeNotes.map { $0 ?? "" }, "details": column.alternativeDetails.map { $0 ?? "" },
+                "commands": column.alternativeCommands.map { $0?.rawValue ?? "" },
             ]
             if let group = lattice.group { tree["group"] = [group.lowerBound, group.upperBound] }
             tree["selected"] = column.selectedAlternative
@@ -167,9 +191,14 @@ enum OnboardingReplay {
             var settings = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(base.merging(run.settings) { $1 }))
             // 前の場面で確定した語を，次の場面の候補に出さない
             settings.learning = .disabled
-            // 大きさを速さで決めると，動かす機械で結果が変わる．確定する前の文は，どちらも small で決まる
-            (settings.zenzaiModel, settings.jinenModel) = (.accurate, .small)
+            // 大きさを速さで決めると，動かす機械で結果が変わる．場面が選んだモードは，そのまま使う
+            if settings.jinenModel == .automatic { settings.jinenModel = .small }
+            let imports = run.imports ?? []
+            if !imports.isEmpty {
+                settings.importedDictionaries = [ImportedDictionary(id: UUID().uuidString, name: run.id, wordCount: imports.count)]
+            }
             engine.apply(settings)
+            let importedWords = ImportedWords(imports)
             let store = StaticSettings(settings)
             let englishTerms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)
             let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: EnglishWordFile(url: EnglishTermCheck.bundledWordsURL),
@@ -177,7 +206,7 @@ enum OnboardingReplay {
             let paletteUsage = MemoryPaletteUsage()
             func make() -> (TypingLatencyProbe, Screen) {
                 let engineSession = engine.makeSession()
-                let converter = SupplementedConverter(engineSession, settings: store, calendar: calendar, postalCodes: postalCodes, terms: playground.terms,
+                let converter = SupplementedConverter(engineSession, settings: store, calendar: calendar, postalCodes: postalCodes, dictionaries: importedWords, terms: playground.terms,
                                                       emoji: PaletteEmojiLookup(catalog: catalog, usage: paletteUsage, settings: store, now: { now }),
                                                       lexicon: lexicon, englishTerms: englishTerms)
                 let session = InputSession(converter: converter, lexicon: lexicon, settings: store, typoService: playground.typoService,
@@ -204,6 +233,7 @@ enum OnboardingReplay {
                     RunLoop.main.run(until: Date().addingTimeInterval(Double(DefaultSettings.numberKeyReactionMilliseconds) / 1000))
                     _ = probe.press(key, modifiers)
                 }
+                if let selected = step.reconvert { probe.reconvert(selected.word, reading: selected.reading) }
                 let current = probe
                 // 時間で打ち切らない．途中で止めると，動かす機械の混み具合で結果が変わる
                 waitFor {

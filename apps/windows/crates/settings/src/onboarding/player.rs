@@ -160,9 +160,17 @@ fn variable(page: &Page, get: Get, name: &str) -> Option<Value> {
             let key = key_text(&get(of)?);
             map.get(&key).map(|value| resolve(page, get, value))
         }
+        // 今の値を求められなければ，書式のまま見せる
+        Some(Variable::Template { template }) => Some(
+            get(&format!("{TEMPLATE}{template}"))
+                .unwrap_or_else(|| Value::String(template.clone())),
+        ),
         None => get(name),
     }
 }
+
+/// 書式を今の値にしたものを読むときの，名前の頭
+pub const TEMPLATE: &str = "@template:";
 
 /// {{名前}} を値に置きかえる．文字の全体が {{名前}} なら，値の種類(ウィンドウ・真偽)を保つ
 fn resolve(page: &Page, get: Get, value: &Value) -> Value {
