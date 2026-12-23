@@ -31,13 +31,13 @@ struct ReadingCorrectionTests {
     }
 
     /// 既知の未対応．「ようですね」も文の途中までは自然に読めるので，言語モデルの差は 5.4(「よいですね」が 217 倍)しか付かない．
-    /// 1 打を隣のキーと間違える確率は約 870 分の 1 で，合わせると直す確率は 21% になり，「もしかして」の 50% に届かない．
-    /// 境目を下げると，正しい文への案内が増える(20% でふつうの文 500 行の 7 → 17)．
-    /// 言語モデルの点に，文がそこで終わる点を足したときに見直す
-    @Test("文の終わりを見ないと分からない打ち間違いは，まだ直さない(既知の未対応)")
-    func sentenceEndSlip() throws {
+    /// 1 打を隣のキーと間違える確率は約 870 分の 1 で，合わせると直す確率は 20% になり，「もしかして」の 50% に届かない．
+    /// 文の終わりらしさ(ReadingCorrection.endScore)も，どちらの読みもほぼ同じ．境目を下げると，正しい文への案内が増える(20% でふつうの文 500 行の 7 → 17)．
+    /// 文全体の意味を見て読みの点を付けられるようになったときに見直す
+    @Test("どの部分も自然に読める打ち間違いは，まだ直さない(既知の未対応)")
+    func naturalSlip() throws {
         let marked = try convert("kyounotenkihayoudesune")
-        withKnownIssue("言語モデルの点に，文の終わりの点が無い") {
+        withKnownIssue("読みの点の差が小さい") {
             #expect(marked.contains("良いですね"))
         }
     }
@@ -266,6 +266,8 @@ struct ReadingCorrectionTests {
         "arigatpugozaimasu", "yorosikuonagaisimasu", "konnnitiwa", "tkitou", "nankatkitou", "wakeranai", "sorehawakeranaidesu",
         // 「nn」のあとの母音を打ち間違えた文(honno → honwo)と，ローマ字として読めない並びを英単語にした文(がくsり)
         "honnoyondekudasai", "watasihagakusridesita", "konichiha",
+        // そこで文が終われない読みと，覚え違い
+        "sumimasengaosietekudasaii", "arigatougozaimasi", "konoAPIhabenridesyu", "mizurai", "nanteyuttano", "huinkigaii",
     ])
     func appFlow(keys: String) async throws {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
@@ -308,10 +310,13 @@ struct ReadingCorrectionTests {
         let request = try #require(session.lateCorrectionRequest)
         let corrections = await service.corrections(forKeys: request.keys, leftContext: request.leftContext)
         let late = session.applyLateCorrections(corrections, context: InputContext())
-        let lattice = late.compactMap { if case .showLattice(let panel) = $0 { panel } else { nil } }.last
+        // 印は注目している文節の候補にだけ付くので，→ で文節を移りながら集める
+        var panels = late
+        for _ in 0..<4 { panels += session.handle(KeyEvent(.right), context: InputContext()).actions }
+        let lattices = panels.compactMap { if case .showLattice(let panel) = $0 { panel } else { nil } }
         let corrected = late.contains { if case .setMarkedText(let text) = $0 { text.segments.contains { $0.style == .correction } } else { false } }
         // 示すだけのときは，選んでいる候補を変えずに，その文節へ直した候補を足す
-        let offered = (lattice?.columns ?? []).flatMap { zip($0.alternatives, $0.alternativeNotes) }.filter { $0.1 == "修正" }.map(\.0)
+        let offered = lattices.flatMap(\.columns).flatMap { zip($0.alternatives, $0.alternativeNotes) }.filter { $0.1 == "修正" }.map(\.0)
         print("Space すぐ \(keys): 直した=\(corrected) 修正の候補=\(offered) 文=\(marked(late) ?? "-")")
         #expect(marked(late)?.contains(expected) == true || offered.contains { $0.contains(expected) }, "\(keys)")
     }

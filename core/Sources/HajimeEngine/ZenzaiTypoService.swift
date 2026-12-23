@@ -73,7 +73,9 @@ public actor ZenzaiTypoService: TypoCorrecting {
         guard !Task.isCancelled else { return nil }
         let kanaCorrections = KanaEditSearch.scoredCorrections(ranked: kanaEdits) { self.languageModelScores(forKeys: $0, leftContext: leftContext) }
         guard !Task.isCancelled else { return nil }
-        let result = withContextFreeScores(KeyEditSearch.merge(beam, keyCorrections, kanaCorrections), leftContext: leftContext)
+        let merged = withEndScores(KeyEditSearch.merge(beam, keyCorrections, kanaCorrections), typedKeys: key, leftContext: leftContext)
+        guard !Task.isCancelled else { return nil }
+        let result = withContextFreeScores(merged, leftContext: leftContext)
         guard !Task.isCancelled else { return nil }
         if memoized.count >= DefaultSettings.maximumMemoizedCorrections { memoized.removeAll() }
         memoized[memoKey] = result
@@ -120,6 +122,33 @@ public actor ZenzaiTypoService: TypoCorrecting {
         return corrections.map { correction in
             var correction = correction
             correction.contextFreeScore = free[correction.keys]
+            return correction
+        }
+    }
+
+    /// 打ったままと点数の高い候補(DefaultSettings.endScoredCandidateCount 件)に，読みがそこで終わる確率を付ける．
+    /// 次に句読点が来る確率の和．読みの分布は採点のときに求めて覚えてあるので，足すのは候補ごとに 1 回分の推論だけ．
+    /// 終わりの確率をいちばん高く見ても示す見込みの無い候補には求めない(正しく打った文では，ほとんどの候補がこれに当たる)
+    private func withEndScores(_ corrections: [ReadingCorrection], typedKeys: String, leftContext: String?) -> [ReadingCorrection] {
+        guard let typed = corrections.first(where: \.isUnchanged), !Task.isCancelled else { return corrections }
+        let errors = TypingErrorModel()
+        let top = corrections.filter { correction in
+            !correction.isUnchanged && correction.languageModelScore - typed.languageModelScore + errors.logRatio(typed: typedKeys, intended: correction.keys)
+                > log(DefaultSettings.negligibleEndScoredOdds)
+        }.sorted { $0.score > $1.score }.prefix(DefaultSettings.endScoredCandidateCount)
+        guard !top.isEmpty else { return corrections }
+        let targets = ([typed] + top).map(\.keys)
+        let marks = DefaultSettings.clauseEndMarks, width = marks.count + 1
+        let scores = languageModelScores(forKeys: targets.flatMap { keys in [keys] + marks.map { keys + $0 } }, leftContext: leftContext)
+        var ends: [String: Double] = [:]
+        for (index, keys) in targets.enumerated() {
+            guard let whole = scores[index * width] else { continue }
+            let probabilities = (1..<width).compactMap { scores[index * width + $0].map { exp($0 - whole) } }
+            if probabilities.count == marks.count { ends[keys] = log(probabilities.reduce(0, +)) }
+        }
+        return corrections.map { correction in
+            var correction = correction
+            correction.endScore = ends[correction.keys]
             return correction
         }
     }

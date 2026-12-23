@@ -14,6 +14,10 @@ public struct ReadingCorrection: Sendable, Equatable {
     /// 手の置き場所のずれ(HandShift)を戻して見つけた候補なら，手がずれたまま keys を打とうとしたときに打たれる並び(HandShift.typed)
     public var shiftedKeys: String?
 
+    /// この読みのところで文や節が終わる確率の対数(言語モデルが，次に句読点を予測する確率)．求めていなければ nil．
+    /// 打鍵が止まったところは文や節の終わりのことが多いので，終われない読み(教えてくださいい)は打ち間違いらしい
+    public var endScore: Double?
+
     public init(keys: String, reading: String, score: Double, cost: Double) {
         self.keys = keys
         self.reading = reading
@@ -83,29 +87,37 @@ public struct ReadingCorrectionRule: Sendable {
         if let typed, typed.reading != typedReading { return nil }
         // 打ったままの読みを言語モデルが読めない(かなにならない英字が残る)ときは，候補の最後と同じとみなす
         guard let base = typed?.languageModelScore ?? candidates.map(\.languageModelScore).min() else { return nil }
-        // 同じ読みになる打ち方(kitte・kixtute)は，どれを打とうとしたのでもよいので，確率を足し合わせる
-        var ways: [String: (total: Double, best: Double, correction: ReadingCorrection)] = [:]
+        // 同じ読みになる打ち方(kitte・kixtute)は，どれを打とうとしたのでもよいので，打ち間違いの確率を足し合わせる
+        var evidence: [String: Evidence] = [:]
         var seen: Set<[String]> = []
         for candidate in candidates where candidate.reading != typedReading && seen.insert([candidate.keys, candidate.shiftedKeys ?? ""]).inserted {
-            let gain = candidate.languageModelScore - base + logErrorRatio(of: candidate, typedKeys: keys, reading: reading)
-            guard gain.isFinite else { continue }
-            if let known = ways[candidate.reading] {
-                ways[candidate.reading] = (known.total + exp(gain), max(known.best, gain), gain > known.best ? candidate : known.correction)
+            let slip = exp(logErrorRatio(of: candidate, typedKeys: keys, reading: reading))
+            if var known = evidence[candidate.reading] {
+                known.slip += slip
+                if slip > known.largestSlip { (known.largestSlip, known.correction) = (slip, candidate) }
+                evidence[candidate.reading] = known
             } else {
-                ways[candidate.reading] = (exp(gain), gain, candidate)
+                let habit = candidate.shiftedKeys == nil
+                    ? errors.habit(typedReading: reading, intendedReading: KanaWidth.hiragana(from: candidate.reading)) : .init(rate: 0)
+                evidence[candidate.reading] = Evidence(correction: candidate, slip: slip, largestSlip: slip, habit: habit, gain: candidate.languageModelScore - base,
+                                                       endGain: Self.endGain(of: candidate, over: typed))
             }
         }
         // 打ったとおりの読みを 1 としたときの比
-        let corrected = ways.values.reduce(0) { $0 + $1.total }
-        guard let chosen = ways.values.max(by: { ($0.total, $1.correction.keys) < ($1.total, $0.correction.keys) }) else { return nil }
+        let ways = evidence.values.map { (evidence: $0, odds: $0.odds(gain: $0.gain)) }.filter { $0.odds > 0 }
+        let corrected = ways.reduce(0) { $0 + $1.odds }
+        guard let chosen = ways.max(by: { ($0.odds, $1.evidence.correction.keys) < ($1.odds, $0.evidence.correction.keys) }) else { return nil }
         let thresholds = sensitivity.thresholds
         if corrected / (1 + corrected) >= thresholds.suggest {
-            let support = dictionarySupport(for: ways.values.map { ($0.total, $0.correction) }, base: base, reading: reading, by: dictionary)
-            if chosen.total / (1 + corrected) >= thresholds.apply, support >= thresholds.applySupport,
-               !KeyEditSearch.rereadsNasal(typed: keys, corrected: chosen.correction.keys) {
-                return .apply(chosen.correction)
+            let support = dictionarySupport(for: ways, reading: reading, by: dictionary)
+            // 覚え違いは，書く人が間違えたと思っていないので，勝手に直さずに示す
+            // n 1 つで打った「ん」は，同じキーの 2 とおりの読み方の選び直しで，キーを勝手に変えるわけではないので，低めの境目で直す
+            let apply = TypingErrorModel.isSingleNasal(typed: keys, intended: chosen.evidence.correction.keys) ? thresholds.applyNasal : thresholds.apply
+            if chosen.odds / (1 + corrected) >= apply, support >= thresholds.applySupport, !chosen.evidence.isMostlyHabit,
+               !KeyEditSearch.rereadsNasal(typed: keys, corrected: chosen.evidence.correction.keys) {
+                return .apply(chosen.evidence.correction)
             }
-            if suggests, support >= thresholds.suggestSupport { return .suggest(chosen.correction) }
+            if suggests, support >= thresholds.suggestSupport { return .suggest(chosen.evidence.correction) }
         }
         // 左の文脈を使うと直さないが，使わなければ直すか示すもの．前の行に直らないまま確定した同じ誤りに引きずられていることがあるので，
         // 自動では直さず「もしかして」で示す(わざとそう書いているなら，そのまま打ち続けられる)
@@ -116,31 +128,55 @@ public struct ReadingCorrectionRule: Sendable {
         return nil
     }
 
-    /// 辞書での見立ても合わせた，直した読みの確率の合計．直した読みごとの比(total)を，言語モデルと辞書の差のうち小さいほうで求め直す
-    private func dictionarySupport(for ways: [(total: Double, correction: ReadingCorrection)], base: Double, reading: String, by dictionary: ((String) -> Double)?) -> Double {
+    /// 1 つの直した読みについての手がかり
+    private struct Evidence {
+        /// その読みになる打ち方のうち，いちばん起きやすい打ち間違いのもの
+        var correction: ReadingCorrection
+        /// キーの打ち間違いの確率の比(打ち方ごとの和)
+        var slip: Double
+        var largestSlip: Double
+        var habit: SpellingHabits.Habit
+        /// 言語モデルの点の，打ったとおりの読みとの差
+        var gain: Double
+        /// 文や節の終わりらしさの差．打ち間違いのときだけ使う(覚え違いは同じ語の書き分けなので，終わりらしさは変わらない)
+        var endGain: Double
+
+        /// 読みのもっともらしさの差が gain のときの，打ったとおりの読みを 1 とした比
+        func odds(gain: Double) -> Double { (slip > 0 ? slip * exp(min(gain + endGain, 100)) : 0) + habit.odds(gain: gain) }
+        /// 打ち間違いより，覚え違いで起きたとみるほうが自然か．読みのもっともらしさはどちらでも同じなので，起きやすさだけで比べる
+        var isMostlyHabit: Bool { habit.rate > slip }
+    }
+
+    /// 打鍵が止まったところとしての起きやすさの，打ったとおりの読みとの差(対数)．
+    /// 文や節の途中でも止まるので，止まる確率は「途中でも止まる割合 + 終わりの確率」とみる．どちらかを求めていなければ 0
+    private static func endGain(of candidate: ReadingCorrection, over typed: ReadingCorrection?) -> Double {
+        guard let end = candidate.endScore, let typedEnd = typed?.endScore else { return 0 }
+        func stop(_ score: Double) -> Double { log(DefaultSettings.pauseInsideClause + (1 - DefaultSettings.pauseInsideClause) * exp(score)) }
+        return stop(end) - stop(typedEnd)
+    }
+
+    /// 辞書での見立ても合わせた，直した読みの確率の合計．直した読みごとの比を，言語モデルと辞書の差のうち小さいほうで求め直す
+    private func dictionarySupport(for ways: [(evidence: Evidence, odds: Double)], reading: String, by dictionary: ((String) -> Double)?) -> Double {
         guard let dictionary else { return 1 }
         let typed = dictionary(reading)
         let corrected = ways.reduce(0) { sum, way in
-            // 見込みの無い読みは，辞書で求め直しても増えないので調べない
-            guard way.total > DefaultSettings.negligibleCorrectionOdds else { return sum + way.total }
-            let value = dictionary(KanaWidth.hiragana(from: way.correction.reading))
+            // 見込みの無い読みは，辞書で求め直しても増えないので調べない．
+            // 覚え違いは，その綴りの語が辞書にも載っている(見ずらい)ので，辞書の点は打ったとおりで合っている手がかりにならない
+            guard way.odds > DefaultSettings.negligibleCorrectionOdds, way.evidence.habit.rate == 0 else { return sum + way.odds }
+            let value = dictionary(KanaWidth.hiragana(from: way.evidence.correction.reading))
             // どちらの読みも辞書で変換できなければ，辞書は手がかりにならない
-            guard typed.isFinite || value.isFinite else { return sum + way.total }
-            let gain = way.correction.languageModelScore - base, support = KeyEditSearch.finite(value) - KeyEditSearch.finite(typed)
-            return sum + way.total * exp(min(0, support - gain))
+            guard typed.isFinite || value.isFinite else { return sum + way.odds }
+            return sum + way.evidence.odds(gain: min(way.evidence.gain, KeyEditSearch.finite(value) - KeyEditSearch.finite(typed)))
         }
         return corrected / (1 + corrected)
     }
 
+    /// キーの打ち間違い(手のずれを含む)で，直した並びが打った並びになる確率の比の対数
     private func logErrorRatio(of candidate: ReadingCorrection, typedKeys: String, reading: String) -> Double {
-        let intended = KanaWidth.hiragana(from: candidate.reading)
-        guard let shifted = candidate.shiftedKeys else {
-            return errors.logRatio(typed: typedKeys, intended: candidate.keys, typedReading: reading, intendedReading: intended)
-        }
+        guard let shifted = candidate.shiftedKeys else { return errors.logRatio(typed: typedKeys, intended: candidate.keys) }
         // 手のずれは，並びのどこかで 1 回起きる誤りとみなす．ずれたまま打つと打った並びになるなら，ほかに誤りは無い
         let shift = log(DefaultSettings.typingErrorRates.perKey)
-        guard shifted != typedKeys else { return shift }
-        return shift + errors.logRatio(typed: typedKeys, intended: shifted, typedReading: reading, intendedReading: KeyEditSearch.rawReading(of: shifted))
+        return shifted == typedKeys ? shift : shift + errors.logRatio(typed: typedKeys, intended: shifted)
     }
 
     /// 左の文脈を使わない点数(contextFreeScore)で決め直したもの．その点数が無い候補は除く

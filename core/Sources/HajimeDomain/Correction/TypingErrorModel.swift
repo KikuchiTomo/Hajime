@@ -20,8 +20,11 @@ public struct TypingErrorModel: Sendable {
         public var transposition: Double
         /// 取り違えと余分のうち，隣のキー(余分は同じキーも)が占める割合
         public var neighbor: Double
+        /// 母音・y・な行の前の「ん」(nn)を，n 1 つで打つ割合(金融を kinyuu)．子音の前の「ん」は n 1 つでよいので，同じつもりで打つ
+        public var singleNasal: Double
 
-        public init(perKey: Double, omission: Double, insertion: Double, substitution: Double, transposition: Double, neighbor: Double) {
+        public init(perKey: Double, omission: Double, insertion: Double, substitution: Double, transposition: Double, neighbor: Double, singleNasal: Double) {
+            self.singleNasal = singleNasal
             self.perKey = perKey
             self.omission = omission
             self.insertion = insertion
@@ -39,13 +42,19 @@ public struct TypingErrorModel: Sendable {
         self.spelling = spelling
     }
 
-    /// intended を打とうとして typed になる確率の，typed をそのとおりに打つ確率に対する比の対数．2 か所より多く違うものは −∞．
-    /// typedReading と intendedReading は，それぞれのひらがなの読み
-    public func logRatio(typed: String, intended: String, typedReading: String, intendedReading: String) -> Double {
+    /// キーの打ち間違いで，intended を打とうとして typed になる確率の，typed をそのとおりに打つ確率に対する比の対数．2 か所より多く違うものは −∞
+    public func logRatio(typed: String, intended: String) -> Double {
         let typedKeys = Array(typed), intendedKeys = Array(intended)
-        let slip = probability(of: typedKeys, from: intendedKeys)
-        let habit = spelling.rate(of: Array(typedReading), for: Array(intendedReading))
-        return log(slip + habit) - Double(typedKeys.count) * log(1 - rates.perKey)
+        return log(probability(of: typedKeys, from: intendedKeys)) - Double(typedKeys.count) * log(1 - rates.perKey)
+    }
+
+    /// typed が，intended の母音・y・な行の前の「ん」1 つを n 1 つで打ったものか(金融を kinyuu)．
+    /// キーを間違えたというより，同じキーの並びを 2 とおりに読める形
+    public static func isSingleNasal(typed: String, intended: String) -> Bool { dropsNasal(from: Array(intended), to: Array(typed)) }
+
+    /// 綴りの覚え違い．typedReading と intendedReading は，それぞれのひらがなの読み
+    public func habit(typedReading: String, intendedReading: String) -> SpellingHabits.Habit {
+        spelling.habit(of: Array(typedReading), for: Array(intendedReading))
     }
 
     private func probability(of typed: [Character], from intended: [Character]) -> Double {
@@ -61,6 +70,7 @@ public struct TypingErrorModel: Sendable {
     /// 1 か所の打ち間違いで intended が typed になる確率
     private func singleSlip(from intended: [Character], to typed: [Character]) -> Double {
         guard intended != typed else { return 0 }
+        if Self.dropsNasal(from: intended, to: typed) { return rates.singleNasal }
         if let run = shortenedRun(from: intended, to: typed) { return rates.perKey * rates.omission * Double(run) }
         guard abs(intended.count - typed.count) <= 1 else { return 0 }
         let prefix = zip(intended, typed).prefix { $0 == $1 }.count
@@ -81,6 +91,17 @@ public struct TypingErrorModel: Sendable {
                 return sum + rates.perKey * rates.insertion * insertion(of: typed[index], around: around)
             }
         }
+    }
+
+    /// typed が，intended の母音・y・な行の前の「ん」1 つ(nn，な行の前は nnn)を，n 1 つで打ったものか
+    private static func dropsNasal(from intended: [Character], to typed: [Character]) -> Bool {
+        let missing = intended.count - typed.count
+        guard missing == 1 || missing == 2 else { return false }
+        let prefix = zip(intended, typed).prefix { $0 == $1 }.count
+        // 違い始めるところの前まで n が 1 つあり，そこから missing 個の n が抜けて，母音か y が続く
+        guard prefix > 0, intended[prefix - 1] == "n", prefix < 2 || intended[prefix - 2] != "n", prefix + missing < intended.count,
+              intended[prefix..<(prefix + missing)].allSatisfy({ $0 == "n" }), "aiueoy".contains(intended[prefix + missing]) else { return false }
+        return intended[(prefix + missing)...] == typed[prefix...]
     }
 
     /// 同じキーを続けて打つところ(こんにちは の nnn)を，回数だけ少なく打った並びなら，打とうとした回数．
@@ -136,19 +157,28 @@ public struct TypingErrorModel: Sendable {
 public struct SpellingHabits: Sendable {
     /// 覚え違いの種類ごとの割合．値と数え方は DefaultSettings.spellingHabitRates
     public struct Rates: Sendable, Equatable {
-        /// づ・ぢ を ず・じ と書く(見ずらい)
+        /// づ・ぢ を ず・じ と書く(気ずく)
         public var duAsZu: Double
+        /// 「づらい」の づ を ず と書く(見ずらい)．ほかの語の づ よりずっと多い
+        public var duraiAsZurai: Double
         /// ず・じ を づ・ぢ と書く(うなづく)
         public var zuAsDu: Double
         /// 助詞の は を わ と書く(こんにちわ)
         public var haAsWa: Double
         /// お段の長音の お を う と書く(とうり)
         public var longOAsU: Double
-        /// 言う の い を ゆ と書く(そうゆう)
+        /// 「という」「そういう」の い を ゆ と書く(そうゆう)
         public var iuAsYuu: Double
+        /// 言った・言って・言わない などの い を ゆ と書く(ゆった)
+        public var itteAsYutte: Double
+        /// よくある読み違い(Misreadings の一覧．ふいんき・しゅみれーしょん)
+        public var misreading: Double
 
-        public init(duAsZu: Double, zuAsDu: Double, haAsWa: Double, longOAsU: Double, iuAsYuu: Double) {
+        public init(duAsZu: Double, duraiAsZurai: Double, zuAsDu: Double, haAsWa: Double, longOAsU: Double, iuAsYuu: Double, itteAsYutte: Double, misreading: Double) {
             self.duAsZu = duAsZu
+            self.duraiAsZurai = duraiAsZurai
+            self.itteAsYutte = itteAsYutte
+            self.misreading = misreading
             self.zuAsDu = zuAsDu
             self.haAsWa = haAsWa
             self.longOAsU = longOAsU
@@ -162,17 +192,52 @@ public struct SpellingHabits: Sendable {
         self.rates = rates
     }
 
+    /// 覚え違いの割合
+    public struct Habit: Sendable, Equatable {
+        public var rate: Double
+
+        public init(rate: Double) { self.rate = rate }
+
+        /// 直した読みが本当に打とうとしたものである比(確率 / (1 - 確率))．gain は，直した読みと打った読みの，言語モデルの点の差．
+        /// 言語モデルは，覚え違いの綴りも混じった文で学習しているので，打った綴りの点には，覚え違いで書かれた分がすでに入っている．
+        /// そこで「正しい綴りの確率 × 覚え違いの割合 / 打った綴りの確率」は，打った綴りのうち覚え違いで書かれたものの割合そのものになる
+        public func odds(gain: Double) -> Double {
+            guard rate > 0 else { return 0 }
+            let share = min(rate * exp(min(gain, 50)), 1 - DefaultSettings.minimumHonestShare)
+            return share / (1 - share)
+        }
+    }
+
     /// intended(正しい読み)を typed(打った読み)と覚えている割合．当てはまる種類が無ければ 0
-    func rate(of typed: [Character], for intended: [Character]) -> Double {
+    func habit(of typed: [Character], for intended: [Character]) -> Habit {
+        let rate = rate(of: typed, for: intended)
+        return Habit(rate: rate > 0 ? rate : isMisreading(typed, of: intended) ? rates.misreading : 0)
+    }
+
+    /// typed が，intended の中の語 1 つをよくある読み違いに替えたものか
+    private func isMisreading(_ typed: [Character], of intended: [Character]) -> Bool {
+        Misreadings.entries.contains { entry in
+            let wrong = Array(entry.reading), right = Array(entry.correctReading)
+            guard wrong != right, typed.count - wrong.count == intended.count - right.count, typed.count >= wrong.count else { return false }
+            return (0...(typed.count - wrong.count)).contains { start in
+                typed[start...].starts(with: wrong) && intended[start...].starts(with: right)
+                    && typed[..<start] == intended[..<start] && typed[(start + wrong.count)...] == intended[(start + right.count)...]
+            }
+        }
+    }
+
+    private func rate(of typed: [Character], for intended: [Character]) -> Double {
         guard typed.count == intended.count, let index = zip(intended, typed).enumerated().first(where: { $0.element.0 != $0.element.1 })?.offset,
               intended[(index + 1)...] == typed[(index + 1)...] else { return 0 }
         let previous = index > 0 ? intended[index - 1] : nil, next = index + 1 < intended.count ? intended[index + 1] : nil
         switch (intended[index], typed[index]) {
+        case ("づ", "ず") where previous != nil && next == "ら": return rates.duraiAsZurai
         case ("づ", "ず"), ("ぢ", "じ"): return rates.duAsZu
         case ("ず", "づ"), ("じ", "ぢ"): return rates.zuAsDu
         case ("は", "わ"): return rates.haAsWa
-        case ("お", "う"): return previous.map(Self.oRow.contains) == true ? rates.longOAsU : 0
-        case ("い", "ゆ"): return next.map(Self.afterIu.contains) == true ? rates.iuAsYuu : 0
+        // 伸ばす音のあとに「ー」は来ないので，「ー」が続く「う」は次の語の頭(この｜ウーバー)
+        case ("お", "う"): return previous.map(Self.oRow.contains) == true && next != "ー" ? rates.longOAsU : 0
+        case ("い", "ゆ"): return next.map(Self.afterIu.contains) == true ? (next == "う" ? rates.iuAsYuu : rates.itteAsYutte) : 0
         default: return 0
         }
     }
