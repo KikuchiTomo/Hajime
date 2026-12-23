@@ -25,6 +25,13 @@ struct TypingErrorModelTests {
         #expect(ratio("nomimasita", "tabemasu") == -.infinity)
     }
 
+    @Test("同じキーを続けて打つ回数の間違いは，何回足りなくても 1 つの誤り(こんにちは の nnn が n になる)")
+    func shortenedRuns() {
+        #expect(ratio("konichiha", "konnnichiha") > ratio("konichha", "konichiha"))
+        // 違うキーが 2 つ抜けたのは 2 つの誤り
+        #expect(ratio("konnchiha", "konnnichiha") < ratio("konichiha", "konnnichiha") - 3)
+    }
+
     @Test("綴りの覚え違いは，同じ 1 字の打ち間違いより起きやすい", arguments: [
         ("mizurai", "midurai"), ("konnnitiwa", "konnnitiha"), ("touri", "toori"), ("souyuu", "souiu"),
     ])
