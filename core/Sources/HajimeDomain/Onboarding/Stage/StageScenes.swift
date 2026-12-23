@@ -199,7 +199,7 @@ extension StageTheatre {
     private func paintNotice(_ canvas: any StageCanvas, _ area: StageRect) {
         guard let notified else { return }
         let slide = (1 - StageEasing(0.16, 1.2, 0.3, 1)(clamped((now - notified) / 800))) * 380
-        let rect = StageRect(area.maxX - 352 + slide, area.y + 16, 336, 76)
+        let rect = StageRect(area.maxX - 352 + slide, area.y + 84, 336, 76)
         canvas.softShadow(rect, corner: 18, blur: 25, drop: 14, strength: 0.4)
         canvas.fillRound(rect, radius: 18, StageTokens.white)
         let icon = StageRect(rect.x + 18, rect.y + 16, 44, 44)

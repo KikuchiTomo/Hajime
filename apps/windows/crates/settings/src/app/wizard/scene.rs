@@ -1445,7 +1445,7 @@ impl Wizard {
         let y = if cfg!(windows) {
             area.max_y() - 92.0
         } else {
-            area.y + 16.0
+            area.y + 60.0
         };
         let rect = Rect::new(area.max_x() - 352.0 + slide, y, 336.0, 76.0);
         show::soft_shadow(canvas, rect, 18.0, 25.0, 14.0, 0.4);
