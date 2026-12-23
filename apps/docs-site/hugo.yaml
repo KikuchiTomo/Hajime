@@ -69,7 +69,7 @@ menu:
 params:
   images:
     - images/ogp.jpg
-  description: macOS・Windows 向けの日本語 IME です．ライブ変換と打ち間違い補正を，すべて端末内で処理します．
+  description: macOS・Windows・Linux 向けの日本語 IME です．ライブ変換と打ち間違い補正を，すべて端末内で処理します．
 
   navbar:
     displayTitle: false

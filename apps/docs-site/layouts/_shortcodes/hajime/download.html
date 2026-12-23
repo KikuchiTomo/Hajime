@@ -1,6 +1,7 @@
 {{- /*
 最新の配布物(https://haji.men/download/<platform>．最新のバージョンへ転送する)へリンクするボタン．
 バージョンは，最新のリリースにある拡張子が ext の配布物から読む．
+link を渡すと，配布物ではなくそのページへリンクする(Linux は，ディストリビューションごとに配布物が違うので，手順のページで選んでもらう)．
 @example {{< hajime/download platform="macos" ext="pkg" text="macOS 版をダウンロード" >}}
 */ -}}
 {{- $platform := .Get "platform" -}}
@@ -9,6 +10,7 @@
 {{- $style := .Get "style" -}}
 
 {{- $href := printf "/download/%s" $platform -}}
+{{- with .Get "link" -}}{{- $href = . -}}{{- end -}}
 {{- $version := "" -}}
 {{- $release := partialCached "hajime/latest-release.html" . -}}
 {{- range $release.assets -}}

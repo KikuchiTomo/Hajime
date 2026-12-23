@@ -407,7 +407,10 @@ def catalog_scenes(b: Builder):
         return f'<img class="cui" src="{path.as_uri()}" style="{style}">'
 
     # 入力
-    add("input-styles", "input", crow(cchip("ローマ字"), cchip("かな")), crow(cchip("英字"), cchip("英字(自動)")))
+    add("input-styles", "input", crow(cchip("ローマ字"), cchip("かな"), size="s"), crow(cchip("英字"), cchip("英字(自動)"), size="s"), crow(cchip("親指シフト"), size="s"))
+    add("thumb-shift", "input", crow(ckbd("無変換"), ckbd("か"), ckbd("変換")), crow(cchip("NICOLA"), cchip("飛鳥"), cchip("新下駄"), size="xs"))
+    add("addresses", "input", crow(cchip("info@example.com"), size="s"), crow(cchip("https://haji.men"), size="s"))
+    add("auto-pairs", "input", cconv("「", "「」", size="s"), crow(cchip("今日は Google で", "marked"), size="s"))
     add("key-layouts", "input", crow(cchip("US"), cchip("Dvorak"), cchip("Colemak"), size="s"))
     add("punctuation", "input", crow(cchip("、。"), cchip("，．"), cchip("、．"), cchip("，。"), size="s"), crow(ckbd("[", "]", "/", "¥")))
     add("shift-english", "input", crow(ckbd("Shift", "+", "H"), cto(), cchip("Hello")))
@@ -417,6 +420,9 @@ def catalog_scenes(b: Builder):
 
     # 変換
     add("segments", "conversion", flow_ui("branch-split-glass-dark", 780))
+    add("reading-edit", "conversion", crow(cchip("えきまえ|かふぇ", "marked"), size="s"), crow(ckbd("←"), ckbd("→")))
+    add("kanji-palette", "conversion", crow(cchip("魚"), cnote("11 画")), crow(cchip("鯛"), cchip("鮎", "ring"), cchip("鮭"), size="s"))
+    add("units", "conversion", cconv("10いんち", "25.4cm", size="s"), cconv("0xff", "255", size="s"))
     add("grid", "conversion", flow_ui("list-grid-glass-dark", 390))
     add("undo", "conversion", crow(ckbd("Esc"), cnote("× 8")))
     add("undo-commit", "conversion", crow(ckbd("⌃", "+", "⌫")), crow(cchip("今日は雷"), cto(), cchip("今日は雷", "marked")))
@@ -434,6 +440,7 @@ def catalog_scenes(b: Builder):
 
     # 補正
     add("double-key", "correction", crow(cchip("koonnnitiha", "in")), cto("↓"), crow(cchip("こんにちは")))
+    add("missing-n", "correction", cconv("minna", "みんな", size="s"), crow(ckbd("Tab"), cnote("で修正")))
     add("misreading", "correction", cconv("ふいんき", "雰囲気"))
     add("katakana", "correction", crow(cchip("しゅみれーしょん", "in")), cto("↓"), crow(cchip("シミュレーション")))
     add("phonetic", "correction", cconv("ふぉと", "photo"))
@@ -451,13 +458,15 @@ def catalog_scenes(b: Builder):
     add("import", "dictionary", crow(cchip("SKK", "in"), cchip("ほかの IME", "in"), size="s"), cto("↓"), crow(cchip("ユーザー辞書")))
     add("technical-terms", "dictionary", crow(cchip("医学"), cchip("法律"), cchip("情報技術")))
     add("macros", "dictionary", cconv("東京", "【東京】"), crow(cchip("東京（とうきょう）"), cchip("**東京**"), size="s"))
+    add("linked-files", "dictionary", crow(cchip("用語集.txt", "in"), cto(), cchip("候補"), size="s"))
     add("commands", "dictionary", flow_ui("command-list-glass-dark", 680))
 
     # 設定と更新
     add("keymap", "settings", crow(cchip("標準"), cchip("Windows 風"), cchip("Mac 風"), size="s"),
         crow(cchip("ATOK 風"), cchip("Emacs 風"), cchip("Vim 風"), size="s"))
-    add("sync", "settings", crow(cchip("Mac"), cto("⇄"), cchip("Windows")), crow(cchip("Dropbox"), cchip("Google Drive"), cchip("iCloud Drive"), size="xs"))
+    add("sync", "settings", crow(cchip("Mac"), cto("⇄"), cchip("Windows"), cto("⇄"), cchip("Linux"), size="s"), crow(cchip("Dropbox"), cchip("Google Drive"), cchip("iCloud Drive"), size="xs"))
     add("onboarding", "settings", flow_ui("onboarding-05-view-dark", 780, keep_background=True, radius=20))
+    add("games", "settings", crow(cchip("ゲーム", "in"), cto(), cchip("英数入力"), size="s"))
     add("updates", "settings", crow(cchip("変更点を確認", "in"), cto(), cchip("更新"), size="s"))
 
     return out
