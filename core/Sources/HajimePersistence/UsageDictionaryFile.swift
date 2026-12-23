@@ -52,16 +52,16 @@ public final class UsageDictionaryFile: UsageDictionaryProviding {
     }
 
     nonisolated private static func load(_ urls: [URL]) -> UsageDictionary? {
-        let texts = urls.compactMap(read)
+        // 行の場所を調べるときは全体を読むので，メモリーに写したもの(調べたら捨てる)を使う．引くときは，使う行だけがメモリーに載るよう，ファイルのまま読む
+        let texts = urls.compactMap { url in read(url).flatMap { text in DataFile.mapped(url, matching: text).map { (text, $0) } } }
         guard !texts.isEmpty else { return nil }
-        let dictionary = UsageDictionary(text: texts.joined(separator: "\n"))
+        let dictionary = UsageDictionary(texts: texts.map(\.0), kept: texts.map(\.1))
         return dictionary.isEmpty ? nil : dictionary
     }
 
-    nonisolated private static func read(_ url: URL) -> String? {
+    nonisolated private static func read(_ url: URL) -> Data? {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-            let size = attributes[.size] as? Int, size <= maximumBytes,
-            let data = try? Data(contentsOf: url) else { return nil }
-        return String(data: data, encoding: .utf8)
+            let size = attributes[.size] as? Int, size <= maximumBytes else { return nil }
+        return try? Data(contentsOf: url)
     }
 }

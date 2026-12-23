@@ -8,7 +8,7 @@ import HajimeDomain
 /// まとまりの語ごとに，その語を見出しにした行を書く．見出しが同じ行は取り込んだファイルの順(よく使う意味が先)のまま並べる．
 /// 起動時には読まず，初めて引くときに開く．
 ///
-/// 同梱の辞書(AssociationDictionary.isBundled)は，アプリに入れた取り込む形のファイル(bundledSource)を裏で読んでメモリに置く．
+/// 同梱の辞書(AssociationDictionary.isBundled)は，アプリに入れた取り込む形のファイル(bundledSource)を裏で読んで索引を作り，中身はファイルのまま引く．
 /// 読み終わるまでと，読めなかったときは何も返さない(連想変換だけが効かなくなり，入力は止めない)
 @MainActor
 public final class AssociationDictionaryStore: AssociationLookup {
@@ -107,31 +107,103 @@ public final class AssociationDictionaryStore: AssociationLookup {
     }
 }
 
-/// 同梱の辞書をメモリに置いたもの．単語ごとに，その単語を含むまとまりの位置を持つ．作ったあとは変えない
+/// 同梱の辞書．中身は値の形に組み立てて持たず，単語ごとに，その単語を含むまとまりの行の場所だけを持ち，引くときに行を読む．作ったあとは変えない
 final class BundledIndex: Sendable {
-    private let groups: [AssociationGroup]
-    private let positions: [String: [Int]]
+    private let text: Data
+    /// まとまりごとの，行の場所(ファイルの順)
+    private let lines: [Line]
+    /// (単語のハッシュ，まとまりの番号)を昇順に並べたもの
+    private let words: [UInt64]
 
-    init(groups: [AssociationGroup]) {
-        var positions: [String: [Int]] = [:]
-        for (index, group) in groups.enumerated() {
-            for word in group.words { positions[word, default: []].append(index) }
+    private struct Line {
+        /// 行の始まりの位置
+        var start: UInt32
+        /// 行をタブで分けたものが，そのまま「説明，語，語…」になるか(除く空白や，重なる語が無い)．引くときに調べ直さずに済む
+        var isPlain: Bool
+    }
+
+    /// - Parameters:
+    ///   - text: UTF-8 の中身
+    ///   - kept: 引くときに読む中身(text と同じもの．ファイルのまま引くため)．省けば text を持つ
+    init(text: Data, kept: Data? = nil) {
+        var lines: [Line] = [], words: [UInt64] = []
+        text.withUnsafeBytes { bytes in
+            var start = 0
+            while start < bytes.count, lines.count < DefaultSettings.maximumAssociationGroups {
+                let end = Self.lineEnd(in: bytes, from: start)
+                if end > start, let group = Self.group(in: bytes, start..<end) {
+                    for word in group.words { words.append(UInt64(Self.hash(word)) << 32 | UInt64(lines.count)) }
+                    lines.append(Line(start: UInt32(start), isPlain: Self.plainGroup(in: bytes, start..<end) == group))
+                }
+                start = end + 1
+            }
         }
-        self.groups = groups
-        self.positions = positions
+        self.text = kept ?? text
+        self.lines = lines
+        self.words = words.sorted()
     }
 
     /// まとまり(意味)の数
-    var groupCount: Int { groups.count }
+    var groupCount: Int { lines.count }
 
     /// 読めなければ nil．取り込むときと同じ大きさの上限と形の確かめをする(AssociationFileReader)
     static func load(_ url: URL) -> BundledIndex? {
-        guard let groups = try? AssociationFileReader.read(from: url) else { return nil }
-        return BundledIndex(groups: groups)
+        guard let text = try? ProtectedFile.read(from: url, maximumBytes: DefaultSettings.maximumAssociationFileBytes),
+              String(data: text, encoding: .utf8) != nil, let kept = DataFile.mapped(url, matching: text) else { return nil }
+        let index = BundledIndex(text: text, kept: kept)
+        return index.groupCount > 0 ? index : nil
     }
 
     /// word を含むまとまり．まとまりの語は word を除いたもの
     func groups(for word: String) -> [AssociationGroup] {
-        (positions[word] ?? []).map { AssociationGroup(label: groups[$0].label, words: groups[$0].words.filter { $0 != word }) }
+        let hash = UInt64(Self.hash(word))
+        var low = 0, high = words.count
+        while low < high {
+            let middle = (low + high) / 2
+            if words[middle] >> 32 < hash { low = middle + 1 } else { high = middle }
+        }
+        return text.withUnsafeBytes { bytes in
+            var result: [AssociationGroup] = []
+            while low < words.count, words[low] >> 32 == hash {
+                let line = lines[Int(words[low] & UInt64(UInt32.max))]
+                low += 1
+                let start = Int(line.start)
+                guard start < bytes.count else { continue }
+                let range = start..<Self.lineEnd(in: bytes, from: start)
+                guard let group = line.isPlain ? Self.plainGroup(in: bytes, range) : Self.group(in: bytes, range) else { continue }
+                let others = group.words.filter { $0 != word }
+                // 別の単語のハッシュが重なることがあるので，word が行にあることを確かめる
+                if others.count < group.words.count { result.append(AssociationGroup(label: group.label, words: others)) }
+            }
+            return result
+        }
+    }
+
+    private static func group(in bytes: UnsafeRawBufferPointer, _ range: Range<Int>) -> AssociationGroup? {
+        AssociationFileReader.parseLine(Substring(decoding: UnsafeRawBufferPointer(rebasing: bytes[range]), as: UTF8.self))
+    }
+
+    /// 行をタブで分けただけのまとまり
+    private static func plainGroup(in bytes: UnsafeRawBufferPointer, _ range: Range<Int>) -> AssociationGroup? {
+        var columns: [String] = []
+        var start = range.lowerBound
+        for index in range where bytes[index] == UInt8(ascii: "\t") {
+            columns.append(String(decoding: UnsafeRawBufferPointer(rebasing: bytes[start..<index]), as: UTF8.self))
+            start = index + 1
+        }
+        columns.append(String(decoding: UnsafeRawBufferPointer(rebasing: bytes[start..<range.upperBound]), as: UTF8.self))
+        let group = AssociationGroup(label: columns[0], words: Array(columns.dropFirst()))
+        return group.isValid ? group : nil
+    }
+
+    private static func lineEnd(in bytes: UnsafeRawBufferPointer, from start: Int) -> Int {
+        var end = start
+        while end < bytes.count, bytes[end] != UInt8(ascii: "\n"), bytes[end] != UInt8(ascii: "\r") { end += 1 }
+        return end
+    }
+
+    /// 単語の UTF-8 の FNV-1a(32 ビット)
+    private static func hash(_ word: String) -> UInt32 {
+        word.utf8.reduce(0x811c_9dc5) { ($0 ^ UInt32($1)) &* 0x0100_0193 }
     }
 }

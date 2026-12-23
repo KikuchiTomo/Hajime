@@ -105,7 +105,9 @@ public enum UsageGuide {
         public var senses: [HomophoneNote.Sense]
 
         /// 語の漢字の部分(送り仮名を除いたもの)．「撮る」→「撮」，「清算」→「清算」
-        var stem: String { String(word.prefix { !$0.isHiragana }) }
+        var stem: String { Self.stem(of: word) }
+
+        static func stem(of word: String) -> String { String(word.prefix { !$0.isHiragana }) }
 
         /// 文節がこの語か．送り仮名のある語は，漢字の部分のあとが送り仮名(ひらがな)か文節の終わりのときだけ当てはめる
         /// (「撮った」は当てはめ，「取引」は当てはめない)
