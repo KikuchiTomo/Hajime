@@ -27,7 +27,7 @@ public enum LanguageModelFile {
     public static func load(at url: URL) throws(LoadError) -> CharacterNGramModel {
         guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int else { throw .notFound }
         guard size <= DefaultSettings.maximumLanguageModelFileBytes else { throw .tooLarge }
-        return try read(url)
+        return try read(url, checksOrder: true)
     }
 
     /// 同梱の言語モデルを確かめてから読む．大きさとハッシュのどちらかが違えば使わない
@@ -49,7 +49,8 @@ public enum LanguageModelFile {
         } catch {
             throw .unverified(error)
         }
-        return (try read(url), record)
+        // ハッシュが合ったので，中身は作ったときのまま
+        return (try read(url, checksOrder: false), record)
     }
 
     /// データをメモリーに写し取らず，ファイルのまま引く指定．データは大きく，使うのは一部なので，写すと使うメモリーがファイルの大きさだけ増える．
@@ -65,8 +66,9 @@ public enum LanguageModelFile {
         #endif
     }
 
-    private static func read(_ url: URL) throws(LoadError) -> CharacterNGramModel {
-        guard let data = try? Data(contentsOf: url, options: readingOptions), let model = try? CharacterNGramModel(data: data) else { throw .invalid }
+    private static func read(_ url: URL, checksOrder: Bool) throws(LoadError) -> CharacterNGramModel {
+        guard let data = try? Data(contentsOf: url, options: readingOptions),
+              let model = try? CharacterNGramModel(data: data, checksOrder: checksOrder) else { throw .invalid }
         return model
     }
 }

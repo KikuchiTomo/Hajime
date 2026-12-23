@@ -370,7 +370,7 @@ func run() -> Int32 {
     let memory = HostPaths.local.appendingPathComponent("memory", isDirectory: true)
     // 学習のデータの場所は変換エンジンを用意するときに必ず作るので，もうあれば前から使っている人
     settings.prepareFirstUse(hasUsedBefore: FileManager.default.fileExists(atPath: memory.path))
-    let resources = loadStartupResources()
+    var resources = loadStartupResources()
     let zenzai = resources.zenzai
     let engine: AzooKeyConverterEngine
     do {
@@ -385,6 +385,8 @@ func run() -> Int32 {
         candidateProcess?.terminate()
         return 1
     }
+    // エンジンに渡したので，ここでは持たない．探索のデータに切り替わったときに，使わなくなった言語モデルを手放せるようにする
+    resources.languageModel = nil
     engine.onModelLoadFailure = { model, reason in
         FileHandle.standardError.write(Data("\(model)を読み込めません: \(reason)\n".utf8))
     }
