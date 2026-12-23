@@ -306,7 +306,8 @@ enum Evaluation {
                 outcome = columns[1].split(separator: "|").contains { marked.text == $0 } ? "正しく直した" : "違う文に直した"
             } else if suggested {
                 // 案内には直す語句を含む文節だけが出るので，Tab で直したあとの文で比べる
-                let accepted = session.handle(KeyEvent(.tab), context: InputContext()).actions
+                // 直した直後は末尾の短い語をかなで見せるので，打鍵が止まったあとの表示で比べる
+                let accepted = (session.handle(KeyEvent(.tab), context: InputContext()).actions + session.settle(context: InputContext()))
                     .compactMap { if case .setMarkedText(let text) = $0 { text.text } else { nil } }.last
                 outcome = columns[1].split(separator: "|").contains { accepted == String($0) } ? "正しく示した" : "違う文を示した"
             } else if columns[1].split(separator: "|").contains(where: { marked.text == $0 }) {
@@ -351,13 +352,15 @@ enum Evaluation {
                 continue
             }
             for candidate in candidates.sorted(by: { $0.score > $1.score }) where candidate.keys != keys {
-                let ratio = errors.logRatio(typed: keys, intended: candidate.keys, typedReading: reading, intendedReading: KanaWidth.hiragana(from: candidate.reading))
+                let ratio = log(exp(errors.logRatio(typed: keys, intended: candidate.keys))
+                    + errors.habit(typedReading: reading, intendedReading: KanaWidth.hiragana(from: candidate.reading)).rate)
                 let gain = candidate.languageModelScore - base
                 // 見込みの無い候補は変換しない(遅いため)
                 let shown = isCorrectAsTyped || gain + ratio < -3 ? "" : text(candidate.keys)
                 print([String(number), expected, keys, candidate.keys, String(format: "%.3f", gain), String(format: "%.3f", ratio), shown, isExpected(shown) ? "1" : "0",
                        String(format: "%.3f", base), String(format: "%.3f", converter.plausibility(of: reading)),
-                       String(format: "%.3f", converter.plausibility(of: KanaWidth.hiragana(from: candidate.reading)))]
+                       String(format: "%.3f", converter.plausibility(of: KanaWidth.hiragana(from: candidate.reading))),
+                       candidate.endScore.map { String(format: "%.3f", $0) } ?? "-"]
                     .joined(separator: "\t"))
             }
             let decision = rule.decision(among: candidates, reading: reading, typedKeys: keys, dictionary: converter.plausibility(of:))
