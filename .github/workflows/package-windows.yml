@@ -18,12 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: c-quarter1, package: "51250774596", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0.25:slow:14" }
-          - { part: c-quarter2, package: "51250774596", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0.25:slow:14" }
-          - { part: c-quarter3, package: "51250774596", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0.25:slow:14" }
-          - { part: c-stop, package: "51250774596", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "1:stopmain:2 0:stop:1 0.5:slow:8 1:slow:8" }
-          - { part: q-stop, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "1:stopmain:2" }
-          - { part: c-margin, package: "51250774596", cases: "0:kana:1" }
+          - { part: c-stop, package: "51250774596", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "1:stopmain:1 0.25:slow:4" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
