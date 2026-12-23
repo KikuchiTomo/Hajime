@@ -158,11 +158,17 @@ final class ScaledHost: NSView {
 
     /// 見えているものをそのまま画像にし，中の部品を外す．本物の部品のままだと，Tab で見えない所へ移ってしまう
     func freeze() {
-        guard window != nil, let content, let image = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
+        let pixels = convertToBacking(NSRect(origin: .zero, size: natural)).size
+        guard window != nil, let content, let image = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(pixels.width.rounded()), pixelsHigh: Int(pixels.height.rounded()), bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        image.size = natural
         content.cacheDisplay(in: content.bounds, to: image)
         let picture = NSImage(size: natural)
         picture.addRepresentation(image)
-        set(NSImageView(image: picture), natural: natural)
+        let view = NSImageView(image: picture)
+        view.imageScaling = .scaleNone
+        set(view, natural: natural)
     }
 
     override func layout() {
