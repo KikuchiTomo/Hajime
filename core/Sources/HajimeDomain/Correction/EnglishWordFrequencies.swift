@@ -4,6 +4,7 @@ import Foundation
 /// ローマ字として読めてしまう英単語(「gitwotukau」の git)を英単語とみなすかを，日本語として読んだ文と同じ物差しで比べるのに使う(R-02)．
 ///
 /// データは 1 行に「語，タブ，回数」で，語はすべて小文字，バイトの順に並んでいる(tools/english/count_words.py が作る)．
+/// 同じ綴りの日本語の語(kawasaki と 川崎)の書き方のほうが多い語には，3 列目にその回数が付いている(tools/english/japanese_spellings.py)．
 /// 「=noun」の行は，物差しにする名詞(DefaultSettings.englishWordPlaceholder)が同じ文の中に出た回数．
 /// 「=unseen5」の行は，5 文字の語のうち 1 回も出なかったものの回数の見積もり．「#」で始まる行は注記
 public struct EnglishWordFrequencies: Sendable {
@@ -49,7 +50,13 @@ public struct EnglishWordFrequencies: Sendable {
     /// 1 回も出なかった語にも，長さごとの見積もりから低い値を返す
     public func logRatio(of word: String) -> Double {
         let typed = word.lowercased()
-        return log((count(of: Array(typed.utf8)) ?? unseenCount(length: typed.count)) / nounCount)
+        let count = columns(of: Array(typed.utf8))?.english ?? 0
+        return log((count > 0 ? count : unseenCount(length: typed.count)) / nounCount)
+    }
+
+    /// word をローマ字として読むと，日本語の文で英字の word より多く使われる漢字かひらがなの語(川崎・侍)になるか
+    public func isOftenerJapanese(_ word: String) -> Bool {
+        columns(of: Array(word.lowercased().utf8)).map { ($0.japanese ?? 0) > $0.english } ?? false
     }
 
     private func unseenCount(length: Int) -> Double {
@@ -59,7 +66,8 @@ public struct EnglishWordFrequencies: Sendable {
         return nearest.flatMap { unseen[$0] } ?? 1
     }
 
-    private func count(of word: [UInt8]) -> Double? {
+    /// 語の行の，英字の回数と，日本語の書き方の回数
+    private func columns(of word: [UInt8]) -> (english: Double, japanese: Double?)? {
         var low = 0
         var high = starts.count
         while low < high {
@@ -71,15 +79,17 @@ public struct EnglishWordFrequencies: Sendable {
                 index += 1
             }
             let byte = position < bytes.count ? bytes[position] : Self.newline
-            if index == word.count, byte == Self.tab { return value(at: position + 1) }
+            if index == word.count, byte == Self.tab { return values(at: position + 1) }
             // 行の語が先に終われば，行の語が前．タブはどの英字よりも小さい
             if index < word.count, byte < word[index] { low = middle + 1 } else { high = middle }
         }
         return nil
     }
 
-    private func value(at start: Int) -> Double? {
+    private func values(at start: Int) -> (english: Double, japanese: Double?)? {
         let end = bytes[start...].firstIndex(of: Self.newline) ?? bytes.count
-        return Double(String(decoding: bytes[start..<end], as: UTF8.self)).flatMap { $0 > 0 ? $0 : nil }
+        let columns = String(decoding: bytes[start..<end], as: UTF8.self).split(separator: "\t").map { Double($0) }
+        guard let first = columns.first, let english = first else { return nil }
+        return (english, columns.count > 1 ? columns[1] : nil)
     }
 }
