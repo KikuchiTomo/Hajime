@@ -326,6 +326,12 @@ pub fn outer_size(window: HWND) -> Option<(i32, i32)> {
     Some((rect.right - rect.left, rect.bottom - rect.top))
 }
 
+/// 枠とタイトルバーが，中身のほかに使う幅と高さ
+pub fn frame_size(window: HWND) -> (i32, i32) {
+    let (width, height) = client_size(window);
+    outer_size(window).map_or((0, 0), |outer| (outer.0 - width, outer.1 - height))
+}
+
 /// ウィンドウのある画面の作業領域(左・上・右・下)
 pub fn work_area(window: HWND) -> (i32, i32, i32, i32) {
     let mut info = MONITORINFO {
