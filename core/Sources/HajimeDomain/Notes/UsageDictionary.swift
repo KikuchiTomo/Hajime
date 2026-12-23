@@ -2,6 +2,7 @@
 ///
 /// 行は「読み<タブ>語<タブ>活用<タブ>説明<タブ>品詞」．品詞の列は無くてもよい(tools/usage/gen/annotate_pos.rb が足す)．
 /// 説明の中の意味の区切りは「\n」の 2 文字で書かれている．
+/// 6 列目が「上書き」の行は，先に読んだ同じ読みと語の行を置き換える(取ってきた usage_dict.txt に手を加えずに説明を直すため)．
 /// 同じ読みの語が 1 つだけの行(同音異義語の無い語)は，意味だけを示す．
 /// 活用した形(「撮った」)にも当てはまるよう，語の漢字の部分(「撮」)と，送り仮名を除いた読み(「と」)で引く(UsageGuide.Homophone)
 public struct UsageDictionary: Sendable, Equatable {
@@ -30,11 +31,27 @@ public struct UsageDictionary: Sendable, Equatable {
             // 送り仮名の分だけ読みの後ろを除く(「撮る」「とる」→「と」)．語より読みが短い(当て字など)ときは読みのまま
             let okurigana = homophone.word.count - homophone.stem.count
             let stemReading = reading.count > okurigana ? String(reading.dropLast(okurigana)) : reading
+            let entry = Entry(reading: stemReading, groupReading: reading, conjugation: String(fields[2]), homophone: homophone)
+            if fields.count > 5, fields[5] == Self.replacementMark, replace(with: entry) { continue }
             groups[reading, default: []].append(homophone)
             guard let initial = stemReading.first else { continue }
-            entriesByInitial[initial, default: []].append(
-                Entry(reading: stemReading, groupReading: reading, conjugation: String(fields[2]), homophone: homophone))
+            entriesByInitial[initial, default: []].append(entry)
         }
+    }
+
+    /// 先に読んだ行を置き換える行の印(6 列目)
+    private static let replacementMark = "上書き"
+
+    /// 先に読んだ同じ読みと語の行を，並びを変えずに置き換える．無ければ false
+    private mutating func replace(with entry: Entry) -> Bool {
+        let word = entry.homophone.word
+        guard let initial = entry.reading.first,
+              let row = groups[entry.groupReading]?.firstIndex(where: { $0.word == word }),
+              let index = entriesByInitial[initial]?.firstIndex(where: { $0.groupReading == entry.groupReading && $0.homophone.word == word })
+        else { return false }
+        groups[entry.groupReading]?[row] = entry.homophone
+        entriesByInitial[initial]?[index] = entry
+        return true
     }
 
     public var isEmpty: Bool { groups.isEmpty }
@@ -80,29 +97,54 @@ public struct UsageDictionary: Sendable, Equatable {
     ]
 
     /// 説明の意味と，それぞれの使い方の例．辞書の順に，設定で選べる数の上限(DefaultSettings.meaningSenseLimitRange)まで．
-    /// 説明の頭の注記(「〈「取る」とも〉」)と番号(「1. 」)を除き，意味のあとのかぎ括弧(「写真を撮る」)を例として分ける．
+    /// 番号(「1. 」)と，頭の注記(「〈「取る」とも〉」．番号の後ろにあるものも)を除き，意味のあとのかぎ括弧(「写真を撮る」)を例として分ける．
     /// 意味の終わりの句点は除く．「※」で始まる補足の行は飛ばす．意味が 1 つも取れなければ説明をそのまま意味にする
     static func senses(of description: Substring) -> [HomophoneNote.Sense] {
         var senses: [HomophoneNote.Sense] = []
         for line in description.components(separatedBy: "\\n") where senses.count < DefaultSettings.meaningSenseLimitRange.upperBound {
-            var text = Substring(line)
-            if text.hasPrefix("〈"), let end = text.firstIndex(of: "〉") { text = text[text.index(after: end)...] }
-            let digits = text.prefix { $0.isASCII && $0.isNumber }
-            if !digits.isEmpty, text.dropFirst(digits.count).hasPrefix(". ") { text = text.dropFirst(digits.count + 2) }
+            let (notes, text) = Self.separatingNotes(from: line)
             guard !text.isEmpty, !text.hasPrefix("※") else { continue }
             var meaning = text
             var example: String?
-            // 句点のあとのかぎ括弧だけを例にする(意味の中のかぎ括弧は意味に残す)
-            if let open = text.firstIndex(of: "「"), open != text.startIndex, text[text.index(before: open)] == "。",
+            // 句点のあとのかぎ括弧だけを例にする(意味の中のかぎ括弧は意味に残し，その後ろの例を探す)
+            if let open = text.indices.dropFirst().first(where: { text[$0] == "「" && text[text.index(before: $0)] == "。" }),
                let close = Self.closingBracket(in: text[open...]) {
                 meaning = text[..<open]
                 example = String(text[text.index(after: open)..<close])
             }
             while meaning.last == "。" || meaning.last == " " { meaning = meaning.dropLast() }
             guard !meaning.isEmpty else { continue }
+            // 決まった言い回しでの意味(「〈「口を利く」の形で〉しゃべる」)は，言い回しが見えないと取り違えるので，例が無ければ言い回しを例にする
+            if example == nil { example = notes.lazy.compactMap(Self.phrase).first }
             senses.append(HomophoneNote.Sense(meaning: String(meaning), example: example))
         }
         return senses.isEmpty ? [HomophoneNote.Sense(meaning: String(description))] : senses
+    }
+
+    /// 説明の 1 行の頭から，番号(「2. 」)と注記(「〈「観る」とも〉」「〈文語〉」)を分ける．注記は出さないが，書かれた順に返す
+    private static func separatingNotes(from line: String) -> (notes: [Substring], text: Substring) {
+        var notes: [Substring] = []
+        var text = Substring(line)
+        while true {
+            text = text.drop { $0 == " " }
+            let digits = text.prefix { $0.isASCII && $0.isNumber }
+            if !digits.isEmpty, text.dropFirst(digits.count).hasPrefix(". ") {
+                text = text.dropFirst(digits.count + 2)
+            } else if text.hasPrefix("〈"), let end = text.firstIndex(of: "〉") {
+                notes.append(text[text.index(after: text.startIndex)..<end])
+                text = text[text.index(after: end)...]
+            } else {
+                return (notes, text)
+            }
+        }
+    }
+
+    /// 注記が決まった言い回しを示すもの(「「口を利く」の形で」「主に「ほらを吹く」として」)なら，その言い回し
+    private static func phrase(in note: Substring) -> String? {
+        guard let open = note.firstIndex(of: "「"), let close = closingBracket(in: note[open...]) else { return nil }
+        let rest = note[note.index(after: close)...]
+        guard rest.hasPrefix("として") || rest.hasPrefix("の形で") else { return nil }
+        return String(note[note.index(after: open)..<close])
     }
 
     /// text の頭の「に対応する」の位置．中に入れ子のかぎ括弧があっても数えて合わせる
