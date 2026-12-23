@@ -45,7 +45,12 @@ public static class Margin {
 '@
 $name = ([IO.Directory]::GetFiles('\\.\pipe\') | Where-Object { $_ -match 'hajime.*engine$' } | Select-Object -First 1).Substring(9)
 $engine = (Get-Process hajime-engine, hajime-engine-host -ErrorAction SilentlyContinue | Select-Object -First 1).Id
-foreach ($case in @(@(1, $true), @(2, $true), @(1, $true), @(2, $true), @(1, $false))) {
-  Write-Host "余裕`t$(if ($case[1]) { 'メインを止めた' } else { '止めずに何もしていない' }) $Seconds 秒，つなぐ側 $($case[0]):$([Margin]::Run($name, $case[0], $Seconds, $engine, $case[1]))"
-  Start-Sleep 5
+# 止めるのは slow.exe の stophold(計算しているスレッドを選ぶ)に任せ，こちらは尋ねるだけ．前後に 1% に絞ったエンジンで打つ
+foreach ($clients in 1, 2, 1, 2) {
+  $log = "$env:RUNNER_TEMP\hold.txt"; Remove-Item $log -ErrorAction SilentlyContinue
+  $hold = Start-Process "$env:RUNNER_TEMP\slow.exe" -ArgumentList 'stophold' -RedirectStandardOutput $log -PassThru
+  foreach ($try in 1..60) { Start-Sleep 1; if ((Test-Path $log) -and ((Get-Content $log -Raw) -match 'stophold')) { break } }
+  Write-Host "余裕`t$((Get-Content $log -Encoding UTF8) -match 'stophold') $Seconds 秒，つなぐ側 ${clients}:$([Margin]::Run($name, $clients, $Seconds, $engine, $false))"
+  $hold.WaitForExit(60000) | Out-Null; Start-Sleep 20
 }
+Write-Host "余裕`t止めずに何もしていない $Seconds 秒:$([Margin]::Run($name, 1, $Seconds, $engine, $false))"

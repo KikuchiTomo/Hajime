@@ -74,6 +74,29 @@ static class Program {
     [DllImport("kernel32.dll")] static extern IntPtr OpenThread(uint access, bool inherit, uint id);
     [DllImport("kernel32.dll")] static extern uint SuspendThread(IntPtr thread);
     [DllImport("kernel32.dll")] static extern uint ResumeThread(IntPtr thread);
+    [DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
+    // エンジンで計算しているスレッドを止める．dispatchMain のあとは最初のスレッドが終わっていて，メインの仕事はほかのスレッドで動くので，
+    // 起動の早さではなく，いま周期の数がいちばん増えているスレッドを選ぶ
+    static IntPtr StopBusy(out string note) {
+        note = "エンジンが見つかりません"; var clock = System.Diagnostics.Stopwatch.StartNew();
+        var last = new System.Collections.Generic.Dictionary<int, ulong>(); var handles = new System.Collections.Generic.Dictionary<int, IntPtr>();
+        while (clock.ElapsedMilliseconds < 5000) {
+            foreach (var engine in System.Diagnostics.Process.GetProcesses()) {
+                if (engine.ProcessName != "hajime-engine-host" && engine.ProcessName != "hajime-engine") continue;
+                ulong most = 0; int chosen = 0;
+                foreach (System.Diagnostics.ProcessThread one in engine.Threads) {
+                    IntPtr handle; if (!handles.TryGetValue(one.Id, out handle)) { handle = OpenThread(0x0002 | 0x0040, false, (uint)one.Id); handles[one.Id] = handle; }
+                    ulong now; if (handle == IntPtr.Zero || !QueryThreadCycleTime(handle, out now)) continue;
+                    ulong old; if (last.TryGetValue(one.Id, out old) && now - old > most) { most = now - old; chosen = one.Id; }
+                    last[one.Id] = now;
+                }
+                note = "いちばん増えたのは " + most / 1000 + " 千周期";
+                if (most > 10000000 && SuspendThread(handles[chosen]) != uint.MaxValue) { note = "止めたスレッド " + chosen + "(直前に " + most / 1000000 + " 百万周期，探し始めて " + clock.ElapsedMilliseconds + " ms)"; return handles[chosen]; }
+            }
+            Thread.Sleep(30);
+        }
+        return IntPtr.Zero;
+    }
     [DllImport("ntdll.dll")] static extern int NtSuspendProcess(IntPtr process);
     [DllImport("ntdll.dll")] static extern int NtResumeProcess(IntPtr process);
     static TextBox box, plain, scoped;
@@ -316,21 +339,20 @@ static class Program {
             }
             Console.WriteLine("まとめ\t" + mode + " 起動し直し 18 回のうち，英字のまま " + raw + " 回，ほかの違い " + other + " 回"); Console.Out.Flush();
         } else if (mode == "stopmain") {
-            // エンジンのメインスレッドだけを 25 秒止める(本当に止まった形)．進みに答えるスレッドは動いているので，答えは届くが増えない
+            // 文を打った直後に，計算しているスレッドだけを 30 秒止める(計算が本当に止まった形)．進みに答えるスレッドは動いている
             for (int i = 1; i <= 4; i++) {
-                Reset(); Type("kyouhaiitenkidesune"); Thread.Sleep(4000); IntPtr main = IntPtr.Zero;
-                foreach (var engine in System.Diagnostics.Process.GetProcesses()) {
-                    if (engine.ProcessName != "hajime-engine-host" && engine.ProcessName != "hajime-engine") continue;
-                    System.Diagnostics.ProcessThread first = null;
-                    foreach (System.Diagnostics.ProcessThread one in engine.Threads) if (first == null || one.StartTime < first.StartTime) first = one;
-                    main = OpenThread(2, false, (uint)first.Id);
-                }
-                if (main == IntPtr.Zero || SuspendThread(main) == uint.MaxValue) { Console.WriteLine("まとめ\tメインスレッドを止められません"); break; }
-                Press(0x0D); var clock = System.Diagnostics.Stopwatch.StartNew(); int before = committed; long at = -1;
-                while (clock.ElapsedMilliseconds < 25000) { if (at < 0 && committed > before) at = clock.ElapsedMilliseconds; Thread.Sleep(20); }
-                string text = Text().Replace("\r\n", "/"); ResumeThread(main); Thread.Sleep(3000);
-                Console.WriteLine("まとめ\tstopmain " + i + " 確定まで " + at + " ms，欄 " + text); Console.Out.Flush();
+                Reset(); Thread.Sleep(3000); int before = committed; gap = 10; Type("kyouhaiitenkidesune"); Press(0x0D); gap = -1;
+                string note; IntPtr busy = StopBusy(out note); var clock = System.Diagnostics.Stopwatch.StartNew(); long at = -1; bool early = committed > before;
+                if (busy == IntPtr.Zero) { Console.WriteLine("まとめ\tstopmain " + i + " 止められません " + note); Thread.Sleep(15000); continue; }
+                while (clock.ElapsedMilliseconds < 30000) { if (at < 0 && committed > before) at = clock.ElapsedMilliseconds; Thread.Sleep(20); }
+                string text = Text().Replace("\r\n", "/"); ResumeThread(busy); Thread.Sleep(15000);
+                Console.WriteLine("まとめ\tstopmain " + i + " " + note + "，止める前に確定済み " + early + "，止めてから確定まで " + at + " ms，止めているあいだの欄 " + text + "，動かしたあと " + Text().Replace("\r\n", "/")); Console.Out.Flush();
             }
+        } else if (mode == "stophold") {
+            // 計算しているスレッドを 80 秒止めておく(そのあいだの進みを progress_margin.ps1 で測る)
+            Reset(); Thread.Sleep(3000); gap = 10; Type("kyouhaiitenkidesune"); Press(0x0D); gap = -1;
+            string held; IntPtr stopped = StopBusy(out held); Console.WriteLine("まとめ\tstophold " + (stopped == IntPtr.Zero ? "止められません " : "") + held); Console.Out.Flush();
+            if (stopped != IntPtr.Zero) { Thread.Sleep(80000); ResumeThread(stopped); }
         } else if (mode == "clear") {
             // 確定の返事を待つあいだにアプリが欄を空にし，続けて打つ．キーが効かなくならないか
             for (int i = 1; i <= 10; i++) {

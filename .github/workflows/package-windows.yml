@@ -18,14 +18,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { part: c-quarter1, package: "51239247144", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0.25:slow:14" }
-          - { part: c-quarter2, package: "51239247144", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0.25:slow:14" }
-          - { part: c-quarter3, package: "51239247144", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0.25:slow:14" }
-          - { part: c-stop, package: "51239247144", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0:stopmain:1 0:stop:1 0.5:slow:8 1:slow:8" }
-          - { part: q-stop, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0:stopmain:1 1:slow:8" }
-          - { part: c-edge, package: "51239247144", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", warm: "1", cases: "1:edge-30:2 1:edge-80:2 0:edge-30:1" }
-          - { part: q-edge, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", warm: "1", cases: "1:edge-30:2 1:edge-80:2" }
-          - { part: c-margin, package: "51239247144", cases: "0:kana:1" }
+          - { part: c-quarter1, package: "51250774596", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0.25:slow:14" }
+          - { part: c-quarter2, package: "51250774596", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0.25:slow:14" }
+          - { part: c-quarter3, package: "51250774596", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "0.25:slow:14" }
+          - { part: c-stop, package: "51250774596", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "1:stopmain:2 0:stop:1 0.5:slow:8 1:slow:8" }
+          - { part: q-stop, package: "51197983046", dll: 716f4bd70ffd6596b1676a8566224ddb61cf2af3, count: "1", cases: "1:stopmain:2" }
+          - { part: c-margin, package: "51250774596", cases: "0:kana:1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -125,4 +123,4 @@ jobs:
               }
             }
           }
-          if ('${{ matrix.part }}' -eq 'c-margin') { Restart-Engine; & $program kana | Out-Null; Start-Sleep 20; tools/windows/progress_margin.ps1 -Seconds 60 }
+          if ('${{ matrix.part }}' -eq 'c-margin') { Restart-Engine; & $program kana | Out-Null; Start-Sleep 5; $env:HAJIME_LIMITED = '1'; tools/windows/limit_cpu.ps1 -Percent 1; tools/windows/progress_margin.ps1 -Seconds 60 }
