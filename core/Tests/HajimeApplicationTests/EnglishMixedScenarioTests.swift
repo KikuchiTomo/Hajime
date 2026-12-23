@@ -29,6 +29,23 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "pythonがすごい")
     }
 
+    @Test("R-02: OS のスペルチェッカーだけが知る語(sri)を英字で見せても，打ち間違いの見直しでは，打ったキーの全体を日本語として読み直し，自動では直さずに示す", arguments: [true, false])
+    func reviewsThroughSpellCheckerOnlyWord(isListed: Bool) {
+        let converter = FakeConverter(["がくせいでした": [("学生でした", nil)], "がくsriでした": [("がくsriでした", nil)]])
+        converter.scores = ["がくでーたで": -15, "がくでーたでした": -20]
+        converter.corrections["gakusridesita"] = [
+            ReadingCorrection(keys: "gakuseidesita", reading: "ガクセイデシタ", score: -10, cost: 1),
+            ReadingCorrection(keys: "gakusridesita", reading: KanaWidth.katakana(from: "がくsりでした"), score: -40, cost: 0),
+        ]
+        let lexicon = FakeLexicon(words: ["sri"])
+        lexicon.spellCheckerOnlyWords = isListed ? [] : ["sri"]
+        let harness = Harness(converter: converter, lexicon: lexicon)
+        harness.type("gakusridesita")
+        harness.settle()
+        #expect(harness.marked.text == "がくsriでした")
+        #expect((harness.note?.contains("もしかして") ?? false) == !isListed)
+    }
+
     // MARK: - 英単語の綴りをそのまま打ったとき
 
     @Test("R-02: 子音で終わる英単語(「window」)は最後のキーが打ちかけで残るが，確定するときに英単語にする")
@@ -44,27 +61,33 @@ struct EnglishMixedScenarioTests {
         #expect(harness.committed == "windowand")
     }
 
-    @Test("R-02: 子音で終わる英単語は，打鍵が止まったときは，日本語の途中よりもっともらしいときだけ英単語にする．続きを打って日本語になったら戻す")
-    func wordEndingWithConsonantOnPause() {
-        let converter = FakeConverter(["はんだん": [("判断", nil)], "すがる": [("縋る", nil)]])
-        converter.scores = ["はん": -7, "すが": -15, "めえちん": -40]
-        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: ["hand", "sugar", "meeting"]))
-        harness.type("hand")
+    @Test("R-02: 子音で終わる英単語は，日本語の途中かもしれないので，打鍵が止まったときは日本語のまま見せ，確定では英単語にする", arguments: [
+        ("hand", "はんd"), ("music", "むしc"), ("window", "うぃんどw"), ("shits", "しts"), ("meeting", "めえちんg"), ("tmux", "tmux"), ("button", "ぶっとん"),
+    ])
+    func wordEndingWithConsonantOnPause(keys: String, shown: String) {
+        let converter = FakeConverter()
+        converter.scores = ["めえちん": -40, "うぃんど": -40, "ぶっとん": -40]
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: [keys]))
+        harness.type(keys)
         harness.settle()
-        #expect(harness.marked.text == "はんd")
-        harness.type("an")
+        #expect(harness.marked.text == shown)
         harness.press(.enter)
-        #expect(harness.committed == "判断")
-        harness.type("sugar")
+        #expect(harness.committed == keys)
+    }
+
+    @Test("R-02: 1 語だけの英単語を Esc で戻すと，変換するとまた英単語になる読みでも，打ったままの読みを見せて確定する", arguments: [
+        ("python", "pyてょん", "Python"),
+    ])
+    func escapeRestoresLoneWord(keys: String, reading: String, converted: String?) {
+        let converter = FakeConverter(converted.map { [reading: [($0, nil)]] } ?? [:])
+        let harness = Harness(converter: converter, lexicon: FakeLexicon(words: [keys]))
+        harness.type(keys)
         harness.settle()
-        #expect(harness.marked.text == "sugar")
-        harness.type("u")
-        harness.settle()
+        #expect(harness.marked.text == keys)
+        harness.press(.escape)
+        #expect(harness.marked.text == reading)
         harness.press(.enter)
-        #expect(harness.committed == "判断縋る")
-        harness.type("meeting")
-        harness.settle()
-        #expect(harness.marked.text == "meeting")
+        #expect(harness.committed == reading)
     }
 
     @Test("R-02: 文の途中の子音で終わる英単語(「きょうは」+「meeting」)も，変換・確定の前に英単語にする")
@@ -821,7 +844,7 @@ struct EnglishMixedScenarioTests {
         lexicon.japaneseWords = japanese ? ["seo"] : []
         var settings = Settings.listPresentation
         change(&settings)
-        return Harness(converter: converter, lexicon: lexicon, settings: settings, remembersRejections: true)
+        return Harness(converter: converter, lexicon: lexicon, settings: settings, remembersRejections: true, calendar: FakeCalendar())
     }
 
     @Test("R-02: 英単語にした語を，日本語の候補に選び直して確定したら，次から日本語を先に出す．Esc で戻して確定したときも同じ", arguments: ["select", "escape"])
@@ -841,6 +864,34 @@ struct EnglishMixedScenarioTests {
         harness.type("konoseoha")
         harness.press(.enter)
         #expect(harness.committed == "この瀬尾はこの瀬尾は")
+    }
+
+    @Test("R-02: 英単語にした語を日本語に選び直したら，直した変換の記録は，打ったキーを日本語として読んだ読みで，次に出る表記からの直しとして残す．辞書だけの変換がもう選んだ表記を出すなら，英単語からの直しとして残す",
+          arguments: [("セオ", "セオ"), ("瀬尾", "seo")])
+    func recordsDeclinedEnglishInKana(japanese: String, rejected: String) throws {
+        let harness = spellingHarness(japanese: false)
+        harness.converter.words = ["このせおは": ["この", japanese, "は"].map { Candidate.Word(text: $0, readingCount: $0 == "は" ? 1 : 2) }]
+        harness.type("konoseoha")
+        harness.press(.space)
+        let index = try #require(harness.panel?.entries.firstIndex { $0.text == "この瀬尾は" })
+        for _ in 0..<index { harness.press(.down) }
+        harness.press(.enter)
+        let records = harness.corrections.ledger.records
+        #expect(records.map(\.reading) == ["せお"])
+        #expect(records.map(\.rejected) == [rejected])
+        #expect(records.map(\.chosen) == ["瀬尾"])
+    }
+
+    @Test("R-02: 日本語にした語を英単語に選び直したら，日本語の読みの記録は残さない")
+    func keepsNoKanaRecordForChosenEnglish() throws {
+        let harness = spellingHarness(japanese: true)
+        harness.type("konoseoha")
+        harness.press(.space)
+        let index = try #require(harness.panel?.entries.firstIndex { $0.text == "このseoは" })
+        for _ in 0..<index { harness.press(.down) }
+        harness.press(.enter)
+        #expect(harness.committed == "このseoは")
+        #expect(harness.corrections.ledger.records.isEmpty)
     }
 
     @Test("R-02: 日本語にした語を，英単語の候補に選び直して確定したら，次から英単語を先に出す")
@@ -1227,9 +1278,9 @@ struct EnglishMixedScenarioTests {
         settled.press(.enter)
         #expect(settled.committed == "/usr/bin/php")
         // 打ったままに戻すと中黒に戻る
-        harness.type("python/window")
+        harness.type("python/rust")
         harness.settle()
-        #expect(harness.marked.text == "python/window")
+        #expect(harness.marked.text == "python/rust")
         harness.press(.escape)
         #expect(harness.marked.text.contains("・"))
     }
