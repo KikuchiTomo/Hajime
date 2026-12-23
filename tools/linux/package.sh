@@ -25,8 +25,11 @@ case "$(uname -m)" in
 esac
 
 # 1. llama.cpp とモデルと辞書
-if [ ! -e "$work/llama/libllama.so" ]; then
+# 前に作ったものは，作り方と差分が同じときだけ使う(差分を足したのに，古いライブラリを配らないように)
+llama_recipe=$(cat "$root/tools/linux/build_llama.sh" "$root"/tools/llama/patches/*.patch | sha256sum | cut -d' ' -f1)
+if [ ! -e "$work/llama/libllama.so" ] || [ "$(cat "$work/llama/recipe.sha256" 2>/dev/null)" != "$llama_recipe" ]; then
   "$root/tools/linux/build_llama.sh" "$work/llama"
+  echo "$llama_recipe" > "$work/llama/recipe.sha256"
 fi
 "$root/tools/models/fetch_zenzai.sh" "$models"
 "$root/tools/dictionary/fetch_dictionary.sh" "$models"
