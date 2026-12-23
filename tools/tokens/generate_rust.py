@@ -134,6 +134,7 @@ def render_sky(sky: dict) -> list[str]:
     """初期設定の舞台の色．面の色は 4 色の配列にし，テーマと章は並びのまま配列にまとめる"""
     lines = ["", "pub mod onboarding_sky {", "    use crate::Rgb;", ""]
     lines += [f"    pub const {upper(name)}: Rgb = {rgb(token['$value'])};" for name, token in sky["part"]["color"].items()]
+    lines += [f"    pub const {upper(name)}_OPACITY: f32 = {token['$value']};" for name, token in sky["part"]["opacity"].items()]
     for group in ("theme", "chapter"):
         items = [body["color"] for name, body in sky[group].items() if not name.startswith("$")]
         lines.append(f"    pub const {upper(group)}S: [[Rgb; 4]; {len(items)}] = [")

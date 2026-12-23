@@ -330,8 +330,8 @@ pub fn open(
         },
     });
     with_wizard(|wizard| {
-        wizard.apply_theme();
         wizard.raise_stage();
+        wizard.apply_theme();
         wizard.fit_window();
         wizard.center_window();
         wizard.defaults = super::connect_sample(&wizard.catalog.timing)
@@ -571,7 +571,12 @@ impl Wizard {
 
     fn apply_theme(&mut self) {
         ffi::set_dark_title_bar(self.window, self.theme.dark);
-        self.mica = ffi::set_mica(self.window, !self.theme.high_contrast);
+        // 舞台は，後ろのデスクトップをそのまま透かす
+        let staged = self.show.is_some();
+        self.mica = ffi::set_mica(self.window, !staged && !self.theme.high_contrast);
+        if let Some(show) = &mut self.show {
+            show.set_sheer(ffi::see_through(self.window));
+        }
         self.stage.reset();
     }
 
@@ -828,12 +833,7 @@ impl Wizard {
         self.hover = None;
         self.menu = None;
         self.knobs.clear();
-        // 基本の設定の最後のページは，「使用を開始」で終える
-        self.focus = if self.show.is_some() && self.scene_id(index) == show::Scene::Done {
-            Target::Finish
-        } else {
-            Target::Next
-        };
+        self.focus = Target::Next;
         self.seen.insert(index);
         if self.current_page().kind == Some(PageKind::Ready) {
             self.input_state = self.input.state();
@@ -943,17 +943,25 @@ impl Wizard {
         }
     }
 
-    /// 閉じる．基本の設定を終えたときは，窓が「あ」になって入力モードの表示の所へ飛ぶ
+    /// 閉じる．基本の設定を終えたときは，窓が「あ」になって入力モードの表示の所へ飛ぶ．
+    /// 機能の紹介を終えたときは，窓の光が画面に広がってから消える
     fn leave(&mut self) {
         let now = self.now();
         let target = self.mode_place();
-        let done = self.scene_id(self.page) == show::Scene::Done;
-        let Some(show) = self.show.as_mut().filter(|show| done && !show.calm()) else {
+        let kind = self.current_page().kind;
+        let Some(show) = self.show.as_mut().filter(|show| !show.calm()) else {
             ffi::destroy(self.window);
             return;
         };
         show.step(now);
-        show.finish(target, now);
+        match kind {
+            Some(PageKind::Ready) => show.finish(target, now),
+            Some(PageKind::End) => show.farewell(now),
+            _ => {
+                ffi::destroy(self.window);
+                return;
+            }
+        }
         ffi::invalidate(self.window);
     }
 
@@ -1358,13 +1366,13 @@ impl Wizard {
         true
     }
 
-    /// 始まりの場面を見せているあいだなら，飛ばして true
+    /// 始まりか終わりの場面を見せているあいだなら，飛ばして true
     fn hurry(&mut self) -> bool {
         let now = self.now();
         let Some(show) = self
             .show
             .as_mut()
-            .filter(|show| show.phase == show::Phase::Intro)
+            .filter(|show| matches!(show.phase, show::Phase::Intro | show::Phase::Ending))
         else {
             return false;
         };
@@ -1651,11 +1659,7 @@ impl Wizard {
         if let Some(show) = &mut show {
             show.step(now);
         }
-        let clear = if show.is_some() {
-            show::BACKDROP
-        } else {
-            clear
-        };
+        let clear = show.as_ref().map_or(clear, show::Theatre::backdrop);
         let _ = surface.draw_layers(&self.graphics, size, dpi, clear, &previews, |canvas| {
             match &mut show {
                 Some(show) => self.paint_show(canvas, show),

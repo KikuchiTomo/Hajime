@@ -72,8 +72,26 @@ struct StageTheatreTests {
             #expect(theatre.scene == scene && theatre.content.alpha == 1)
         }
         theatre.finish(StagePoint(1100, 8), now)
-        _ = run(theatre, from: now, for: 4000)
+        _ = run(theatre, from: now, for: 5600)
         #expect(theatre.phase == .closed)
+    }
+
+    @Test("終わりの場面は，最後まで動いてから閉じ，押すとすぐ閉じる", arguments: [false, true])
+    func ending(tour: Bool) throws {
+        func close(_ theatre: StageTheatre, _ now: Double) { if tour { theatre.farewell(now) } else { theatre.finish(StagePoint(1100, 8), now) } }
+        let theatre = StageTheatre(faces: try faces(), seed: 5, isCalm: false)
+        theatre.settle(.done)
+        #expect(theatre.backdropOpacity(isSheer: true) == StageTokens.backdropOpacity && theatre.backdropOpacity(isSheer: false) == 1)
+        close(theatre, 0)
+        let now = run(theatre, from: 0, for: 2600)
+        #expect(theatre.phase == .ending && theatre.backdropOpacity(isSheer: true) < StageTokens.backdropOpacity)
+        _ = run(theatre, from: now, for: 3000)
+        #expect(theatre.phase == .closed && theatre.backdropOpacity(isSheer: true) == 0)
+        let other = StageTheatre(faces: try faces(), seed: 5, isCalm: false)
+        other.settle(.done)
+        close(other, 0)
+        other.hurry(run(other, from: 0, for: 300))
+        #expect(other.phase == .closed)
     }
 
     @Test("視差効果を減らす設定では，動かさずに落ち着いた形を見せる")

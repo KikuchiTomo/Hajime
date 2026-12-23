@@ -120,10 +120,12 @@ extension OnboardingModel {
 
     // MARK: - 舞台を動かす
 
-    /// 始まりの場面を飛ばす
-    func hurryStage() {
-        guard stageStatus.phase == .intro else { return }
-        stage?.perform { $0.hurry($1) }
+    /// 始まりか終わりの場面を見せているあいだなら，飛ばして true
+    @discardableResult
+    func hurryStage() -> Bool {
+        guard let stage, stageStatus.phase == .intro || stageStatus.phase == .ending else { return false }
+        stage.perform { $0.hurry($1) }
+        return true
     }
 
     /// 選んだ値を舞台に伝える．色は，押した所から広がる
@@ -152,7 +154,12 @@ extension OnboardingModel {
 
     /// 終わりの場面を見せる．見せる舞台が無ければ false
     func endStage() -> Bool {
-        guard let stage, !reducesMotion, page.kind == .ready, let window else { return false }
+        guard let stage, !reducesMotion, let window else { return false }
+        if page.kind == .end {
+            stage.perform { $0.farewell($1) }
+            return true
+        }
+        guard page.kind == .ready else { return false }
         let place = OnboardingStageGeometry(window.frame.size)
         // 入力メニューは，メニューバーの右の，時計とコントロールセンターの左にある
         let target = StagePoint(place.area.maxX - 230 / place.unit, place.area.y + 12 / place.unit)

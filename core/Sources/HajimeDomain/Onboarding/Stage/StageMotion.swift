@@ -6,6 +6,8 @@ func exponential(_ x: Double) -> Double { exp(x) }
 func power(_ x: Double, _ y: Double) -> Double { pow(x, y) }
 func length(_ x: Double, _ y: Double) -> Double { (x * x + y * y).squareRoot() }
 func clamped(_ x: Double, _ low: Double = 0, _ high: Double = 1) -> Double { min(max(x, low), high) }
+/// 0 から 1 までを，出だしと終わりをゆるめて進める
+func eased(_ x: Double) -> Double { smoothstep(0, 1, x) }
 func smoothstep(_ from: Double, _ to: Double, _ value: Double) -> Double {
     let t = clamped((value - from) / (to - from))
     return t * t * (3 - 2 * t)

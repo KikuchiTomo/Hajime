@@ -33,9 +33,42 @@ pub const WINDOW: Rect = Rect {
     width: 900.0,
     height: 600.0,
 };
-/// 暗い舞台の色
-pub const BACKDROP: Color = Color::token(sky::BACKDROP, 1.0);
 const PAPER: Color = Color::token(sky::PAPER, 1.0);
+
+/// 終わりの場面で「あ」が飛ぶ時間(秒)
+mod ending {
+    /// 反対へ引く
+    pub const BACK: f32 = 0.44;
+    /// ためる
+    pub const HOLD: f32 = 0.12;
+    /// 弧を描いて飛ぶ
+    pub const FLIGHT: f32 = 1.2;
+    /// 着いてから「A」に切り替わる時と，「あ」に戻る時
+    pub const FLIPS: [f32; 2] = [0.66, 1.2];
+    /// 着いてから，吸い込まれ始める時と，消えるまで
+    pub const SINK: f32 = 1.62;
+    pub const LANDING: f32 = 1.92;
+    /// 着いた所から，画面の中へ戻って止まる所までの長さ
+    pub const REST: f32 = 58.0;
+    pub const ARRIVAL: f32 = BACK + HOLD + FLIGHT;
+    /// 引き終えてから，暗い舞台が消えるまで
+    pub const CLEARING: f32 = 0.9;
+    /// 着いたときの「あ」の大きさ
+    pub const SMALL: f32 = 0.5;
+}
+
+/// 機能の紹介を終えたときの場面の時刻(秒)
+mod farewell {
+    /// 窓が画面いっぱいに広がり始める時と，広がり切るまで
+    pub const GROW: f32 = 0.16;
+    pub const GROWING: f32 = 0.95;
+    /// 見てきた章の光の色を，順に通り終える時
+    pub const COLORS: f32 = 1.45;
+    pub const SAY: f64 = 620.0;
+    /// デスクトップへ溶け始める時と，溶け切るまで
+    pub const DISSOLVE: f32 = 2.2;
+    pub const DISSOLVING: f32 = 0.75;
+}
 
 /// 絵文字・矢印・キーの記号のように，OS の書体で描く字か(書体に無い字を調べるテストで使う)
 #[cfg(test)]
@@ -318,6 +351,12 @@ enum Cue {
     Launch,
 }
 
+/// 0 から 1 までを，出だしと終わりをゆるめて進める
+fn eased(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 /// 終わりに飛ぶ「あ」
 #[derive(Debug, Clone, Copy)]
 struct Letter {
@@ -327,6 +366,8 @@ struct Letter {
     wide: f32,
     tall: f32,
     alpha: f32,
+    /// 「A」を見せているか
+    latin: bool,
     flight: Option<f32>,
 }
 
@@ -364,6 +405,10 @@ pub struct Theatre {
     ribbon: Option<Ribbon>,
     letter: Option<Letter>,
     target: (f32, f32),
+    /// 機能の紹介を終えてからの秒
+    farewell: Option<f32>,
+    /// 後ろのデスクトップが透けるか
+    sheer: bool,
     visible: bool,
     sky: Picture,
     halo: Picture,
@@ -431,6 +476,8 @@ impl Theatre {
             ribbon: None,
             letter: None,
             target: (1048.0, 17.0),
+            farewell: None,
+            sheer: false,
             visible: true,
             sky: Picture::default(),
             halo: Picture::default(),
@@ -451,6 +498,27 @@ impl Theatre {
 
     pub fn calm(&self) -> bool {
         self.calm
+    }
+
+    /// 後ろのデスクトップが透けるウィンドウに置いたか
+    pub fn set_sheer(&mut self, sheer: bool) {
+        self.sheer = sheer;
+    }
+
+    /// 窓のまわりの暗い舞台の色．透けるウィンドウでは，終わりの「あ」が飛ぶあいだに消えて，デスクトップへ戻る
+    pub fn backdrop(&self) -> Color {
+        let opacity = if self.sheer && self.phase == Phase::Closed {
+            0.0
+        } else if self.sheer {
+            let cleared = self
+                .letter
+                .and_then(|letter| letter.flight)
+                .map_or(0.0, |time| eased((time - ending::BACK) / ending::CLEARING));
+            sky::BACKDROP_OPACITY * (1.0 - cleared.max(self.grown()))
+        } else {
+            1.0
+        };
+        Color::token(sky::BACKDROP, opacity)
     }
 
     /// 動きを減らす設定が変わった
@@ -492,11 +560,13 @@ impl Theatre {
         self.after(6300.0, Cue::Arrive);
     }
 
-    /// 始まりの場面を飛ばす(押したとき)
+    /// 始まりか終わりの場面を飛ばす(押したとき)
     pub fn hurry(&mut self, now: f64) {
         self.now = now;
-        if self.phase == Phase::Intro {
-            self.arrive();
+        match self.phase {
+            Phase::Intro => self.arrive(),
+            Phase::Ending => self.phase = Phase::Closed,
+            Phase::Open | Phase::Closed => {}
         }
     }
 
@@ -816,6 +886,70 @@ impl Theatre {
         }
     }
 
+    /// 機能の紹介の終わりの場面．窓の光が，見てきた章の色を通りながら画面いっぱいに広がり，デスクトップへ溶ける
+    pub fn farewell(&mut self, now: f64) {
+        self.now = now;
+        self.agenda.clear();
+        if self.calm {
+            self.phase = Phase::Closed;
+            return;
+        }
+        self.phase = Phase::Ending;
+        self.left = Some(now);
+        self.farewell = Some(0.0);
+        self.flood = None;
+        self.colors = CHAPTERS[0];
+        self.word.set(&self.faces, "", Place::Hero);
+        self.card[2].goal = 0.0;
+        self.card[3].goal = 0.0;
+        self.light_x.goal = CENTER.0;
+        self.light_width.goal = 450.0;
+        self.day.tune(0.42, 9.0, 4.6);
+        self.energy = 0.9;
+        self.flash = 0.3;
+        self.after(farewell::SAY, Cue::Say("ようこそ", Place::Hero));
+        for (wait, x, y) in [(60.0, 330.0, 520.0), (420.0, 880.0, 260.0)] {
+            self.after(wait, Cue::Pop(x, y));
+        }
+    }
+
+    /// 終わりの場面で，窓が画面いっぱいに広がった割合
+    fn grown(&self) -> f32 {
+        self.farewell
+            .map_or(0.0, |age| eased((age - farewell::GROW) / farewell::GROWING))
+    }
+
+    /// 終わりの場面で，光がまだ残っている割合
+    fn presence(&self) -> f32 {
+        self.farewell.map_or(1.0, |age| {
+            1.0 - eased((age - farewell::DISSOLVE) / farewell::DISSOLVING)
+        })
+    }
+
+    fn part(&mut self, seconds: f32) {
+        let Some(age) = &mut self.farewell else {
+            return;
+        };
+        *age += seconds;
+        let at = (*age / farewell::COLORS).clamp(0.0, 1.0) * (CHAPTERS.len() - 1) as f32;
+        let (from, share) = ((at as usize).min(CHAPTERS.len() - 2), at.fract());
+        let share = if at as usize == CHAPTERS.len() - 1 {
+            1.0
+        } else {
+            share
+        };
+        self.colors = std::array::from_fn(|index| {
+            std::array::from_fn(|part| {
+                let (a, b) = (CHAPTERS[from][index][part], CHAPTERS[from + 1][index][part]);
+                a + (b - a) * share
+            })
+        });
+        if *age >= farewell::DISSOLVE + farewell::DISSOLVING {
+            self.visible = false;
+            self.phase = Phase::Closed;
+        }
+    }
+
     /// 終わりの場面．窓がしずくになり，「あ」が target(入力モードの表示の所)へ飛び込む
     pub fn finish(&mut self, target: (f32, f32), now: f64) {
         self.now = now;
@@ -857,7 +991,7 @@ impl Theatre {
         self.after(330.0, Cue::Melt);
         self.after(430.0, Cue::Swirl);
         self.after(1120.0, Cue::Letter);
-        self.after(2050.0, Cue::Launch);
+        self.after(1650.0, Cue::Launch);
     }
 
     /// 空がちぎれ，ひと呼吸だけゆっくりになってから，窓に集まる
@@ -1082,6 +1216,7 @@ impl Theatre {
                     wide: 1.0,
                     tall: 1.0,
                     alpha: 0.0,
+                    latin: false,
                     flight: None,
                 });
             }
@@ -1237,13 +1372,12 @@ impl Theatre {
         let slot = self.slot_x();
         self.slot += (slot - self.slot) * (real * 9.0).min(1.0);
         self.fly(real);
+        self.part(real);
     }
 
     /// 反対へ引いて，ためて，弧を描いて飛び込む．速さは，遅い → 止まる → 一気，と変える
     fn fly(&mut self, seconds: f32) {
-        const BACK: f32 = 0.46;
-        const HOLD: f32 = 0.16;
-        const FLIGHT: f32 = 0.74;
+        use ending::{BACK, FLIGHT, HOLD, LANDING};
         let Some(letter) = &mut self.letter else {
             return;
         };
@@ -1287,8 +1421,17 @@ impl Theatre {
             (letter.wide, letter.tall) = (1.16 - 0.06 * t, 0.86 - 0.04 * t);
             return;
         }
+        if time >= ending::ARRIVAL {
+            self.land(time - ending::ARRIVAL, up);
+            if time >= ending::ARRIVAL + LANDING {
+                self.letter = None;
+                self.visible = false;
+                self.phase = Phase::Closed;
+            }
+            return;
+        }
         let t = ((time - BACK - HOLD) / FLIGHT).min(1.0);
-        let along = t.powf(2.35);
+        let along = t.powf(1.55);
         let target = self.target;
         let curve = |u: f32| {
             let v = 1.0 - u;
@@ -1303,15 +1446,17 @@ impl Theatre {
         let before = (letter.x, letter.y);
         (letter.x, letter.y) = curve(along);
         let speed =
-            ((letter.x - before.0).hypot(letter.y - before.1) / seconds.max(0.001) / 2600.0)
+            ((letter.x - before.0).hypot(letter.y - before.1) / seconds.max(0.001) / 1900.0)
                 .min(1.0);
-        letter.scale.set(0.25 + 1.08 * (1.0 - along).powf(0.8));
+        letter
+            .scale
+            .set(1.33 - (1.33 - ending::SMALL) * along.powf(2.6));
         (letter.wide, letter.tall) = (1.0 - 0.2 * speed, 1.0 + 0.3 * speed);
         for (index, blob) in self.blobs.iter_mut().enumerate() {
             let order = index as f32 / 9.0;
-            let at = curve((along - order * 0.17 * (1.0 - along * 0.35)).max(0.0));
+            let at = curve((along - order * 0.24 * (1.0 - along * 0.45)).max(0.0));
             let radius = ((44.0 * (1.0 - order).powf(1.35) + 3.0)
-                * (0.2 + 0.8 * (1.0 - along).powf(0.7)))
+                * (0.42 + 0.58 * (1.0 - along).powf(0.6)))
             .max(2.0);
             *blob = Blob {
                 x: at.0,
@@ -1323,10 +1468,83 @@ impl Theatre {
             };
         }
         self.sway = 8.0 * (1.0 - along) + 1.0;
-        if t >= 1.0 {
-            self.letter = None;
-            self.visible = false;
-            self.phase = Phase::Closed;
+    }
+
+    /// 着いた「あ」が，入力モードの表示の所で「A」に切り替わり，「あ」に戻ってから，吸い込まれる．age は着いてからの秒
+    fn land(&mut self, age: f32, up: bool) {
+        let Some(letter) = &mut self.letter else {
+            return;
+        };
+        let inside = if up { 1.0 } else { -1.0 };
+        // はずんで画面の中へ少し戻り，そこに止まる
+        let risen = 1.0 - (-age * 9.0).exp() * (age * 11.0).cos();
+        let sunk = eased((age - ending::SINK) / (ending::LANDING - ending::SINK));
+        letter.x = self.target.0;
+        letter.y = self.target.1 + inside * (ending::REST * risen * (1.0 - sunk) - 12.0 * sunk);
+        let size = (ending::SMALL + 0.26 * eased(age / 0.3)) * (1.0 - 0.9 * sunk);
+        letter.scale.set(size);
+        let squash = (1.0 - age / 0.12).max(0.0);
+        // 切り替わるときは，縦の軸で半回転する
+        let turn = ending::FLIPS
+            .iter()
+            .map(|at| ((age - at) / 0.13).abs().min(1.0))
+            .fold(1.0, f32::min);
+        (letter.wide, letter.tall) = ((1.0 + 0.3 * squash) * turn.max(0.04), 1.0 - 0.26 * squash);
+        letter.latin = (ending::FLIPS[0]..ending::FLIPS[1]).contains(&age);
+        letter.alpha = 1.0 - sunk;
+        for (index, blob) in self.blobs.iter_mut().enumerate() {
+            let radius = if index == 0 { 62.0 * size } else { 0.0 };
+            *blob = Blob {
+                x: letter.x,
+                y: letter.y,
+                radius,
+                target_radius: radius,
+                goal: (letter.x, letter.y),
+                ..Blob::default()
+            };
+        }
+        self.sway = 1.0;
+        self.visible = sunk < 1.0;
+    }
+
+    /// 着いた所から広がる光の輪
+    fn paint_rings(&self, canvas: &mut dyn Canvas) {
+        let Some(age) = self
+            .letter
+            .and_then(|letter| letter.flight)
+            .map(|time| time - ending::ARRIVAL)
+            .filter(|age| *age >= 0.0)
+        else {
+            return;
+        };
+        let [first, second] = ending::FLIPS;
+        let rings = [
+            (0.0, 190.0, 3),
+            (0.09, 138.0, 2),
+            (0.18, 92.0, 1),
+            (first, 120.0, 3),
+            (second, 120.0, 2),
+        ];
+        for (start, reach, color) in rings {
+            let t = ((age - start) / 0.58).clamp(0.0, 1.0);
+            if t <= 0.0 || t >= 1.0 {
+                continue;
+            }
+            let radius = 12.0 + reach * (1.0 - (1.0 - t).powi(3));
+            let ring = Rect::new(
+                self.target.0 - radius,
+                self.target.1 - radius,
+                radius * 2.0,
+                radius * 2.0,
+            );
+            let [red, green, blue] = self.colors[color];
+            let color = Color {
+                red,
+                green,
+                blue,
+                alpha: (1.0 - t).powf(1.3),
+            };
+            canvas.stroke_round(ring, radius, 1.5 + 7.0 * (1.0 - t), color);
         }
     }
 
@@ -1375,8 +1593,10 @@ impl Theatre {
     /// 奥から，暗い舞台・光の面・白い面・大きい字・始まりの帯・「あ」．area は描く所の全体
     pub fn paint(&mut self, canvas: &mut dyn Canvas, area: Rect) {
         let night = self.night.value.clamp(0.0, 1.0);
-        // 始まりの場面では，画面の広さに合わせて色を置く．窓に集まるときに，窓の広さへ戻る
-        let spread = |length: f32, natural: f32| 1.0 + ((length / natural).max(1.0) - 1.0) * night;
+        let (grown, presence) = (self.grown(), self.presence());
+        // 始まりと終わりの場面では，画面の広さに合わせて色を置く．窓に集まるときに，窓の広さへ戻る
+        let open = night.max(grown);
+        let spread = |length: f32, natural: f32| 1.0 + ((length / natural).max(1.0) - 1.0) * open;
         let (wide, tall) = (spread(area.width, STAGE.0), spread(area.height, STAGE.1));
         let light = Light {
             time: self.time,
@@ -1393,8 +1613,8 @@ impl Theatre {
             radius: -320.0 + 1900.0 * (1.0 - (1.0 - (age / 1.35).min(1.0)).powf(2.4)),
             to,
         });
-        if self.visible && night > 0.5 {
-            // 始まり: 舞台の全体が空
+        if self.visible && (night > 0.5 || grown >= 1.0) {
+            // 始まりと終わり: 舞台の全体が空
             let covered = field::paint_sky(
                 &mut self.sky,
                 area,
@@ -1404,7 +1624,9 @@ impl Theatre {
                 &self.colors,
                 flood.as_ref(),
             );
+            canvas.set_opacity(presence);
             canvas.fill_picture(&self.sky, covered, None);
+            canvas.set_opacity(1.0);
         } else if self.visible {
             let shape = Shape {
                 blobs: &self.blobs,
@@ -1428,7 +1650,7 @@ impl Theatre {
                     self.time,
                 );
             }
-            let settled = self.united.value >= 0.999;
+            let settled = self.united.value >= 0.999 && self.farewell.is_none();
             let (region, cell) = if settled {
                 (Rect::new(130.0, 68.0, 940.0, 640.0), 12.0)
             } else {
@@ -1442,7 +1664,19 @@ impl Theatre {
                     14.0,
                 )
             };
-            let lines = shape.outline(region, 11.0);
+            let mut lines = shape.outline(region, 11.0);
+            if grown > 0.0 {
+                // 窓の縁を，画面の端の外まで広げる
+                let reach = |low: f32, high: f32, center: f32, half: f32| {
+                    1.0 + (((center - low).max(high - center) + 40.0) / half - 1.0).max(0.0) * grown
+                };
+                let wide = reach(area.x, area.max_x(), CENTER.0, WINDOW.width / 2.0);
+                let tall = reach(area.y, area.max_y(), CENTER.1, WINDOW.height / 2.0);
+                for point in lines.iter_mut().flatten() {
+                    point.0 = CENTER.0 + (point.0 - CENTER.0) * wide;
+                    point.1 = CENTER.1 + (point.1 - CENTER.1) * tall;
+                }
+            }
             let covered = field::paint_sky(
                 &mut self.sky,
                 region,
@@ -1474,19 +1708,26 @@ impl Theatre {
             canvas.fill_round(card, 18.0, PAPER);
         }
         if self.phase != Phase::Closed {
+            canvas.set_opacity(presence);
             self.word.paint(canvas, &self.faces, self.time);
+            canvas.set_opacity(1.0);
         }
         if let Some(ribbon) = &self.ribbon {
             ribbon.paint(canvas);
         }
+        self.paint_rings(canvas);
         if let Some(mut letter) = self.letter {
             // 弧を描いて飛び始めるまでは，しずくの真ん中に載せる
-            if letter.flight.is_none_or(|time| time < 0.62) {
+            if letter
+                .flight
+                .is_none_or(|time| time < ending::BACK + ending::HOLD)
+            {
                 let count = self.blobs.len() as f32;
                 letter.x = self.blobs.iter().map(|blob| blob.x).sum::<f32>() / count;
                 letter.y = self.blobs.iter().map(|blob| blob.y).sum::<f32>() / count;
             }
-            if let Some(glyph) = self.faces.heavy.glyph('あ') {
+            let character = if letter.latin { 'A' } else { 'あ' };
+            if let Some(glyph) = self.faces.heavy.glyph(character) {
                 let size = 66.0 * letter.scale.value;
                 let (wide, tall) = (size * letter.wide, size * letter.tall);
                 let white = Color {
@@ -1689,6 +1930,36 @@ mod tests {
         assert_eq!(theatre.card[2].value, 250.0);
         theatre.finish((0.0, 0.0), 20.0);
         assert_eq!(theatre.phase, Phase::Closed);
+    }
+
+    #[test]
+    fn 終わりの場面は最後まで動いて閉じ押すとすぐ閉じる() {
+        for tour in [false, true] {
+            let close = |theatre: &mut Theatre, now: f64| {
+                if tour {
+                    theatre.farewell(now);
+                } else {
+                    theatre.finish((1100.0, 8.0), now);
+                }
+            };
+            let mut theatre = Theatre::new(5, false).unwrap();
+            theatre.set_sheer(true);
+            theatre.settle(Scene::Done);
+            assert_eq!(theatre.backdrop().alpha, sky::BACKDROP_OPACITY);
+            close(&mut theatre, 0.0);
+            // 途中では閉じず，終わりには暗い舞台が消えている
+            let now = run(&mut theatre, 0.0, 2600.0);
+            assert_eq!(theatre.phase, Phase::Ending);
+            assert!(theatre.backdrop().alpha < 0.01 || !tour);
+            run(&mut theatre, now, 3000.0);
+            assert_eq!(theatre.phase, Phase::Closed);
+            let mut theatre = Theatre::new(5, false).unwrap();
+            theatre.settle(Scene::Done);
+            close(&mut theatre, 0.0);
+            let now = run(&mut theatre, 0.0, 300.0);
+            theatre.hurry(now);
+            assert_eq!(theatre.phase, Phase::Closed);
+        }
     }
 
     #[test]

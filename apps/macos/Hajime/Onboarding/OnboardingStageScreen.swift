@@ -229,8 +229,11 @@ struct OnboardingStageScreen: View {
                 Button(model.guide.text("back")) { model.back() }
                     .buttonStyle(StagePill(fill: .clear, ink: isDark ? StageInkColor.ink : StageInkColor.white))
             }
-            // 基本の設定の最後のページは，「使用を開始」で終える
-            Button(scene == .done ? model.guide.text("start") : model.nextTitle) { if scene == .done { model.finish() } else { model.advance() } }
+            // 基本の設定の終わりでは，機能の紹介へ進むほかに，ここで終えられる
+            if scene == .done {
+                Button(model.closeTitle) { model.finish() }.buttonStyle(StagePill(fill: StageInkColor.ink.opacity(0.08), ink: StageInkColor.ink))
+            }
+            Button(model.nextTitle) { model.advance() }
                 .buttonStyle(StagePill(fill: isDark ? StageInkColor.ink : StageInkColor.white, ink: isDark ? StageInkColor.white : StageInkColor.ink))
                 .keyboardShortcut(.defaultAction)
         }
@@ -262,7 +265,8 @@ struct OnboardingStageScreen: View {
     /// 窓の外の右上に置く，閉じるボタン(選んだ値を書いて閉じる)
     private var close: some View {
         Button { model.finish() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .medium)) }
-            .buttonStyle(StagePill(fill: .clear, ink: StageInkColor.white.opacity(0.6), size: 14, padding: 14, height: 44))
+            // 明るいデスクトップが透けても見える濃さ
+            .buttonStyle(StagePill(fill: .clear, ink: StageInkColor.white.opacity(0.85), size: 14, padding: 14, height: 44))
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel(model.closeTitle)
     }

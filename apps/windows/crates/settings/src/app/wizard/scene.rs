@@ -472,10 +472,15 @@ impl Wizard {
             } => 424.0,
             _ => 858.0,
         };
-        let forward = if done { Target::Finish } else { Target::Next };
-        let width = pill(self.forward_label(done), 15.0, part::PILL_PADDING_X);
+        let width = pill(self.next_label(), 15.0, part::PILL_PADDING_X);
         right -= width;
-        let next = (forward, Rect::new(right, FOOT, width, PILL_HEIGHT));
+        let next = (Target::Next, Rect::new(right, FOOT, width, PILL_HEIGHT));
+        // 基本の設定の終わりでは，機能の紹介へ進むほかに，ここで終えられる
+        let start = done.then(|| {
+            let width = pill(self.close_label(), 15.0, part::PILL_PADDING_X);
+            right -= space::INLINE + width;
+            (Target::Finish, Rect::new(right, FOOT, width, PILL_HEIGHT))
+        });
         if self.page > 0 {
             let width = pill(&self.guide.ui.back, 15.0, part::PILL_PADDING_X);
             targets.push((
@@ -483,6 +488,7 @@ impl Wizard {
                 Rect::new(right - space::INLINE - width, FOOT, width, PILL_HEIGHT),
             ));
         }
+        targets.extend(start);
         targets.push(next);
         for (index, rect) in self.scene_dots() {
             targets.push((
@@ -499,14 +505,6 @@ impl Wizard {
             targets.push((Target::Finish, self.close_rect()));
         }
         targets
-    }
-
-    fn forward_label(&self, done: bool) -> &str {
-        if done {
-            &self.guide.ui.start
-        } else {
-            self.next_label()
-        }
     }
 
     /// 終わりに「あ」が飛んでいく所．入力モードの表示は，Windows ではタスクバーの右の端，GNOME などでは上のバーの右の端にある
@@ -901,7 +899,7 @@ impl Wizard {
             let center = rect.x + rect.width / 2.0;
             let mut ring = WHITE;
             match target {
-                Target::Next | Target::Finish if done || target == Target::Next => {
+                Target::Next => {
                     let (fill, ink) = if carded { (INK, WHITE) } else { (WHITE, INK) };
                     if carded {
                         ring = INK;
@@ -915,7 +913,13 @@ impl Wizard {
                         fill.with_alpha(0.4)
                     };
                     canvas.fill_round(rect, rect.height / 2.0, fill);
-                    bold(15.0).centered(canvas, self.forward_label(done), center, middle, ink);
+                    bold(15.0).centered(canvas, self.next_label(), center, middle, ink);
+                }
+                Target::Finish if done => {
+                    ring = INK;
+                    let shade = 0.08 + state.hover * 0.06 + if state.pressed { 0.06 } else { 0.0 };
+                    canvas.fill_round(rect, rect.height / 2.0, INK.with_alpha(shade));
+                    bold(15.0).centered(canvas, self.close_label(), center, middle, INK);
                 }
                 Target::Back => {
                     let ink = if carded { INK } else { WHITE };
@@ -924,7 +928,8 @@ impl Wizard {
                     bold(15.0).centered(canvas, &self.guide.ui.back, center, middle, ink);
                 }
                 Target::Finish => {
-                    let ink = WHITE.with_alpha(0.45 + state.hover * 0.5);
+                    // 明るいデスクトップが透けても見える濃さ
+                    let ink = WHITE.with_alpha(0.75 + state.hover * 0.25);
                     canvas.fill_round(
                         rect,
                         rect.height / 2.0,

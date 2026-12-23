@@ -102,7 +102,7 @@ final class OnboardingModel: ObservableObject {
         if page.kind == .end { finish() } else { go(to: pageIndex + 1) }
     }
 
-    /// 選んだ値を書いて閉じる．基本の設定を終えたときは，舞台の終わりの場面を見せてから閉じる
+    /// 選んだ値を書いて閉じる．基本の設定か機能の紹介を終えたときは，舞台の終わりの場面を見せてから閉じる
     func finish() {
         if save(), !guidesInput(), !endStage() { onEnd() }
     }
@@ -110,7 +110,7 @@ final class OnboardingModel: ObservableObject {
     /// 舞台を使う．ウィンドウを作るときに 1 度だけ呼ぶ
     func useStage() -> OnboardingStageRenderer? {
         guard !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast else { return nil }
-        stage = OnboardingStageRenderer(isCalm: reducesMotion) { [weak self] status in
+        stage = OnboardingStageRenderer(isCalm: reducesMotion, isSheer: !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency) { [weak self] status in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.showStage(status) } }
         }
         startStage()
@@ -284,7 +284,7 @@ final class OnboardingModel: ObservableObject {
 
     /// 入力メソッドはメニューバーを持たないので，よく使うキーをここで受ける．受け取ったら true
     func handle(_ event: NSEvent) -> Bool {
-        guard event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command else { return false }
+        guard event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command else { return hurryStage() }
         switch event.charactersIgnoringModifiers {
         case "]": advance()
         case "[": back()

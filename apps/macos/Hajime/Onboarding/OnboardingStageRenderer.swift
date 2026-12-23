@@ -27,6 +27,8 @@ final class OnboardingStageRenderer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "\(AppIdentity.bundleIdentifier).onboarding-stage", qos: .userInteractive)
     private let report: @Sendable (Status) -> Void
     private let opened = ContinuousClock.now
+    /// 後ろのデスクトップが透けるか
+    private let isSheer: Bool
 
     // ---- ここから下は queue の中だけで使う
     private let theatre: StageTheatre
@@ -44,11 +46,12 @@ final class OnboardingStageRenderer: @unchecked Sendable {
     private static let frame = 1000.0 / 60
     private static let drift = 40.0
 
-    init?(isCalm: Bool, report: @escaping @Sendable (Status) -> Void) {
+    init?(isCalm: Bool, isSheer: Bool, report: @escaping @Sendable (Status) -> Void) {
         guard let faces = Self.faces() else { return nil }
         theatre = StageTheatre(faces: faces, seed: UInt64.random(in: 1...UInt64.max), isCalm: isCalm)
         self.report = report
-        layer.backgroundColor = Self.color(StageTokens.backdrop)
+        self.isSheer = isSheer
+        layer.backgroundColor = Self.color(StageTokens.backdrop.opacity(theatre.backdropOpacity(isSheer: isSheer)))
         for part in [halo, sky, ink] {
             part.contentsGravity = .resize
             part.magnificationFilter = .linear
@@ -117,6 +120,8 @@ final class OnboardingStageRenderer: @unchecked Sendable {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.frame = CGRect(x: 0, y: 0, width: area.width * unit, height: area.height * unit)
+        layer.backgroundColor = Self.color(StageTokens.backdrop.opacity(theatre.backdropOpacity(isSheer: isSheer)))
+        sky.opacity = Float(backdrop.opacity)
         set(halo, backdrop.halo?.picture, backdrop.halo?.area)
         set(sky, backdrop.sky?.picture, backdrop.sky?.area)
         if let sky = backdrop.sky {

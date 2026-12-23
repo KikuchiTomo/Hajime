@@ -76,13 +76,13 @@ impl Wizard {
         }
     }
 
-    /// 初めから終わりまでを，決めた順に押しながら 60 分の 1 秒ずつ進め，0.2 秒ごとの絵を書き出す(film-<ミリ秒>.png)．
+    /// 初めから終わりまでを，決めた順に押しながら 60 分の 1 秒ずつ進め，0.1 秒ごとの絵を書き出す(film-<ミリ秒>.png)．
     /// 描くのにかかった時間も書く(film.txt)．動きを直したときに，並べて見るため
     pub(super) fn write_film(&mut self, directory: &Path) {
         const STEP: f64 = 1000.0 / 60.0;
-        const EVERY: usize = 12;
+        const EVERY: usize = 6;
         /// 終わりの場面を動かす長さ
-        const ENDING: f64 = 4000.0;
+        const ENDING: f64 = 5600.0;
         /// 始まりの場面のあと，ページを見せておく長さ(ミリ秒)と，そのあいだに選ぶもの(時刻と選択肢)
         const PAGES: [(f64, Option<(f64, usize)>); 8] = [
             (9000.0, None),
@@ -114,6 +114,10 @@ impl Wizard {
             let _ = model.restore_defaults();
         }
         self.show = show::Theatre::new(5, false);
+        // 透ける所は，書き出した画像でも透明にする
+        if let Some(show) = &mut self.show {
+            show.set_sheer(true);
+        }
         self.faces = self
             .show
             .as_ref()
@@ -163,13 +167,30 @@ impl Wizard {
         play(self, 1200.0, None, &mut clock);
         self.leave();
         play(self, ENDING, None, &mut clock);
+        // 機能の紹介の終わり
+        self.enter(self.guide.pages.len() - 1);
+        let scene = self.scene_id(self.page);
+        self.show = show::Theatre::new(5, false);
+        if let Some(show) = &mut self.show {
+            show.set_sheer(true);
+            show.step(clock);
+            show.settle(scene);
+        }
+        play(self, 1200.0, None, &mut clock);
+        self.leave();
+        play(self, ENDING, None, &mut clock);
         let mut report = String::new();
         for (from, to, name) in [
             (0.0, 3200.0, "始まりの帯"),
             (6300.0, 7600.0, "窓に集まる"),
             (9000.0, tour, "基本の設定"),
             (tour, ready, "機能の紹介"),
-            (clock - ENDING, clock, "終わり"),
+            (
+                clock - ENDING * 2.0 - 1200.0,
+                clock - ENDING - 1200.0,
+                "終わり",
+            ),
+            (clock - ENDING, clock, "機能の紹介の終わり"),
         ] {
             let mut part: Vec<f64> = costs
                 .iter()
@@ -201,7 +222,7 @@ impl Wizard {
                 &self.graphics,
                 show::STAGE,
                 1.0,
-                show::BACKDROP,
+                show.backdrop(),
                 path.unwrap_or(&missing),
                 self.stage.pixels(),
                 |canvas| {
@@ -233,7 +254,7 @@ impl Wizard {
                     &self.graphics,
                     show::STAGE,
                     1.0,
-                    show::BACKDROP,
+                    show.backdrop(),
                     path,
                     self.stage.pixels(),
                     |canvas| {
