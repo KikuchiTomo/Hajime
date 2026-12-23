@@ -44,15 +44,18 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     private let progress: OnboardingProgress
     private let input: OnboardingInputSource
     private let openSettings: (SettingsView.Page) -> Void
+    private let settingsPreview: (SettingsView.Page) -> NSView
     private var window: NSWindow?
     private var model: OnboardingModel?
     private var keyMonitor: Any?
     private let logger = OnboardingModel.logger
 
-    init(settings: any SettingsStoring, defaults: UserDefaults = .standard, input: OnboardingInputSource, openSettings: @escaping (SettingsView.Page) -> Void) {
+    init(settings: any SettingsStoring, defaults: UserDefaults = .standard, input: OnboardingInputSource, openSettings: @escaping (SettingsView.Page) -> Void,
+         settingsPreview: @escaping (SettingsView.Page) -> NSView) {
         self.settings = settings
         self.input = input
         self.openSettings = openSettings
+        self.settingsPreview = settingsPreview
         progress = OnboardingProgress(defaults: defaults)
     }
 
@@ -74,7 +77,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         }
         model?.stop()
         let model = OnboardingModel(guide: guide, store: settings, progress: progress, start: start,
-                                    reducesMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, input: input, openSettings: openSettings)
+                                    reducesMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, input: input, openSettings: openSettings, settingsPreview: settingsPreview)
         let window = window ?? Self.makeWindow(title: guide.text("windowTitle"))
         model.onEnd = { [weak window] in window?.close() }
         window.delegate = self
@@ -90,7 +93,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         model?.guidesInput() != true
     }
 
-    /// 閉じた．どう閉じても済んだことにし，次からは自動では開かない．「試し入力」の欄に打った文字も，中身ごと消える
+    /// 閉じた．どう閉じても済んだことにし，次からは自動では開かない
     func windowWillClose(_ notification: Notification) {
         progress.complete()
         model?.stop()
@@ -105,10 +108,10 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         model?.reload()
     }
 
-    /// 「キー操作」のあいだのキーを，ウィンドウの中の部品と入力メソッドより先に受け取る．打ったキーは次のキーと比べるだけで，残さない
+    /// ⌘ と組み合わせるキー(前後のページ・閉じる)を受け取る
     private func watchKeys() {
         guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let isHandled = MainActor.assumeIsolated {
                 guard let self, let model = self.model, event.window === self.window else { return false }
                 return model.handle(event)

@@ -20,16 +20,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "design" / "onboarding" / "pages.json"
 DEFAULTS = ROOT / "apps" / "windows" / "crates" / "settings" / "fixtures" / "sample.json"
-NOW = datetime(2026, 10, 26, 14, 5)
-BUILT_IN = {"@dateSlash": f"{NOW:%Y/%m/%d}", "@dateHyphen": f"{NOW:%Y-%m-%d}", "@dateKanji": "2026年10月26日", "@os": "linux"}
+# 比べるときの時刻と，そのときの書式の値(製品と同じ値かは OnboardingPlayerTests が確かめる)
+CLOCK = json.loads((ROOT / "design" / "onboarding" / "templates.json").read_text(encoding="utf-8"))
+NOW = datetime(*(CLOCK["now"][part] for part in ("year", "month", "day", "hour", "minute")))
+BUILT_IN = {"@dateSlash": f"{NOW:%Y/%m/%d}", "@dateHyphen": f"{NOW:%Y-%m-%d}", "@dateKanji": "2026年10月26日", "@os": "linux", "@keymapPreset": "standard"}
+TEMPLATES = CLOCK["values"]
 MODIFIERS = {"Ctrl", "Shift", "Opt"}
 PLACEHOLDER = re.compile(r"\{\{([\w@.]+)\}\}")
 FULL = re.compile(r"^\{\{([\w@.]+)\}\}$")
 
 # 本物と比べないページと，その理由
 SKIPPED = {
-    "commands": "利用者が登録したコマンドが要る", "words": "利用者が登録した語が要る", "templates": "利用者が登録した語が要る",
-    "exceptions": "利用者が登録した置き換えが要る", "linked": "利用者のファイルが要る", "learned": "設定の画面の絵", "ai": "変換の仕組みの絵",
+    "exceptions": "利用者が登録した置き換えが要る", "linked": "利用者のファイルが要る",
     "switch": "入力モードの切り替え", "capslock": "入力モードの切り替え", "app-modes": "アプリの種類で変わる", "code": "アプリの種類で変わる",
     "games": "アプリの種類で変わる", "indicator": "入力モードの切り替え", "thumb": "親指シフトのキーの絵", "symbol-keys": "利用者が変えた記号のキーが要る",
     "romaji": "ほかの配列とローマ字の表", "handwriting": "手書き", "emoji-palette": "パレット", "symbol-palette": "パレット", "kanji-palette": "パレット",
@@ -37,16 +39,10 @@ SKIPPED = {
     "edit-reading": "打つキーを書いていない所がある", "learning": "学習したあとの結果を見せる", "style": "かな入力と英語入力の配列",
 }
 # まだ本物に合わせていないページと，違う見込みの所．違いは出すが，失敗にしない．合わせたら，ここから消す
-PENDING = {
-    "date": "候補の並び", "values": "候補の並び", "number-forms": "候補の並び", "postal": "住所に変わる場面", "calc": "オフのときの文字",
-    "both": "候補の並び", "loose": "候補の並びと，オフのときの結果", "association": "候補と類義語", "macros": "候補とマクロの結果",
-    "emoji": "候補の並び", "grid": "表の候補", "suggest": "候補の並び", "undo": "候補の並び", "reread": "別の候補の出方",
-    "hand-shift": "オフのときの結果", "typo": "修正レベルごとの結果", "maybe": "修正したあとの表示", "retype": "再入力したあとの候補",
-    "predict": "予測の語句", "learning": "候補の並び", "reconvert": "候補の並び", "brackets": "括弧の中の文字", "segment": "短縮したあとの文節",
-}
+PENDING: dict[str, str] = {}
 # 上のページに出る変換のうち，ふつうに打てば確かめられるもの(打つキー，見せている文字)
 PLAIN = [
-    ("hennsinn", "返信"), ("ekimaekafe", "駅前カフェ"), ("ekimaenokafe", "駅前のカフェ"), ("kaitouwoteisyutusuru", "回答を提出する"),
+    ("nihonn", "日本"), ("ekimaekafe", "駅前カフェ"), ("ekimaenokafe", "駅前のカフェ"), ("kaitouwoteisyutusuru", "回答を提出する"),
     ("kantandesu", "簡単です"), ("niwanohananimizuwoyaru", "庭の花に水をやる"), ("syuusei", "修正"), ("kaimono", "買い物"), ("desu", "です"),
     ("kyouha", "今日は"), ("dentaku", "電卓"), ("kisyagatoutyakusita", "汽車が到着した"),
 ]
@@ -62,12 +58,15 @@ def text_of(value: object) -> str:
 
 # 上のページの候補のウィンドウのうち，ふつうに打てば同じものが出るもの(ページ，場面の番号，行の番号，打つキー)
 PANELS = [
-    ("reconvert", 1, 2, "kisya Space"), ("reconvert", 1, 3, "kisya Space Down Down"),
     ("learning", 0, 2, "kaitouwoteisyutusuru Space"), ("learning", 0, 3, "kaitouwoteisyutusuru Space Down Down"),
 ]
 
 
 TONES = {"correction": "fix", "suggestion": "suggest", "info": "info"}
+
+
+# 選んで再変換するページと，その文字と読み
+SELECTED = {"reconvert": {"word": "汽車", "reading": "きしゃ"}}
 
 
 class Scene:
@@ -90,6 +89,12 @@ class Scene:
         variable = self.page.get("vars", {}).get(name)
         if variable is None:
             return self.values.get(name)
+        if "template" in variable:
+            # NOW の値．本物のエンジンの結果と比べるので，間違っていれば分かる
+            text = variable["template"]
+            for template, value in TEMPLATES.items():
+                text = text.replace(template, value)
+            return text
         if "value" in variable:
             return self.resolve(variable["value"])
         return self.resolve(variable["map"].get(text_of(self.values.get(variable["of"]))))
@@ -104,6 +109,15 @@ class Scene:
         if full := FULL.match(value):
             return self.variable(full[1])
         return PLACEHOLDER.sub(lambda match: text_of(self.variable(match[1])), value)
+
+    def product_settings(self) -> dict:
+        """エンジンに渡す設定(場面の with に書いた，利用者が登録した単語やマクロを足す)"""
+        added = {key: value for key, value in self.scene.get("with", {}).items() if key != "imports"}
+        return {**{key: value for key, value in self.settings.items() if key[0] != "@"}, **added}
+
+    def run(self, name: str) -> dict:
+        """hajime-playground に渡す筋書き．with の imports は，取り込んだ辞書の語"""
+        return {"id": name, "settings": self.product_settings(), "imports": self.scene.get("with", {}).get("imports", []), "steps": self.script()[0]}
 
     def pressed(self, step: dict, keys: list[str]) -> list[str]:
         """見本で押すキー．一覧で書いた候補をツリー表示で見せるときは，OnboardingPlayer と同じく，文節から候補へ移る 1 回を足す"""
@@ -134,7 +148,11 @@ class Scene:
             if typed := step.get("type") or step.get("lit"):
                 # 見本は出る文字で書いてあるので，打つキーに戻す
                 add(number, text=typed.translate(str.maketrans("。、ー", ".,-")), fresh="pre" not in step)
-            elif keys:
+            # 文字を選んでいるときの再変換のキーは，読みを添えて渡す(アプリが OS か索引から求める読み)
+            elif keys and "after" in step and (selected := SELECTED.get(self.page["id"])) and step.get("m"):
+                add(number, reconvert=selected, fresh=True)
+            # 設定の画面の絵の中で押すキー(割り当てるキー)は，エンジンには打たない
+            elif keys and not (isinstance(step.get("p"), dict) and step["p"].get("k") in ("rule", "form", "table")):
                 keys = self.pressed(step, keys if isinstance(keys, list) else [keys])
                 combinations = [keys] if keys[0] in MODIFIERS else [[key] for key in keys]
                 for index, combination in enumerate(combinations):
@@ -142,17 +160,27 @@ class Scene:
         return operations, owners
 
 
+def letters(step: dict) -> bool:
+    """文字のキーだけを押す行か(「n を 2 回」のように，打つキーを見せる行)"""
+    keys = step.get("key", [])
+    return isinstance(keys, list) and bool(keys) and all(len(key) == 1 for key in keys)
+
+
 def runs(guide: dict, defaults: dict) -> list[tuple[str, Scene]]:
     """場面ごとと，場面で使う値を決める設定の値ごとの，動かす組"""
     result: list[tuple[str, Scene]] = []
     for page in guide["pages"]:
-        if page["id"] in SKIPPED or not any("type" in s or "lit" in s or "from" in scene for scene in page["scenes"] for s in scene["steps"]):
+        if page["id"] in SKIPPED or not any("type" in s or "lit" in s or "from" in scene or letters(s) for scene in page["scenes"] for s in scene["steps"]):
             continue
         # 一覧の動きを見せるページ(asList)は，候補の表示を一覧にして比べる
         show = {**page.get("show", {}), **({"candidatePresentation": "list"} if page.get("asList") else {})}
         for index, scene in enumerate(page["scenes"]):
             patch = {**show, **{name: (value[0] if isinstance(value, list) else value) for name, value in scene.get("when", {}).items()}}
             built = Scene(page, patch, defaults)
+            if built.scene is not scene:
+                # Linux では別の場面を見せるページ
+                patch = {**patch, "@os": "win"}
+                built = Scene(page, patch, defaults)
             if built.scene is not scene or not built.script()[0]:
                 continue
             result.append((f"{page['id']}/{index}", built))
@@ -212,8 +240,10 @@ class Comparison:
                     self.report(name, number, "入力中の文字", marked, "|".join(shown))
                 elif "|" in marked and [plain_text(part) for part in marked.split("|")] != shown:
                     self.report(name, number, "文節の区切り", marked, "|".join(shown))
-            if step.get("c") and step.get("key") == "Enter" and last["committed"] and last["committed"] not in step["c"]:
+            if step.get("c") and step.get("key") and number in by_step and last["committed"] and last["committed"] not in step["c"]:
                 self.report(name, number, "確定した文字", step["c"], last["committed"])
+            if number in by_step and step.get("m") == "" and "c" not in step and last["committed"]:
+                self.report(name, number, "確定した文字", None, last["committed"])
             if isinstance(step.get("p"), dict):
                 self.panel(name, number, scene, raw, step["p"], last)
 
@@ -260,6 +290,9 @@ class Comparison:
                 # 見本の seg は変換した直後の文節で，選んでいる候補は描くときに入れる
                 chosen = wanted.get("a" if sample["lv"] == "cand" else "v") or []
                 expected["seg"] = [chosen[sample["s"]] if index == sample["f"] and sample["s"] < len(chosen) else text for index, text in enumerate(sample["seg"])]
+            # 日付を含む候補は，書いてある分だけを比べる
+            if isinstance(raw["p"], dict) and "{{" in json.dumps(raw["p"].get("a", "")) and wanted.get("a"):
+                wanted["a"] = wanted["a"][: len(expected.get("a", []))]
             for key in wanted:
                 if wanted[key] != expected.get(key):
                     self.apply(name, number, key, sample.get(key), wanted[key], target)
@@ -337,7 +370,8 @@ def formatted(guide: dict, text: str) -> str:
     """guide の場面と値を書き込んだ pages.json．変わっていないページの行は，元のまま残す"""
     before = {page["id"]: page for page in json.loads(text)["pages"]}
     for page in guide["pages"]:
-        for key, lines in (("scenes", scene_lines), ("vars", variable_lines)):
+        grid = lambda page: f'      "grid": {inline(page["grid"])}'
+        for key, lines in (("scenes", scene_lines), ("vars", variable_lines), ("grid", grid)):
             if page.get(key) == before[page["id"]].get(key):
                 continue
             head = text.index(f'      "id": "{page["id"]}"')
@@ -390,6 +424,8 @@ def real_panel(sample: dict, frame: dict, previous: dict | None) -> dict | None:
         real["note"] = {"tone": TONES[note["tone"]], "title": note["title"], "text": note["text"], "key": note["key"], "act": note["action"]}
     else:
         real["note"] = None
+    # cmd は，コマンドの候補が起動するものの種類
+    real["cmd"] = {str(index): kind for index, kind in enumerate(notes.get("commands", [])) if kind} or None
     # ann は札(「入力のまま」)，det は候補のすぐあとの薄い説明(絵文字の名前)
     for key, name in (("ann", "notes"), ("det", "details")):
         real[key] = {str(index): note for index, note in enumerate(notes[name]) if note} or None
@@ -402,7 +438,7 @@ def main() -> int:
     defaults = json.loads(DEFAULTS.read_text(encoding="utf-8"))["defaults"]
     scenes = runs(guide, defaults)
     if command == "script":
-        plan = [{"id": name, "settings": {key: value for key, value in scene.settings.items() if key[0] != "@"}, "steps": scene.script()[0]} for name, scene in scenes]
+        plan = [scene.run(name) for name, scene in scenes]
         plan += [{"id": f"plain/{keys}", "settings": {}, "steps": [{"text": keys, "fresh": True}]} for keys, _ in PLAIN]
         plan += [{"id": f"panel/{keys}", "settings": {}, "steps": keystrokes(keys)} for _, _, _, keys in PANELS]
         Path(script).write_text(json.dumps({"now": NOW.timestamp(), "runs": plan}, ensure_ascii=False), encoding="utf-8")

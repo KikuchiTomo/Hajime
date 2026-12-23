@@ -91,6 +91,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// 設定の画面の page の見本．初期設定ウィザードの舞台に出す
+    func preview(of page: SettingsView.Page) -> NSView {
+        NSHostingView(rootView: SettingsPreview(model: model, sync: sync, page: page))
+    }
+
     /// 設定の画面を page を選んだ状態で開く(初期設定ウィザードの「設定の…で編集」)
     func show(_ page: SettingsView.Page) {
         navigation.page = page

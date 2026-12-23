@@ -8,6 +8,7 @@
 | `tokens/check_contrast.py` | デザイントークンの色の組み合わせのコントラスト比を確かめる |
 | `tokens/generate_swift.py` | デザイントークンから macOS 用の Swift のコードを作る |
 | `onboarding/generate.py` | 初期設定ウィザードの文と場面(`design/onboarding/pages.json`)を検査し，Swift のソースに入れる(`make onboarding`) |
+| `onboarding/scenes.py` | 見本の場面を本物のエンジンで動かした結果と比べる(`make check-onboarding-scenes`)か，候補の中身を書き込む(`make onboarding-scenes`)．AI のモデルと同梱の辞書が要る |
 | `github/apply_repository_settings.sh` | GitHub のマージの方式・ルールセット・セキュリティ機能・ラベルを設定する |
 | `macos/install.sh` | macOS の入力メソッドをビルドして入れる |
 | `evaluation/fetch_ajimee.sh` | かな漢字変換の評価に使う AJIMEE-Bench を取得し，`evaluation/ajimee.py` で評価用の TSV にする(`make fetch-evaluation`) |

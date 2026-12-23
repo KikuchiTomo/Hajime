@@ -661,19 +661,19 @@ enum DesignTokens {
             static let cornerRadius: CGFloat = 12
         }
         enum Onboarding {
-            static let width: CGFloat = 980
-            static let height: CGFloat = 640
-            static let stageWidth: CGFloat = 500
+            static let width: CGFloat = 900
+            static let height: CGFloat = 600
+            static let stageWidth: CGFloat = 440
             static let padding: CGFloat = 24
             static let stagePadding: CGFloat = 24
-            static let fieldTop: CGFloat = 64
+            static let fieldTop: CGFloat = 96
             static let cardRadius: CGFloat = 12
             static let cardPadding: CGFloat = 12
             static let cardGap: CGFloat = 8
             static let themeSampleWidth: CGFloat = 48
             static let dotSize: CGFloat = 7
             static let dotGap: CGFloat = 4
-            static let fieldHeight: CGFloat = 52
+            static let fieldHeight: CGFloat = 46
             static let fieldRadius: CGFloat = 10
             static let fieldFontSize: CGFloat = 19
             static let applicationTabFontSize: CGFloat = 12
@@ -712,11 +712,11 @@ enum DesignTokens {
             static let cellSize: CGFloat = 34
             static let cellGap: CGFloat = 4
             static let screenWidth: CGFloat = 380
-            static let screenTableWidth: CGFloat = 430
+            static let screenTableWidth: CGFloat = 392
             static let screenRowHeight: CGFloat = 40
             static let screenLabelWidth: CGFloat = 108
-            static let illustrationWidth: CGFloat = 444
-            static let illustrationHeight: CGFloat = 250
+            static let illustrationWidth: CGFloat = 392
+            static let illustrationHeight: CGFloat = 220
             static let enterLift: CGFloat = 24
         }
         enum Bubble {
@@ -774,7 +774,7 @@ enum DesignTokens {
         enum Onboarding {
             static let keystroke: Double = 95
             static let hold: Double = 900
-            static let page: Double = 340
+            static let page: Double = 220
             static let keyPress: Double = 380
             static let directLead: Double = 200
             static let meterMinimum: Double = 150

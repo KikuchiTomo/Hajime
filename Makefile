@@ -280,9 +280,9 @@ check-onboarding-scenes: ONBOARDING_COMMAND = check
 onboarding-scenes check-onboarding-scenes:
 	@mkdir -p "$(ONBOARDING_BUILD)"
 	$(PYTHON) tools/onboarding/scenes.py script "$(ONBOARDING_BUILD)/script.json"
-	LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))" "$(PLAYGROUND)" --onboarding "$(ONBOARDING_BUILD)/script.json" --wait-for-models \
-		--zenzai "$(abspath $(ZENZAI_MODEL))" --jinen "$(abspath $(JINEN_MODEL))" --dictionary "$(abspath $(BUNDLED_DICTIONARY))" \
-		--search-tables "$(MODELS_DIR)/hajime-search-tables" > "$(ONBOARDING_BUILD)/result.txt"
+	LLAMA_DIR="$(abspath $(LLAMA_DIR))" $(PYTHON) tools/onboarding/replay.py "$(ONBOARDING_BUILD)/script.json" "$(ONBOARDING_BUILD)/result.txt" "$(PLAYGROUND)" \
+		--zenzai "$(abspath $(ZENZAI_MODEL))" --zenzai-fast "$(abspath $(ZENZAI_FAST_MODEL))" --jinen "$(abspath $(JINEN_MODEL))" --dictionary "$(abspath $(BUNDLED_DICTIONARY))" \
+		--search-tables "$(MODELS_DIR)/hajime-search-tables"
 	$(PYTHON) tools/onboarding/scenes.py $(ONBOARDING_COMMAND) "$(ONBOARDING_BUILD)/script.json" "$(ONBOARDING_BUILD)/result.txt"
 
 protocol:

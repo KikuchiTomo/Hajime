@@ -1,29 +1,26 @@
 #![forbid(unsafe_code)]
 
-//! 初期設定ウィザードのウィンドウ(基本の設定と機能の紹介．11 章)．左に動く見本の舞台(stage)，右にページの説明と設定(side)を置き，
-//! 「一覧」で全ページ(contents)を重ねて出す．章・ページ・文・場面は design/onboarding/pages.json(crate::onboarding)，
-//! 大きさ・動き・色は onboarding のトークンにある．描き方は設定の画面と同じ(Direct2D か cairo・高コントラスト・読み上げ)．
-//! 見本は場面のコマを時間で進め，止まっているコマのあいだは時計で次のコマを待つ．「キー操作」では利用者がキーを押すまで待つ．
-//! 動きを減らす設定のときは，場面ごとの 1 コマを番号で選んで見る．
-//! 「基本の設定」の値は章を終えるときにまとめて書き，機能の紹介の値は変えるたびに書く．見本の文字と打ったキーは記録しない
+//! 初期設定ウィザードのウィンドウ(基本の設定と機能の紹介．11 章)．左に動く見本の舞台(stage)，右にページの題と設定(side)を置く．
+//! 章・ページ・場面は design/onboarding/pages.json(crate::onboarding)，大きさ・動き・色は onboarding のトークンにある．
+//! 機能は文ではなく見本の動きで伝える．説明の文は画面に出さず，読み上げに使う(nodes)．
+//! 描き方は設定の画面と同じ(Direct2D か cairo・高コントラスト・読み上げ)．見本は場面のコマを時間で進め，止まっているコマのあいだは時計で次のコマを待つ．
+//! 動きを減らす設定のときは，結果の分かる 1 コマを見せておく．
+//! 「基本の設定」の値は章を終えるときにまとめて書き，機能の紹介の値は変えるたびに書く．見本の文字は記録しない
 
-mod contents;
 mod drawing;
 mod nodes;
 mod side;
 mod snapshot;
 mod stage;
-mod trial;
 
 use super::ffi::d2d::{Graphics, Surface};
-use super::ffi::edit;
 use super::ffi::os::{
     w, CW_USEDEFAULT, HWND, LPARAM, LRESULT, PCWSTR, VK_DOWN, VK_END, VK_ESCAPE, VK_F4, VK_HOME,
     VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE, VK_TAB, VK_UP, WHEEL_DELTA, WINDOW_EX_STYLE, WM_APP,
-    WM_CAPTURECHANGED, WM_CLOSE, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED,
-    WM_ERASEBKGND, WM_GETOBJECT, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
-    WM_TIMER, WPARAM, WS_CAPTION, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
+    WM_CAPTURECHANGED, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_GETOBJECT,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT,
+    WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED, WM_TIMER, WPARAM, WS_CAPTION,
+    WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
 };
 use super::ffi::uia;
 use super::ffi::{self, Window};
@@ -37,7 +34,7 @@ use crate::layout::Rect;
 use crate::model::SettingsModel;
 use crate::onboarding::player::{self, Frame, Pace};
 use crate::onboarding::values::{self, Today, Values};
-use crate::onboarding::{Guide, Page, PageKind, SettingKind};
+use crate::onboarding::{Guide, Page, PageKind, SettingKind, Variable};
 use crate::ui::anim::{Easing, Tween};
 use crate::ui::scroll::{self, Scroller};
 use serde_json::{json, Value};
@@ -58,7 +55,6 @@ const DEMO_TIMER: usize = 1;
 /// エンジンにつなぎ直す時計
 const RECONNECT_TIMER: usize = 2;
 /// 読み込みのスレッドが終わった
-/// (WM_APP + 1 からは，打つ欄の知らせが使う)
 const WM_LOADED: u32 = WM_APP + 100;
 /// 見たページと，最後に見たページの印の名前(利用者ごとの画面の状態．後ろにページの名前を付ける)
 const SEEN: &str = "Tour.seen.";
@@ -69,26 +65,15 @@ const EASE_IN_OUT: Easing = Easing::new(0.42, 0.0, 0.58, 1.0);
 /// 絵を出す動き(弾まずに柔らかく止まる曲線)
 const SOFT: Easing = Easing::new(0.22, 1.0, 0.36, 1.0);
 /// テーマのカードの 1 行の数
-const THEME_COLUMNS: usize = 4;
+const THEME_COLUMNS: usize = 3;
 
 type Model = SettingsModel<Store>;
 type Loaded = Arc<Mutex<Option<Option<Model>>>>;
 
-/// 見本の見方
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Play {
-    Watch,
-    /// 利用者がキーを押して進める
-    Keys,
-    /// 利用者が自分の Hajime IME で打つ
-    Try,
-}
-
 /// 押せるもの．row はページの設定(set と more を続けたもの)の番号
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Target {
-    Contents,
-    SkipChapter,
+    /// 控えめなボタン(あとで設定する・使用を開始・終了)
     Finish,
     /// 進み具合の点(ページの番号)
     Dot(usize),
@@ -110,16 +95,7 @@ enum Target {
     Edit(usize),
     EditPlace,
     Details,
-    /// 関連するページ(see の番号)
-    Related(usize),
     MenuItem(usize),
-    Play(Play),
-    Again,
-    Still(usize),
-    /// 「キー操作」で押すキー
-    Key,
-    CloseContents,
-    ContentsPage(usize),
 }
 
 impl Target {
@@ -167,6 +143,8 @@ struct Wizard {
     connect: fn(&Timing) -> Option<Store>,
     offline: bool,
     model: Option<Model>,
+    /// 製品の既定の値．エンジンの準備が終わるまで，見本を動かすのに使う(書き込まない)
+    defaults: Option<Model>,
     loaded: Loaded,
     loading: bool,
     guide: Rc<Guide>,
@@ -174,8 +152,6 @@ struct Wizard {
     values: Values,
     seen: BTreeSet<usize>,
     details_open: bool,
-    contents_open: bool,
-    play: Play,
     /// 見本のコマと，動きを減らすときに見せるコマの番号
     frames: Vec<Frame>,
     stills: Vec<usize>,
@@ -201,7 +177,6 @@ struct Wizard {
     dragging: Option<(usize, f64)>,
     failed: bool,
     stage: stage::Stage,
-    trial: trial::Trial,
     input: Box<dyn InputSource>,
     input_state: InputState,
     /// 入力ソースに足せなかった
@@ -290,6 +265,7 @@ pub fn open(
         connect,
         offline: options.offline,
         model: None,
+        defaults: None,
         loaded: Arc::new(Mutex::new(None)),
         loading: false,
         seen: marked(SEEN),
@@ -297,8 +273,6 @@ pub fn open(
         page,
         values: Values::new(today()),
         details_open: false,
-        contents_open: false,
-        play: Play::Watch,
         frames: Vec::new(),
         stills: Vec::new(),
         frame: 0,
@@ -318,7 +292,6 @@ pub fn open(
         dragging: None,
         failed: false,
         stage: stage::Stage::default(),
-        trial: trial::Trial::new(&theme),
         input_state: options.input.state(),
         input: options.input,
         recommended_switch: choices.recommended,
@@ -336,6 +309,11 @@ pub fn open(
     with_wizard(|wizard| {
         wizard.apply_theme();
         wizard.fit_window();
+        wizard.defaults = super::connect_sample(&wizard.catalog.timing)
+            .and_then(|store| SettingsModel::load(store, &wizard.catalog).ok())
+            .and_then(|mut model| model.restore_defaults().ok().map(|()| model));
+        wizard.values.templates = wizard.expanded_templates();
+        wizard.find_preset();
         if wizard.offline {
             let model = (wizard.connect)(&wizard.catalog.timing)
                 .and_then(|store| SettingsModel::load(store, &wizard.catalog).ok());
@@ -370,6 +348,11 @@ fn today() -> Today {
 
 fn inside(rect: &Rect, x: f32, y: f32) -> bool {
     x >= rect.x && x < rect.max_x() && y >= rect.y && y < rect.max_y()
+}
+
+/// 設定を読み終えるまで「次へ」を押せないページか(値を選ぶページと，選んだ値で始めるページ)
+fn needs_settings(page: &Page) -> bool {
+    page.kind == Some(PageKind::Welcome) || !page.set.is_empty()
 }
 
 impl Wizard {
@@ -424,8 +407,6 @@ impl Wizard {
         };
         self.animations = ffi::animations_enabled();
         self.apply_theme();
-        self.trial = trial::Trial::renewed(&mut self.trial, &self.theme);
-        self.place_trial();
         ffi::invalidate(self.window);
     }
 
@@ -464,6 +445,8 @@ impl Wizard {
             ffi::kill_timer(self.window, RECONNECT_TIMER);
             self.use_model(model);
             self.restart();
+            // 押せるようになったことを，画面の読み上げにも伝える
+            uia::focus_changed(self.window, self.focus_node());
         } else {
             let interval = self.catalog.timing.reconnect_interval().as_millis();
             ffi::set_timer(
@@ -478,6 +461,7 @@ impl Wizard {
     fn use_model(&mut self, model: Option<Model>) {
         self.model = model;
         self.find_preset();
+        self.values.templates = self.expanded_templates();
         // 初めての設定では，勧めるキーを選んでおく(済んでいれば，今のキーのまま)
         if let Some(switch) = self.recommended_switch {
             let first = self.offline || !ffi::setup_completed();
@@ -487,9 +471,38 @@ impl Wizard {
         }
     }
 
+    /// 見本に出す書式と，その今の値．営業日や祝日も数えるので，エンジンに求めてもらう．
+    /// つながらないときと見本の値で開いたときは，設定の画面のチップと同じ，決めておいた例にする
+    fn expanded_templates(&self) -> std::collections::BTreeMap<String, String> {
+        let templates = self
+            .guide
+            .pages
+            .iter()
+            .flat_map(|page| page.vars.values())
+            .filter_map(|variable| match variable {
+                Variable::Template { template } => Some(template.clone()),
+                _ => None,
+            })
+            .chain(self.guide.pages.iter().flat_map(drawing::chip_codes));
+        let live = |template: &str| {
+            let results = self
+                .model
+                .as_ref()?
+                .store()
+                .preview_macros("", "", template);
+            results.ok()?.into_iter().find(|text| text != template)
+        };
+        templates
+            .map(|template| {
+                let value = live(&template).unwrap_or_else(|| drawing::example(&template));
+                (template, value)
+            })
+            .collect()
+    }
+
     /// 今のキー設定の表と同じプリセットを調べる(切り替えキーの行は，プリセットの違いに数えない)
     fn find_preset(&mut self) {
-        self.values.preset = self.model.as_ref().and_then(|model| {
+        self.values.preset = self.reader().and_then(|model| {
             let current = values::with_switch(model.value("keymap"), values::SWITCH_SINGLE);
             crate::strings::keys::PRESETS
                 .iter()
@@ -554,8 +567,12 @@ impl Wizard {
 
     /// 見本で使う値
     fn shown(&self, name: &str) -> Option<Value> {
-        self.values
-            .shown(self.model.as_ref()?, self.current_page(), name)
+        self.values.shown(self.reader()?, self.current_page(), name)
+    }
+
+    /// 見本で読む値の元．まだ読めていなければ，製品の既定
+    fn reader(&self) -> Option<&Model> {
+        self.model.as_ref().or(self.defaults.as_ref())
     }
 
     /// 値を選ぶ．基本の設定では章を終えるときに，ほかではすぐに書く
@@ -618,9 +635,6 @@ impl Wizard {
     fn enter(&mut self, index: usize) {
         self.page = index;
         self.details_open = false;
-        self.contents_open = false;
-        self.leave_trial();
-        self.play = Play::Watch;
         self.scroll = Scroller::default();
         self.hover = None;
         self.menu = None;
@@ -694,7 +708,10 @@ impl Wizard {
             if !self.save() {
                 return;
             }
-            self.complete();
+            // 設定を読めないまま先を見ただけなら，初期設定は済んでいない
+            if self.ready() {
+                self.complete();
+            }
         }
         let previous = self.page;
         let now = self.now();
@@ -726,27 +743,28 @@ impl Wizard {
         }
     }
 
+    /// 主なボタン．最後のページのほかは，いつも次のページ(章の終わりでは次の章)へ進む
     fn advance_page(&mut self) {
         match self.current_page().kind {
-            Some(PageKind::Ready | PageKind::End) => self.finish(),
+            Some(PageKind::End) => self.finish(),
             _ => self.go(self.page + 1),
         }
     }
 
-    /// 「章をスキップ」で移る，次の章の最初のページ
-    fn next_chapter(&self) -> Option<usize> {
-        let chapter = self.chapter();
-        (chapter > 0 && chapter + 1 < self.guide.chapters.len())
-            .then(|| self.guide.chapter_pages(chapter + 1).start)
+    /// 控えめなボタンの名前．基本の設定では「あとで設定する」，終わりでは「使用を開始」
+    fn close_label(&self) -> &str {
+        let ui = &self.guide.ui;
+        match self.current_page().kind {
+            Some(PageKind::Ready) => &ui.start,
+            _ if self.chapter() == 0 => &ui.later,
+            _ => &ui.finish,
+        }
     }
 
     fn next_label(&self) -> &str {
-        let ui = &self.guide.ui;
-        let range = self.guide.chapter_pages(self.chapter());
         match self.current_page().kind {
-            Some(PageKind::Ready | PageKind::End) => &ui.start,
-            _ if self.page + 1 == range.end => &ui.next_chapter,
-            _ => &ui.next,
+            Some(PageKind::End) => &self.guide.ui.start,
+            _ => &self.guide.ui.next,
         }
     }
 
@@ -754,15 +772,11 @@ impl Wizard {
 
     /// コマを作り直して初めから見せる
     fn restart(&mut self) {
-        let frames = if self.ready() {
-            player::frames(
-                self.current_page(),
-                &|name| self.shown(name),
-                &Pace::tokens(),
-            )
-        } else {
-            Vec::new()
-        };
+        let frames = player::frames(
+            self.current_page(),
+            &|name| self.shown(name),
+            &Pace::tokens(),
+        );
         self.stills = player::stills(&frames);
         self.frames = frames;
         self.stage.restarted();
@@ -790,20 +804,12 @@ impl Wizard {
 
     /// 動きを減らす設定で，場面を 1 コマずつ見せているか
     fn is_still(&self) -> bool {
-        !self.animations && self.play == Play::Watch
+        !self.animations
     }
 
     /// 時間でコマを進めるか
     fn plays(&self) -> bool {
-        !self.frames.is_empty() && !self.is_still() && !self.contents_open && self.play != Play::Try
-    }
-
-    /// 「キー操作」で，次のコマが利用者のキーを待っているか
-    fn awaited(&self) -> Option<&Frame> {
-        (self.play == Play::Keys)
-            .then(|| self.frames.get(self.next_frame()))
-            .flatten()
-            .filter(|frame| frame.waits() && self.frame_ended(self.now()))
+        !self.frames.is_empty() && !self.is_still()
     }
 
     /// 次のコマの番号(終わりまで来たら初めに戻る)
@@ -828,17 +834,13 @@ impl Wizard {
         now - self.frame_started >= self.frame_length()
     }
 
-    /// 時間の過ぎたコマを進める．利用者のキーを待つコマの前では止まる
+    /// 時間の過ぎたコマを進める
     fn advance(&mut self, now: f64) {
         if !self.plays() {
             return;
         }
-        // 初めのコマからキーを待つ場面では，何も無い画面で待つ
         while self.frame_ended(now) {
             let next = self.next_frame();
-            if self.play == Play::Keys && self.frames[next].waits() {
-                return;
-            }
             let started = self.frame_started + self.frame_length();
             self.show_frame(next, started);
             // 長く止まっていた(ウィンドウを隠していた)ときは，今から続ける
@@ -862,48 +864,6 @@ impl Wizard {
         }
         self.frame = next;
         self.frame_started = started;
-    }
-
-    /// 「キー操作」で，待っていたキーが押された
-    fn accept_key(&mut self) {
-        let now = self.now();
-        let next = self.next_frame();
-        self.show_frame(next, now);
-        ffi::invalidate(self.window);
-    }
-
-    /// 「キー操作」で，次に押すキーと同じか．同じなら，あいだのコマを飛ばして進める(前の字を見せ終わる前に打っても取りこぼさない)
-    fn try_key(&mut self, key: u16) -> bool {
-        if self.play != Play::Keys || self.contents_open {
-            return false;
-        }
-        // 終わりまで来ていたら，初めから
-        let from = if self.frame + 1 < self.frames.len() {
-            self.frame + 1
-        } else {
-            0
-        };
-        let Some(next) = (from..self.frames.len()).find(|index| self.frames[*index].waits()) else {
-            return false;
-        };
-        let frame = &self.frames[next];
-        let (control, shift) = ffi::modifiers();
-        let matched = match (&frame.typed, frame.keys.last()) {
-            (Some(typed), _) => stage::key_matches(typed, key),
-            (None, Some(last)) => {
-                let wants = |name: &str| frame.keys.iter().any(|key| key == name);
-                stage::key_matches(last, key)
-                    && wants("Ctrl") == control
-                    && (wants("Shift") == shift || !wants("Shift"))
-            }
-            _ => false,
-        };
-        if matched {
-            let now = self.now();
-            self.show_frame(next, now);
-            ffi::invalidate(self.window);
-        }
-        matched
     }
 
     // MARK: - 操作
@@ -964,12 +924,14 @@ impl Wizard {
         let Some(name) = self.row_name(row) else {
             return;
         };
-        let value = self
-            .guide
-            .settings
-            .get(&name)
-            .and_then(|setting| setting.options.get(index))
-            .map(|option| json!(option.value));
+        let value = self.guide.settings.get(&name).and_then(|setting| {
+            let value = &setting.options.get(index)?.value;
+            // オンとオフも，カードで並べて選べる
+            Some(match setting.kind {
+                SettingKind::Toggle => json!(value == "true"),
+                _ => json!(value),
+            })
+        });
         if let Some(value) = value {
             self.set(&name, value);
         }
@@ -1008,19 +970,7 @@ impl Wizard {
             return;
         }
         match target {
-            Target::Contents => {
-                self.leave_trial();
-                self.play = Play::Watch;
-                self.contents_open = true;
-                self.focus = Target::CloseContents;
-            }
-            Target::CloseContents => self.close_contents(),
-            Target::ContentsPage(index) | Target::Dot(index) => self.go(index),
-            Target::SkipChapter => {
-                if let Some(index) = self.next_chapter() {
-                    self.go(index);
-                }
-            }
+            Target::Dot(index) => self.go(index),
             Target::Finish => self.finish(),
             Target::Back => self.go(self.page.saturating_sub(1)),
             Target::Next => self.advance_page(),
@@ -1063,50 +1013,16 @@ impl Wizard {
                     self.reveal_focus();
                 }
             }
-            Target::Related(index) => {
-                let page = self
-                    .current_page()
-                    .see
-                    .get(index)
-                    .and_then(|id| self.guide.page_index(id));
-                if let Some(page) = page {
-                    self.go(page);
-                }
-            }
-            Target::Play(play) => {
-                self.leave_trial();
-                self.play = play;
-                self.restart();
-                if play == Play::Try {
-                    self.start_trial();
-                }
-            }
-            Target::Again => self.restart(),
-            Target::Still(index) => {
-                if let Some(frame) = self.stills.get(index) {
-                    self.frame = *frame;
-                }
-            }
-            Target::Key => {
-                if self.awaited().is_some() {
-                    self.accept_key();
-                }
-            }
         }
         if is_alive() {
             ffi::invalidate(self.window);
         }
     }
 
-    fn close_contents(&mut self) {
-        self.contents_open = false;
-        self.focus = Target::Contents;
-        self.restart();
-    }
-
     fn enabled(&self, target: Target) -> bool {
         match target {
             Target::Back => self.page > 0,
+            Target::Next => self.ready() || !needs_settings(self.current_page()),
             // 値を読むまでは，設定は選べない(ページは送れる)
             Target::Quick
             | Target::Choice(..)
@@ -1172,7 +1088,6 @@ impl Wizard {
                     self.set(&name, value);
                 }
             }
-            Target::ContentsPage(_) | Target::CloseContents => self.move_focus(!forward),
             // 選ぶものの上でなければ，左右でページを送る
             _ if !vertical => {
                 if forward && self.current_page().kind != Some(PageKind::End) {
@@ -1238,10 +1153,6 @@ impl Wizard {
             }
             return true;
         }
-        // 「キー操作」のあいだは，待っているキーをウィンドウの操作より先に受け取る
-        if self.try_key(key) {
-            return true;
-        }
         match key {
             key if key == VK_TAB.0 => {
                 let (_, shift) = ffi::modifiers();
@@ -1269,15 +1180,8 @@ impl Wizard {
                 focus => self.press(focus),
             },
             key if key == VK_ESCAPE.0 => {
-                if self.contents_open {
-                    self.close_contents();
-                } else if self.play != Play::Watch {
-                    // 「キー操作」と「試し入力」は，まず見る見方に戻す
-                    self.press(Target::Play(Play::Watch));
-                } else {
-                    // 閉じるボタンと同じ(基本の設定の途中なら，済んだことにはしない)
-                    ffi::destroy(self.window);
-                }
+                // 閉じるボタンと同じ(基本の設定の途中なら，済んだことにはしない)
+                ffi::destroy(self.window);
             }
             _ => return false,
         }
@@ -1391,7 +1295,7 @@ impl Wizard {
     }
 
     fn wheel(&mut self, wparam: WPARAM, lparam: LPARAM) {
-        if self.menu.is_some() || self.contents_open {
+        if self.menu.is_some() {
             return;
         }
         let delta = ((wparam.0 >> 16) & 0xffff) as u16 as i16 as i32;
@@ -1443,7 +1347,11 @@ impl Wizard {
     fn state(&self, target: Target, now: f64) -> super::paint::State {
         super::paint::State {
             enabled: self.enabled(target),
-            hover: self.hover_value(target, now),
+            hover: if self.enabled(target) {
+                self.hover_value(target, now)
+            } else {
+                0.0
+            },
             pressed: self.pressed == Some(target),
             focus_visible: self.focus_visible && self.menu.is_none() && self.focus == target,
         }
@@ -1455,10 +1363,6 @@ impl Wizard {
 
     /// now の画面を描く
     fn paint_window(&self, canvas: &mut dyn Canvas, now: f64) {
-        if self.contents_open {
-            self.paint_contents(canvas, now);
-            return;
-        }
         self.paint_stage(canvas, now);
         self.paint_side(canvas, now);
         self.paint_menu(canvas, now);
@@ -1598,17 +1502,6 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             });
             None
         }
-        WM_CTLCOLOREDIT | WM_CTLCOLORSTATIC => {
-            with_wizard(|wizard| LRESULT(wizard.color_trial(wparam.0)))
-        }
-        edit::WM_FIELD_TAB => {
-            with_wizard(|wizard| wizard.tab_from_trial(wparam.0 == 1));
-            Some(LRESULT(0))
-        }
-        edit::WM_FIELD_ESCAPE => {
-            with_wizard(|wizard| wizard.press(Target::Play(Play::Watch)));
-            Some(LRESULT(0))
-        }
         WM_KEYDOWN => {
             let key = low_word(wparam.0) as u16;
             with_wizard(|wizard| wizard.key(key))
@@ -1645,5 +1538,22 @@ fn handle(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<
             Some(LRESULT(0))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 準備中でも設定に関わらないページは送れる() {
+        let guide = Guide::load().unwrap();
+        let page = |id: &str| &guide.pages[guide.page_index(id).unwrap()];
+        for id in ["welcome", "switch", "live", "ai"] {
+            assert!(needs_settings(page(id)), "{id}");
+        }
+        for id in ["ready", "nn", "undo", "segment", "end"] {
+            assert!(!needs_settings(page(id)), "{id}");
+        }
     }
 }

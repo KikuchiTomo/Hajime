@@ -4,39 +4,28 @@ import HajimeDomain
 import SwiftUI
 
 private typealias Space = DesignTokens.Size.Space
-private typealias Part = DesignTokens.Size.Part
 private typealias Size = DesignTokens.Size.Onboarding
 private typealias Shade = DesignTokens.Opacity.Onboarding
-private typealias Motion = DesignTokens.Motion.Onboarding
 
-/// 初期設定ウィザード(基本の設定と機能の紹介．11 章)．左に動く見本の舞台，右にページの説明と設定を置き，「一覧」で全ページを重ねて出す．
-/// 章・ページ・文・場面は design/onboarding/pages.json にある(Windows と Linux も同じファイルを読む)
+/// 初期設定ウィザード(基本の設定と機能の紹介)．左に動く見本の舞台，右にページ(題・選択肢)と進み具合．
+/// 機能は，文ではなく見本の動きで伝える．章・ページ・場面・読み上げの文は design/onboarding/pages.json にある(Windows と Linux も同じファイルを読む)
 struct OnboardingView: View {
     @ObservedObject var model: OnboardingModel
 
     static var size: CGSize { CGSize(width: Size.width, height: Size.height) }
 
     var body: some View {
-        ZStack {
-            HStack(spacing: 0) {
-                OnboardingStageView(model: model)
-                OnboardingSide(model: model)
-            }
-            .disabled(model.showsContents)
-            .accessibilityHidden(model.showsContents)
-            if model.showsContents {
-                OnboardingContents(model: model).transition(.opacity)
-            }
+        HStack(spacing: 0) {
+            OnboardingStageView(model: model)
+            OnboardingSide(model: model)
         }
-        .frame(width: Size.width, height: Size.height)
         // タイトルバーの下まで広げる(ウィンドウの大きさは OnboardingWindowController が決める)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
-        .background(Color(nsColor: .windowBackgroundColor))
-        .animation(model.reducesMotion ? nil : .easeInOut(duration: Motion.page / 1000), value: model.showsContents)
+        .animation(model.reducesMotion ? nil : .easeInOut(duration: DesignTokens.Motion.Onboarding.page / 1000), value: model.pageIndex)
     }
 }
 
-/// 右側: 章の名前と一覧・章をスキップ・終了，見出しと説明，設定，操作と関連する項目，進み具合の点と戻る・次へ
 struct OnboardingSide: View {
     @ObservedObject var model: OnboardingModel
     @AccessibilityFocusState private var isTitleFocused: Bool
@@ -44,110 +33,89 @@ struct OnboardingSide: View {
     /// 中身の幅
     static let width = Size.width - Size.stageWidth - Size.padding * 2
 
-    private var guide: OnboardingGuide { model.guide }
+    private var pages: Range<Int> { model.chapterPages }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            top
-            page
-                .modifier(Rise(lift: Space.group, duration: Motion.page, reducesMotion: model.reducesMotion))
-                .id(model.pageIndex)
-            foot
-        }
-        .padding(.horizontal, Size.padding)
-        .padding(.top, Space.window)
-        .padding(.bottom, Size.padding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // ページを移ったら，見出しから読み上げる
-        .onChange(of: model.pageIndex) { isTitleFocused = true }
-    }
-
-    private var top: some View {
-        HStack(spacing: Space.group) {
-            Text("\(model.chapter.name)  \(model.pageIndex - model.chapterPages.lowerBound + 1) / \(model.chapterPages.count)")
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(Color(nsColor: .linkColor))
-            Spacer(minLength: 0)
-            Button(guide.text("list")) { model.showsContents = true }
-            if let next = model.nextChapterPage {
-                Button(guide.text("skipChapter")) { model.go(to: next) }
-            }
-            Button(guide.text("finish")) { model.finish() }
-        }
-        .buttonStyle(QuietButtonStyle())
-        .frame(height: Size.topHeight)
-    }
-
-    private var page: some View {
-        VStack(alignment: .leading, spacing: Space.stack) {
-            OnboardingWrappedText(text: model.page.title, style: .title1, weight: .bold, width: Self.width)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityFocused($isTitleFocused)
-            OnboardingWrappedText(text: guide.macText(model.page.body), style: .body, width: Self.width)
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Size.cardGap) {
+            header
             ScrollView {
                 OnboardingPageContent(model: model)
                     // カードの枠線がスクロールの端で切れないように空ける
-                    .padding(.vertical, Space.group)
-                    .padding(.horizontal, Space.group)
+                    .padding(.vertical, Space.inset)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            // 中身の左右の端を，見出しとそろえる
-            .padding(.horizontal, -Space.group)
+            // ウィンドウが低くて入らないときは，スクロールできることが分かるようにする
+            .scrollIndicators(.automatic)
+            .id(model.pageIndex)
+            footer
         }
-        .padding(.top, Space.group)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .padding(Size.padding)
+        // ページを移ったら，題から読み上げる
+        .onChange(of: model.pageIndex) { isTitleFocused = true }
     }
 
-    private var foot: some View {
+    // MARK: - 見出し
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: Space.stack) {
+            Text("\(model.pageIndex - pages.lowerBound + 1) / \(pages.count)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .accessibilityLabel("\(model.chapter.name) \(model.pageIndex - pages.lowerBound + 1) / \(pages.count)")
+            Text(model.page.title)
+                .font(.largeTitle.weight(.bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($isTitleFocused)
+            // 通信のように，選ぶ前に知らせる必要があることだけ
+            if let notice = model.page.notice {
+                OnboardingWrappedText(text: notice, style: .callout, width: Self.width).foregroundStyle(.secondary)
+            }
+        }
+        .id(model.pageIndex)
+    }
+
+    // MARK: - 足元
+
+    private var footer: some View {
         HStack(spacing: Size.cardGap) {
             if model.saveFailed {
-                Text(guide.text("saveFailed"))
+                Text(model.guide.text("saveFailed"))
                     .font(.callout)
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 dots
             }
-            Spacer(minLength: 0)
-            Button(guide.text("back")) { model.back() }
-                .controlSize(.large)
-                .disabled(model.pageIndex == 0)
-            // 「試し入力」では，確定の Enter で次のページに進まないようにする
-            if model.playback.mode == .trial {
-                nextButton
-            } else {
-                nextButton.keyboardShortcut(.defaultAction)
+            Spacer()
+            // 終わりのページは，主なボタンが同じ働きをする
+            if model.page.kind != .end {
+                Button(model.closeTitle) { model.finish() }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
             }
+            if model.pageIndex > 0 {
+                Button(model.guide.text("back")) { model.back() }
+                    .controlSize(.large)
+            }
+            Button(model.nextTitle) { model.advance() }
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
         }
-        .padding(.top, Space.group)
-    }
-
-    private var nextButton: some View {
-        Button(model.nextTitle) { model.advance() }
-            .controlSize(.large)
-            .buttonStyle(.borderedProminent)
     }
 
     /// 進み具合の点(章のページごと)
     private var dots: some View {
         HStack(spacing: Size.dotGap) {
-            ForEach(model.chapterPages, id: \.self) { index in
-                let isCurrent = index == model.pageIndex
-                Button { model.go(to: index) } label: {
-                    Capsule()
-                        .fill(isCurrent ? Color.accentColor : Color.secondary.opacity(Shade.keycapOld))
-                        .frame(width: isCurrent ? Size.dotCurrentWidth : Size.dotSize, height: Size.dotSize)
-                        // 点は小さいので，上下も押せるようにする
-                        .padding(.vertical, Space.group)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(guide.pages[index].title)
-                .accessibilityLabel(guide.pages[index].title)
-                .accessibilityAddTraits(isCurrent ? .isSelected : [])
+            ForEach(pages, id: \.self) { index in
+                Circle()
+                    .fill(index == model.pageIndex ? Color.accentColor : Color.secondary.opacity(Shade.cardSelected * 3))
+                    .frame(width: Size.dotSize, height: Size.dotSize)
             }
         }
+        .accessibilityHidden(true)
     }
 }
 
@@ -169,114 +137,5 @@ struct OnboardingWrappedText: View {
             .font(Font(font))
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityLabel(text)
-    }
-}
-
-/// 背景の無い文字だけのボタン(ポインタを載せると背景を付ける)
-private struct QuietButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { QuietButton(configuration: configuration) }
-}
-
-private struct QuietButton: View {
-    let configuration: ButtonStyleConfiguration
-    @State private var isHovered = false
-
-    var body: some View {
-        configuration.label
-            .font(.callout)
-            .foregroundStyle(isHovered ? .primary : .secondary)
-            .padding(.horizontal, Space.group)
-            .frame(maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: Part.tagRadius, style: .continuous)
-                .fill(Color.primary.opacity(isHovered || configuration.isPressed ? Shade.cardIdle : 0))
-                .padding(.vertical, Space.inset))
-            .contentShape(Rectangle())
-            .onHover { isHovered = $0 }
-    }
-}
-
-/// 「一覧」: すべての章とページを 4 列に並べ，見たページにチェックを付ける
-private struct OnboardingContents: View {
-    @ObservedObject var model: OnboardingModel
-
-    private static let columns = 4
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.section) {
-            HStack {
-                Text(model.guide.text("list")).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button(model.guide.text("close")) { model.showsContents = false }
-                    .controlSize(.large)
-                    .keyboardShortcut(.cancelAction)
-            }
-            HStack(alignment: .top, spacing: Space.section) {
-                ForEach(Array(arranged.enumerated()), id: \.offset) { _, chapters in
-                    VStack(alignment: .leading, spacing: Space.section) {
-                        ForEach(chapters, id: \.self) { chapter($0) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        // 閉じるボタンなどのウィンドウのボタンに重ならないように，上を空ける
-        .padding(.top, Size.topHeight)
-        .padding([.horizontal, .bottom], Size.padding)
-        .frame(width: Size.width, height: Size.height)
-        .background(Color(nsColor: .windowBackgroundColor))
-    }
-
-    /// 章の途中で列を分けず，行の数がなるべくそろうように分ける
-    private var arranged: [[Int]] {
-        let lines = model.guide.chapters.map { model.guide.pages(in: $0).count + 2 }
-        let height = (lines.max() ?? 1)...lines.reduce(0, +)
-        for limit in height {
-            var columns: [[Int]] = [[]]
-            var used = 0
-            for (chapter, count) in lines.enumerated() {
-                if used > 0, used + count > limit {
-                    columns.append([])
-                    used = 0
-                }
-                columns[columns.count - 1].append(chapter)
-                used += count
-            }
-            if columns.count <= Self.columns { return columns }
-        }
-        return [Array(lines.indices)]
-    }
-
-    private func chapter(_ index: Int) -> some View {
-        let chapter = model.guide.chapters[index]
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(chapter.name)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(Color(nsColor: .linkColor))
-                .frame(height: Size.contentsLineHeight)
-                .accessibilityAddTraits(.isHeader)
-            ForEach(model.guide.pages(in: chapter), id: \.self) { page($0) }
-        }
-    }
-
-    private func page(_ index: Int) -> some View {
-        let isSeen = model.isSeen(index)
-        let isCurrent = index == model.pageIndex
-        return Button { model.go(to: index) } label: {
-            HStack(spacing: Space.inline) {
-                Image(systemName: "checkmark").font(.caption.weight(.semibold)).foregroundStyle(Color.accentColor).opacity(isSeen ? 1 : 0)
-                Text(model.guide.pages[index].title).font(.callout).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Space.inset)
-            .frame(height: Size.contentsLineHeight)
-            .background(RoundedRectangle(cornerRadius: Part.tagRadius, style: .continuous).fill(Color.accentColor.opacity(isCurrent ? Shade.cardSelected : 0)))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(model.guide.pages[index].title)
-        .accessibilityLabel(model.guide.pages[index].title)
-        .accessibilityValue(isSeen ? model.guide.text("seen") : "")
-        .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 }
