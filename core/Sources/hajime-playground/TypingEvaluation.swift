@@ -77,6 +77,7 @@ enum TypingEvaluation {
                     usesFusion: Bool, options: Options) {
         var settings = DefaultSettings.settings
         if !usesFusion { settings.jinenModel = .off }
+        engine.warmsLeftContext = options.realTime
         let spellChecker = languageEvaluationLexicon()
         var passed = 0, counted = 0, updates = 0, rewrites = 0, unchanged = 0
         /// 打って止まるところまで進める．presentation は Space を押したときの候補の出し方
@@ -87,6 +88,8 @@ enum TypingEvaluation {
                                                       spellChecker: spellChecker, walksSegments: options.space, exactWords: options.exactWords)
             let probe = TypingLatencyProbe(session: session, service: service, settings: settings, defers: true)
             probe.leftContext = item.leftContext ?? ""
+            probe.followsClock = options.realTime
+            forgetPreviousInference(engine: engine, service: service)
             let typed = Typed(session: session, converter: converter, probe: probe)
             probe.observer = { actions in
                 for action in actions {
