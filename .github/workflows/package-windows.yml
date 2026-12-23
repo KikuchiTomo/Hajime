@@ -12,6 +12,9 @@ on:
       count:
         type: string
         default: "200"
+      wait:
+        type: string
+        default: "170"
       machines:
         type: string
         default: "[1]"
@@ -40,6 +43,7 @@ jobs:
           PACKAGES: ${{ inputs.packages }}
           RUNS: ${{ inputs.runs }}
           COUNT: ${{ inputs.count }}
+          WAIT: ${{ inputs.wait }}
           FIRST: ${{ inputs.first }}
           PYTHONUTF8: "1"
         run: |
@@ -62,9 +66,14 @@ jobs:
           if ($env:FIRST -eq 'idle') {
             foreach ($name in 'hajime-engine.exe', 'hajime-engine-host.exe') { $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$name"; New-Item $key -Force | Out-Null; New-ItemProperty $key DumpFolder -Value "$env:RUNNER_TEMP\enter\dumps" -PropertyType ExpandString -Force | Out-Null; New-ItemProperty $key DumpType -Value 1 -PropertyType DWord -Force | Out-Null; New-ItemProperty $key DumpCount -Value 5 -PropertyType DWord -Force | Out-Null }
             New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\enter\dumps" | Out-Null
+            foreach ($name in 'hajime-engine.exe', 'hajime-engine-host.exe') {
+              $key = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\$name"; New-Item $key -Force | Out-Null; New-ItemProperty $key GlobalFlag -Value 0x200 -PropertyType DWord -Force | Out-Null
+              $key = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SilentProcessExit\$name"; New-Item $key -Force | Out-Null; New-ItemProperty $key ReportingMode -Value 2 -PropertyType DWord -Force | Out-Null; New-ItemProperty $key LocalDumpFolder -Value "$env:RUNNER_TEMP\enter\dumps" -Force | Out-Null; New-ItemProperty $key DumpType -Value 1 -PropertyType DWord -Force | Out-Null
+            }
+            $env:CRASH = '1'; python tools/tmp/idle.py @list; $env:CRASH = '0'
             python tools/tmp/idle.py @list
             Start-Sleep 20
-            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddHours(-2) } -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'Application Error|Windows Error Reporting|Application Hang' } | Select-Object -First 12 TimeCreated, ProviderName, Message | Format-List | Out-String -Width 400 | Write-Host
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddHours(-2) } -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'Application Error|Windows Error Reporting|Application Hang|ProcessExitMonitor' } | Select-Object -First 25 TimeCreated, ProviderName, Message | Format-List | Out-String -Width 400 | Write-Host
             Get-WinEvent -FilterHashtable @{ LogName = 'System'; StartTime = (Get-Date).AddHours(-2) } -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'Resource-Exhaustion|Resource Exhaustion' -or $_.Id -eq 26 } | Select-Object -First 8 TimeCreated, ProviderName, Message | Format-List | Out-String -Width 400 | Write-Host
             Get-ChildItem "$env:RUNNER_TEMP\enter\dumps" | Format-Table Name, Length | Out-Host; exit 0
           }

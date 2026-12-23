@@ -41,7 +41,7 @@ def memory(p):  # (Private Bytes, Working Set) MB
 class Engine:
     def __init__(s,exe,data):
         e=dict(os.environ,APPDATA=data+'\\r',LOCALAPPDATA=data+'\\l',HAJIME_ENTER_TRACE=data+'\\trace.txt'); [os.makedirs(e[k],exist_ok=True) for k in('APPDATA','LOCALAPPDATA')]
-        begin=time.perf_counter(); s.p=subprocess.Popen([exe],env=e,cwd=os.path.dirname(exe),stdout=subprocess.DEVNULL,stderr=open(data+'\\err.txt','ab')); end=time.time()+90
+        begin=time.perf_counter(); s.p=subprocess.Popen([exe],env=e,cwd=os.path.dirname(exe),stdout=subprocess.DEVNULL,stderr=open(data+'\\err.txt','ab'),creationflags=0x04000000); end=time.time()+90
         while True:
             try: s.f=open(pipe,'r+b',buffering=0); break
             except OSError as x:
