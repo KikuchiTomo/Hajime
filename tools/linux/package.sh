@@ -63,6 +63,7 @@ layout() {
   rm -rf "$tree"
   mkdir -p "$tree$prefix" "$tree$addon_dir" "$tree/usr/share/fcitx5/addon" "$tree/usr/share/fcitx5/inputmethod" "$tree$license_dir"
   cp -R "$work/stage/." "$tree$prefix/"
+  install -m 755 "$packaging/finish-install" "$tree$prefix/finish-install"
   # ライセンスの表示は distro の決まった場所に置く
   mv "$tree$prefix/LICENSE.txt" "$tree$license_dir/LICENSE"
   # 謝辞は，設定の画面の「情報」が自分と同じフォルダから読むので，両方に置く
