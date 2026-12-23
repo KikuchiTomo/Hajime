@@ -115,6 +115,9 @@ struct OnboardingStageScreen: View {
                         .scaleEffect(place.unit, anchor: .topLeading)
                         .offset(x: place.windowOrigin.x, y: place.windowOrigin.y)
                     if model.page.kind != .ready, model.page.kind != .end { close.offset(x: proxy.size.width - 56, y: 40) }
+                    if scene.layout != nil {
+                        contents.frame(width: proxy.size.width - 64, height: 44, alignment: .trailing).offset(y: 40)
+                    }
                 }
             }
         }
@@ -175,6 +178,7 @@ struct OnboardingStageScreen: View {
     @ViewBuilder private var choices: some View {
         switch scene {
         case .theme: slats
+        case .contents: tiles
         case .style: OnboardingFlow(spacing: Space.group, lineSpacing: Space.group) { options(size: 14, padding: Part.pillPaddingXSmall, height: 44) }.frame(width: 480, alignment: .leading).offset(x: 42, y: 98)
         case .hero, .tour(_, _, .left), .tour(_, _, .right): EmptyView()
         case .done:
@@ -186,7 +190,16 @@ struct OnboardingStageScreen: View {
             }
         case .setupSwitch: HStack(spacing: Space.group) { options(size: 14, padding: Part.pillPaddingXChoice, height: 44) }.offset(x: 42, y: 508)
         case .view: HStack(spacing: Space.group) { options(size: 15, padding: Part.pillPaddingXChoice, height: 46) }.offset(x: 42, y: 508)
-        default: HStack(spacing: Space.group) { options(size: 15, padding: Part.pillPaddingX, height: 46) }.offset(x: 42, y: 508)
+        default:
+            HStack(spacing: Space.group) {
+                if let name = model.choiceName {
+                    Text(name).font(StageLettering.bold(15)).foregroundStyle(StageInkColor.white).fixedSize().padding(.leading, Space.window).padding(.trailing, Space.window - Space.group)
+                }
+                options(size: 15, padding: Part.pillPaddingX, height: 46)
+            }
+            // 名前とボタンを 1 つの枠にまとめる(明るい面の上でも，白い字が読める濃さ)
+            .background(Capsule().fill(model.choiceName == nil ? .clear : StageInkColor.chip))
+            .offset(x: 42, y: 508)
         }
         if model.saveFailed {
             Text(model.guide.text("saveFailed")).font(StageLettering.bold(13)).foregroundStyle(scene.layout == nil || scene.layout == .open ? StageInkColor.white : .red)
@@ -218,19 +231,39 @@ struct OnboardingStageScreen: View {
         }
     }
 
+    /// 機能の紹介の章の一覧．札は舞台が描くので，押す所だけを重ねる
+    @ViewBuilder private var tiles: some View {
+        let chapters = Array(model.guide.chapters.dropFirst().enumerated())
+        ForEach(chapters, id: \.offset) { index, chapter in
+            let place = StageTheatre.tile(index)
+            Button { model.go(to: model.guide.pages(in: chapter).lowerBound) } label: { Color.clear.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .frame(width: place.width, height: place.height)
+                .onHover { model.hoverChapter($0 ? index : nil) }
+                .accessibilityLabel(chapter.name)
+                .offset(x: place.x, y: place.y)
+        }
+        if let page = model.resumePage {
+            Button(model.guide.text("resume")) { model.go(to: page) }.buttonStyle(StagePill(fill: StageInkColor.chip, ink: StageInkColor.white)).offset(x: 42, y: 508)
+        }
+    }
+
     // MARK: - 進む・戻る
 
     private var isDark: Bool { scene == .done || scene.layout == .left || scene.layout == .right }
 
     private var navigation: some View {
         let right: CGFloat = scene == .done ? 60 : scene.layout == .right ? 48 : scene.layout == .left ? 476 : 42
-        return HStack(spacing: Space.inline) {
+        return HStack(spacing: scene == .done ? Space.group + Space.inline : Space.inline) {
             if model.pageIndex > 0 {
                 Button(model.guide.text("back")) { model.back() }
                     .buttonStyle(StagePill(fill: .clear, ink: isDark ? StageInkColor.ink : StageInkColor.white))
             }
-            // 基本の設定の最後のページは，「使用を開始」で終える
-            Button(scene == .done ? model.guide.text("start") : model.nextTitle) { if scene == .done { model.finish() } else { model.advance() } }
+            // 基本の設定の終わりでは，機能の紹介へ進むほかに，ここで終えられる
+            if scene == .done {
+                Button(model.closeTitle) { model.finish() }.buttonStyle(StagePill(fill: StageInkColor.ink.opacity(0.08), ink: StageInkColor.ink))
+            }
+            Button(model.nextTitle) { model.advance() }
                 .buttonStyle(StagePill(fill: isDark ? StageInkColor.ink : StageInkColor.white, ink: isDark ? StageInkColor.white : StageInkColor.ink))
                 .keyboardShortcut(.defaultAction)
         }
@@ -239,7 +272,8 @@ struct OnboardingStageScreen: View {
     }
 
     private func dots(in area: StageRect) -> some View {
-        let pages = model.chapterPages, length = CGFloat(pages.count) * 14 + 10
+        // 章の一覧は，ページの並びに数えない
+        let pages = scene == .contents ? [] : model.chapterPages.filter { model.guide.pages[$0].kind != .contents }, length = CGFloat(pages.count) * 14 + 10
         let place: CGPoint = switch scene {
         case .done: CGPoint(x: 50, y: 546)
         case .tour(_, _, .right): CGPoint(x: 36, y: 554)
@@ -259,10 +293,17 @@ struct OnboardingStageScreen: View {
         .accessibilityHidden(true)
     }
 
+    /// 章の一覧へ戻るボタン(閉じるボタンの左)
+    private var contents: some View {
+        Button(model.guide.text("list")) { model.showContents() }
+            .buttonStyle(StagePill(fill: .clear, ink: StageInkColor.white.opacity(0.85), size: 14, padding: Part.pillPaddingXSmall, height: 44))
+    }
+
     /// 窓の外の右上に置く，閉じるボタン(選んだ値を書いて閉じる)
     private var close: some View {
         Button { model.finish() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .medium)) }
-            .buttonStyle(StagePill(fill: .clear, ink: StageInkColor.white.opacity(0.6), size: 14, padding: 14, height: 44))
+            // 明るいデスクトップが透けても見える濃さ
+            .buttonStyle(StagePill(fill: .clear, ink: StageInkColor.white.opacity(0.85), size: 14, padding: 14, height: 44))
             .keyboardShortcut(.cancelAction)
             .accessibilityLabel(model.closeTitle)
     }
@@ -336,7 +377,6 @@ struct OnboardingStageDemo: View {
     let layout: StageLayout
     @State private var isShown = false
 
-    private static let openScale: CGFloat = 1.3
     private static let entrances: [(x: CGFloat, y: CGFloat, scale: CGFloat)] = [(0, 46, 1), (60, 0, 1), (0, 0, 0.82), (0, -40, 1), (-60, 10, 1), (0, 30, 1.16)]
 
     var body: some View {
@@ -352,15 +392,53 @@ struct OnboardingStageDemo: View {
         if model.isGrandPage {
             OnboardingGrandText(model: model, layout: layout)
         } else {
-            let scale = layout == .open ? Self.openScale : 1
-            let origin: CGPoint = switch layout {
-            case .open: CGPoint(x: (StageTheatre.window.width - DesignTokens.Size.Onboarding.stageWidth * Self.openScale) / 2, y: -14)
-            case .left: CGPoint(x: StageTheatre.window.width - DesignTokens.Size.Onboarding.stageWidth, y: 0)
-            case .right: .zero
+            let camera = model.demoCamera, art = model.demoArt
+            ZStack(alignment: .topLeading) {
+                // 打つ文と，製品に部品の無い絵は，舞台(StageTheatre)が描く．ここでは製品の部品だけを，同じ構図で重ねる
+                if art == nil {
+                    OnboardingStageView(model: model, floor: OnboardingModel.demoFloor(layout), showsPanelOnly: true)
+                        .environment(\.isOnStage, true)
+                        .scaleEffect(camera.scale, anchor: .topLeading)
+                        .offset(x: camera.x, y: camera.y)
+                        .animation(model.reducesMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: StageCamera.length / 1000), value: camera)
+                }
+                if model.pretends {
+                    // 見本が，今の設定ではなく，オンにしたときの動きであることを知らせる
+                    Text(model.guide.text("asOn")).font(StageLettering.bold(13.5)).foregroundStyle(StageInkColor.white.opacity(0.86)).fixedSize()
+                        .frame(width: layout == .open ? 852 : layout == .left ? 880 : 416, height: 34, alignment: .trailing)
+                        .offset(y: layout == .open ? 88 : 40)
+                }
+                if let frame = model.playback.frame, art?.showsKeys ?? true {
+                    OnboardingDemoKeys(model: model, frame: frame).offset(x: layout == .open ? 50 : layout == .left ? 500 : 40, y: layout == .open ? 88 : 40)
+                }
             }
-            OnboardingStageView(model: model, floor: layout == .open ? (490 - origin.y) / Self.openScale : 528)
-                .scaleEffect(scale, anchor: .topLeading)
-                .offset(x: origin.x, y: origin.y)
+            .frame(width: StageTheatre.window.width, height: StageTheatre.window.height, alignment: .topLeading)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// 入力先のアプリの名前と，押したキー
+private struct OnboardingDemoKeys: View {
+    @ObservedObject var model: OnboardingModel
+    let frame: OnboardingFrame
+
+    var body: some View {
+        HStack(spacing: Part.keyPillGap) {
+            if let app = frame.app {
+                Text(app).font(StageLettering.bold(15)).foregroundStyle(StageInkColor.white).fixedSize().padding(.horizontal, Part.keyPillPaddingX).frame(height: 34)
+                    .overlay(Capsule().strokeBorder(StageInkColor.white.opacity(0.5), lineWidth: 1.5))
+                    .padding(.trailing, Space.group)
+            }
+            ForEach(Array(frame.keys.enumerated()), id: \.offset) { _, key in
+                Text(model.guide.macKeyLabel(key, single: model.usesSingleKey))
+                    .font(StageLettering.bold(15))
+                    .foregroundStyle(frame.isDown ? StageInkColor.ink : StageInkColor.white)
+                    .fixedSize()
+                    .padding(.horizontal, Part.keyPillPaddingX)
+                    .frame(height: 34)
+                    .background(Capsule().fill(StageInkColor.white.opacity(frame.isDown ? 1 : 0.2)))
+            }
         }
     }
 }
@@ -429,19 +507,7 @@ private struct OnboardingGrandText: View {
         }
     }
 
-    private func keys(_ frame: OnboardingFrame) -> some View {
-        HStack(spacing: Part.keyPillGap) {
-            ForEach(Array(frame.keys.enumerated()), id: \.offset) { _, key in
-                Text(model.guide.macKeyLabel(key, single: model.usesSingleKey))
-                    .font(StageLettering.bold(15))
-                    .foregroundStyle(frame.isDown ? StageInkColor.ink : StageInkColor.white)
-                    .fixedSize()
-                    .padding(.horizontal, Part.keyPillPaddingX)
-                    .frame(height: 34)
-                    .background(Capsule().fill(StageInkColor.white.opacity(frame.isDown ? 1 : 0.2)))
-            }
-        }
-    }
+    private func keys(_ frame: OnboardingFrame) -> some View { OnboardingDemoKeys(model: model, frame: frame) }
 
     /// 本物の部品で描いた知らせ(もしかして・予測・読み)．字の左にそろえ，下(読みは上)に置く
     private func notice(_ frame: OnboardingFrame, size: CGFloat, rule: CGFloat) -> some View {

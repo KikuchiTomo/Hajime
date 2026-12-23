@@ -567,7 +567,9 @@ impl Canvas for CairoCanvas<'_> {
         match shape {
             Some(points) => {
                 if self.polyline(points, true) {
-                    self.context.fill_surface(&surface, x, y, width, height);
+                    let alpha = f64::from(self.opacity);
+                    self.context
+                        .fill_surface(&surface, x, y, width, height, alpha);
                 }
             }
             None => {

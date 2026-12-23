@@ -72,8 +72,62 @@ struct StageTheatreTests {
             #expect(theatre.scene == scene && theatre.content.alpha == 1)
         }
         theatre.finish(StagePoint(1100, 8), now)
-        _ = run(theatre, from: now, for: 4000)
+        _ = run(theatre, from: now, for: 5600)
         #expect(theatre.phase == .closed)
+    }
+
+    @Test("終わりの場面は，最後まで動いてから閉じ，押すとすぐ閉じる", arguments: [false, true])
+    func ending(tour: Bool) throws {
+        func close(_ theatre: StageTheatre, _ now: Double) { if tour { theatre.farewell(now) } else { theatre.finish(StagePoint(1100, 8), now) } }
+        let theatre = StageTheatre(faces: try faces(), seed: 5, isCalm: false)
+        theatre.settle(.done)
+        #expect(theatre.backdropOpacity(isSheer: true) == StageTokens.backdropOpacity && theatre.backdropOpacity(isSheer: false) == 1)
+        close(theatre, 0)
+        let now = run(theatre, from: 0, for: 2600)
+        #expect(theatre.phase == .ending && theatre.backdropOpacity(isSheer: true) < StageTokens.backdropOpacity)
+        _ = run(theatre, from: now, for: 3000)
+        #expect(theatre.phase == .closed && theatre.backdropOpacity(isSheer: true) == 0)
+        let other = StageTheatre(faces: try faces(), seed: 5, isCalm: false)
+        other.settle(.done)
+        close(other, 0)
+        other.hurry(run(other, from: 0, for: 300))
+        #expect(other.phase == .closed)
+    }
+
+    @Test("終わりの案内は，動きを飛ばしても減らしても見せる", arguments: [false, true])
+    func hint(isCalm: Bool) throws {
+        let theatre = StageTheatre(faces: try faces(), seed: 7, isCalm: isCalm)
+        theatre.settle(.done)
+        theatre.finish(StagePoint(1100, 8), 0)
+        theatre.announce("機能の紹介は、設定の「情報」から見られます")
+        #expect(theatre.phase == .ending)
+        let now = run(theatre, from: 0, for: 300)
+        // 1 回目は動きを飛ばして案内だけにし，次に押すと閉じる
+        theatre.hurry(now)
+        if !isCalm {
+            #expect(theatre.phase == .ending && theatre.backdropOpacity(isSheer: true) == 0)
+            theatre.hurry(now)
+        }
+        #expect(theatre.phase == .closed)
+    }
+
+    @Test("機能の紹介の絵と文を描ける．絵を見せているあいだは動き続ける")
+    func demos() throws {
+        let guide = try OnboardingGuide.load(), theatre = StageTheatre(faces: try faces(), seed: 7, isCalm: false), canvas = Counter()
+        var now = 0.0, painted: Set<String> = []
+        for (index, page) in guide.pages.enumerated() where guide.stageScene(of: index).layout != nil {
+            theatre.settle(guide.stageScene(of: index))
+            for (number, frame) in OnboardingPlayer(page: page, pace: .init(keystroke: 95, press: 380, hold: 900, lead: 200, meter: 150)).frames({ _ in nil }).enumerated() {
+                guard let art = StageArt(frame, guide: guide) else { continue }
+                painted.insert(frame.panelKind ?? "")
+                theatre.show(StageDemo(art: art, camera: .init(scale: 1, x: 0, y: 0), frame: number, textChange: 0, commitChange: 0), restarts: number == 0, now)
+                now = run(theatre, from: now, for: 200)
+                #expect(theatre.isLively)
+                theatre.paint(canvas, StageRect(0, 0, 1200, 760))
+            }
+        }
+        #expect(painted == ["ai", "hand", "game", "privacy", "sync", "calcapp"])
+        #expect(canvas.shapes > 1000 && !canvas.isBroken)
     }
 
     @Test("視差効果を減らす設定では，動かさずに落ち着いた形を見せる")

@@ -135,7 +135,8 @@ def check_structure(guide: dict, fields: list[str]) -> list[str]:
             wanted = {option["value"] for option in source.get("options", [])} or ({"true", "false"} if source.get("kind") == "toggle" else set())
             if "map" in variable and not wanted <= set(variable["map"]):
                 errors.append(f"{name}: vars.{key} に足りない値 {sorted(wanted - set(variable['map']))}")
-        if not page["scenes"] or not any("when" not in scene for scene in page["scenes"][-1:]):
+        # 章の一覧(contents)には見本が無い
+        if page.get("kind") != "contents" and not any("when" not in scene for scene in page["scenes"][-1:]):
             errors.append(f"{name}: 最後の場面には when を書きません")
         for scene in page["scenes"]:
             errors += [f"{name}: when の設定 {key} がありません" for key in scene.get("when", {}) if key not in settings and key not in BUILT_IN]

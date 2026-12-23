@@ -82,6 +82,7 @@ def render_stage(sky: dict) -> str:
         "public enum StageTokens {",
     ]
     lines += [f"    public static let {camel(name)} = {color(token)}" for name, token in sky["part"]["color"].items()]
+    lines += [f"    public static let {camel(name)}Opacity = {token['$value']}" for name, token in sky["part"]["opacity"].items()]
     for group in ("theme", "chapter"):
         lines.append(f"    static let {group}s: [StagePalette] = [")
         lines += [f"        {palette(body)}," for name, body in sky[group].items() if not name.startswith("$")]

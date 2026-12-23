@@ -7,6 +7,7 @@
 //! 動きを減らす設定のときは，結果の分かる 1 コマを見せておく．
 //! 「基本の設定」の値は章を終えるときにまとめて書き，機能の紹介の値は変えるたびに書く．見本の文字は記録しない
 
+mod camera;
 mod drawing;
 mod nodes;
 mod placement;
@@ -40,6 +41,7 @@ use crate::onboarding::values::{self, Today, Values};
 use crate::onboarding::{Guide, Page, PageKind, SettingKind, Variable};
 use crate::ui::anim::{Easing, Tween};
 use crate::ui::scroll::{self, Scroller};
+use camera::Camera;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -92,6 +94,10 @@ enum Target {
     AddInput,
     /// 章の一覧(章の番号)
     Chapter(usize),
+    /// 機能の紹介の章の一覧に戻る
+    Contents,
+    /// 前に閉じたページから続ける
+    Resume,
     /// 選択肢(カードか，並べたボタン)
     Choice(usize, usize),
     Theme(usize, usize),
@@ -160,6 +166,8 @@ struct Wizard {
     page: usize,
     values: Values,
     seen: BTreeSet<usize>,
+    /// 前に閉じたか，一覧に戻る前に見ていたページ
+    resume: Option<usize>,
     details_open: bool,
     /// 見本のコマと，動きを減らすときに見せるコマの番号
     frames: Vec<Frame>,
@@ -171,6 +179,12 @@ struct Wizard {
     text_changed: f64,
     commit_changed: f64,
     panel_changed: f64,
+    /// コマごとの構図(機能の紹介で，ウィンドウか絵の出るページだけ)と，移る前の構図と，移り始めた時
+    cameras: Vec<Camera>,
+    camera_from: Camera,
+    camera_changed: f64,
+    /// 終わりの案内だけのウィンドウにしたか
+    is_hint: bool,
     /// ページを替える動き
     fade: Tween,
     /// スイッチのつまみの動き(行の番号ごと．0 はオフ，1 はオン)
@@ -258,17 +272,18 @@ pub fn open(
             .collect()
     };
     let tour = guide.chapter_pages(0).end;
+    // 前に閉じた，機能の紹介のページ(終わりのページは除く)
+    let resume = marked(LAST)
+        .into_iter()
+        .find(|index| *index >= tour && index + 1 < guide.pages.len());
     let page = options
         .page
         .as_deref()
         .and_then(|id| guide.page_index(id))
         .or_else(|| {
-            options.tour.then(|| {
-                marked(LAST)
-                    .into_iter()
-                    .find(|index| *index >= tour && index + 1 < guide.pages.len())
-                    .unwrap_or(tour)
-            })
+            // 機能の紹介は，章の一覧から始める
+            let contents = guide.contents();
+            options.tour.then(|| contents.unwrap_or(tour))
         })
         .unwrap_or(0);
     let wizard = Wizard {
@@ -287,6 +302,7 @@ pub fn open(
         loaded: Arc::new(Mutex::new(None)),
         loading: false,
         seen: marked(SEEN),
+        resume,
         guide,
         page,
         values: Values::new(today()),
@@ -298,6 +314,14 @@ pub fn open(
         text_changed: 0.0,
         commit_changed: f64::NEG_INFINITY,
         panel_changed: 0.0,
+        cameras: Vec::new(),
+        camera_from: Camera {
+            scale: 1.0,
+            x: 0.0,
+            y: 0.0,
+        },
+        camera_changed: f64::NEG_INFINITY,
+        is_hint: false,
         fade: Tween::fixed(1.0),
         knobs: Vec::new(),
         hovers: Vec::new(),
@@ -330,8 +354,8 @@ pub fn open(
         },
     });
     with_wizard(|wizard| {
-        wizard.apply_theme();
         wizard.raise_stage();
+        wizard.apply_theme();
         wizard.fit_window();
         wizard.center_window();
         wizard.defaults = super::connect_sample(&wizard.catalog.timing)
@@ -571,7 +595,12 @@ impl Wizard {
 
     fn apply_theme(&mut self) {
         ffi::set_dark_title_bar(self.window, self.theme.dark);
-        self.mica = ffi::set_mica(self.window, !self.theme.high_contrast);
+        // 舞台は，後ろのデスクトップをそのまま透かす
+        let staged = self.show.is_some();
+        self.mica = ffi::set_mica(self.window, !staged && !self.theme.high_contrast);
+        if let Some(show) = &mut self.show {
+            show.set_sheer(ffi::see_through(self.window));
+        }
         self.stage.reset();
     }
 
@@ -828,12 +857,7 @@ impl Wizard {
         self.hover = None;
         self.menu = None;
         self.knobs.clear();
-        // 基本の設定の最後のページは，「使用を開始」で終える
-        self.focus = if self.show.is_some() && self.scene_id(index) == show::Scene::Done {
-            Target::Finish
-        } else {
-            Target::Next
-        };
+        self.focus = Target::Next;
         self.seen.insert(index);
         if self.current_page().kind == Some(PageKind::Ready) {
             self.input_state = self.input.state();
@@ -898,7 +922,9 @@ impl Wizard {
             return;
         }
         // 基本の設定から機能の紹介へ移るときに，選んだ値を書いて初期設定を済ませたことにする
-        if self.chapter() == 0 && self.guide.chapter_of(index) > 0 {
+        let leaves = self.guide.chapter_of(index) > 0
+            || self.guide.pages[index].kind == Some(PageKind::Contents);
+        if self.chapter() == 0 && leaves {
             if !self.save() {
                 return;
             }
@@ -943,17 +969,29 @@ impl Wizard {
         }
     }
 
-    /// 閉じる．基本の設定を終えたときは，窓が「あ」になって入力モードの表示の所へ飛ぶ
+    /// 閉じる．基本の設定を終えたときは，窓が「あ」になって入力モードの表示の所へ飛ぶ．
+    /// 機能の紹介を終えたときは，窓の光が画面に広がってから消える
     fn leave(&mut self) {
         let now = self.now();
         let target = self.mode_place();
-        let done = self.scene_id(self.page) == show::Scene::Done;
-        let Some(show) = self.show.as_mut().filter(|show| done && !show.calm()) else {
+        let kind = self.current_page().kind;
+        let Some(show) = &mut self.show else {
             ffi::destroy(self.window);
             return;
         };
         show.step(now);
-        show.finish(target, now);
+        match kind {
+            // 機能の紹介を見ずに終える人には，どこから見られるかを知らせる
+            Some(PageKind::Ready) => {
+                show.finish(target, now);
+                show.announce(&self.guide.ui.tour_place);
+            }
+            Some(PageKind::End) => show.farewell(now),
+            _ => {
+                ffi::destroy(self.window);
+                return;
+            }
+        }
         ffi::invalidate(self.window);
     }
 
@@ -970,6 +1008,7 @@ impl Wizard {
         let ui = &self.guide.ui;
         match self.current_page().kind {
             Some(PageKind::Ready) => &ui.start,
+            Some(PageKind::Contents) => &ui.finish,
             _ if self.chapter() == 0 => &ui.later,
             _ => &ui.finish,
         }
@@ -978,6 +1017,8 @@ impl Wizard {
     fn next_label(&self) -> &str {
         match self.current_page().kind {
             Some(PageKind::End) => &self.guide.ui.start,
+            Some(PageKind::Ready) if self.staged() => &self.guide.ui.see_tour,
+            Some(PageKind::Contents) => &self.guide.ui.from_first,
             _ => &self.guide.ui.next,
         }
     }
@@ -994,6 +1035,7 @@ impl Wizard {
         self.stills = player::stills(&frames);
         self.frames = frames;
         self.stage.restarted();
+        self.plan_cameras();
         let now = self.now();
         // 動きを減らすときは，ウィンドウの出ている最後の場面を見せておく
         let still = self
@@ -1012,6 +1054,7 @@ impl Wizard {
         self.text_changed = f64::NEG_INFINITY;
         self.commit_changed = f64::NEG_INFINITY;
         self.panel_changed = f64::NEG_INFINITY;
+        self.camera_changed = f64::NEG_INFINITY;
         ffi::kill_timer(self.window, DEMO_TIMER);
         ffi::invalidate(self.window);
     }
@@ -1065,6 +1108,7 @@ impl Wizard {
     }
 
     fn show_frame(&mut self, next: usize, started: f64) {
+        self.move_camera(next, started);
         let kind = |frame: &Frame| frame.panel_kind().map(String::from);
         let (old, new) = (&self.frames[self.frame], &self.frames[next]);
         if old.marked != new.marked || next == 0 {
@@ -1196,6 +1240,17 @@ impl Wizard {
             Target::Next => self.advance_page(),
             Target::AddInput => self.add_input(),
             Target::Chapter(chapter) => self.go(self.guide.chapter_pages(chapter).start),
+            Target::Contents => {
+                if let Some(contents) = self.guide.contents() {
+                    self.resume = Some(self.page);
+                    self.go(contents);
+                }
+            }
+            Target::Resume => {
+                if let Some(page) = self.resume {
+                    self.go(page);
+                }
+            }
             Target::Choice(row, index) | Target::Theme(row, index) => self.choose(row, index),
             Target::Switch(row) => self.toggle(row),
             Target::Slider(_) => {}
@@ -1358,13 +1413,13 @@ impl Wizard {
         true
     }
 
-    /// 始まりの場面を見せているあいだなら，飛ばして true
+    /// 始まりか終わりの場面を見せているあいだなら，飛ばして true
     fn hurry(&mut self) -> bool {
         let now = self.now();
         let Some(show) = self
             .show
             .as_mut()
-            .filter(|show| show.phase == show::Phase::Intro)
+            .filter(|show| matches!(show.phase, show::Phase::Intro | show::Phase::Ending))
         else {
             return false;
         };
@@ -1627,6 +1682,7 @@ impl Wizard {
         canvas.translate(-area.x, -area.y);
         show.paint(canvas, area);
         self.paint_notice(canvas, show, area);
+        self.paint_hint(canvas, show, area);
         canvas.translate(show::WINDOW.x, show::WINDOW.y);
         self.paint_scene(canvas, show);
         canvas.translate(area.x - show::WINDOW.x, area.y - show::WINDOW.y);
@@ -1651,11 +1707,7 @@ impl Wizard {
         if let Some(show) = &mut show {
             show.step(now);
         }
-        let clear = if show.is_some() {
-            show::BACKDROP
-        } else {
-            clear
-        };
+        let clear = show.as_ref().map_or(clear, show::Theatre::backdrop);
         let _ = surface.draw_layers(&self.graphics, size, dpi, clear, &previews, |canvas| {
             match &mut show {
                 Some(show) => self.paint_show(canvas, show),
@@ -1663,6 +1715,25 @@ impl Wizard {
             }
         });
         self.surface = surface;
+        // 案内だけになったら，そのほかの所は後ろのアプリに返す(押しても打っても，ウィザードが受け取らない)
+        if let Some(show) = show.as_ref().filter(|show| show.shows_hint_only()) {
+            if !self.is_hint {
+                self.is_hint = true;
+                let (area, card) = (self.stage_area(), scene::hint_rect(show, self.stage_area()));
+                // にじむ影の分も残す
+                let margin = board::PADDING * 2.0;
+                let place = Rect::new(
+                    card.x - area.x - margin,
+                    card.y - area.y - margin,
+                    card.width + margin * 2.0,
+                    card.height + margin * 2.0,
+                );
+                ffi::keep_only(
+                    self.window,
+                    [place.x, place.y, place.width, place.height].map(|value| self.theme.px(value)),
+                );
+            }
+        }
         let closed = show
             .as_ref()
             .is_some_and(|show| show.phase == show::Phase::Closed);

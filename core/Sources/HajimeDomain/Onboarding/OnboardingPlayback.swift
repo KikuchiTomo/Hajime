@@ -105,8 +105,11 @@ public struct OnboardingPlayback: Sendable, Equatable {
     }
 
     /// 入力モードを見せるコマか(切り替わったコマと，その次)
-    public var modeLabel: String? {
-        guard let index, let mode = frames[index].mode else { return nil }
+    public var modeLabel: String? { index.flatMap(modeLabel) }
+
+    /// index のコマで，入力モードを見せるなら，その名前
+    public func modeLabel(at index: Int) -> String? {
+        guard let mode = frames[index].mode else { return nil }
         var changed = index
         while changed > 0, frames[changed - 1].mode == mode { changed -= 1 }
         return index <= changed + 1 ? mode : nil
