@@ -6,7 +6,9 @@ class MBI(C.Structure): _fields_=[('Base',C.c_void_p),('Alloc',C.c_void_p),('AP'
 class WSX(C.Structure): _fields_=[('VA',C.c_void_p),('Flags',C.c_size_t)]
 k.VirtualQueryEx.argtypes=[WT.HANDLE,C.c_void_p,C.POINTER(MBI),C.c_size_t]; k.VirtualQueryEx.restype=C.c_size_t
 k.OpenProcess.argtypes=[WT.DWORD,WT.BOOL,WT.DWORD]; k.OpenProcess.restype=WT.HANDLE; ps.QueryWorkingSetEx.argtypes=[WT.HANDLE,C.c_void_p,WT.DWORD]; ps.GetMappedFileNameW.argtypes=[WT.HANDLE,C.c_void_p,WT.LPWSTR,WT.DWORD]; ps.EmptyWorkingSet.argtypes=[WT.HANDLE]
+BIG=collections.Counter(); CPUS=set()
 def pages(pid):
+    BIG.clear(); CPUS.clear()
     h=k.OpenProcess(0x0400|0x0010,False,pid); a=0; m=MBI(); by=collections.Counter(); size=collections.Counter()
     while k.VirtualQueryEx(h,C.c_void_p(a),C.byref(m),C.sizeof(m)):
         base=m.Base or 0; n=m.Size//4096
@@ -20,6 +22,8 @@ def pages(pid):
                 for i in range(q): arr[i].VA=base+(s+i)*4096
                 ps.QueryWorkingSetEx(h,arr,C.sizeof(arr)); got+=sum(x.Flags&1 for x in arr)
             by[name]+=got; size[name]+=n
+            if m.Type==0x20000: BIG[m.Alloc]+=got
+            elif 'ggml-cpu' in name: CPUS.add(name)
         a=base+m.Size
         if a>=1<<47: break
     k.CloseHandle(h); return by,size
@@ -28,10 +32,10 @@ k.CreateToolhelp32Snapshot.restype=WT.HANDLE; k.Process32FirstW.argtypes=k.Proce
 def children(pid):  # エンジンが起動した候補ウィンドウ
     h=k.CreateToolhelp32Snapshot(2,0); e=PE(); e.Size=C.sizeof(e); r=[]; ok=k.Process32FirstW(h,C.byref(e))
     while ok:
-        if e.Parent==pid and 'cand' in e.Exe: r.append((e.Id,e.Exe))
+        if e.Exe.startswith('hajime-cand'): r.append((e.Id,e.Exe))
         ok=k.Process32NextW(h,C.byref(e))
     k.CloseHandle(h); return r
-V=dict(a.split('=',1) for a in sys.argv[1:]); 
+V=dict(a.split('=',1) for a in sys.argv[1:]); print('CPU',os.environ.get('PROCESSOR_IDENTIFIER'),subprocess.run(['powershell','-c','(Get-CimInstance Win32_Processor).Name'],capture_output=True,text=True).stdout.strip(),flush=True)
 
 os.makedirs(os.environ['RUNNER_TEMP']+'\\enter',exist_ok=True); out=open(os.environ['RUNNER_TEMP']+'\\enter\\ws.jsonl','w',encoding='utf-8')
 A='kinou kyou asita senngetu raisyuu kesa sakuya kotosi'.split(); B='tomodatito eigakannde kaisyade gakkoude kazokuto tosyokannde kouennde ekimaede hitoride ryokousakide'.split(); D='bennkyousimasita hirugohannwotabemasita atarasiihonnwoyomimasita kaigiwosimasu syasinnwotorimasita sigotowotetudaimasu ronnbunnwokakimasu onngakuwokikimasita ryouriwotukurimasu kennkyuunituitehanasimasita'.split()
@@ -44,11 +48,11 @@ def snap(e,v,name):
     print(v,name,'合計',round(whole,1),'MB' if found else 'MB 候補ウィンドウは動いていない',flush=True)
 def snap1(pid,used,v,name):
     by,size=pages(pid); t=sum(by.values())/256; mb=lambda x:round(x/256,1)
-    pr,ws=used; row={'v':v,'name':name,'total':round(t,1),'private_bytes':pr,'ws':ws,'files':{a:[mb(b),mb(size[a])] for a,b in by.most_common(40) if b>=128}}
-    out.write(json.dumps(row,ensure_ascii=False)+'\n'); out.flush(); print(v,name,row['total'],'MB コミット',pr,' '.join(f"{a}:{b[0]:.0f}/{b[1]:.0f}" for a,b in list(row['files'].items())[:24]),flush=True); return t
+    pr,ws=used; row={'v':v,'name':name,'total':round(t,1),'private_bytes':pr,'ws':ws,'cpu':sorted(CPUS),'big_private':[round(x/256,1) for _,x in BIG.most_common(12)],'files':{a:[mb(b),mb(size[a])] for a,b in by.most_common(40) if b>=128}}
+    out.write(json.dumps(row,ensure_ascii=False)+'\n'); out.flush(); print(v,name,row['total'],'MB コミット',pr,' '.join(f"{a}:{b[0]:.0f}/{b[1]:.0f}" for a,b in list(row['files'].items())[:24]),'| 部品',*row['cpu'],'| 専用の大きい順',*row['big_private'],flush=True); return t
 TMP=os.environ['RUNNER_TEMP']+'\\enter'
 for v,exe in V.items():
-    e=Engine(exe,TMP+'\\t-'+v); time.sleep(50); e.close()
+    e=Engine(exe,TMP+'\\t-'+v); time.sleep(50); e.close(); [subprocess.run(['taskkill','/F','/PID',str(i)],capture_output=True) for i,_ in children(0)]
     e=Engine(exe,TMP+'\\t-'+v); time.sleep(30); snap(e,v,'起動の直後')
     for n,x in enumerate(extra,1):
         t=time.perf_counter()+.05
@@ -64,4 +68,4 @@ for v,exe in V.items():
         e.until(time.perf_counter()+5); last+=5
         if e.p.poll() is not None: print(v,'終わった',last,'秒後 終了コード',hex(e.p.returncode&0xffffffff),open(TMP+'\\t-'+v+'\\err.txt',encoding='utf-8',errors='replace').read()[-1500:],flush=True); break
     else: print(v,'200 秒後も動いている',flush=True); snap(e,v,'200 秒置いたあと')
-    e.close()
+    e.close(); [subprocess.run(['taskkill','/F','/PID',str(i)],capture_output=True) for i,_ in children(0)]
