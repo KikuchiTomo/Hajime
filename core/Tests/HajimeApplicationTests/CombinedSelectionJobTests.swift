@@ -33,24 +33,61 @@ struct CombinedSelectionJobTests {
         }
     }
 
-    private func sources(_ fake: Fake) throws -> CombinedSelectionJob.Sources {
+    private func sources(_ fake: Fake, reading: String = "あめ", endProbability: Double = 0) throws -> CombinedSelectionJob.Sources {
         CombinedSelectionJob.Sources(
-            reading: "あめ", leftContext: "今日は",
+            reading: reading, leftContext: "今日は",
             searchCandidates: { [self] in
                 fake.calls.append("search")
                 return fake.search.map { .init(candidate: candidate($0.0), value: $0.1, learned: fake.learned[$0.0]) }
             },
-            models: [fake.main, fake.other], table: try LanguageModelTableWriter.model(fake.table), tableContext: fake.tableContext)
+            models: [fake.main, fake.other], table: try LanguageModelTableWriter.model(fake.table), tableContext: fake.tableContext,
+            endProbability: endProbability)
     }
 
     private func run(_ job: inout CombinedSelectionJob, _ fake: Fake, weights: CombinedSelection.Weights? = nil, learnedWeights: CombinedSelection.Weights? = nil,
-                     searchCount: Int = 5) throws -> (outcome: CombinedSelectionJob.Outcome, steps: Int) {
-        let sources = try sources(fake)
+                     searchCount: Int = 5, reading: String = "あめ", endProbability: Double = 0) throws -> (outcome: CombinedSelectionJob.Outcome, steps: Int) {
+        let sources = try sources(fake, reading: reading, endProbability: endProbability)
         var steps = 0
         while true {
             steps += 1
             if let outcome = job.advance(sources, weights: weights ?? self.weights, learnedWeights: learnedWeights, searchCount: searchCount) { return (outcome, steps) }
         }
+    }
+
+    @Test("1 番目が文を終われない形なら，文末を付けた文も採点し，続きの要る形を下げる．終われる形なら採点しない")
+    func mixesSentenceEnd() throws {
+        func sentence(_ text: String, inflected: Bool) -> Candidate {
+            var last = Candidate.Word(text: String(text.suffix(1)), readingCount: 1, startsWithNoun: !inflected)
+            last.endsWithInflectedWord = inflected
+            let head = Candidate.Word(text: "先", readingCount: 1, endsWithParticle: true)
+            return Candidate(text: text, readingCount: 2, origin: .engine(id: 0), words: [head, last])
+        }
+        func fake(_ first: String) -> Fake {
+            let fake = Fake()
+            fake.search = [(first, -10), ("先ね", -10), ("雨", -10)]
+            fake.main.table = [first: -1, "先ね": -1.2, "雨": -20, first + "。": -9, "先ね。": -1.2]
+            fake.other.table = [first: -1, "先ね": -1, "雨": -20, first + "。": -9, "先ね。": -1]
+            return fake
+        }
+        let mixed = fake("先寝")
+        var job = CombinedSelectionJob(current: sentence("先寝", inflected: true), challenger: nil)
+        #expect(try run(&job, mixed, reading: "きね", endProbability: 0.5).outcome.ranking.map(\.text) == ["先ね", "先寝", "雨"])
+        #expect(job.decidedFirst?.text == "先ね")
+        // 終助詞にした文が，変換の候補に無く，付けない点で大きく離れていても比べる(早く寝 -3.95 と 早くね -6.90 の差は 2.95)
+        let far = fake("先寝")
+        far.search = [("先寝", -10), ("雨", -10)]
+        (far.main.table["先ね"], far.main.table["先ね。"]) = (-6, -1.2)
+        job = CombinedSelectionJob(current: sentence("先寝", inflected: true), challenger: nil, endings: [sentence("先ね", inflected: false)])
+        #expect(try run(&job, far, reading: "きね", endProbability: 0.9).outcome.ranking.first?.text == "先ね")
+        // 見込みが 0 のときと，名詞で終わるとき
+        let open = fake("先寝")
+        job = CombinedSelectionJob(current: sentence("先寝", inflected: true), challenger: nil)
+        #expect(try run(&job, open, reading: "きね").outcome.ranking.first?.text == "先寝")
+        #expect(!open.calls.contains { $0.contains("。") })
+        let noun = fake("先根")
+        job = CombinedSelectionJob(current: sentence("先根", inflected: false), challenger: nil)
+        #expect(try run(&job, noun, reading: "きね", endProbability: 0.5).outcome.ranking.first?.text == "先根")
+        #expect(!noun.calls.contains { $0.contains("。") })
     }
 
     @Test("探索の候補のすべてに学習した重みの点数があるときだけ，そのための重みで並べる(学習した重みの 1 番目の漢字が多いときだけ)")

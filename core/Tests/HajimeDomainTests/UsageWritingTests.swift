@@ -3,8 +3,8 @@ import Testing
 
 @Suite("使い方で書き方が変わる語(依頼 53)")
 struct UsageWritingTests {
-    private func rewrite(_ words: [(String, String)]) -> String {
-        let result = UsageWriting.rewritten(words: words.map { (word: $0.0, reading: $0.1) })
+    private func rewrite(_ words: [(String, String)], startsSentence: Bool = false) -> String {
+        let result = UsageWriting.rewritten(words: words.map { (word: $0.0, reading: $0.1) }, startsSentence: startsSentence)
         return zip(words, result).map { $1 ?? $0.0 }.joined()
     }
 
@@ -19,6 +19,19 @@ struct UsageWritingTests {
     func objectIsKanji() {
         #expect(rewrite([("水", "みず"), ("を", "を"), ("ください", "ください")]) == "水を下さい")
         #expect(rewrite([("お茶", "おちゃ"), ("を", "を"), ("いただき", "いただき"), ("ます", "ます")]) == "お茶を頂きます")
+    }
+
+    @Test("文の頭の動詞に終助詞だけが続く文は，補助動詞ではないので漢字にする")
+    func mainVerbWithFinalParticle() {
+        #expect(rewrite([("いく", "いく"), ("ぞ", "ぞ")], startsSentence: true) == "行くぞ")
+        #expect(rewrite([("いっ", "いっ"), ("た", "た"), ("よね", "よね")], startsSentence: true) == "行ったよね")
+        #expect(rewrite([("みる", "みる"), ("か", "か")], startsSentence: true) == "見るか")
+        #expect(rewrite([("こない", "こない"), ("の", "の")], startsSentence: true) == "来ないの")
+        // 前の文が続いているとき，終助詞のほかの語が続くとき，別の語のとき
+        #expect(rewrite([("いく", "いく"), ("ぞ", "ぞ")]) == "いくぞ")
+        #expect(rewrite([("いく", "いく"), ("つ", "つ"), ("か", "か")], startsSentence: true) == "いくつか")
+        #expect(rewrite([("いったい", "いったい"), ("な", "な")], startsSentence: true) == "いったいな")
+        #expect(rewrite([("食べて", "たべて"), ("いく", "いく"), ("ね", "ね")], startsSentence: true) == "食べていくね")
     }
 
     @Test("分かる はいつも漢字にする")

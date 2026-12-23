@@ -196,6 +196,14 @@ MainActor.assumeIsolated {
         if let tokens = arguments.value(of: "--tree-tokens").flatMap(Int.init) { playground.engine.candidateTreeTokenLimit = tokens }
         // 合議で点数を足して選ぶのをやめ，今までの合議(2 つのモデルの点数だけで比べる)にする(同じビルドで比べるため)
         if CommandLine.arguments.contains("--no-combined-selection") { playground.engine.usesCombinedSelection = false }
+        // 合議で，文がここで終わる見込みを混ぜて 1 番目を決める(0 なら混ぜない．0 以上 1 未満)
+        if let value = arguments.value(of: "--sentence-end").flatMap(Double.init), (0..<1).contains(value) { playground.engine.sentenceEndProbability = value }
+        // AI を使わない変換でも，文がここで終わる見込みを使う
+        if CommandLine.arguments.contains("--sentence-end-classic") { playground.engine.mixesSentenceEndWithoutModels = true }
+        // 左の文脈が無い 1 語の名詞を漢字にする規則を切る(同じビルドで比べるため)
+        if CommandLine.arguments.contains("--no-contextless-noun") { ContextlessNoun.isEnabled = false }
+        // 「いくぞ」を「行くぞ」にする規則を切る(同じビルドで比べるため)
+        if CommandLine.arguments.contains("--no-leading-verb") { playground.engine.writesLeadingVerbInKanji = false }
         // 点数を足して選ぶときの重み．データを替えると点数の目盛りが変わるので，データに合わせて決め直した値を渡す
         if let text = arguments.value(of: "--selection-weights") {
             let values = text.split(separator: ",").compactMap { Double($0) }
@@ -442,10 +450,17 @@ MainActor.assumeIsolated {
             // 読みを変換したときの語の並び(文節の区切りと，先頭の語の候補を作るのに使う)
             let session = playground.engine.makeEvaluationSession()
             for reading in readings.split(separator: ",").map(String.init) {
-                // 語のあとの印: 頭が 名(名詞) 用(名詞のほかの自立語) 助(助詞) 接(接続助詞)，付(付属語だけ)，終わりが 助(助詞)
+                // 語のあとの印: 頭が 名(名詞) 用(名詞のほかの自立語) 助(助詞) 接(接続助詞)，付(付属語だけ)，終わりが 助(助詞) 終(終助詞) 活(動詞・形容詞) 副(後ろの名詞にかからない形)．
+                // 「読み=表記」と書くと，その表記を読みにそろえたときの語の並びを出す
                 func flags(_ word: Candidate.Word) -> String {
                     (word.startsWithNoun ? "名" : "") + (word.startsWithPredicate ? "用" : "") + (word.startsWithParticle ? "助" : "")
                         + (word.startsWithConjunctiveParticle ? "接" : "") + (word.isFunctionWord ? "付" : "") + (word.endsWithParticle ? "/助" : "")
+                        + (word.endsWithSentenceFinalParticle ? "/終" : "") + (word.endsWithInflectedWord ? "/活" : "") + (word.cannotModifyNoun ? "/副" : "")
+                }
+                if let mark = reading.firstIndex(of: "=") {
+                    let words = session.alignedWords(of: String(reading[reading.index(after: mark)...]), reading: String(reading[..<mark])) ?? []
+                    print(reading, "→", words.map { "\($0.text)(\($0.readingCount)\(flags($0)))" }.joined(separator: " | "))
+                    continue
                 }
                 print(reading, "→", session.segmentationWords(for: reading).map { "\($0.text)(\($0.readingCount)\(flags($0)))" }.joined(separator: " | "))
                 print("  文節:", ClauseSplitter.clauses(of: session.segmentationWords(for: reading), reading: reading).map(\.text).joined(separator: "｜"))
