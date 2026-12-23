@@ -917,7 +917,8 @@ pub fn open_url(url: &str) {
     }
 }
 
-/// Windows Installer で path の MSI を入れる．進み具合だけを出し(/passive)，終わったら再起動するかを尋ねる(/promptrestart)．
+/// Windows Installer で path の MSI を入れる．進み具合だけを出し(/passive)，終わっても再起動しない(/norestart)．
+/// /passive では，/promptrestart を付けても，尋ねずに再起動してしまう．尋ねるのは，入れ終えた新しい版の --updated(update.rs の ask_restart)．
 /// 動いているアプリが DLL を読んでいても閉じさせない(MSIRESTARTMANAGERCONTROL=Disable)．
 /// 管理者の権限は msiexec が UAC で求める．起動できたら true
 pub fn run_installer(path: &std::path::Path) -> bool {
@@ -934,7 +935,7 @@ pub fn run_installer(path: &std::path::Path) -> bool {
     let msiexec = std::path::PathBuf::from(std::ffi::OsString::from_wide(&buffer[..length]))
         .join("msiexec.exe");
     let parameters = format!(
-        "/i \"{}\" /passive /promptrestart MSIRESTARTMANAGERCONTROL=Disable",
+        "/i \"{}\" /passive /norestart MSIRESTARTMANAGERCONTROL=Disable",
         path.display()
     );
     // SAFETY: 文字列は呼び出しの間生きている
@@ -1044,6 +1045,117 @@ pub fn ask(owner: HWND, title: &str, text: &str) -> bool {
         )
     });
     result == IDYES
+}
+
+/// 名前を付けた 2 つのボタンで尋ねるウィンドウ．accept を押したら true．
+/// ほかのアプリで打っている最中に手前に出ることがあるので，文字のキーでは押せない名前にし(MessageBox の「はい(Y)」は y で押せてしまう)，
+/// Enter と Space で押されるのは dismiss の側にする
+pub fn choose(title: &str, heading: &str, text: &str, accept: &str, dismiss: &str) -> bool {
+    use windows::Win32::UI::Controls::{
+        TaskDialogIndirect, TASKDIALOGCONFIG, TASKDIALOG_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION,
+    };
+    const ACCEPT: i32 = 101;
+    const DISMISS: i32 = 102;
+    let (title, heading, text) = (
+        HSTRING::from(title),
+        HSTRING::from(heading),
+        HSTRING::from(text),
+    );
+    let (accept, dismiss) = (HSTRING::from(accept), HSTRING::from(dismiss));
+    let buttons = [
+        TASKDIALOG_BUTTON {
+            nButtonID: ACCEPT,
+            pszButtonText: PCWSTR(accept.as_ptr()),
+        },
+        TASKDIALOG_BUTTON {
+            nButtonID: DISMISS,
+            pszButtonText: PCWSTR(dismiss.as_ptr()),
+        },
+    ];
+    let config = TASKDIALOGCONFIG {
+        cbSize: std::mem::size_of::<TASKDIALOGCONFIG>() as u32,
+        dwFlags: TDF_ALLOW_DIALOG_CANCELLATION,
+        pszWindowTitle: PCWSTR(title.as_ptr()),
+        pszMainInstruction: PCWSTR(heading.as_ptr()),
+        pszContent: PCWSTR(text.as_ptr()),
+        cButtons: buttons.len() as u32,
+        pButtons: buttons.as_ptr(),
+        nDefaultButton: DISMISS,
+        pfCallback: Some(raise_dialog),
+        ..Default::default()
+    };
+    let mut pressed = 0;
+    // SAFETY: config と，それが指す文字列とボタンは，呼び出しの間生きている
+    let shown = unsafe { TaskDialogIndirect(&config, Some(&mut pressed), None, None) };
+    shown.is_ok() && pressed == ACCEPT
+}
+
+/// 尋ねるウィンドウが，ほかのウィンドウの後ろに隠れないようにする(手前に出すだけで，キーボードの入力先は変えない)
+extern "system" fn raise_dialog(
+    dialog: HWND,
+    event: windows::Win32::UI::Controls::TASKDIALOG_NOTIFICATIONS,
+    _: WPARAM,
+    _: LPARAM,
+    _: isize,
+) -> windows_core::HRESULT {
+    use windows::Win32::UI::WindowsAndMessaging::HWND_TOPMOST;
+    if event == windows::Win32::UI::Controls::TDN_CREATED {
+        // SAFETY: dialog は，この呼び出しを受けているあいだ生きているウィンドウ
+        let _ = unsafe {
+            SetWindowPos(
+                dialog,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            )
+        };
+    }
+    windows_core::HRESULT(0)
+}
+
+/// PC を再起動する．開いているアプリには保存する機会を与え，止めるアプリがあれば Windows が利用者に知らせる(強制しない)
+pub fn restart_computer() {
+    use windows::Win32::Foundation::{HANDLE, LUID};
+    use windows::Win32::Security::{
+        AdjustTokenPrivileges, LookupPrivilegeValueW, LUID_AND_ATTRIBUTES, SE_PRIVILEGE_ENABLED,
+        SE_SHUTDOWN_NAME, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
+    };
+    use windows::Win32::System::Shutdown::{
+        ExitWindowsEx, EWX_REBOOT, SHTDN_REASON_FLAG_PLANNED, SHTDN_REASON_MAJOR_APPLICATION,
+        SHTDN_REASON_MINOR_UPGRADE,
+    };
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    let mut token = HANDLE::default();
+    // SAFETY: token はこの関数の中の値で，開けたら最後に閉じる．ほかの引数は呼び出しの間生きている
+    unsafe {
+        if OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
+            &mut token,
+        )
+        .is_ok()
+        {
+            let mut privilege = LUID::default();
+            if LookupPrivilegeValueW(None, SE_SHUTDOWN_NAME, &mut privilege).is_ok() {
+                let wanted = TOKEN_PRIVILEGES {
+                    PrivilegeCount: 1,
+                    Privileges: [LUID_AND_ATTRIBUTES {
+                        Luid: privilege,
+                        Attributes: SE_PRIVILEGE_ENABLED,
+                    }],
+                };
+                let _ = AdjustTokenPrivileges(token, false, Some(&wanted), 0, None, None);
+            }
+            let _ = CloseHandle(token);
+        }
+        let _ = ExitWindowsEx(
+            EWX_REBOOT,
+            SHTDN_REASON_MAJOR_APPLICATION | SHTDN_REASON_MINOR_UPGRADE | SHTDN_REASON_FLAG_PLANNED,
+        );
+    }
 }
 
 /// 確かめるウィンドウ(OK とキャンセル)．OK なら true

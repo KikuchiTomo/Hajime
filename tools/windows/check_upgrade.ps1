@@ -8,6 +8,8 @@
 #     上書きで元どおりになり，削除もできること
 #   - 止めたエンジンがすぐには消え終わらず，前の版のエンジンが 1 度で始まらなくても，前の版に戻ること
 #   - 削除で，何も残らないこと
+#   - アプリの「更新を確認」から入れたとき，尋ねずに PC を再起動せず，入れ終えてから，再起動するかを尋ねるアプリが 1 度だけ起動すること
+#     (尋ねずに再起動すると，この試験の機械ごと消える)
 #
 # 使い方(管理者の PowerShell): tools/windows/check_upgrade.ps1 -Tsf <hajime_tsf.dll> -Tsf32 <32 ビットの hajime_tsf.dll> -OldTsf <v0.4.4 の hajime_tsf.dll> -OldTsf32 <32 ビット> -Actions <hajime_installer_actions.dll> -Work <作業フォルダ>
 #   wix(dotnet tool)と，タグ v0.4.4 を取得したリポジトリが要る
@@ -44,15 +46,22 @@ function Assert([bool]$Condition, [string]$Message) {
 # 見本のエンジン．本物と同じく，利用者ごとに 1 つだけ動く(パイプの代わりに名前付きの Mutex)
 $source = Join-Path $Work 'engine.cs'
 $saved = Join-Path $Work 'saved.txt'
+$asked = Join-Path $Work 'asked.txt'
 $code = @'
 using System; using System.IO; using System.Threading;
 static class Program {
     const string ExitName = "Local\\hajime-check-upgrade-exit";
     const string Saved = "SAVED_PATH";
+    const string Asked = "ASKED_PATH";
     static int Main(string[] arguments) {
         string first = arguments.Length > 0 ? arguments[0] : "";
         if (first == "--verify-installation") {
             File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "verification-record.json"), "{}");
+            return 0;
+        }
+        // 設定の画面のアプリとして，再起動するかを尋ねる代わりに，自分の場所を 1 行残す
+        if (first == "--updated") {
+            File.AppendAllText(Asked, System.Reflection.Assembly.GetExecutingAssembly().Location + "\r\n");
             return 0;
         }
         // 終わるように頼む．頼まれたエンジンは，書き出したしるしに，自分の場所を 1 行残して終わる
@@ -79,7 +88,7 @@ static class Program {
         return 0;
     }
 }
-'@.Replace('SAVED_PATH', $saved.Replace('\', '\\'))
+'@.Replace('SAVED_PATH', $saved.Replace('\', '\\')).Replace('ASKED_PATH', $asked.Replace('\', '\\'))
 Set-Content -Encoding utf8 -Path $source -Value $code
 $engine = Join-Path $Work 'engine.exe'
 & "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$engine" $source
@@ -278,11 +287,30 @@ function Assert-Sequence([string]$Msi) {
     foreach ($object in $view, $database) { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($object) }
     $order = @('CloseSettings', 'InstallValidate', 'InstallInitialize', 'InstallFiles', 'RollbackVerification', 'VerifyInstallation', 'RollbackRegister64', 'RollbackRegister32', 'RollbackUnregister64', 'RollbackUnregister32', 'Register64', 'Register32', 'InstallExecute',
         'RestoreOldVersions', 'RetireOldVersions', 'RollbackStart', 'RollbackStop', 'InstallExecuteAgain', 'SwitchSave', 'SwitchStop', 'SwitchStart', 'RemoveExistingProducts',
-        'Reregister64', 'Reregister32', 'RemoveOldVersions', 'InstallFinalize', 'StartEngine')
+        'Reregister64', 'Reregister32', 'RemoveOldVersions', 'InstallFinalize', 'StartEngine', 'RestoreProfile', 'AskRestart', 'ScheduleReboot')
     for ($index = 1; $index -lt $order.Count; $index++) {
         $before = $order[$index - 1]; $after = $order[$index]
         Assert ($numbers[$before] -gt 0 -and $numbers[$before] -lt $numbers[$after]) "並び: $before → $after"
     }
+}
+
+# 進み具合の画面を出して上書きする(/passive)．$FromApp なら，アプリの「更新を確認」が .msi を取ってくる場所から入れる
+function Test-Restart([string]$Msi, [string[]]$Options, [switch]$FromApp, [string]$Name) {
+    Remove-Item $asked -ErrorAction SilentlyContinue
+    if ($FromApp) {
+        $folder = Join-Path $env:LOCALAPPDATA 'haji.men\IME\updates'
+        New-Item -ItemType Directory -Force -Path $folder | Out-Null
+        $Msi = (Copy-Item $Msi $folder -PassThru -Force).FullName
+    }
+    $process = Start-Process msiexec.exe -ArgumentList (@('/i', "`"$Msi`"") + $Options + @('/l*v', "`"$(Join-Path $Work "$Name.log")`"")) -PassThru
+    $null = $process.Handle
+    if (-not $process.WaitForExit(300000)) { throw "だめ: $Name が終わらない" }
+    # 再起動は，終わったすぐあとに始まる
+    Start-Sleep 10
+    Assert ($process.ExitCode -eq 3010) "${Name}: 再起動が要ることだけを返した ($($process.ExitCode))"
+    $question = (@(Get-Content $asked -ErrorAction SilentlyContinue) -join ',')
+    $expected = if ($FromApp) { "$install\hajime-settings.exe" } else { '' }
+    Assert ($question -eq $expected) "${Name}: 再起動するかを尋ねた回数と場所 [$question]"
 }
 
 $old = New-OldPackage '0.4.4'
@@ -368,4 +396,14 @@ Assert ($left.Count -eq 0) "ファイルは残っていない ($($left.FullName)
 # 登録を外す処理は DLL の中にあるので，DLL が無いと登録は残る(入れ直せば，新しい DLL を指すようになる)．今の動きとして書いておく
 $left = @('', 'WOW6432Node\' | Where-Object { Test-Path "HKLM:\Software\Classes\${_}CLSID\{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}" })
 Write-Host "DLL の無くなった版を削除したあとに残った登録: $($left.Count)"
+
+# アプリの「更新を確認」からの更新で，尋ねずに再起動しないこと．公開済みの版(v0.4.4〜v0.4.19)は /promptrestart で入れる
+$result = Invoke-Msi @('/i', "`"$old`"") 'install-old-for-update'
+Assert ($result.Code -in 0, 3010) "古い版を入れた ($($result.Code))"
+Test-Restart $first @('/passive', '/promptrestart', 'MSIRESTARTMANAGERCONTROL=Disable') -FromApp -Name 'update-from-old-app'
+Assert-Installed '0.9.1' 'A'
+Test-Restart $second @('/passive', '/norestart', 'MSIRESTARTMANAGERCONTROL=Disable') -FromApp -Name 'update-from-app'
+Test-Restart $third @('/passive') -Name 'update-by-tool'
+$result = Invoke-Msi @('/x', "`"$third`"") 'uninstall-updated'
+Assert ($result.Code -in 0, 3010) "削除した ($($result.Code))"
 Write-Host 'ok: 上書きの確かめを終えました'
