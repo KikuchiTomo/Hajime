@@ -50,6 +50,27 @@ static class Program {
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder name, int length);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string name, string title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string name, string title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr length, StringBuilder text);
+    // 画面のスレッドが応えるまでの時間．打つ側が待たされる長さになる
+    static readonly List<double> blocked = new List<double>();
+    static void WatchScreen() {
+        var thread = new Thread(() => {
+            while (true) {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                try { box.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Normal); } catch { return; }
+                lock (blocked) blocked.Add(clock.Elapsed.TotalMilliseconds);
+                Thread.Sleep(5);
+            }
+        }); thread.IsBackground = true; thread.Start();
+    }
+    static void NoteScreen() {
+        lock (blocked) {
+            blocked.Sort(); double total = 0; int longs = 0; foreach (double value in blocked) if (value > 60) { longs++; total += value; }
+            Console.WriteLine("画面\t最長 " + blocked[blocked.Count - 1].ToString("0") + " ms，60 ms を超えた回 " + longs + "(合わせて " + total.ToString("0") + " ms)"); Console.Out.Flush();
+        }
+    }
     [DllImport("ntdll.dll")] static extern int NtSuspendProcess(IntPtr process);
     [DllImport("ntdll.dll")] static extern int NtResumeProcess(IntPtr process);
     static TextBox box, plain, scoped;
@@ -151,6 +172,7 @@ static class Program {
         }));
         if (mode != "soon") Thread.Sleep(2500);
         Log("始め 前の窓=" + Foreground());
+        bool watches = mode == "slow" || mode == "stop" || mode.StartsWith("move-") || mode.StartsWith("fast1-"); if (watches) WatchScreen();
         if (mode == "kana") {
             Type("kyou"); Thread.Sleep(1200); Log("打った");
             Press(0x20); Thread.Sleep(1200); Log("変換した");
@@ -269,6 +291,27 @@ static class Program {
                 Console.Out.Flush();
             }
             Console.WriteLine("まとめ\t" + mode + " 10 回のうち，期待と違う " + bad + " 回"); Console.Out.Flush();
+        } else if (mode.StartsWith("stay-")) {
+            // アプリを開いたまま，エンジンを 18 回起動し直す．stay-<wpf か form か note>-<間隔>．パスワード欄に注目がある間に替える(wpf)
+            string app = mode.Split('-')[1]; int interval = int.Parse(mode.Split('-')[2]); int raw = 0, other = 0; IntPtr note = IntPtr.Zero, edit = IntPtr.Zero;
+            if (app == "form") OpenForm();
+            if (app == "note") {
+                window.Dispatcher.Invoke(new Action(() => window.Topmost = false));
+                System.Diagnostics.Process.Start("notepad.exe"); Thread.Sleep(4000);
+                note = FindWindowW("Notepad", null); edit = FindWindowExW(note, IntPtr.Zero, "Edit", null); SetForegroundWindow(note); Thread.Sleep(1500);
+                if (edit == IntPtr.Zero) { Console.WriteLine("まとめ\tメモ帳の欄が見つかりません"); }
+            }
+            for (int i = 1; i <= 18; i++) {
+                if (app == "note") { SendMessageW(edit, 0x000C, IntPtr.Zero, new StringBuilder("")); SetForegroundWindow(note); } else Reset();
+                if (app == "wpf") window.Dispatcher.Invoke(new Action(() => { secret.Focus(); }));
+                Thread.Sleep(300); StartEngine(true); Thread.Sleep(9000);
+                if (app == "wpf") { window.Dispatcher.Invoke(new Action(() => { box.Focus(); })); Thread.Sleep(300); }
+                gap = interval; Type("kyouhaiitenkidesune"); if (app == "wpf") Press(0x09); else Press(0x0D); gap = -1; Thread.Sleep(2000);
+                string text; if (app == "note") { var read = new StringBuilder(200); SendMessageW(edit, 0x000D, (IntPtr)200, read); text = read.ToString(); } else text = Text();
+                if (text.Contains("kyou")) raw++; else if (text != "今日はいい天気ですね") other++;
+                if (text != "今日はいい天気ですね") Console.WriteLine("  " + i + "\t" + text.Replace("\r\n", "/")); Console.Out.Flush();
+            }
+            Console.WriteLine("まとめ\t" + mode + " 起動し直し 18 回のうち，英字のまま " + raw + " 回，ほかの違い " + other + " 回"); Console.Out.Flush();
         } else if (mode == "clear") {
             // 確定の返事を待つあいだにアプリが欄を空にし，続けて打つ．キーが効かなくならないか
             for (int i = 1; i <= 10; i++) {
@@ -389,6 +432,7 @@ static class Program {
             Type("oshokan"); Thread.Sleep(1500); Log("次の文");
             Press(0x0D); Thread.Sleep(600); Log("確定した");
         }
+        if (watches) NoteScreen();
         Log("終わり");
         window.Dispatcher.Invoke(new Action(() => window.Close()));
     }
