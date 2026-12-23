@@ -24,6 +24,8 @@ const GRAND_SCALE: f32 = 1.45;
 /// 窓いっぱいに見せるページの，実演の倍率
 const OPEN_SCALE: f32 = 1.3;
 
+/// 打つ文の下線を，文節の頭から離す幅
+const LINE_INSET: f32 = 0.4;
 /// 打つ文の字の間
 const LINE_SPACING: f32 = -0.03;
 
@@ -288,7 +290,7 @@ impl Wizard {
                 Rect::new(
                     left - 1.0,
                     middle - size * 0.62,
-                    right - left + 2.0,
+                    right - left + space::FINE,
                     size * 1.24,
                 ),
                 3.0,
@@ -321,7 +323,7 @@ impl Wizard {
                 Style::Uncertain => (1.7, caret),
                 _ => (0.7, ink),
             };
-            let line = Rect::new(left + 0.4, rule, (edge - left - 1.6).max(1.0), thick);
+            let line = Rect::new(left + LINE_INSET, rule, (edge - left - space::FINE).max(1.0), thick);
             canvas.fill_round(line, thick / 2.0, color);
         }
         self.draw_line(canvas, &frame.after, right, middle, ink);
