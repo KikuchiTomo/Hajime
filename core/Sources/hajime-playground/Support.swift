@@ -113,8 +113,9 @@ struct PlaygroundEngine {
         func table(_ name: String) throws -> FingerprintTable? {
             try Arguments().value(of: name).map { try FingerprintTable(data: try Data(contentsOf: URL(fileURLWithPath: $0), options: .alwaysMapped)) }
         }
-        let searchModel = try table("--search-table").map {
-            try SearchLanguageModel(sequences: $0, pairs: try table("--pair-table"), runs: try table("--run-table"),
+        let searchModel = try Arguments().value(of: "--search-table").map {
+            try SearchLanguageModel(sequences: SequenceTable(data: Data(contentsOf: URL(fileURLWithPath: $0), options: .alwaysMapped)),
+                                    pairs: try table("--pair-table"), runs: try table("--run-table"),
                                     readingContext: try table("--reading-table"),
                                     wordSplits: try table("--split-table").map { try WordSplitTable(table: $0) },
                                     ranking: try Arguments().value(of: "--ranking-table").map {

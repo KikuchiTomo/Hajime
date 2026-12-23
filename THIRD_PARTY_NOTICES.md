@@ -629,7 +629,7 @@ https://github.com/KikuchiTomo/hajime-dictionary/releases/tag/language-model-v0.
 
 ## 探索のデータと並べ直しの重み(hajime-search)
 
-https://github.com/KikuchiTomo/hajime-dictionary/releases/tag/search-v0.1.0
+https://github.com/KikuchiTomo/hajime-dictionary/releases/tag/search-v0.2.0
 作成: Tomoo Kikuchi．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)
 
 次の文の統計から作ったデータと，次の文で学習した重みです．データにあるのは文字の並び・語の組・読みの前後ごとの統計の値だけで，元の文は含みません
