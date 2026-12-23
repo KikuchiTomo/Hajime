@@ -43,6 +43,10 @@ const COLUMNS: usize = 450;
 const ROWS: usize = 125;
 /// 縁までの距離を数える上限(格子の数)
 const REACH: f32 = 15.0;
+/// 描くときに，格子の 1 目を縦横に分ける数．縁までの距離を補ってから縁を決めるので，縁が格子の段にならない
+const FINE: usize = 2;
+/// 字の中に入っている割合を数えるときに，格子の 1 行を分ける数
+const SCANS: usize = 4;
 const SPACING: f32 = -0.055;
 const INK: Color = Color::token(tokens::onboarding_sky::WHITE, 1.0);
 
@@ -53,6 +57,8 @@ pub struct Word {
     to: Vec<f32>,
     share: Spring,
     jitter: f32,
+    /// 今の形の，縁までの距離
+    now: Vec<f32>,
     picture: Picture,
 }
 
@@ -65,6 +71,7 @@ impl Word {
             to: vec![REACH; COLUMNS * ROWS],
             share: Spring::new(1.0, 260.0, 27.0),
             jitter: 1.0,
+            now: vec![REACH; COLUMNS * ROWS],
             picture: Picture::default(),
         }
     }
@@ -133,7 +140,6 @@ impl Word {
         }
         let share = self.share.value.clamp(0.0, 1.0);
         let shake = (4.0 * share * (1.0 - share)).max(0.0) * self.jitter;
-        self.picture.resize(COLUMNS, ROWS);
         let area = self.place.area();
         for row in 0..ROWS {
             for column in 0..COLUMNS {
@@ -150,16 +156,53 @@ impl Word {
                         * ROWS as f32;
                 }
                 let (before, after) = (sample(&self.from, x, y), sample(&self.to, x, y));
-                let distance = (before + (after - before) * share) * CELL - shake * 5.0;
-                self.picture.set(
-                    column,
-                    row,
-                    [INK.red, INK.green, INK.blue],
-                    smoothstep(1.0, -1.0, distance),
-                );
+                self.now[row * COLUMNS + column] =
+                    (before + (after - before) * share) * CELL - shake * 5.0;
             }
         }
+        self.draw_edges();
         canvas.fill_picture(&self.picture, area, None);
+    }
+
+    /// 縁までの距離を細かく補い，縁の前後 1 をなめらかに塗る
+    fn draw_edges(&mut self) {
+        let (width, height) = (COLUMNS * FINE, ROWS * FINE);
+        self.picture.resize(width, height);
+        self.picture.pixels.fill(0);
+        // 細かい格子の真ん中が，元の格子のどこに当たるか
+        let place = |at: usize, count: usize| {
+            let at = ((at as f32 + 0.5) / FINE as f32 - 0.5).clamp(0.0, (count - 1) as f32);
+            let first = (at as usize).min(count - 2);
+            (first, at - first as f32)
+        };
+        let columns: Vec<(usize, f32)> = (0..width).map(|x| place(x, COLUMNS)).collect();
+        let mut line = vec![0.0; COLUMNS];
+        for y in 0..height {
+            let (row, t) = place(y, ROWS);
+            let (above, below) = (
+                &self.now[row * COLUMNS..(row + 1) * COLUMNS],
+                &self.now[(row + 1) * COLUMNS..(row + 2) * COLUMNS],
+            );
+            let mut nearest = f32::MAX;
+            for ((value, above), below) in line.iter_mut().zip(above).zip(below) {
+                *value = above + (below - above) * t;
+                nearest = nearest.min(*value);
+            }
+            if nearest >= 1.0 {
+                continue;
+            }
+            for (x, (column, t)) in columns.iter().enumerate() {
+                let distance = line[*column] + (line[column + 1] - line[*column]) * t;
+                if distance < 1.0 {
+                    self.picture.set(
+                        x,
+                        y,
+                        [INK.red, INK.green, INK.blue],
+                        smoothstep(1.0, -1.0, distance),
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -251,54 +294,62 @@ fn distances(faces: &Faces, text: &str, place: Place) -> Vec<f32> {
         }
         x += (glyph.advance + SPACING) * scale;
     }
-    let mut inside = vec![false; COLUMNS * ROWS];
-    let mut crossings: Vec<Vec<(f32, i32)>> = vec![Vec::new(); ROWS];
+    // 格子の 1 目ずつの，字の中に入っている割合
+    let mut covered = vec![0.0f32; COLUMNS * ROWS];
+    let mut crossings: Vec<Vec<(f32, i32)>> = vec![Vec::new(); ROWS * SCANS];
+    let scans = SCANS as f32;
     for (from, to) in edges {
         let (top, bottom, winding) = if from.1 < to.1 {
             (from, to, 1)
         } else {
             (to, from, -1)
         };
-        let first = (top.1 - 0.5).ceil().max(0.0) as usize;
-        let mut row = first;
-        while row < ROWS && (row as f32 + 0.5) < bottom.1 {
-            let t = (row as f32 + 0.5 - top.1) / (bottom.1 - top.1);
-            crossings[row].push((top.0 + (bottom.0 - top.0) * t, winding));
-            row += 1;
+        let mut scan = (top.1 * scans - 0.5).ceil().max(0.0) as usize;
+        while scan < ROWS * SCANS && (scan as f32 + 0.5) / scans < bottom.1 {
+            let t = ((scan as f32 + 0.5) / scans - top.1) / (bottom.1 - top.1);
+            crossings[scan].push((top.0 + (bottom.0 - top.0) * t, winding));
+            scan += 1;
         }
     }
-    for (row, found) in crossings.iter_mut().enumerate() {
+    for (scan, found) in crossings.iter_mut().enumerate() {
+        let row = scan / SCANS;
         found.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut winding = 0;
         for pair in 0..found.len().saturating_sub(1) {
             winding += found[pair].1;
             if winding != 0 {
-                let from = (found[pair].0 - 0.5).ceil().max(0.0) as usize;
-                let to = ((found[pair + 1].0 - 0.5).ceil().max(0.0) as usize).min(COLUMNS);
-                for column in from..to {
-                    inside[row * COLUMNS + column] = true;
+                let limit = COLUMNS as f32;
+                let (from, to) = (
+                    found[pair].0.clamp(0.0, limit),
+                    found[pair + 1].0.clamp(0.0, limit),
+                );
+                for column in from as usize..(to.ceil() as usize).min(COLUMNS) {
+                    let left = (column as f32).max(from);
+                    let right = (column as f32 + 1.0).min(to);
+                    covered[row * COLUMNS + column] += (right - left).max(0.0) / scans;
                 }
             }
         }
     }
-    let outer = spread(|at| inside[at]);
-    let inner = spread(|at| !inside[at]);
+    // 縁が通る目では，入っている割合から縁の場所を細かく決める
+    let start = |share: f32| {
+        if share <= 0.001 {
+            1.0e6
+        } else {
+            (0.5 - share).max(0.0).powi(2)
+        }
+    };
+    let outer = spread(covered.iter().map(|share| start(*share)).collect());
+    let inner = spread(covered.iter().map(|share| start(1.0 - share)).collect());
     outer
         .iter()
         .zip(inner)
-        .map(|(outer, inner)| {
-            (outer.sqrt().min(REACH) - inner.sqrt().min(REACH))
-                + if *outer > 0.0 { -0.5 } else { 0.5 }
-        })
+        .map(|(outer, inner)| outer.sqrt().min(REACH) - inner.sqrt().min(REACH))
         .collect()
 }
 
-/// いちばん近い，target の格子までの距離の 2 乗(縦と横に 1 回ずつ，放物線の下側をたどる)
-fn spread(target: impl Fn(usize) -> bool) -> Vec<f32> {
-    const FAR: f32 = 1.0e6;
-    let mut values: Vec<f32> = (0..COLUMNS * ROWS)
-        .map(|at| if target(at) { 0.0 } else { FAR })
-        .collect();
+/// 始めの値(縁までの距離の 2 乗)から，どの格子からも，いちばん近い縁までの距離の 2 乗を求める(縦と横に 1 回ずつ，放物線の下側をたどる)
+fn spread(mut values: Vec<f32>) -> Vec<f32> {
     let mut pass = |count: usize, length: usize, index: &dyn Fn(usize, usize) -> usize| {
         let (mut line, mut roots, mut bounds) = (
             vec![0.0f32; length],
