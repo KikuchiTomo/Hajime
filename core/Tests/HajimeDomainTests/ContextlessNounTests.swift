@@ -17,6 +17,14 @@ struct ContextlessNounTests {
         #expect(result.first?.origin == .engine(id: 1))
     }
 
+    @Test("合議で 2 つの見込みが選んだかなは，名詞に替えない(よう)")
+    func keepsWordEndChoice() {
+        var kana = Self.candidate("よう")
+        kana.isWordEndChoice = true
+        let candidates = [kana, Self.candidate("葉", commonNoun: true, id: 1)]
+        #expect(ContextlessNoun.reordered(candidates, reading: "よう") { Self.candidate("葉", commonNoun: true, id: 9) } == candidates)
+    }
+
     @Test("候補に無い名詞は先頭に足す")
     func insertsMissingNoun() {
         let result = ContextlessNoun.reordered([Self.candidate("はし"), Self.candidate("走")], reading: "はし") {

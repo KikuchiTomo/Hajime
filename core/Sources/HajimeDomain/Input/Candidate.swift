@@ -105,6 +105,9 @@ public struct Candidate: Sendable, Equatable {
     public var trailingWord: TrailingWord?
     /// 候補を作る語の並び(エンジンが語の区切りを教えるときだけ)．文節に分けるのに使う(ClauseSplitter)
     public var words: [Word]
+    /// 1 語だけの入力で，語が切れる見込みと文がここで終わる見込みの両方が選んだ候補か(CombinedSelectionJob)．
+    /// 点で決めた答えなので，あとの決まり(ContextlessNoun)で 1 番目を替えない
+    public var isWordEndChoice = false
     /// 確定したときに代わりに学習する元の語(エンジンの候補)．先頭の語を選び直して残りをつないだ候補(origin が combined)は，
     /// それ自体はエンジンの候補でないので，元の語を学ぶ(「にちじを」で 日児を を選んだら 日児 を学ぶ)
     public var learnedParts: [Candidate] = []

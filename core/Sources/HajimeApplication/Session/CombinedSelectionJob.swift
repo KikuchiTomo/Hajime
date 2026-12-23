@@ -79,6 +79,8 @@ public struct CombinedSelectionJob {
         /// 後ろに文末を付けた文の点数(文がここで終わるときの点数)．付けて採点していなければ models は空
         var ended = CombinedSelection.Entry(models: [], table: 0, search: nil)
         var scoredEndModels = 0
+        /// 候補のあとで語が切れる(句読点か助詞が続く)見込みの対数．入力の全体が 1 語のときだけ求める
+        var boundary = 0.0
     }
 
     private enum Stage {
@@ -104,6 +106,10 @@ public struct CombinedSelectionJob {
     /// 文がここで終わる見込みを混ぜて比べ直す候補の番号．まだ決めていなければ nil
     private var endContenders: [Int]?
     private var endProbability = 0.0
+    /// 入力の全体が 1 語で，語が切れる見込みを足すと 1 番目が替わる候補の番号．文がここで終わる見込みでも同じ候補が 1 番目になれば，それに替える
+    private var boundaryChallenger: Int?
+    /// 文がここで終わるときに付ける記号．1 語だけの入力では，比べる候補のあとにいちばん続きやすいものを選ぶ(どう は ？)
+    private var endMark = SentenceEndMixture.mark
     private let challengerText: String?
 
     /// - Parameters:
@@ -163,8 +169,8 @@ public struct CombinedSelectionJob {
         case .scoring:
             let together = models.map(\.scoresTogether)
             if let work = nextEndWork(scoresTogether: together) {
-                let texts = work.items.map { items[$0].candidate.text + SentenceEndMixture.mark }
-                guard let scores = models[work.model].logProbabilities(of: texts, reading: sources.reading + SentenceEndMixture.mark,
+                let texts = work.items.map { items[$0].candidate.text + endMark }
+                guard let scores = models[work.model].logProbabilities(of: texts, reading: sources.reading + endMark,
                                                                        leftContext: sources.leftContext) else { return nil }
                 for (index, score) in zip(work.items, scores) {
                     items[index].ended.models[work.model] = score
@@ -199,10 +205,29 @@ public struct CombinedSelectionJob {
               isResolved(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: promotionMargin) else { return }
         let totals = CombinedSelection.totals(items.map(\.entry), weights: weights)
         // 文末の点を使うのは，1 番目の終わりが，文を終われない形のときだけ(SentenceEnding)．終われる形どうしの順は変えない
-        guard let first = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first, totals[first] != nil,
-              SentenceEnding.proposal(for: items[first].candidate, reading: sources.reading) != nil else {
+        guard let first = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first, totals[first] != nil else {
             endContenders = []
             return
+        }
+        if SentenceEnding.proposal(for: items[first].candidate, reading: sources.reading) == nil {
+            // 1 語だけの入力でも，続きのある語の始めの字(運営の 運)の点が高く出るので，語が切れる見込みで 1 番目が替わるときは，文末の点も求めて確かめる
+            guard Self.mayReplace(items[first].candidate, reading: sources.reading, among: items.map(\.candidate)) else {
+                endContenders = []
+                return
+            }
+            guard items.allSatisfy({ $0.failed || $0.scoredModels >= modelCount }) else { return }
+            for index in items.indices {
+                items[index].boundary = Double(sources.table.logProbability(ofAny: DefaultSettings.wordBoundaryFollowers, after: sources.tableContext + items[index].candidate.text))
+            }
+            let best = items.indices.filter { totals[$0] != nil }.max { (totals[$0] ?? 0) + items[$0].boundary < (totals[$1] ?? 0) + items[$1].boundary }
+            guard let best, best != first else {
+                endContenders = []
+                return
+            }
+            boundaryChallenger = best
+            endMark = SentenceEndMixture.likelyMark(after: [first, best].map { (items[$0].candidate.text, totals[$0] ?? 0) }) { mark, text in
+                Double(sources.table.logProbability(of: mark, after: sources.tableContext + text, countsEnd: false))
+            }
         }
         // 1 番目が文を終われないときは，点の差に関わらず，合議の候補をすべて比べる(合議の前の選び直しと答えが割れないように)．採点が残っていれば待つ
         guard items.allSatisfy({ $0.failed || $0.scoredModels >= modelCount }) else { return }
@@ -213,6 +238,22 @@ public struct CombinedSelectionJob {
             items[index].ended = items[index].entry
             items[index].ended.models = Array(repeating: nil, count: modelCount)
         }
+    }
+
+    /// 並びの順の候補．2 つの見込みがそろって 1 番目に選んだ候補には印を付ける．見込みが割れたときは 1 番目が替わらないので，付かない
+    private func ranked(_ order: [Int]) -> [Candidate] {
+        var candidates = order.map { items[$0].candidate }
+        if let boundaryChallenger, order.first == boundaryChallenger { candidates[0].isWordEndChoice = true }
+        return candidates
+    }
+
+    /// 1 語だけの入力の 1 番目を，語が切れる見込みと文がここで終わる見込みで替えてよいか．
+    /// 1 語の名前と，1 語なら漢字で書くと決めてある語(KanjiPreferredWords．稲，最も)は替えない
+    private static func mayReplace(_ first: Candidate, reading: String, among candidates: [Candidate]) -> Bool {
+        let covers = { (words: [Candidate.Word]) in words.count == 1 && words[0].readingCount == reading.count }
+        // 語の並びの無い候補(モデルだけが出したかな)は，ほかの候補が 1 語なら 1 語とみる
+        guard first.words.isEmpty ? candidates.contains(where: { covers($0.words) }) : covers(first.words) else { return false }
+        return first.words.first?.nameKind == nil && !KanjiPreferredWords.contains(reading: reading, written: first.text)
     }
 
     /// 文末を付けて採点するもの．残っていなければ nil
@@ -281,7 +322,7 @@ public struct CombinedSelectionJob {
     private mutating func updateDecision(modelCount: Int, weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) {
         guard decidedFirst == nil, isResolved(modelCount: modelCount, weights: weights, alternative: alternative, promotionMargin: promotionMargin),
               endProbability <= 0 || endContenders != nil, nextEndWork(scoresTogether: Array(repeating: true, count: modelCount)) == nil else { return }
-        decidedFirst = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).first.map { items[$0].candidate }
+        decidedFirst = ranked(ordered(weights, alternative: alternative, promotionMargin: promotionMargin)).first
     }
 
     /// 言語モデルの文の点数．文の終わりの点は，句点などで終わる候補にだけ足す(文の変換の再ランキングと同じ)
@@ -298,7 +339,10 @@ public struct CombinedSelectionJob {
         let order = alternative.map { CombinedSelection.order(entries, texts: texts, base: $0, learned: weights) } ?? CombinedSelection.order(entries, weights: weights)
         let promoted = NotationPromotion.promoted(order, totals: CombinedSelection.totals(entries, weights: weights), texts: texts, margin: promotionMargin)
         guard let endContenders, !endContenders.isEmpty else { return promoted }
-        return SentenceEndMixture.reordered(promoted, totals: CombinedSelection.totals(entries, weights: weights), ended: endedTotals(weights), probability: endProbability)
+        let mixed = SentenceEndMixture.reordered(promoted, totals: CombinedSelection.totals(entries, weights: weights), ended: endedTotals(weights), probability: endProbability)
+        // 1 語だけの入力では，語が切れる見込みと，文がここで終わる見込みの 2 つが同じ候補を選んだときだけ替える
+        if let boundaryChallenger, mixed.first != boundaryChallenger { return promoted }
+        return mixed
     }
 
     /// 文末を付けた文の，足した点数．付けて採点していない候補は nil
@@ -311,7 +355,7 @@ public struct CombinedSelectionJob {
     private func outcome(_ weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) -> Outcome {
         let entries = items.map(\.entry)
         let totals = CombinedSelection.totals(entries, weights: weights)
-        let ranking = ordered(weights, alternative: alternative, promotionMargin: promotionMargin).map { items[$0].candidate }
+        let ranking = ranked(ordered(weights, alternative: alternative, promotionMargin: promotionMargin))
         var arbitration: FirstCandidateArbitration.Scores?
         let current = items[0].entry.models
         if let challengerText, items[0].candidate.text != challengerText,
