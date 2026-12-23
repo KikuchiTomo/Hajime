@@ -496,7 +496,8 @@ pub fn invalidate(window: HWND) {
         return;
     };
     let number = id(window);
-    runtime::after(u32::try_from(wait.as_millis()).unwrap_or(0), move || {
+    // 描く処理が続いても，GTK が画面に出す順番が回るようにする
+    runtime::after_presenting(u32::try_from(wait.as_millis()).unwrap_or(0), move || {
         let window = handle(number);
         if with_top(window, |top| {
             top.paint_pending.set(false);

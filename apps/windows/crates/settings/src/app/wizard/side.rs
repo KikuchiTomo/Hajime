@@ -645,7 +645,7 @@ impl Wizard {
                 self.paint_part(canvas, part, rect, now);
             }
         }
-        if !self.ready() && !page.set.is_empty() {
+        if self.shows_loading() {
             self.paint_loading(canvas, &layout, now);
         }
         canvas.pop_clip();
@@ -664,6 +664,11 @@ impl Wizard {
             now,
         );
         self.paint_foot(canvas, now);
+    }
+
+    /// 設定を読んでいるあいだの，回る輪を出しているか(選ぶものがあるページだけ)
+    pub(super) fn shows_loading(&self) -> bool {
+        !self.ready() && !self.current_page().set.is_empty()
     }
 
     fn paint_loading(&self, canvas: &mut dyn Canvas, layout: &Layout, now: f64) {
