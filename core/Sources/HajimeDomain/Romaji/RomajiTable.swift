@@ -177,9 +177,9 @@ public struct RomajiTable: Sendable {
 
     /// 打ちかけを，続きを待たずに打ち切ったときの読み(tableDriven の表で使う)．頭からいちばん長い綴りを当て，
     /// どの綴りにも当たらない文字はそのまま残す．isWhollyRead は，そのまま残した文字が無いか
-    /// 続けて打った w(「www」)の打ちかけは，促音にせず打ったとおりに残す(Composition.resolveLaughter)
+    /// 続けて打った同じ子音(「www」「10mm」)の打ちかけは，促音にせず打ったとおりに残す(Composition.resolveRepeatedConsonant)
     func finalized(_ pending: String) -> (reading: String, isWhollyRead: Bool) {
-        if pending.hasPrefix("ww"), doublesConsonant("w") { return (pending, false) }
+        if let first = pending.first, pending.dropFirst().first == first, doublesConsonant(first) { return (pending, false) }
         var remaining = pending
         var reading = ""
         var isWhollyRead = true
