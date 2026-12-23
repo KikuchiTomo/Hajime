@@ -138,7 +138,7 @@ function Invoke-Typing([string]$Msi, [string]$Name) {
 $events = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new())
 $names = "ProcessName='hajime-engine.exe' OR ProcessName='hajime-engine-host.exe' OR ProcessName='taskkill.exe'"
 $null = Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStartTrace WHERE $names" -SourceIdentifier started
-$null = Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStopTrace WHERE $names" -SourceIdentifier stopped
+$null = Register-CimIndicationEvent -Query "SELECT * FROM Win32_ProcessStopTrace WHERE ProcessName LIKE 'hajime-engin%' OR ProcessName LIKE 'taskkill%'" -SourceIdentifier stopped
 function Show-Events([datetime]$Since) {
     Start-Sleep -Milliseconds 700
     Get-Event | Where-Object { $_.SourceIdentifier -in 'started', 'stopped' } | ForEach-Object {
@@ -146,7 +146,7 @@ function Show-Events([datetime]$Since) {
         $at = [datetime]::FromFileTime([long]$new.TIME_CREATED)
         if ($at -ge $Since) { [pscustomobject]@{ At = $at; Text = "$($at.ToString('HH:mm:ss.fff')) $($new.ProcessName) $($new.ProcessID) $(if ($_.SourceIdentifier -eq 'started') { '始まり' } else { "終わり 値 $($new.ExitStatus)" })" } }
     } | Sort-Object At | ForEach-Object { Write-Host "        $($_.Text)" }
-    Get-Event | Remove-Event
+    Get-Event | Remove-Event -ErrorAction SilentlyContinue
 }
 function Get-Pipes { @([IO.Directory]::GetFiles('\\.\pipe\') | Where-Object { $_ -match 'hajime|haji' } | ForEach-Object { $_ -replace '^\\\\\.\\pipe\\', '' }) }
 function Stop-Engine { Get-Process -Name ($engines + 'hajime-candidate-ui' + 'hajime-candidates') -ErrorAction SilentlyContinue | Stop-Process -Force }
@@ -173,7 +173,7 @@ foreach ($attempt in 1..$Count) {
     if (-not (Get-Engine)) { Start-Process $before; Start-Sleep 4 }
     $app = Start-Process $program -ArgumentList 'stream', "`"$stop`"" -RedirectStandardOutput $output -NoNewWindow -PassThru
     Start-Sleep 8
-    Get-Event | Remove-Event
+    Get-Event | Remove-Event -ErrorAction SilentlyContinue
     $since = Get-Date
     $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$failing`"", '/qn', '/norestart', '/l*v', "`"$Work\loop-$attempt.log`"" -PassThru
     $null = $process.Handle; $process.WaitForExit()
@@ -182,7 +182,9 @@ foreach ($attempt in 1..$Count) {
     Set-Content $stop 1; if (-not $app.WaitForExit(20000)) { Stop-Process $app -Force }
     $class = 'CLSID\{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}\InprocServer32'
     $dlls = @((Get-Item "HKLM:\Software\Classes\$class").GetValue(''), (Get-Item "HKLM:\Software\Classes\WOW6432Node\$class").GetValue(''))
-    $typed = if ($now) { (Invoke-App 'kana')['確定した'] } else { '' }
+    $typed = ''
+    # 公開中の v0.4.4 は，つながる前に打った頭の 1 字が英字のまま残ることがあるので，1 度だけ打ち直す
+    if ($now) { foreach ($try in 1, 2) { $typed = (Invoke-App 'kana')['確定した']; if ($typed -match '今日') { break } } }
     $good = $now -eq $before -and $typed -match '今日' -and @($dlls | Where-Object { $_ -like '*\tsf\0.4.4\*' -and (Test-Path $_) }).Count -eq 2
     Write-Host "$(if ($good) { 'ok' } else { 'だめ' }): $attempt 回目 終了コード $($process.ExitCode)，5 秒後のエンジン [$now]，打てるか [$typed]，パイプ [$(Get-Pipes)]"
     Show-Events $since
