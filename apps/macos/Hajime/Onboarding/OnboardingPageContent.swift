@@ -20,7 +20,6 @@ struct OnboardingPageContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Size.cardGap) {
             if page.kind == .welcome {
-                optionCard(title: guide.text("quick"), selected: true) { model.startWithRecommended() }
                 ForEach(Array(guide.overview.enumerated()), id: \.offset) { _, item in
                     SettingCard(symbol: item.symbol, title: item.label) { EmptyView() }
                 }

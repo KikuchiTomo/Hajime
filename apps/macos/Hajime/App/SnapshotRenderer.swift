@@ -17,9 +17,13 @@ enum SnapshotRenderer {
     static let settingsPagesArgument = "--settings-pages-only"
     /// 初期設定ウィザードだけを書き出す
     static let onboardingArgument = "--render-onboarding"
+    /// 初期設定の舞台を，実際のウィンドウで初めから終わりまで動かす(画面を外から写して確かめる)．
+    /// 動かしているあいだにメインスレッドが止まった長さも出す(入力を待たせないことの確かめ)
+    static let stageArgument = "--play-onboarding"
 
     static func runIfRequested() {
         let arguments = CommandLine.arguments
+        if arguments.contains(stageArgument) { playOnboarding() }
         guard arguments.contains(argument) || arguments.contains(onboardingArgument) else { return }
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-snapshots", isDirectory: true)
         print(output.path)
@@ -268,6 +272,74 @@ enum SnapshotRenderer {
             }
         }
         print("折り返しの確かめ: \(bad == 0 ? "ok" : "\(bad) か所")")
+    }
+
+    /// メインスレッドの時計が遅れた長さ(ほかのアプリで打ったキーを待たせる長さ)を数える
+    @MainActor
+    private final class MainThreadWatch {
+        private var last = ContinuousClock.now
+        private var gaps: [Double] = []
+
+        init() {
+            let clock = Timer(timeInterval: 0.004, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+            RunLoop.main.add(clock, forMode: .common)
+        }
+
+        private func tick() {
+            let now = ContinuousClock.now, passed = (now - last).components
+            gaps.append(Double(passed.seconds) * 1000 + Double(passed.attoseconds) / 1e15)
+            last = now
+        }
+
+        func report(_ name: String) {
+            let sorted = gaps.dropFirst(3).sorted()
+            if let longest = sorted.last {
+                print("\(name): メインスレッドの間 中央値 \(sorted[sorted.count / 2]) 99% \(sorted[sorted.count * 99 / 100]) 最大 \(longest) ms (\(sorted.count) 回)")
+            }
+            fflush(nil)
+            gaps = []
+        }
+    }
+
+    private static func playOnboarding() -> Never {
+        let app = NSApplication.shared
+        guard let guide = try? OnboardingGuide.load().limited(to: "mac") else { fatalError("初期設定のデータを読めません") }
+        let fixture = SettingsFixture.make(name: "onboarding-stage")
+        let suite = "hajime-onboarding-stage"
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        defaults.removePersistentDomain(forName: suite)
+        let model = OnboardingModel(guide: guide, store: fixture.store, progress: OnboardingProgress(defaults: defaults), reducesMotion: false, input: .unchecked,
+                                    openSettings: { _ in }, settingsPreview: { NSHostingView(rootView: SettingsPreview(model: fixture.model, sync: fixture.sync, page: $0)) })
+        guard let stage = model.useStage() else { fatalError("舞台を作れません") }
+        let window = OnboardingWindowController.makeWindow(title: guide.text("windowTitle"), isStage: true)
+        window.contentView = OnboardingWindowController.makeStage(model: model, renderer: stage)
+        model.window = window
+        if let screen = NSScreen.main { window.setFrame(screen.frame, display: true) }
+        ForegroundWindow.present(window)
+        let watch = MainThreadWatch()
+        model.onEnd = {
+            watch.report("終わり")
+            exit(0)
+        }
+        var at = 9.5
+        func after(_ seconds: Double, _ action: @escaping @MainActor () -> Void) {
+            at += seconds
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) { MainActor.assumeIsolated(action) }
+        }
+        after(0) { watch.report("始まり") }
+        for id in ["switch", "style", "live", "view", "theme", "updates", "edit-reading", "typo", "segment", "both", "date", "kanji-palette", "layout", "privacy", "ready"] {
+            guard let index = guide.pageIndex(id) else { continue }
+            after(0.1) {
+                watch.report("前のページまで → \(id)")
+                model.go(to: index)
+            }
+            if id == "theme" { after(2.4) { model.choose("neon", of: "theme") } }
+            if id == "updates" { after(1) { model.set("checksForUpdates", .bool(true)) } }
+            after(id == "live" ? 5 : 3.4) {}
+        }
+        after(0.5) { model.finish() }
+        app.run()
+        exit(0)
     }
 
     /// 初期設定ウィザードの全ページ(ライトとダーク)．見本は動きを減らすときの場面で止めて写す．

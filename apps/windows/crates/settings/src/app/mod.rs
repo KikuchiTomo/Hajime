@@ -218,6 +218,8 @@ pub(crate) const OFFLINE: &str = "--offline";
 /// すべてのページを明るい・暗い見た目で PNG に書き出して終える(--render-snapshots <書き出し先>．CI の Windows のジョブの成果物．
 /// macOS の SnapshotRenderer と見比べる)．見本のエンジンで開く
 const RENDER_SNAPSHOTS: &str = "--render-snapshots";
+/// --render-snapshots と一緒に渡すと，初期設定の動きを，決めた時刻ごとの PNG に書き出す
+const FILM: &str = "--film";
 /// 情報のページで開き，「更新を確認」を押したときと同じ確認を始める(入力メニューの「更新を確認」．
 /// macOS の入力メニューと情報のページが同じ更新用のアプリを起動するのと同じく，両方を同じ流れにする)
 pub const CHECK_FOR_UPDATES: &str = "--check-for-updates";
@@ -280,6 +282,7 @@ fn setup_options(started: std::time::Instant) -> wizard::Options {
         page: value("--step"),
         tour: arguments.iter().any(|argument| argument == TOUR),
         snapshots: window.snapshots,
+        film: arguments.iter().any(|argument| argument == FILM),
         input: if window.offline {
             Box::new(input_source::Unchecked)
         } else {

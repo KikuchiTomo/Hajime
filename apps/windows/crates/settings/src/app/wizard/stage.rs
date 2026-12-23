@@ -7,6 +7,7 @@ use super::super::ffi::d2d::{self, Layer, LayerLook, PreviewPixels};
 use super::super::paint::{Canvas, Measure, TextLayout, TextStyle};
 use super::super::theme::Color;
 use super::*;
+use crate::app::paint::Picture;
 use crate::onboarding::panel::{Context, Panel};
 use crate::onboarding::player::Style;
 use candidate_ui::app::preview::{Preview, Shown};
@@ -15,6 +16,11 @@ use tokens::onboarding_parts::part as parts;
 use tokens::opacity::onboarding as shade;
 use tokens::size::part;
 use tokens::Rgb;
+
+/// 大きい字のページの，知らせの倍率
+const GRAND_SCALE: f32 = 1.45;
+/// 窓いっぱいに見せるページの，実演の倍率
+const OPEN_SCALE: f32 = 1.3;
 
 /// 覚えておく画像の数(1 つのページのウィンドウが収まる数)
 const CACHE: usize = 24;
@@ -54,6 +60,10 @@ struct Overlay {
     /// 舞台の座標(DIP)の左上
     x: f32,
     y: f32,
+    /// 光の面に重ねるときの，画像と大きさと，影を付ける四角
+    picture: Picture,
+    size: (f32, f32),
+    windows: Vec<Rect>,
 }
 
 struct Cached {
@@ -103,7 +113,77 @@ impl Wizard {
 
     /// 入力欄の文字の色
     fn ink(&self) -> Color {
+        if self.staged() {
+            return Color {
+                red: 1.0,
+                green: 0.992,
+                blue: 0.976,
+                alpha: 1.0,
+            };
+        }
         Color::from(self.theme.palette.text)
+    }
+
+    /// 実演の倍率．窓いっぱいに見せるページでは大きくする
+    pub(super) fn stage_scale(&self) -> f32 {
+        if self.is_grand() {
+            return GRAND_SCALE;
+        }
+        if self.layout_kind() == Some(show::Layout::Open) {
+            OPEN_SCALE
+        } else {
+            1.0
+        }
+    }
+
+    /// 確定した直後の動きと，文字が替わった直後の動きの，進み具合
+    pub(super) fn commit_progress(&self, now: f64) -> f32 {
+        self.progress(self.commit_changed, pace::COMMIT, now)
+    }
+
+    pub(super) fn text_progress(&self, now: f64) -> f32 {
+        self.progress(self.text_changed, pace::CONVERT, now)
+    }
+
+    /// 大きい字のページの知らせ(もしかして・予測・読み)を，(x, y) を左上にして重ねる
+    pub(super) fn paint_grand_window(&self, canvas: &mut dyn Canvas, x: f32, y: f32, now: f64) {
+        let Some(overlay) = &self.stage.overlay else {
+            return;
+        };
+        // 窓の右からはみ出すときは縮める
+        let room = match self.layout_kind() {
+            Some(show::Layout::Open) => 860.0,
+            Some(show::Layout::Left) => 880.0,
+            _ => 428.0,
+        };
+        let scale = GRAND_SCALE.min((room - x) / overlay.size.0.max(1.0));
+        let shown = self.progress(self.panel_changed, pace::PANEL_OPEN, now);
+        let y = y + (1.0 - shown) * space::GROUP;
+        for window in &overlay.windows {
+            let area = Rect::new(
+                x + (window.x - overlay.x) * scale,
+                y + (window.y - overlay.y) * scale,
+                window.width * scale,
+                window.height * scale,
+            );
+            show::soft_shadow(canvas, area, board::FIELD_RADIUS, 20.0, 12.0, 0.34 * shown);
+        }
+        if shown > 0.0 {
+            let area = Rect::new(x, y, overlay.size.0 * scale, overlay.size.1 * scale);
+            canvas.fill_picture(&overlay.picture, area, None);
+        }
+    }
+
+    /// 実演の左上(窓の座標)
+    pub(super) fn stage_origin(&self) -> (f32, f32) {
+        match self.layout_kind() {
+            Some(show::Layout::Open) => (
+                (board::WIDTH - board::STAGE_WIDTH * OPEN_SCALE) / 2.0,
+                -14.0,
+            ),
+            Some(show::Layout::Left) => (board::WIDTH - board::STAGE_WIDTH, 0.0),
+            _ => (0.0, 0.0),
+        }
     }
 
     /// 入力欄(舞台の上 1/4 ほど．下に候補のウィンドウを広げる場所を空ける)
@@ -117,8 +197,13 @@ impl Wizard {
     }
 
     /// ウィンドウと絵を収める範囲の下の端
-    fn stage_bottom() -> f32 {
-        board::HEIGHT - board::STAGE_PADDING
+    fn stage_bottom(&self) -> f32 {
+        match self.layout_kind() {
+            // 下のボタンの上まで
+            Some(show::Layout::Open) => (490.0 - self.stage_origin().1) / OPEN_SCALE,
+            Some(_) => 528.0,
+            None => board::HEIGHT - board::STAGE_PADDING,
+        }
     }
 
     /// 絵だけを見せる場面か(入力欄を出さない)
@@ -277,7 +362,7 @@ impl Wizard {
             } else {
                 paper.max_y() + board::DEMO_GAP
             };
-            let room = Self::stage_bottom() - top;
+            let room = self.stage_bottom() - top;
             let fit = ((right - padding) / width).min(room / height).min(1.0);
             let (width, height) = ((width * fit).round(), (height * fit).round());
             let anchor = self.anchor_x(&frame) - board::CARD_PADDING;
@@ -318,7 +403,7 @@ impl Wizard {
         if layers.is_empty() {
             return None;
         }
-        let scale = self.theme.dpi as f32 / ffi::BASE_DPI as f32;
+        let scale = self.theme.dpi as f32 / ffi::BASE_DPI as f32 * self.stage_scale();
         let left = layers
             .iter()
             .map(|(_, rect)| rect.x)
@@ -328,6 +413,7 @@ impl Wizard {
             .map(|(_, rect)| rect.y)
             .fold(f32::MAX, f32::min);
         let origin = ((left * scale).floor(), (top * scale).floor());
+        let windows: Vec<Rect> = layers.iter().map(|(_, rect)| *rect).collect();
         let rects: Vec<(i32, i32, i32, i32)> = layers
             .iter()
             .map(|(_, rect)| {
@@ -346,7 +432,7 @@ impl Wizard {
         let height = extent(|(_, y, _, height)| y + height)?;
         // 中身そのものを鍵にする(見本を始め直しても，同じウィンドウなら描き直さない)
         let key = format!(
-            "{:?}|{:?}|{}|{}|{font_size}|{rects:?}|{:?}",
+            "{:?}|{:?}|{}|{}|{font_size}|{rects:?}|{scale}|{:?}",
             frame.panel,
             self.mode_label(index),
             self.theme.dark,
@@ -388,7 +474,19 @@ impl Wizard {
                 }
             };
         self.stage.generation = generation;
+        let staged = self.staged();
         Some(Overlay {
+            picture: if staged {
+                Picture {
+                    width: width as usize,
+                    height: height as usize,
+                    pixels: pixels.clone(),
+                }
+            } else {
+                Picture::default()
+            },
+            size: (width as f32 / scale, height as f32 / scale),
+            windows,
             pixels: PreviewPixels {
                 generation,
                 width,
@@ -428,6 +526,17 @@ impl Wizard {
     pub(super) fn paint_stage(&self, canvas: &mut dyn Canvas, now: f64) {
         let theme = &self.theme;
         let palette = &theme.palette;
+        if self.staged() {
+            if let Some(frame) = self.frames.get(self.frame) {
+                if !Self::hides_paper(frame) {
+                    self.paint_paper(canvas, frame, now);
+                }
+                self.paint_keys(canvas, frame);
+                self.paint_panel(canvas, frame, now, 1.0);
+            }
+            canvas.set_opacity(1.0);
+            return;
+        }
         let stage = Rect::new(0.0, 0.0, board::STAGE_WIDTH, board::HEIGHT);
         canvas.set_opacity(1.0);
         canvas.push_clip(stage);
@@ -496,6 +605,18 @@ impl Wizard {
             let width =
                 canvas.width(label, TextStyle::NavHeader).ceil() + part::FIELD_PADDING_X * 2.0;
             let cap = self.tag_rect(right - width, width);
+            if self.staged() {
+                // 光の面の上では，押したキーを薄い白で添える．押している瞬間だけ濃くする
+                let (fill, ink) = if frame.down {
+                    (self.ink(), Color::from(palette.text))
+                } else {
+                    (self.ink().with_alpha(0.2), self.ink())
+                };
+                canvas.fill_round(cap, cap.height / 2.0, fill);
+                canvas.text(cap, label, TextStyle::NavHeader, ink, TextLayout::CENTER);
+                right -= width + space::INLINE;
+                continue;
+            }
             canvas.fill_round(cap, part::TAG_RADIUS, Color::from(palette.control));
             canvas.stroke_round(
                 cap,
@@ -527,18 +648,28 @@ impl Wizard {
             let width =
                 canvas.width(app, TextStyle::NavHeader).ceil() + part::FIELD_PADDING_X * 2.0;
             let tab = self.tag_rect(field.x, width);
-            canvas.fill_round(
-                tab,
-                tab.height / 2.0,
-                Color::from(palette.accent).with_alpha(shade::CARD_SELECTED),
-            );
-            canvas.text(
-                tab,
-                app,
-                TextStyle::NavHeader,
-                Color::from(palette.text_secondary),
-                TextLayout::CENTER,
-            );
+            let (ground, ink) = if self.staged() {
+                (self.ink().with_alpha(0.2), self.ink())
+            } else {
+                (
+                    Color::from(palette.accent).with_alpha(shade::CARD_SELECTED),
+                    Color::from(palette.text_secondary),
+                )
+            };
+            canvas.fill_round(tab, tab.height / 2.0, ground);
+            canvas.text(tab, app, TextStyle::NavHeader, ink, TextLayout::CENTER);
+        }
+        if self.staged() {
+            // 光の面の上では枠を付けず，打った文だけを見せる
+            canvas.push_clip(Rect::new(
+                field.x,
+                field.y - space::GROUP,
+                field.width + board::STAGE_PADDING,
+                field.height + space::GROUP * 2.0,
+            ));
+            self.paint_text(canvas, frame, field, now);
+            canvas.pop_clip();
+            return;
         }
         let (fill, stroke) = if theme.high_contrast {
             (
@@ -565,7 +696,16 @@ impl Wizard {
 
     fn paint_text(&self, canvas: &mut dyn Canvas, frame: &Frame, field: Rect, now: f64) {
         let palette = &self.theme.palette;
-        let accent = Color::from(palette.accent);
+        let accent = if self.staged() {
+            Color {
+                red: 1.0,
+                green: 0.86,
+                blue: 0.84,
+                alpha: 1.0,
+            }
+        } else {
+            Color::from(palette.accent)
+        };
         let ink = self.ink();
         let line = canvas.wrapped_height("あ", TextStyle::Demo, field.width);
         let top = (field.y + (field.height - line) / 2.0).round();
@@ -676,7 +816,17 @@ impl Wizard {
         let shown = self.progress(self.panel_changed, length, now);
         canvas.set_opacity(shown * fade);
         if let Some(overlay) = &self.stage.overlay {
-            canvas.preview_at(0, overlay.x, overlay.y + (1.0 - shown) * space::GROUP);
+            let lift = (1.0 - shown) * space::GROUP;
+            if self.staged() {
+                for window in &overlay.windows {
+                    let area = Rect::new(window.x, window.y + lift, window.width, window.height);
+                    show::soft_shadow(canvas, area, board::FIELD_RADIUS, 20.0, 12.0, 0.34);
+                }
+                let area = Rect::new(overlay.x, overlay.y + lift, overlay.size.0, overlay.size.1);
+                canvas.fill_picture(&overlay.picture, area, None);
+            } else {
+                canvas.preview_at(0, overlay.x, overlay.y + lift);
+            }
         }
         if let Some(Panel::Drawing(source)) = &content {
             let lift = (1.0 - shown) * board::ENTER_LIFT;
@@ -695,7 +845,7 @@ impl Wizard {
                 board::STAGE_PADDING,
                 top + lift,
                 board::STAGE_WIDTH - board::STAGE_PADDING * 2.0,
-                Self::stage_bottom() - top,
+                self.stage_bottom() - top,
             );
             self.paint_drawing(canvas, source, frame, area);
         }

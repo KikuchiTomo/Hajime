@@ -16,6 +16,8 @@ extension RGB {
 /// 舞台の中の置き場所(舞台の左上から)．入力欄の文字は，測った位置に 1 つずつ置く(候補のウィンドウを文節の頭にそろえるため)
 struct OnboardingStageLayout {
     let frame: OnboardingFrame
+    /// ウィンドウと絵を収める範囲の下の端
+    var floor = Size.height - Size.stagePadding
 
     static let font = NSFont.systemFont(ofSize: Size.fieldFontSize)
 
@@ -71,7 +73,7 @@ struct OnboardingStageLayout {
     /// ウィンドウと絵を置く範囲．extra は入力欄との間
     func area(below extra: CGFloat) -> CGRect {
         let top = hidesPaper ? Size.fieldTop : paper.maxY + extra
-        return CGRect(x: Size.stagePadding, y: top, width: Size.stageWidth - Size.stagePadding * 2, height: Size.height - Size.stagePadding - top)
+        return CGRect(x: Size.stagePadding, y: top, width: Size.stageWidth - Size.stagePadding * 2, height: floor - top)
     }
 }
 
@@ -79,14 +81,18 @@ struct OnboardingStageLayout {
 /// 説明の文は出さず，動きで見せる．読み上げには，何のページかと，今の場面を伝える
 struct OnboardingStageView: View {
     @ObservedObject var model: OnboardingModel
+    /// 光の面の上に重ねるときの，下の端．nil なら，背景も描く今までの画面
+    var floor: CGFloat?
+    /// 候補のウィンドウと知らせだけを出す(文は大きい字で別に見せる)
+    var showsPanelOnly = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            background
+            if floor == nil { background }
             if let frame = model.playback.frame { scene(frame) }
         }
         .frame(width: Size.stageWidth, height: Size.height, alignment: .topLeading)
-        .clipped()
+        .modifier(ClipsStage(isOn: floor == nil))
         .allowsHitTesting(false)
         // 見本の中の部品は読まず，何のページかと，今の場面を文として読めるようにする
         .accessibilityRepresentation {
@@ -110,15 +116,15 @@ struct OnboardingStageView: View {
     // MARK: - 場面
 
     private func scene(_ frame: OnboardingFrame) -> some View {
-        let layout = OnboardingStageLayout(frame: frame)
+        let layout = OnboardingStageLayout(frame: frame, floor: floor ?? Size.height - Size.stagePadding)
         let panel = model.panel(for: frame)
         return ZStack(alignment: .topLeading) {
-            if !layout.hidesPaper {
+            if !layout.hidesPaper, !showsPanelOnly {
                 if let app = frame.app { applicationTag(app, above: layout.paper) }
                 OnboardingPaper(layout: layout, textChange: model.playback.textChange, commitChange: model.playback.commitChange,
-                                correction: Color(nsColor: ResolvedTheme.resolve(model.theme).correction), reducesMotion: model.reducesMotion)
+                                correction: Color(nsColor: ResolvedTheme.resolve(model.theme).correction), reducesMotion: model.reducesMotion, isOnLight: floor != nil)
             }
-            if !frame.keys.isEmpty { keys(frame, above: layout.paper) }
+            if !frame.keys.isEmpty, !showsPanelOnly { keys(frame, above: layout.paper) }
             self.panel(panel, frame: frame, layout: layout)
                 .modifier(Rise(lift: isDrawing(panel) ? Size.enterLift : Space.group, duration: isDrawing(panel) ? Motion.screenOpen : Motion.panelOpen,
                                reducesMotion: model.reducesMotion))
@@ -184,9 +190,15 @@ struct OnboardingStageView: View {
         let shape = RoundedRectangle(cornerRadius: Part.tagRadius, style: .continuous)
         return HStack(spacing: Space.inline) {
             ForEach(Array(frame.keys.enumerated()), id: \.offset) { _, key in
-                tag(keyLabel(key), color: Color(nsColor: .labelColor))
-                    .background(shape.fill(Color(nsColor: .textBackgroundColor).opacity(Shade.field)))
-                    .overlay(shape.strokeBorder(frame.isDown ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: Part.stroke))
+                if floor != nil {
+                    // 光の面の上では，押したキーを薄い白で添える．押している瞬間だけ濃くする
+                    tag(keyLabel(key), color: frame.isDown ? StageInkColor.ink : StageInkColor.white)
+                        .background(Capsule().fill(StageInkColor.white.opacity(frame.isDown ? 1 : 0.2)))
+                } else {
+                    tag(keyLabel(key), color: Color(nsColor: .labelColor))
+                        .background(shape.fill(Color(nsColor: .textBackgroundColor).opacity(Shade.field)))
+                        .overlay(shape.strokeBorder(frame.isDown ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: Part.stroke))
+                }
             }
         }
         .frame(width: paper.width, height: paper.minY - Space.stack, alignment: .bottomTrailing)
@@ -195,11 +207,18 @@ struct OnboardingStageView: View {
 
     /// 入力先のアプリの名前を，ウィンドウの見出しのように出す
     private func applicationTag(_ name: String, above paper: CGRect) -> some View {
-        tag(name, color: Color(nsColor: .secondaryLabelColor))
-            .background(Capsule().fill(Color.accentColor.opacity(Shade.cardSelected)))
+        tag(name, color: floor == nil ? Color(nsColor: .secondaryLabelColor) : StageInkColor.white)
+            .background(Capsule().fill(floor == nil ? Color.accentColor.opacity(Shade.cardSelected) : StageInkColor.white.opacity(0.2)))
             .frame(width: paper.width, height: paper.minY - Space.stack, alignment: .bottomLeading)
             .offset(x: paper.minX)
     }
+}
+
+/// 今までの画面では，舞台の外にはみ出さないようにする
+private struct ClipsStage: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View { if isOn { content.clipped() } else { content } }
 }
 
 /// 出たときに，下から浮かび上がらせる
@@ -239,8 +258,11 @@ private struct OnboardingPaper: View {
     let commitChange: Int
     let correction: Color
     let reducesMotion: Bool
+    /// 光の面の上か(枠を付けず，白い字で見せる)
+    var isOnLight = false
 
-    private var ink: Color { Color(nsColor: .labelColor) }
+    private var ink: Color { isOnLight ? StageInkColor.white : Color(nsColor: .labelColor) }
+    private var caret: Color { isOnLight ? StageInkColor.caret : .accentColor }
     private var lineHeight: CGFloat {
         (OnboardingStageLayout.font.ascender - OnboardingStageLayout.font.descender).rounded(.up)
     }
@@ -250,12 +272,14 @@ private struct OnboardingPaper: View {
         let paper = layout.paper
         let shape = RoundedRectangle(cornerRadius: Size.fieldRadius, style: .continuous)
         ZStack(alignment: .topLeading) {
-            shape.fill(Color(nsColor: .textBackgroundColor).opacity(Shade.field))
-                .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Part.stroke))
-                .frame(width: paper.width, height: paper.height)
-                .offset(x: paper.minX, y: paper.minY)
+            if !isOnLight {
+                shape.fill(Color(nsColor: .textBackgroundColor).opacity(Shade.field))
+                    .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: Part.stroke))
+                    .frame(width: paper.width, height: paper.height)
+                    .offset(x: paper.minX, y: paper.minY)
+            }
             text
-                .frame(width: paper.maxX, height: Size.height, alignment: .topLeading)
+                .frame(width: isOnLight ? Size.stageWidth : paper.maxX, height: Size.height, alignment: .topLeading)
                 .clipped()
         }
     }
@@ -271,7 +295,7 @@ private struct OnboardingPaper: View {
     }
 
     private func band(from start: CGFloat, to end: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: Part.tagRadius, style: .continuous).fill(Color.accentColor.opacity(Shade.selection))
+        RoundedRectangle(cornerRadius: Part.tagRadius, style: .continuous).fill(caret.opacity(Shade.selection))
             .frame(width: max(end - start, 0), height: lineHeight)
             .offset(x: start, y: lineTop)
     }
@@ -294,7 +318,7 @@ private struct OnboardingPaper: View {
             line(frame.after, x: layout.textEnd + Space.fine, color: ink)
             // 選んでいる文節があるあいだは，入力位置を出さない
             if !frame.segments.contains(where: { $0.style == .focused }) {
-                Rectangle().fill(Color.accentColor)
+                Rectangle().fill(caret)
                     .frame(width: Space.fine, height: lineHeight)
                     .offset(x: layout.caretX.rounded(), y: lineTop)
             }

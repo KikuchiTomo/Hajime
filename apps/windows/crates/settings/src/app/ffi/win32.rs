@@ -221,6 +221,28 @@ pub fn place(window: HWND, x: i32, y: i32, width: i32, height: i32) {
     };
 }
 
+/// 枠を外し，タスクバーを除いた画面いっぱいに広げる(初期設定の舞台)
+pub fn fill_screen(window: HWND) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SetWindowLongPtrW, GWL_STYLE, SWP_FRAMECHANGED, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU,
+    };
+    let (left, top, right, bottom) = work_area(window);
+    let style = WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX;
+    // SAFETY: このスレッドのウィンドウ．見せる前に形を替え，枠の計算をやり直させる
+    unsafe {
+        SetWindowLongPtrW(window, GWL_STYLE, style.0 as isize);
+        let _ = SetWindowPos(
+            window,
+            None,
+            left,
+            top,
+            right - left,
+            bottom - top,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+    }
+}
+
 /// 位置を変えずに大きさだけを変える
 pub fn resize(window: HWND, width: i32, height: i32) {
     // SAFETY: このスレッドのウィンドウ

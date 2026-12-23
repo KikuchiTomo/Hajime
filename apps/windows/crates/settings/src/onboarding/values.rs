@@ -78,7 +78,7 @@ impl Values {
         }
     }
 
-    /// 製品の既定(core の DefaultSettings)．「推奨設定で開始」で選び，選択肢に「既定」と付ける
+    /// 製品の既定(core の DefaultSettings)．選択肢に「既定」と付ける
     pub fn default_value(read: &dyn Read, name: &str) -> Option<Value> {
         match name {
             SWITCH => Some(json!(switch_style(read.default_value(KEYMAP)))),
@@ -179,20 +179,6 @@ impl Values {
     /// 書き終えた
     pub fn saved(&mut self) {
         self.pending.clear();
-    }
-
-    /// 「推奨設定で開始」: 基本の設定の項目をすべて製品の既定にする．switch があれば，切り替えキーだけはそれにする
-    pub fn choose_recommended(&mut self, read: &dyn Read, guide: &Guide, switch: Option<&str>) {
-        for page in &guide.pages[guide.chapter_pages(0)] {
-            for name in &page.set {
-                if let Some(value) = Self::default_value(read, name) {
-                    self.choose(name, value);
-                }
-            }
-        }
-        if let Some(switch) = switch {
-            self.choose(SWITCH, json!(switch));
-        }
     }
 
     /// 選択肢か数の値を 1 つ先か前にした値．端ではそのまま(None)
@@ -414,24 +400,6 @@ mod tests {
             assert_eq!(switch_style(Some(&changed)), style);
             assert_eq!(changed.as_array().unwrap().len(), count);
         }
-    }
-
-    #[test]
-    fn 推奨設定は基本の設定の_6_項目を製品の既定にする() {
-        let read = table();
-        let guide = Guide::load().unwrap();
-        let mut values = Values::default();
-        values.choose_recommended(&read, &guide, None);
-        let paths: Vec<String> = values
-            .pending_changes(&read)
-            .into_iter()
-            .map(|(path, _)| path)
-            .collect();
-        for path in ["inputStyle", "liveConversion", "theme", "keymap"] {
-            assert!(paths.iter().any(|found| found == path), "{path}");
-        }
-        assert!(!paths.iter().any(|path| path == "checksForUpdates"));
-        assert_eq!(values.pending.len(), 6);
     }
 
     #[test]

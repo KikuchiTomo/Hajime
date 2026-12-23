@@ -376,6 +376,172 @@ pub mod onboarding_parts {
     }
 }
 
+pub mod onboarding_sky {
+    use crate::Rgb;
+
+    pub const BACKDROP: Rgb = Rgb { red: 0x06, green: 0x07, blue: 0x1A };
+    pub const PAPER: Rgb = Rgb { red: 0xFE, green: 0xFD, blue: 0xFA };
+    pub const WHITE: Rgb = Rgb { red: 0xFF, green: 0xFD, blue: 0xF9 };
+    pub const INK: Rgb = Rgb { red: 0x17, green: 0x15, blue: 0x1F };
+    pub const QUIET_INK: Rgb = Rgb { red: 0x6A, green: 0x65, blue: 0x58 };
+    pub const RULE: Rgb = Rgb { red: 0xE8, green: 0xE3, blue: 0xDA };
+    pub const CARET: Rgb = Rgb { red: 0xFF, green: 0xDB, blue: 0xD6 };
+    pub const CHIP: Rgb = Rgb { red: 0x5C, green: 0x57, blue: 0x70 };
+    pub const NOTICE: Rgb = Rgb { red: 0xBF, green: 0x24, blue: 0x33 };
+    pub const RIBBON: Rgb = Rgb { red: 0xF4, green: 0xF1, blue: 0xFF };
+    pub const RIBBON_BACK: Rgb = Rgb { red: 0xFF, green: 0x9C, blue: 0x93 };
+    pub const RIBBON_CARET: Rgb = Rgb { red: 0xFF, green: 0x7F, blue: 0x87 };
+    pub const KEY: Rgb = Rgb { red: 0x80, green: 0x80, blue: 0x96 };
+    pub const THEMES: [[Rgb; 4]; 10] = [
+        [
+            Rgb { red: 0x2B, green: 0x1F, blue: 0xC4 },
+            Rgb { red: 0x7A, green: 0x63, blue: 0xFF },
+            Rgb { red: 0xFF, green: 0x6B, blue: 0x7E },
+            Rgb { red: 0xFF, green: 0xC7, blue: 0xA0 },
+        ],
+        [
+            Rgb { red: 0x1E, green: 0x33, blue: 0xD6 },
+            Rgb { red: 0x5F, green: 0x86, blue: 0xFF },
+            Rgb { red: 0xA6, green: 0xD0, blue: 0xFF },
+            Rgb { red: 0xF0, green: 0xDB, blue: 0xFF },
+        ],
+        [
+            Rgb { red: 0x14, green: 0x1A, blue: 0x4A },
+            Rgb { red: 0x3E, green: 0x49, blue: 0xB0 },
+            Rgb { red: 0x98, green: 0xA2, blue: 0xFF },
+            Rgb { red: 0xFF, green: 0x9E, blue: 0x85 },
+        ],
+        [
+            Rgb { red: 0x5B, green: 0x6B, blue: 0x86 },
+            Rgb { red: 0x93, green: 0xA3, blue: 0xB8 },
+            Rgb { red: 0xCD, green: 0xD3, blue: 0xDB },
+            Rgb { red: 0xF2, green: 0xE6, blue: 0xD8 },
+        ],
+        [
+            Rgb { red: 0x2A, green: 0x0A, blue: 0x5E },
+            Rgb { red: 0x7A, green: 0x2A, blue: 0x9E },
+            Rgb { red: 0xFF, green: 0x3F, blue: 0x9B },
+            Rgb { red: 0xFF, green: 0xC7, blue: 0x66 },
+        ],
+        [
+            Rgb { red: 0xA8, green: 0x32, blue: 0x3C },
+            Rgb { red: 0xE8, green: 0x70, blue: 0x5A },
+            Rgb { red: 0xF6, green: 0xB0, blue: 0x7C },
+            Rgb { red: 0xFC, green: 0xE6, blue: 0xBC },
+        ],
+        [
+            Rgb { red: 0x45, green: 0x10, blue: 0x9A },
+            Rgb { red: 0xC5, green: 0x27, blue: 0xB0 },
+            Rgb { red: 0xFF, green: 0x5A, blue: 0x9D },
+            Rgb { red: 0x74, green: 0xE8, blue: 0xEE },
+        ],
+        [
+            Rgb { red: 0x0A, green: 0x5A, blue: 0x45 },
+            Rgb { red: 0x2F, green: 0xA0, blue: 0x6C },
+            Rgb { red: 0xA9, green: 0xDD, blue: 0x86 },
+            Rgb { red: 0xF8, green: 0xEA, blue: 0x94 },
+        ],
+        [
+            Rgb { red: 0x2F, green: 0x58, blue: 0x80 },
+            Rgb { red: 0x78, green: 0xA9, blue: 0xC8 },
+            Rgb { red: 0xCF, green: 0xE0, blue: 0xE0 },
+            Rgb { red: 0xFA, green: 0xD5, blue: 0xB8 },
+        ],
+        [
+            Rgb { red: 0x10, green: 0x10, blue: 0x14 },
+            Rgb { red: 0x4A, green: 0x4A, blue: 0x55 },
+            Rgb { red: 0x00, green: 0xA5, blue: 0xB8 },
+            Rgb { red: 0xFF, green: 0xE6, blue: 0x00 },
+        ],
+    ];
+    pub const CHAPTERS: [[Rgb; 4]; 10] = [
+        [
+            Rgb { red: 0x0F, green: 0x2F, blue: 0x9E },
+            Rgb { red: 0x2F, green: 0x7B, blue: 0xFF },
+            Rgb { red: 0x6F, green: 0xD0, blue: 0xF5 },
+            Rgb { red: 0xD9, green: 0xF4, blue: 0xE6 },
+        ],
+        [
+            Rgb { red: 0x4A, green: 0x1D, blue: 0x9E },
+            Rgb { red: 0x9A, green: 0x5B, blue: 0xEE },
+            Rgb { red: 0xF5, green: 0x8B, blue: 0xC2 },
+            Rgb { red: 0xFF, green: 0xDD, blue: 0xB8 },
+        ],
+        [
+            Rgb { red: 0x06, green: 0x50, blue: 0x5A },
+            Rgb { red: 0x15, green: 0x9C, blue: 0x94 },
+            Rgb { red: 0x8F, green: 0xDD, blue: 0xB0 },
+            Rgb { red: 0xF6, green: 0xEF, blue: 0xAE },
+        ],
+        [
+            Rgb { red: 0xB2, green: 0x33, blue: 0x1B },
+            Rgb { red: 0xF2, green: 0x75, blue: 0x3A },
+            Rgb { red: 0xFF, green: 0xB5, blue: 0x5E },
+            Rgb { red: 0xFF, green: 0xE7, blue: 0xB0 },
+        ],
+        [
+            Rgb { red: 0x7E, green: 0x11, blue: 0x40 },
+            Rgb { red: 0xE0, green: 0x42, blue: 0x6A },
+            Rgb { red: 0xFF, green: 0x94, blue: 0x86 },
+            Rgb { red: 0xFF, green: 0xDD, blue: 0xB4 },
+        ],
+        [
+            Rgb { red: 0x0C, green: 0x1B, blue: 0x4D },
+            Rgb { red: 0x2C, green: 0x4F, blue: 0xA8 },
+            Rgb { red: 0x7C, green: 0x9B, blue: 0xE8 },
+            Rgb { red: 0xF2, green: 0xC7, blue: 0xD8 },
+        ],
+        [
+            Rgb { red: 0x0C, green: 0x51, blue: 0x36 },
+            Rgb { red: 0x3C, green: 0x9A, blue: 0x5E },
+            Rgb { red: 0xB3, green: 0xDB, blue: 0x82 },
+            Rgb { red: 0xFA, green: 0xEF, blue: 0xA6 },
+        ],
+        [
+            Rgb { red: 0x2A, green: 0x23, blue: 0x93 },
+            Rgb { red: 0x6A, green: 0x6B, blue: 0xF0 },
+            Rgb { red: 0xB9, green: 0xA6, blue: 0xFF },
+            Rgb { red: 0xFF, green: 0xD2, blue: 0xCC },
+        ],
+        [
+            Rgb { red: 0x82, green: 0x20, blue: 0x5E },
+            Rgb { red: 0xE2, green: 0x56, blue: 0x8F },
+            Rgb { red: 0xFF, green: 0xA1, blue: 0x7E },
+            Rgb { red: 0xFF, green: 0xE3, blue: 0xA6 },
+        ],
+        [
+            Rgb { red: 0x14, green: 0x32, blue: 0x4F },
+            Rgb { red: 0x3B, green: 0x78, blue: 0xA2 },
+            Rgb { red: 0x9F, green: 0xCF, blue: 0xD2 },
+            Rgb { red: 0xF7, green: 0xE0, blue: 0xBE },
+        ],
+    ];
+    pub const RAIN: [Rgb; 4] = [
+        Rgb { red: 0x17, green: 0x3A, blue: 0x9E },
+        Rgb { red: 0x4A, green: 0x7F, blue: 0xE0 },
+        Rgb { red: 0x8F, green: 0xB9, blue: 0xEC },
+        Rgb { red: 0xC9, green: 0xDD, blue: 0xF2 },
+    ];
+    pub const SUN: [Rgb; 4] = [
+        Rgb { red: 0xE8, green: 0x47, blue: 0x2B },
+        Rgb { red: 0xFF, green: 0x8A, blue: 0x3A },
+        Rgb { red: 0xFF, green: 0xBE, blue: 0x55 },
+        Rgb { red: 0xFF, green: 0xE9, blue: 0xAE },
+    ];
+    pub const NIGHT: [Rgb; 4] = [
+        Rgb { red: 0x08, green: 0x0C, blue: 0x38 },
+        Rgb { red: 0x24, green: 0x2A, blue: 0x85 },
+        Rgb { red: 0x5B, green: 0x4F, blue: 0xC0 },
+        Rgb { red: 0xB7, green: 0xA2, blue: 0xF0 },
+    ];
+    pub const STILL: [Rgb; 4] = [
+        Rgb { red: 0x3C, green: 0x3C, blue: 0x49 },
+        Rgb { red: 0x63, green: 0x63, blue: 0x6F },
+        Rgb { red: 0x8B, green: 0x8B, blue: 0x97 },
+        Rgb { red: 0xB4, green: 0xB4, blue: 0xBE },
+    ];
+}
+
 pub mod size {
     pub mod space {
         pub const XXS: f32 = 2.0;
@@ -424,6 +590,12 @@ pub mod size {
         pub const ICON_PADDING: f32 = 3.0;
         pub const ICON_RADIUS: f32 = 4.0;
         pub const STROKE: f32 = 1.0;
+        pub const PILL_PADDING_X: f32 = 28.0;
+        pub const PILL_PADDING_X_CHOICE: f32 = 20.0;
+        pub const PILL_PADDING_X_SMALL: f32 = 18.0;
+        pub const KEY_PILL_PADDING_X: f32 = 13.0;
+        pub const KEY_PILL_GAP: f32 = 6.0;
+        pub const PAGE_DOT_GAP: f32 = 7.0;
     }
     pub mod candidate {
         pub const ROW_HEIGHT: f32 = 28.0;

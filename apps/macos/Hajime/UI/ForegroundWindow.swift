@@ -16,7 +16,7 @@ enum ForegroundWindow {
             MainActor.assumeIsolated {
                 // ほかの Hajime IME のウィンドウがまだ開いていれば，前面に出られるままにする(閉じると残りのウィンドウが後ろに隠れる)
                 let closing = notification.object as? NSWindow
-                let othersOpen = NSApp.windows.contains { $0 !== closing && $0.isVisible && $0.level == .floating && $0.styleMask.contains(.titled) }
+                let othersOpen = NSApp.windows.contains { $0 !== closing && $0.isVisible && $0.level == .floating && ($0.styleMask.contains(.titled) || $0 is OnboardingStageWindow) }
                 if !othersOpen { _ = NSApp.setActivationPolicy(.prohibited) }
             }
         }

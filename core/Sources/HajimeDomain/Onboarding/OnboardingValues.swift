@@ -94,14 +94,6 @@ public struct OnboardingValues: Sendable, Equatable {
         touched.insert(name)
     }
 
-    /// 「推奨設定で開始」: 基本の設定の項目をすべて既定の値にする
-    public mutating func chooseRecommended(_ guide: OnboardingGuide) {
-        guard let first = guide.chapters.first else { return }
-        for name in guide.pages[guide.pages(in: first)].flatMap({ $0.set ?? [] }) {
-            if let value = Self.defaultValue(name) { choose(name, value) }
-        }
-    }
-
     public var hasPending: Bool { !pending.isEmpty }
 
     /// まだ書いていない値を settings に写す．触れていない項目は変えない

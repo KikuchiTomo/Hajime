@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TOKENS = ROOT / "design" / "tokens" / "tokens.json"
 OUTPUT = ROOT / "apps" / "macos" / "Hajime" / "UI" / "Generated" / "DesignTokens.swift"
 CORE_OUTPUT = ROOT / "core" / "Sources" / "HajimeApplication" / "Generated" / "LayoutTokens.swift"
+STAGE_OUTPUT = ROOT / "core" / "Sources" / "HajimeDomain" / "Onboarding" / "Generated" / "StageTokens.swift"
 
 
 def camel(name: str) -> str:
@@ -61,6 +62,31 @@ def render_core(tokens: dict) -> str:
                 for sub, subtoken in token.items():
                     lines.append(f"        public static let {camel(name + '-' + sub)}: Double = {number(subtoken)}")
         lines.append("    }")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def render_stage(sky: dict) -> str:
+    """初期設定の舞台の色．面の色は 4 色の配列にし，テーマと章は並びのまま配列にまとめる"""
+
+    def color(token: dict) -> str:
+        return f"StageColor(0x{token['$value'].lstrip('#')})"
+
+    def palette(body: dict) -> str:
+        return "[" + ", ".join(color(token) for token in body["color"].values()) + "]"
+
+    lines = [
+        "// このファイルは tools/tokens/generate_swift.py が design/tokens/tokens.json から作る．手で編集しない．",
+        "",
+        "/// 初期設定の舞台の色(design/tokens/tokens.json の onboarding-sky)",
+        "public enum StageTokens {",
+    ]
+    lines += [f"    public static let {camel(name)} = {color(token)}" for name, token in sky["part"]["color"].items()]
+    for group in ("theme", "chapter"):
+        lines.append(f"    static let {group}s: [StagePalette] = [")
+        lines += [f"        {palette(body)}," for name, body in sky[group].items() if not name.startswith("$")]
+        lines.append("    ]")
+    lines += [f"    static let {camel(name)}: StagePalette = {palette(body)}" for name, body in sky["world"].items() if not name.startswith("$")]
     lines.append("}")
     return "\n".join(lines) + "\n"
 
@@ -133,7 +159,7 @@ def main(argv: list[str]) -> int:
         lines.append("    }")
     lines.append("}")
     check = "--check" in argv
-    ok = write(OUTPUT, "\n".join(lines) + "\n", check) & write(CORE_OUTPUT, render_core(tokens), check)
+    ok = write(OUTPUT, "\n".join(lines) + "\n", check) & write(CORE_OUTPUT, render_core(tokens), check) & write(STAGE_OUTPUT, render_stage(tokens["onboarding-sky"]), check)
     if check and ok:
         print("ok: Swift のトークンは design/tokens/tokens.json と合っています")
     return 0 if ok else 1
