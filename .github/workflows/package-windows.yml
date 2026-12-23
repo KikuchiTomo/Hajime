@@ -9,6 +9,12 @@ on:
       runs:
         type: string
         default: "5"
+      count:
+        type: string
+        default: "200"
+      machines:
+        type: string
+        default: "[1]"
       first:
         type: string
         default: "0"
@@ -22,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: ${{ fromJSON((inputs.first == 'ws' || inputs.first == 'refault') && '[1]' || '[1, 2, 3]') }}
+        machine: ${{ fromJSON((inputs.first == 'ws' || inputs.first == 'refault') && inputs.machines || '[1, 2, 3]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,6 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PACKAGES: ${{ inputs.packages }}
           RUNS: ${{ inputs.runs }}
+          COUNT: ${{ inputs.count }}
           FIRST: ${{ inputs.first }}
           PYTHONUTF8: "1"
         run: |

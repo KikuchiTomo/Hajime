@@ -44,4 +44,9 @@ for v,exe in V.items():
         e.key({'kind':'enter'},time.perf_counter()); e.until(time.perf_counter()+.2)
         if n in(1,5,20,60,int(os.environ.get('COUNT','200'))): snap(e,v,f'{n}文')
         if n==int(os.environ.get('COUNT','200')): break
-    e.until(time.perf_counter()+170); snap(e,v,'170 秒置いたあと'); e.close()
+    end=time.perf_counter()+200; last=0
+    while time.perf_counter()<end:
+        e.until(time.perf_counter()+5); last+=5
+        if e.p.poll() is not None: print(v,'終わった',last,'秒後 終了コード',hex(e.p.returncode&0xffffffff),open(TMP+'\\t-'+v+'\\err.txt',encoding='utf-8',errors='replace').read()[-1500:],flush=True); break
+    else: print(v,'200 秒後も動いている',flush=True); snap(e,v,'200 秒置いたあと')
+    e.close()
