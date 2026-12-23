@@ -402,9 +402,9 @@ struct OnboardingStageDemo: View {
                         .offset(x: camera.x, y: camera.y)
                         .animation(model.reducesMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: StageCamera.length / 1000), value: camera)
                 }
-                if model.pretends {
-                    // 見本が，今の設定ではなく，オンにしたときの動きであることを知らせる
-                    Text(model.guide.text("asOn")).font(StageLettering.bold(13.5)).foregroundStyle(StageInkColor.white.opacity(0.86)).fixedSize()
+                if let pretense = model.pretense {
+                    // 見本が，今の設定の動きではないことを知らせる
+                    Text(pretense).font(StageLettering.bold(13.5)).foregroundStyle(StageInkColor.white.opacity(0.86)).fixedSize()
                         .frame(width: layout == .open ? 852 : layout == .left ? 880 : 416, height: 34, alignment: .trailing)
                         .offset(y: layout == .open ? 88 : 40)
                 }
