@@ -1,0 +1,15 @@
+diff --git a/ggml/src/ggml-cpu/amx/amx.cpp b/ggml/src/ggml-cpu/amx/amx.cpp
+index 1118f71..2ea3a65 100644
+--- a/ggml/src/ggml-cpu/amx/amx.cpp
++++ b/ggml/src/ggml-cpu/amx/amx.cpp
+@@ -43,7 +43,9 @@ static ggml::cpu::tensor_traits * get_tensor_traits(ggml_backend_buffer_t, struc
+ 
+ // AMX buffer interface
+ static void ggml_backend_amx_buffer_free_buffer(ggml_backend_buffer_t buffer) {
+-    free(buffer->context);
++    // Hajime IME: the buffer comes from ggml_aligned_malloc. On Windows that is _aligned_malloc, and passing it to free()
++    // corrupts the heap and ends the process when the model is released.
++    ggml_aligned_free(buffer->context, buffer->size);
+ }
+ 
+ static void * ggml_backend_amx_buffer_get_base(ggml_backend_buffer_t buffer) {
