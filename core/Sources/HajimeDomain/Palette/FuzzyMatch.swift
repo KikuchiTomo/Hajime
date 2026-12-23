@@ -36,9 +36,14 @@ public enum FuzzyMatch {
 
     /// pattern が text に当たるか．どちらも normalized でそろえたもの．当たらなければ nil
     public static func match(_ pattern: [Unicode.Scalar], in text: [Unicode.Scalar]) -> Match? {
+        text.withUnsafeBufferPointer { match(pattern, in: $0) }
+    }
+
+    /// 上と同じ．ほかの文字列とつないで置いた text の，その部分だけを照らし合わせるのに使う
+    static func match(_ pattern: [Unicode.Scalar], in text: UnsafeBufferPointer<Unicode.Scalar>) -> Match? {
         guard !pattern.isEmpty, pattern.count <= text.count, let score = alignmentScore(pattern, in: text) else { return nil }
         if pattern.count == text.count {
-            return Match(kind: pattern == text ? .exact : .scattered, score: score)
+            return Match(kind: text.elementsEqual(pattern) ? .exact : .scattered, score: score)
         }
         if text.starts(with: pattern) { return Match(kind: .prefix, score: score) }
         var contains = false
@@ -55,7 +60,7 @@ public enum FuzzyMatch {
     }
 
     /// その位置で当たったときに足す点．文字列の頭と空白のあとは高く，区切りの記号のあとはその次に高くする
-    private static func bonus(at index: Int, in text: [Unicode.Scalar]) -> Int {
+    private static func bonus(at index: Int, in text: UnsafeBufferPointer<Unicode.Scalar>) -> Int {
         let scores = DefaultSettings.fuzzyMatchScores
         guard index > 0 else { return scores.boundaryWhite }
         let previous = text[index - 1]
@@ -64,7 +69,7 @@ public enum FuzzyMatch {
     }
 
     /// pattern の文字を順に text に当てたときのいちばん高い点．順に含まなければ nil
-    private static func alignmentScore(_ pattern: [Unicode.Scalar], in text: [Unicode.Scalar]) -> Int? {
+    private static func alignmentScore(_ pattern: [Unicode.Scalar], in text: UnsafeBufferPointer<Unicode.Scalar>) -> Int? {
         // 順に含むかを先に確かめる(含まないものに表を作らない)
         var next = 0
         for scalar in text where next < pattern.count && scalar == pattern[next] {

@@ -2024,6 +2024,14 @@ pub mod update {
     pub const DOWNLOAD_FAILED: &str = "ダウンロードできませんでした。";
     pub const VERIFY_FAILED: &str = "ダウンロードしたファイルを検証できませんでした。";
     pub const INSTALL_FAILED: &str = "インストーラーを起動できませんでした。";
+
+    /// 入れ終えたあとの問い
+    pub fn updated(version: &str) -> String {
+        format!("Hajime IME v{version} に更新しました。")
+    }
+    pub const RESTART_NOTE: &str = "起動中のアプリには、PC の再起動後に適用されます。";
+    pub const RESTART: &str = "再起動する";
+    pub const RESTART_LATER: &str = "あとで";
     pub const OPEN_DOWNLOAD_PAGE: &str = "ダウンロードページを開きますか？";
 }
 

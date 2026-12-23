@@ -125,6 +125,10 @@ public protocol KanaKanjiConverting: AnyObject {
     /// 手元にあれば true．false なら裏で求めているので，届くまで呼び直す(届く前に candidates(for:) を呼べば，その中で待つ)．
     /// 変換を裏で求められない変換器と，求められなかった読みでは true を返す(今までどおり candidates(for:) の中で求める)
     func prefetchCandidates(for reading: String) -> Bool
+    /// body の中で要る変換が，すべて手元にあるか．無いものは裏で求め始めて false を返すので，少し待って呼び直す．
+    /// true になってから同じ手順を行えば，変換を待たずに済む．無い変換は空として body を続けるので，body は状態を変えないものだけにする．
+    /// 変換を裏で求められない変換器では，body を行わずに true を返す(今までどおり，本番の中で求める)
+    func prepares(_ body: () -> Void) -> Bool
     /// 入力中の表示を Zenzai なしで求めたため，打鍵の合間に Zenzai で求めておく読みがあるか
     var hasDeferredConversion: Bool { get }
     /// 打鍵の合間に，Zenzai なしで済ませた読みを Zenzai で求めておく(打鍵が止まったときや Space ですぐ使えるように)
@@ -145,6 +149,7 @@ extension KanaKanjiConverting {
     public func consumeDeferredMiss() -> Bool { false }
     public func setArrivalObserver(_ observer: (@MainActor () -> Void)?) {}
     public func prefetchCandidates(for reading: String) -> Bool { true }
+    public func prepares(_ body: () -> Void) -> Bool { true }
     public func prepareSegmentationWords(for reading: String) -> Bool { true }
     public func sentenceScores(of texts: [String]) -> [Double]? { nil }
     public func listCandidates(for reading: String) -> [Candidate] { candidates(for: reading) }

@@ -591,10 +591,8 @@ bool apply(HajimeEngine *self, uint32_t display) {
     const uint32_t registration = hajime_bridge_registration_length(bridge);
     const uint32_t wake = hajime_bridge_wake_after(bridge);
     if (registration > 0) {
-        const std::string selected = selectedText(self, registration);
-        if (!selected.empty()) {
-            hajime_bridge_register_word(bridge, selected.c_str());
-        }
+        // 選んでいる文字が無ければ，空の欄で開く(Windows と同じ)
+        hajime_bridge_register_word(bridge, selectedText(self, registration).c_str());
     }
     if (reconversion > 0) {
         const std::string selected = selectedText(self, reconversion);
