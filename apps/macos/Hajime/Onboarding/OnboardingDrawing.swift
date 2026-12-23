@@ -81,10 +81,11 @@ struct OnboardingDrawingView: View {
     /// 本物の設定の画面と同じ部品で出す
     @ViewBuilder private func formValue(_ value: String, isHot: Bool) -> some View {
         if value == "(on)" {
-            Toggle("", isOn: .constant(true)).toggleStyle(.switch).labelsHidden()
+            Toggle("", isOn: .constant(true)).toggleStyle(.switch).labelsHidden().focusable(false)
             Spacer(minLength: 0)
         } else if value.hasPrefix("["), value.hasSuffix("]") {
             Button(String(value.dropFirst().dropLast())) {}
+                .focusable(false)
                 .overlay(RoundedRectangle(cornerRadius: Size.badgeRadius, style: .continuous).strokeBorder(isHot ? Color.accentColor : .clear, lineWidth: Space.fine))
             Spacer(minLength: 0)
         } else {
@@ -589,8 +590,10 @@ private struct OnboardingRuleEditor: View {
                     field(drawing.text("value"), name: "value")
                     Toggle(isOn: .constant(!chips.isEmpty)) { Image(systemName: "curlybraces") }
                         .toggleStyle(FieldAccessoryToggleStyle())
+                        .focusable(false)
                         .overlay(outline(Part.fieldRadius, isHot: pressed == "braces"))
                     Button(UIStrings.Settings.add) {}
+                        .focusable(false)
                         .overlay(outline(Part.tagRadius, isHot: pressed == "add"))
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -606,7 +609,7 @@ private struct OnboardingRuleEditor: View {
                         group.items.filter { chips.contains($0.code) }.map { TemplateReference.Match(item: $0, kind: group.kind) }
                     }
                     TemplatePalette(reference: reference, sample: isMacro ? (drawing.text("text"), drawing.text("reading")) : nil, matches: matches,
-                                    focus: $focus, pressed: pressed, insert: { _, _ in })
+                                    focus: $focus, isSample: true, pressed: pressed, insert: { _, _ in })
                 }
                 if isMacro { shortcut }
             }
@@ -622,6 +625,7 @@ private struct OnboardingRuleEditor: View {
             Text(UIStrings.Extras.macroShortcuts)
             Spacer(minLength: Size.cardGap)
             KeyField(stroke: KeyStroke(notation: keys), isRecording: false, onRecord: { _ in }, onChange: { _ in })
+                .focusable(false)
                 .frame(width: DesignTokens.Size.Settings.keymapKeyWidth)
                 .overlay(outline(Part.tagRadius, isHot: pressed == "shortcut"))
         }

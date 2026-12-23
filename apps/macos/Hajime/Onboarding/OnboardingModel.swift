@@ -231,8 +231,10 @@ final class OnboardingModel: ObservableObject {
         frame.panel.flatMap(OnboardingPanelBuilder(guide: guide, page: page, get: shown).panel)
     }
 
-    /// 舞台に出す，設定の画面の見本(place は places の名前)
-    func preview(ofPlace place: String) -> NSView? { SettingsView.Page(place: place).map(settingsPreview) }
+    /// 舞台に出す，設定の画面の見本(place は places の名前)．同期のページは，設定の写しでなく同期そのものにつながるので出さない
+    func preview(ofPlace place: String) -> NSView? {
+        SettingsView.Page(place: place).flatMap { $0 == .sync ? nil : settingsPreview($0) }
+    }
 
     /// 候補のウィンドウのテーマ
     var theme: ThemeChoice {

@@ -15,16 +15,19 @@ struct TemplatePalette: View {
     /// 打ちかけの書き方に当たるチップ．絞り込まないときは nil
     private let matches: [TemplateReference.Match]?
     private let focus: FocusState<String?>.Binding
-    /// 見本(初期設定ウィザード)で押しているチップ
+    /// 見本(初期設定ウィザード)か．見本のチップは，キーボードで選べない
+    private let isSample: Bool
+    /// 見本で押しているチップ
     private let pressed: String?
     private let insert: (TemplateReference.Item, TemplateReference.Kind) -> Void
 
     init(reference: TemplateReference, sample: (text: String, reading: String)? = nil, matches: [TemplateReference.Match]?,
-         focus: FocusState<String?>.Binding, pressed: String? = nil, insert: @escaping (TemplateReference.Item, TemplateReference.Kind) -> Void) {
+         focus: FocusState<String?>.Binding, isSample: Bool = false, pressed: String? = nil, insert: @escaping (TemplateReference.Item, TemplateReference.Kind) -> Void) {
         self.reference = reference
         self.sample = sample
         self.matches = matches
         self.focus = focus
+        self.isSample = isSample
         self.pressed = pressed
         self.insert = insert
     }
@@ -58,7 +61,7 @@ struct TemplatePalette: View {
                     let values = values(at: timeline.date)
                     WrappingStack(spacing: Space.group) {
                         ForEach(shown) { match in
-                            chip(match, values: values)
+                            if isSample { chip(match, values: values).focusable(false) } else { chip(match, values: values) }
                         }
                     }
                 }
