@@ -153,6 +153,15 @@ final class ScaledHost: NSView {
         return NSSize(width: (natural.width * scale).rounded(), height: (natural.height * scale).rounded())
     }
 
+    /// 見えているものをそのまま画像にし，中の部品を外す．本物の部品のままだと，キーボードで選べてしまい，見本のつもりの操作が利用者の設定を変える
+    func freeze() {
+        guard window != nil, let content, let image = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
+        content.cacheDisplay(in: content.bounds, to: image)
+        let picture = NSImage(size: natural)
+        picture.addRepresentation(image)
+        set(NSImageView(image: picture), natural: natural)
+    }
+
     override func layout() {
         super.layout()
         bounds = NSRect(origin: .zero, size: natural)

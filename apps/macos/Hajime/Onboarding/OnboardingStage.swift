@@ -87,11 +87,13 @@ struct OnboardingStageView: View {
         }
         .frame(width: Size.stageWidth, height: Size.height, alignment: .topLeading)
         .clipped()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(model.guide.macText(model.page.body))
-        .accessibilityValue(model.playback.frame.map(description) ?? "")
-        .accessibilityHint(model.guide.macNotes(model.page).joined(separator: " "))
-        .accessibilityAddTraits(.updatesFrequently)
+        // 見本の中の部品は読まず，何のページかと，今の場面を文として読めるようにする
+        .accessibilityRepresentation {
+            VStack {
+                Text(model.guide.macText(model.page.body)).accessibilityHint(model.guide.macNotes(model.page).joined(separator: " "))
+                Text(model.playback.frame.map(description) ?? "").accessibilityAddTraits(.updatesFrequently)
+            }
+        }
     }
 
     private var background: some View {
