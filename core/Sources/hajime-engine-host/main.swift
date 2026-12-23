@@ -107,6 +107,47 @@ private func accepted<Value, Failure: Error>(_ result: Result<Value, Failure>?, 
     }
 }
 
+/// 終わるように頼まれたら，学習と記録を書き出してから終わる．頼み方は，Linux と macOS では signal(SIGTERM・SIGINT・SIGHUP)，Windows では ExitRequest．
+///
+/// 終わるときは exit を使わない．exit は静的な変数を片づけるので，まだ動いている裏の推論が，片づけた後のデータを読んで落ちることがある．
+/// メインスレッドが塞がっていても，頼まれてから exitLimit で必ず終わる(設定・記録・学習はどれも，書き終えるまで前のファイルを残すので，途中で終わっても前の内容で始められる)
+@MainActor
+final class TerminationHandler {
+    #if !os(Windows)
+    private var sources: [any DispatchSourceSignal] = []
+    #endif
+
+    init(flush: @escaping @MainActor @Sendable () -> Void) {
+        // 裏のキューやスレッドで動くので，MainActor の処理と見なされないよう @Sendable を付ける(付けないと，動いたところで落ちる)
+        let requested: @Sendable () -> Void = {
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + DefaultSettings.exitLimit) { @Sendable in Self.exitNow() }
+            DispatchQueue.main.async { @Sendable in
+                MainActor.assumeIsolated { flush() }
+                Self.exitNow()
+            }
+        }
+        #if os(Windows)
+        ExitRequest.listen(requested)
+        #else
+        for number in [SIGTERM, SIGINT, SIGHUP] {
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global(qos: .userInitiated))
+            source.setEventHandler(handler: requested)
+            source.resume()
+            sources.append(source)
+        }
+        #endif
+    }
+
+    private nonisolated static func exitNow() {
+        #if os(Windows)
+        ExitRequest.exitNow()
+        #else
+        _exit(0)
+        #endif
+    }
+}
+
 @MainActor
 final class SettingsWatcher {
     private static let interval = DispatchTimeInterval.milliseconds(Int(DefaultSettings.settingsFileWatchInterval * 1000))
@@ -241,12 +282,20 @@ private final class CollectedVerificationRecord: VerificationRecordStoring, @unc
 }
 #endif
 
+#if os(Windows)
+private let stopRunningArgument = "--stop-running"
+#endif
+
 @MainActor
 func run() -> Int32 {
     #if os(Linux)
     if CommandLine.arguments.dropFirst().first == verifyInstallationArgument { return verifyInstallation() }
     #endif
     #if os(Windows)
+    // 動いているエンジンに，書き出してから終わるように頼む(インストーラーが，古い版を止める前に使う)．終わりの値は ExitRequest.Outcome
+    if CommandLine.arguments.dropFirst().first == stopRunningArgument {
+        return ExitRequest.send(waiting: DefaultSettings.exitLimit + DefaultSettings.exitFlushLimit).rawValue
+    }
     let engineListener: NamedPipeListener
     let windowListener: NamedPipeListener
     do {
@@ -505,6 +554,12 @@ func run() -> Int32 {
         #endif
     }
     engine.warmUp()
+    // サインアウト・シャットダウン・更新で終わるように頼まれたら，学習と記録を書き出してから終わる
+    let termination = TerminationHandler { [engine, usage, corrections] in
+        _ = engine.flushLearningBeforeExit(within: .seconds(DefaultSettings.exitFlushLimit))
+        corrections.flush()
+        usage.flush()
+    }
     sync.start()
     let watcher = SettingsWatcher(settings: settings, url: HostPaths.roaming.appendingPathComponent("settings.json"))
     let linkedDictionaryWatcher = LinkedDictionaryWatcher(dictionaries: linkedDictionaries)
@@ -554,9 +609,9 @@ func run() -> Int32 {
                              noteActivity: { memoryReturn?.noteActivity(); jinenRelease.noteActivity() })
     #endif
     #if os(Windows)
-    withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener)) { dispatchMain() }
+    withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener, termination)) { dispatchMain() }
     #else
-    withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener, panelListener)) { dispatchMain() }
+    withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener, panelListener, termination)) { dispatchMain() }
     #endif
 }
 

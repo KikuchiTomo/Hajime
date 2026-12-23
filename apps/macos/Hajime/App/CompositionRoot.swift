@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import os
 import HajimeApplication
 import HajimeDomain
@@ -189,6 +190,20 @@ final class CompositionRoot {
         // パレットのデータも，使う設定なら起動したら裏で読み始める(初めて開いたときに待たせない．絵文字に変換するときも同じデータから引く)
         if settings.current.palette || settings.current.emojiConversion { root.paletteCatalog?.preload() }
         installed = root
+        writeBeforeExit(engine: engine, usage: usage, corrections: corrections)
+    }
+
+    /// アプリが終わるとき(サインアウト・更新・終了)に，学習と記録を書き出してから終わる．
+    /// 続けて呼ばれる exit は静的な変数を片づけるので，まだ動いている裏の推論が片づけた後のデータを読んで落ちることがある．書き出したら _exit で終える
+    private static func writeBeforeExit(engine: AzooKeyConverterEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore) {
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated {
+                _ = engine.flushLearningBeforeExit(within: .seconds(DefaultSettings.exitFlushLimit))
+                corrections.flush()
+                usage.flush()
+            }
+            _exit(0)
+        }
     }
 
     /// 確かめた結果の記録(ADR 0017)に使うアプリのバージョン

@@ -475,4 +475,11 @@ MainActor.assumeIsolated {
         print("起動できませんでした: \(error)")
         exit(1)
     }
+    // 裏の推論が続いているうちに静的な変数を片づけると，終わるときに落ちることがあるので，片づけずに終える
+    fflush(nil)
+    #if os(Windows)
+    exit(0)
+    #else
+    _exit(0)
+    #endif
 }

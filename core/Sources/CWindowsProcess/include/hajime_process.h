@@ -30,6 +30,26 @@ bool hajime_process_allow_foreground(hajime_process *process);
 /// 子プロセスはそのままにして，process を放す
 void hajime_process_release(hajime_process *process);
 
+/// hajime_exit_request_send の答え
+enum {
+    /// 頼んだエンジンが，書き出しを終えて終わった
+    HAJIME_EXIT_DONE = 0,
+    /// 時間のうちに終わらなかった(強制で終わらせてよい)
+    HAJIME_EXIT_TIMED_OUT = 1,
+    /// エンジンが動いていないか，頼みを受けない古い版だった
+    HAJIME_EXIT_NOT_RUNNING = 2,
+};
+
+/// 終わるように頼まれるまで，呼んだスレッドで待つ．頼まれたら true．待てなければ false．
+/// エンジンのプロセスに 1 つだけ作るスレッドで呼び，そのスレッドはプロセスが終わるまで残す
+bool hajime_exit_request_wait(void);
+
+/// 動いているエンジンに終わるように頼み，終わるまで milliseconds だけ待つ
+uint32_t hajime_exit_request_send(uint32_t milliseconds);
+
+/// 静的な変数の片づけや DLL の終わりの処理を通らずに，このプロセスをすぐ終える
+void hajime_exit_now(void);
+
 #ifdef __cplusplus
 }
 #endif
