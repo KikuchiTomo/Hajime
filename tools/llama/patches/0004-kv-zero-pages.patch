@@ -1,0 +1,127 @@
+diff --git a/src/llama-kv-cache.cpp b/src/llama-kv-cache.cpp
+index 2802103b..a6600f20 100644
+--- a/src/llama-kv-cache.cpp
++++ b/src/llama-kv-cache.cpp
+@@ -13,6 +13,66 @@
+ #include <map>
+ #include <stdexcept>
+ 
++#include "ggml-alloc.h"
++
++#if defined(_WIN32)
++    #define WIN32_LEAN_AND_MEAN
++    #ifndef NOMINMAX
++        #define NOMINMAX
++    #endif
++    #include <windows.h>
++#else
++    #include <sys/mman.h>
++#endif
++
++// Hajime IME: memory for the KV cells that is zero without being written.
++//
++// The cells must start as zeros (the attention reads the cells in the padding). Writing the zeros makes every page resident, although a short
++// input uses only the first 256 of the 512 cells: graphs read up to get_n_kv() cells, and each layer keeps its cells in order.
++// Fresh pages from the OS are already zero, and they become resident when a cell is used for the first time. The results do not change.
++static std::shared_ptr<void> zero_pages(size_t size) {
++#if defined(_WIN32)
++    void * ptr = VirtualAlloc(NULL, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
++    if (ptr == NULL) {
++        return nullptr;
++    }
++    return std::shared_ptr<void>(ptr, [](void * p) { VirtualFree(p, 0, MEM_RELEASE); });
++#else
++    void * ptr = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
++    if (ptr == MAP_FAILED) {
++        return nullptr;
++    }
++    return std::shared_ptr<void>(ptr, [size](void * p) { munmap(p, size); });
++#endif
++}
++
++// a CPU buffer on zero pages with the tensors of ctx placed in it, or NULL
++static ggml_backend_buffer_t alloc_ctx_tensors_on_zero_pages(ggml_context * ctx, ggml_backend_buffer_type_t buft, std::shared_ptr<void> & region) {
++    const size_t size = ggml_backend_alloc_ctx_tensors_from_buft_size(ctx, buft);
++    region = size > 0 ? zero_pages(size) : nullptr;
++    if (!region) {
++        return NULL;
++    }
++    ggml_backend_buffer_t buf = ggml_backend_cpu_buffer_from_ptr(region.get(), size);
++    if (!buf) {
++        return NULL;
++    }
++    ggml_tallocr talloc = ggml_tallocr_new(buf);
++    for (ggml_tensor * t = ggml_get_first_tensor(ctx); t != nullptr; t = ggml_get_next_tensor(ctx, t)) {
++        enum ggml_status status = GGML_STATUS_SUCCESS;
++        if (t->view_src != nullptr) {
++            status = t->buffer == nullptr ? ggml_backend_view_init(t) : status;
++        } else if (t->data == nullptr) {
++            status = ggml_tallocr_alloc(&talloc, t);
++        }
++        if (status != GGML_STATUS_SUCCESS) {
++            ggml_backend_buffer_free(buf);
++            throw std::runtime_error("failed to place the kv cache");
++        }
++    }
++    return buf;
++}
++
+ static bool ggml_is_power_of_2(int n) {
+     return (n & (n - 1)) == 0;
+ }
+@@ -287,8 +347,19 @@ llama_kv_cache::llama_kv_cache(
+ 
+     // allocate tensors and initialize the buffers to avoid NaNs in the padding
+     for (auto & [buft, ctx] : ctx_map) {
+-        ggml_backend_buffer_t buf;
+-        if (hparams.no_alloc) {
++        ggml_backend_buffer_t buf = NULL;
++        bool is_zero = false;
++        if (!hparams.no_alloc && buft == ggml_backend_cpu_buffer_type()) {
++            std::shared_ptr<void> region;
++            buf = alloc_ctx_tensors_on_zero_pages(ctx.get(), buft, region);
++            if (buf) {
++                is_zero = true;
++                zero_regions.push_back(std::move(region));
++            }
++        }
++        if (buf) {
++            // placed on zero pages
++        } else if (hparams.no_alloc) {
+             buf = ggml_backend_buft_alloc_buffer(buft, /*size =*/ 0); // dummy buffer
+             for (ggml_tensor * t = ggml_get_first_tensor(ctx.get()); t != nullptr; t = ggml_get_next_tensor(ctx.get(), t)) {
+                 t->buffer = buf; // set dummy buffer for KV cache so that the backend scheduler won't try to allocate it
+@@ -302,7 +373,9 @@ llama_kv_cache::llama_kv_cache(
+ 
+         LLAMA_LOG_INFO("%s: %10s KV buffer size = %8.2f MiB\n", __func__, ggml_backend_buffer_name(buf), ggml_backend_buffer_get_size(buf)/1024.0/1024.0);
+ 
+-        ggml_backend_buffer_clear(buf, 0);
++        if (!is_zero) {
++            ggml_backend_buffer_clear(buf, 0);
++        }
+         ctxs_bufs.emplace_back(std::move(ctx), buf);
+     }
+ 
+diff --git a/src/llama-kv-cache.h b/src/llama-kv-cache.h
+index 3d68f98c..bb0c9e3e 100644
+--- a/src/llama-kv-cache.h
++++ b/src/llama-kv-cache.h
+@@ -5,6 +5,7 @@
+ #include "llama-kv-cells.h"
+ #include "llama-memory.h"
+ 
++#include <memory>
+ #include <unordered_map>
+ #include <vector>
+ 
+@@ -260,6 +261,10 @@ private:
+     const llama_swa_type swa_type = LLAMA_SWA_TYPE_NONE;
+ 
+     // ggml contexts for the KV cache along with the allocated backend buffers:
++    // Hajime IME: memory that the OS hands out as zero pages (see zero_pages in llama-kv-cache.cpp).
++    // Declared before ctxs_bufs, so that the buffers which point into it are destroyed first
++    std::vector<std::shared_ptr<void>> zero_regions;
++
+     std::vector<std::pair<ggml_context_ptr, ggml_backend_buffer_ptr>> ctxs_bufs;
+ 
+     // the current index from where we start searching for a free slot in the ring buffer of KV cells (see find_slot())
