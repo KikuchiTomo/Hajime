@@ -61,6 +61,21 @@ public static class Dialogs {
         }, IntPtr.Zero);
         return found;
     }
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    // 題か窓の種類に name を含むウィンドウを最小にする(確認用の機械の常駐の画面を，手前から外す)
+    public static int Minimize(string name) {
+        int count = 0;
+        EnumWindows((window, data) => { if (IsWindowVisible(window) && Name(window).Contains(name)) { ShowWindow(window, 6); count++; } return true; }, IntPtr.Zero);
+        return count;
+    }
+    public static bool Raise(string name) {
+        bool raised = false;
+        EnumWindows((window, data) => { if (IsWindowVisible(window) && Name(window).Contains(name)) { ShowWindow(window, 9); raised = SetForegroundWindow(window); } return true; }, IntPtr.Zero);
+        return raised;
+    }
+    public static string Front() { return Name(GetForegroundWindow()); }
     public static bool Press(IntPtr window, int id) { var button = GetDlgItem(window, id); return button != IntPtr.Zero && PostMessageW(button, 0x00F5, IntPtr.Zero, IntPtr.Zero); }
 }
 '@
@@ -89,6 +104,8 @@ $head = curl.exe -sSI "$site/windows"
 Write-Host "    /download/windows: $(($head | Where-Object { $_ -match '^(HTTP|location)' }) -join ' ')"
 Check ("$head" -match [regex]::Escape("v$Expected/$($github.Name)")) 'ダウンロードのボタンの行き先が新しい版'
 Write-Host "署名: $((Get-AuthenticodeSignature $github.FullName).Status)"
+
+Write-Host "常駐の画面を最小にした: $([Dialogs]::Minimize('hosted-compute-agent'))，手前: $([Dialogs]::Front())"
 
 # 前の版を入れる
 gh release download $From -p '*.msi' -D "$Work\base"; if ($LASTEXITCODE -ne 0) { throw '前の版を取れません' }
@@ -126,7 +143,11 @@ while ($clock.Elapsed.TotalMinutes -lt 25 -and -not $failure) {
         Write-Host "    窓 $([int]$clock.Elapsed.TotalSeconds) 秒 $owner [$($dialog.Title)] 位置 $($dialog.Rect) ボタン $($dialog.Buttons)`n      $($dialog.Text.Substring(0, [Math]::Min(1500, $dialog.Text.Length)))"
         Save-Screen "window-$($seen.Count)"
         if ($owner -eq 'hajime-settings') {
-            if (-not $offered -and $dialog.Text -match "v$([regex]::Escape($Expected)) が利用可能です" -and $dialog.Text -match '更新しますか') { $offered = $true; Start-Sleep 1; $null = [Dialogs]::Press($dialog.Window, 6) }
+            if (-not $offered -and $dialog.Text -match "v$([regex]::Escape($Expected)) が利用可能です" -and $dialog.Text -match '更新しますか') { $offered = $true; Start-Sleep 1; $null = [Dialogs]::Press($dialog.Window, 6)
+                # 更新のあいだ，手前の黒い画面(端末のアプリ)が止まらないかを見る．0.5 秒ごとに時刻を画面とファイルに書かせる
+                "`$host.UI.RawUI.WindowTitle = 'hajime-victim'; while (`$true) { `$t = Get-Date -Format o; Write-Host `$t; Add-Content '$Work\victim.log' `$t; Start-Sleep -Milliseconds 500 }" | Set-Content "$Work\victim.ps1"
+                $victim = Start-Process pwsh -ArgumentList '-NoProfile', '-File', "$Work\victim.ps1" -PassThru
+                Start-Sleep 3; $raised = [Dialogs]::Raise('hajime-victim'); Write-Host "    手前の黒い画面を開いた($raised)，手前: $([Dialogs]::Front())" }
             else { $failure = $dialog.Text; $null = [Dialogs]::Press($dialog.Window, 7); $null = [Dialogs]::Press($dialog.Window, 2) }
         } elseif ($dialog.Buttons -match '(^| )7:') {
             # 再起動の問い．試験の機械は再起動できないので「いいえ」
@@ -136,6 +157,17 @@ while ($clock.Elapsed.TotalMinutes -lt 25 -and -not $failure) {
     $running = @(Get-CimInstance Win32_Process -Filter "Name='msiexec.exe'" | Where-Object { $_.CommandLine -match '/passive' })
     if ($running) { if (-not $started) { $started = $true; Write-Host "    インストーラーが始まった $([int]$clock.Elapsed.TotalSeconds) 秒: $($running[0].CommandLine)" }; $gone = 0 }
     elseif ($started -and ++$gone -ge 6) { $gui = $true; break }
+}
+$null = [Dialogs]::Minimize('hosted-compute-agent')
+if ($victim) {
+    Write-Host "    手前: $([Dialogs]::Front())，黒い画面のプロセス: $(if ($victim.HasExited) { "終わった($($victim.ExitCode))" } else { '動いている' })"
+    $times = @(Get-Content "$Work\victim.log" -ErrorAction SilentlyContinue | ForEach-Object { [DateTimeOffset]::Parse($_) })
+    $worst = 0; $where = ''
+    for ($i = 1; $i -lt $times.Count; $i++) { $gap = ($times[$i] - $times[$i - 1]).TotalSeconds; if ($gap -gt $worst) { $worst = $gap; $where = $times[$i - 1].ToString('HH:mm:ss') } }
+    $tail = ((Get-Date) - $times[-1].LocalDateTime).TotalSeconds
+    Write-Host "    黒い画面の記録 $($times.Count) 回，いちばん長い間 $([Math]::Round($worst, 1)) 秒($where)，最後の記録から $([Math]::Round($tail, 1)) 秒"
+    Check ($worst -lt 5 -and $tail -lt 5) '更新のあいだ，手前の端末のアプリが止まらない'
+    Save-Screen 'victim'
 }
 Check $offered "「更新を確認」で $Expected が見つかった"
 Check ($fetched -eq $sum) '画面から落とした MSI が，公開のものと同じ'
