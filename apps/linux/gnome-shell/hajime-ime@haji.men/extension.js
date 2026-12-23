@@ -37,6 +37,7 @@ const INTERFACE = `
     </method>
     <property name="Scale" type="i" access="read"/>
     <property name="Application" type="s" access="read"/>
+    <property name="Window" type="s" access="read"/>
     <signal name="Pressed">
       <arg type="d" name="x"/>
       <arg type="d" name="y"/>
@@ -129,7 +130,14 @@ export default class HajimeExtension extends Extension {
         return global.display.focus_window?.get_wm_class() ?? '';
     }
 
+    // 入力先のウィンドウを見分ける値(GNOME Shell がウィンドウを開いた順に付ける番号)．ウィンドウが無ければ空
+    get Window() {
+        return `${global.display.focus_window?.get_stable_sequence() ?? ''}`;
+    }
+
+    // エンジンは，アプリの名前の知らせで入力先を読み直すので，ウィンドウを先に知らせる
     _announceApplication() {
+        this._exported?.emit_property_changed('Window', new GLib.Variant('s', this.Window));
         this._exported?.emit_property_changed('Application', new GLib.Variant('s', this.Application));
     }
 
