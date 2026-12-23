@@ -63,7 +63,7 @@ struct OnboardingStageSurface: NSViewRepresentable {
 
         private func refresh() {
             let place = OnboardingStageGeometry(bounds.size)
-            renderer?.resize(place.area, unit: place.unit, pixels: window?.backingScaleFactor ?? 2)
+            renderer?.resize(place.area, unit: place.unit, pixels: Double(window?.backingScaleFactor ?? 2))
         }
     }
 
