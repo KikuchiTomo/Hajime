@@ -38,7 +38,7 @@ enum JinenMemoryProbe {
         var reloadTimes: [Double] = []
         var differing = 0
         for _ in 0..<rounds {
-            let released = engine.releaseIdleJinen(after: .zero)
+            let released = engine.releaseIdleOtherModel(after: .zero)
             FreedMemory.returnToSystem()
             let after = resident()
             let first = fuse(readings[0])

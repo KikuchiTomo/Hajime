@@ -98,7 +98,7 @@ final class CompositionRoot {
         let jinenRelease = IdleAction(delay: DefaultSettings.jinenReleaseDelay, schedule: { seconds, body in
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { body() } }
         }, action: { [weak engine] in
-            _ = engine?.releaseIdleJinen(after: .seconds(DefaultSettings.jinenReleaseDelay))
+            _ = engine?.releaseIdleOtherModel(after: .seconds(DefaultSettings.jinenReleaseDelay))
         })
         self.jinenRelease = jinenRelease
         // 要求のあとに裏で合議が進んでも，そこから数え直す(数え直さないと，手放さないまま残ることがある)
