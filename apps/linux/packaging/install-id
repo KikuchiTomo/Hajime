@@ -1,0 +1,20 @@
+#!/bin/sh
+# 初めて入れた(削除してから入れたときも)ごとに変わる番号を書く・消す．.deb・.rpm・Arch の後処理が root で呼ぶ．
+# 初期設定を済ませた印は，削除しても利用者のフォルダに残るので，印の名前にこの番号を付けて，入れ直したら初期設定をもう一度出す
+# (apps/windows/crates/settings/src/install_mark.rs)
+# 使い方: install-id new      番号を書く(初めて入れたとき)
+#         install-id removed  番号を消し，削除したことを残す(.deb．削除しても設定が残るあいだは，次に入れるときが初めてと分からないため)
+set -eu
+folder=/var/lib/hajime-ime
+case "${1:-}" in
+    new)
+        mkdir -p "$folder"
+        date -u +%Y%m%d%H%M%S > "$folder/install-id"
+        rm -f "$folder/removed"
+        ;;
+    removed)
+        mkdir -p "$folder"
+        rm -f "$folder/install-id"
+        : > "$folder/removed"
+        ;;
+esac

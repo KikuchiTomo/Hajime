@@ -22,17 +22,20 @@ esac
 case "$distro" in
   ubuntu-* | debian-*)
     install="export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq --no-install-recommends /dist/hajime-ime_*.deb $apt_tools >/dev/null"
+    again="/e2e/reinstall.sh 'apt-get remove -y hajime-ime' 'apt-get install -y --no-install-recommends /dist/hajime-ime_*.deb'"
     ;;
   fedora)
     install="dnf install -y -q /dist/hajime-ime-*.rpm xorg-x11-server-Xvfb xdotool openbox dbus-x11 ImageMagick python3-gobject gtk3 fcitx5 fcitx5-gtk ibus ibus-gtk3 google-noto-sans-cjk-fonts google-noto-color-emoji-fonts procps-ng >/dev/null"
+    again="/e2e/reinstall.sh 'rpm -e hajime-ime' 'dnf install -y /dist/hajime-ime-*.rpm'"
     ;;
   archlinux)
     # PKGBUILD は GitHub のリリースから tar を取る．ここでは作ったばかりの tar を隣に置いて使わせる(makepkg は root では動かない)
     install="pacman -Syu --noconfirm --needed base-devel xorg-server-xvfb xdotool openbox imagemagick python-gobject gtk3 fcitx5 fcitx5-gtk ibus noto-fonts-cjk noto-fonts-emoji procps-ng >/dev/null && useradd -m builder && cp /dist/PKGBUILD /dist/*.tar.zst /home/builder/ && chown -R builder /home/builder && su builder -c 'cd /home/builder && makepkg --noconfirm >/dev/null' && pacman -U --noconfirm /home/builder/hajime-ime-bin-*.pkg.tar.zst >/dev/null"
+    again="/e2e/reinstall.sh 'pacman -R --noconfirm hajime-ime-bin' 'pacman -U --noconfirm /home/builder/hajime-ime-bin-*.pkg.tar.zst'"
     ;;
 esac
 
 # コンテナには D-Bus の機械の番号が無いことがある(Fcitx 5 は D-Bus が要る)．無ければ作ってから，ふつうの利用者で試験を動かす
 docker run --rm \
   --volume "$dist:/dist:ro" --volume "$root/tools/linux/e2e:/e2e:ro" --volume "$shots:/shots" \
-  "$image" sh -c "$install && useradd -m tester 2>/dev/null; (dbus-uuidgen --ensure=/etc/machine-id || true) && chmod 777 /shots && su tester -c '/e2e/run.sh --installed /shots && HAJIME_E2E_FRAMEWORK=ibus /e2e/run.sh --installed /shots/ibus'"
+  "$image" sh -c "$install && $again && useradd -m tester 2>/dev/null; (dbus-uuidgen --ensure=/etc/machine-id || true) && chmod 777 /shots && su tester -c '/e2e/run.sh --installed /shots && HAJIME_E2E_FRAMEWORK=ibus /e2e/run.sh --installed /shots/ibus'"

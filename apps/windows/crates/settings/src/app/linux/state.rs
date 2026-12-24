@@ -22,6 +22,8 @@ const OWNER_ONLY_FILE: u32 = 0o600;
 const OWNER_ONLY_FOLDER: u32 = 0o700;
 /// 初期設定ウィザードを済ませた印
 const SETUP: &str = "SetupCompleted";
+/// 初めて入れたときの番号を，パッケージが書く場所
+const INSTALL_ID: &str = "/var/lib/hajime-ime/install-id";
 
 fn state_file() -> Option<PathBuf> {
     let base = match std::env::var_os("XDG_STATE_HOME") {
@@ -115,14 +117,33 @@ fn set_flag_in(path: &Path, name: &str, on: bool) -> bool {
     written.is_ok()
 }
 
+/// 初めて入れたときにパッケージが書いた番号(apps/linux/packaging)．削除で消え，更新では変わらない．無ければ None
+fn install_id() -> Option<String> {
+    let path = Path::new(INSTALL_ID);
+    let small = std::fs::metadata(path).is_ok_and(|metadata| metadata.len() <= MAX_BYTES);
+    small.then(|| std::fs::read_to_string(path).ok()).flatten()
+}
+
+/// 済ませた印の，この入れ方での名前(削除して入れ直すと変わる．crate::install_mark)
+fn setup_name() -> String {
+    crate::install_mark::name_for(SETUP, install_id().as_deref())
+}
+
 /// 初期設定ウィザードを済ませたか
 pub fn setup_completed() -> bool {
+    user_switch(&setup_name())
+}
+
+/// 今までに一度でも，初期設定ウィザードを済ませたか(入れ直した人には，今のキー設定を残して見せる)
+pub fn setup_completed_before() -> bool {
     user_switch(SETUP)
 }
 
 /// 初期設定ウィザードを済ませたことを書く
 pub fn set_setup_completed() -> bool {
-    state_file().is_some_and(|path| set_flag_in(&path, SETUP, true))
+    state_file().is_some_and(|path| {
+        set_flag_in(&path, SETUP, true) && set_flag_in(&path, &setup_name(), true)
+    })
 }
 
 /// Windows は，ログオンのたびの起動で利用者の入力方式に Hajime IME を一度だけ加える．

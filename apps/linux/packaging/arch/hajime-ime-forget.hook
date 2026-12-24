@@ -1,4 +1,4 @@
-# 入れるときに書いた記録(hajime-ime-verify.hook)を消す
+# 入れるときに書いた記録(hajime-ime-verify.hook)と番号(hajime-ime-login.hook)を消す
 [Trigger]
 Operation = Remove
 Type = Path
@@ -7,4 +7,4 @@ Target = usr/lib/hajime-ime/hajime-engine-host
 [Action]
 Description = Removing the verification record of Hajime IME...
 When = PreTransaction
-Exec = /usr/bin/rm -f /usr/lib/hajime-ime/verification-record.json
+Exec = /usr/bin/rm -f /usr/lib/hajime-ime/verification-record.json /var/lib/hajime-ime/install-id

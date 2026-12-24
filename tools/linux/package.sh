@@ -66,7 +66,7 @@ layout() {
   rm -rf "$tree"
   mkdir -p "$tree$prefix" "$tree$addon_dir" "$tree/usr/share/fcitx5/addon" "$tree/usr/share/fcitx5/inputmethod" "$tree$license_dir"
   cp -R "$work/stage/." "$tree$prefix/"
-  install -m 755 "$packaging/finish-install" "$tree$prefix/finish-install"
+  install -m 755 "$packaging/finish-install" "$packaging/install-id" "$tree$prefix/"
   # ライセンスの表示は distro の決まった場所に置く
   mv "$tree$prefix/LICENSE.txt" "$tree$license_dir/LICENSE"
   # 謝辞は，設定の画面の「情報」が自分と同じフォルダから読むので，両方に置く
@@ -105,7 +105,7 @@ mkdir -p "$deb/DEBIAN"
 (cd "$deb" && find etc -type f | sed 's|^|/|' | sort) > "$deb/DEBIAN/conffiles"
 size=$(du -sk "$deb" | cut -f1)
 sed -e "s/@VERSION@/$version/" -e "s/@ARCH@/$deb_arch/" -e "s/@SIZE@/$size/" "$packaging/deb/control" > "$deb/DEBIAN/control"
-install -m 755 "$packaging/deb/postinst" "$packaging/deb/prerm" "$deb/DEBIAN/"
+install -m 755 "$packaging/deb/postinst" "$packaging/deb/prerm" "$packaging/deb/postrm" "$deb/DEBIAN/"
 dpkg-deb --root-owner-group --build "$deb" "$output/hajime-ime_${version}_${deb_arch}.deb" >/dev/null
 
 # 6. .rpm(作った中身をそのまま入れる)
