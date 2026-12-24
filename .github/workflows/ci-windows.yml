@@ -40,7 +40,16 @@ jobs:
   trial-windows:
     if: github.event_name == 'workflow_dispatch'
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: update-0.4.4, part: update, from: v0.4.4 }
+          - { name: update-0.4.19, part: update, from: v0.4.19 }
+          - { name: first, part: first, from: v0.4.19 }
+          - { name: again, part: again, from: v0.4.19 }
+          - { name: kill, part: kill, from: v0.4.19 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,10 +60,10 @@ jobs:
         run: |
           gh run download ${{ inputs.package }} -D package; Get-ChildItem package -Recurse -Filter *.msi | Format-Table FullName, Length | Out-Host
           $msi = (Get-ChildItem package -Recurse -Filter *.msi | Select-Object -First 1).FullName
-          ./tools/windows/check_trial.ps1 -Msi $msi -Expected 0.4.20 -From v0.4.4, v0.4.19 -Work "$env:RUNNER_TEMP\trial"
+          ./tools/windows/check_trial.ps1 -Msi $msi -Expected 0.4.20 -From ${{ matrix.from }} -Part ${{ matrix.part }} -Work "$env:RUNNER_TEMP\trial"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trial-check
+          name: trial-check-${{ matrix.name }}
           path: ${{ runner.temp }}\trial\*.png
           retention-days: 3
