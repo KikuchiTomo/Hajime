@@ -142,7 +142,7 @@ foreach ($version in $From) {
 # 初めて入れる(ふつうの画面．ダブルクリックと同じ)．画面を撮りながら，ボタンのあるウィンドウを順に押して進み，終わりに再起動を尋ねるかを見る
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $clock = [Diagnostics.Stopwatch]::StartNew(); $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$Msi`"", '/l*v', "`"$Work\first-install.log`"" -PassThru; $null = $process.Handle; $asked = $false; $seen = @{}; $shot = 0
-while ($clock.Elapsed.TotalMinutes -lt 12 -and -not $process.HasExited) {
+while ($clock.Elapsed.TotalMinutes -lt 12 -and -not $process.HasExited -and -not ($asked -and $clock.Elapsed.TotalSeconds -gt $askedAt + 15)) {
     $root = [Windows.Automation.AutomationElement]::RootElement
     foreach ($window in $root.FindAll('Children', [Windows.Automation.Condition]::TrueCondition)) {
         try {
@@ -153,7 +153,7 @@ while ($clock.Elapsed.TotalMinutes -lt 12 -and -not $process.HasExited) {
             $key = "$($window.Current.Name)|$($buttons.Count)|$($text.Length)"
             if (-not $seen[$key]) { $seen[$key] = $true; $shot++; Write-Host "    $([int]$clock.Elapsed.TotalSeconds) 秒 [$($window.Current.Name)] $($text.Substring(0, [Math]::Min(200, $text.Length)))"; Save-Screen "first-install-$shot" }
             if ($text -match '再起動|restart') {
-                $asked = $true; $no = $buttons | Where-Object { $_.Current.Name -match 'いいえ|No|後で|Later' } | Select-Object -First 1
+                if (-not $asked) { $askedAt = $clock.Elapsed.TotalSeconds }; $asked = $true; $no = $buttons | Where-Object { $_.Current.Name -match 'いいえ|No|後で|Later' } | Select-Object -First 1
                 if ($no) { $no.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
             }
         } catch { }
