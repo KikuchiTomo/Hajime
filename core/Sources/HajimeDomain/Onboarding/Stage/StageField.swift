@@ -18,8 +18,9 @@ func stageNoise(_ x: Double, _ y: Double) -> Double {
     let ix = x.rounded(.down), iy = y.rounded(.down)
     func ease(_ f: Double) -> Double { f * f * f * (f * (f * 6 - 15) + 10) }
     let fx = ease(x - ix), fy = ease(y - iy)
-    let top = hash(ix, iy) + (hash(ix + 1, iy) - hash(ix, iy)) * fx
-    let bottom = hash(ix, iy + 1) + (hash(ix + 1, iy + 1) - hash(ix, iy + 1)) * fx
+    let leftTop = hash(ix, iy), leftBottom = hash(ix, iy + 1)
+    let top = leftTop + (hash(ix + 1, iy) - leftTop) * fx
+    let bottom = leftBottom + (hash(ix + 1, iy + 1) - leftBottom) * fx
     return top + (bottom - top) * fy
 }
 
@@ -28,7 +29,7 @@ private func layered(_ x: Double, _ y: Double) -> Double {
 }
 
 /// 広がる波(押した所や，ページを替えたとき)
-struct StageRipple {
+struct StageRipple: Sendable {
     var x: Double
     var y: Double
     var age = 0.0
@@ -50,7 +51,7 @@ private func rippled(_ ripples: [StageRipple], _ at: StagePoint, _ size: Double)
 }
 
 /// 光の面の様子
-struct StageLight {
+struct StageLight: Sendable {
     var time: Double
     var seed: Double
     /// 日の高さ(-0.32 は夜明け前，0.3 が昼)
@@ -62,40 +63,61 @@ struct StageLight {
     /// 全体を明るくする割合
     var flash: Double
 
+    /// 1 枚の画像のあいだ変わらない値を，先に求めておく
+    func tones() -> StageTones { StageTones(self) }
+}
+
+/// 光の面の色を 1 点ずつ求める．光の置き場所は点によらないので，画像 1 枚につき 1 度だけ求める
+struct StageTones: Sendable {
+    private struct Lamp: Sendable {
+        var x, y, sharp, strength: Double
+
+        func light(_ px: Double, _ py: Double) -> Double {
+            let dx = px - x, dy = py - y
+            return exponential(-(dx * dx + dy * dy) * sharp) * strength
+        }
+    }
+
+    private let light: StageLight
+    private let lit: Double
+    private let first, second, third, fourth, fifth: Lamp
+
+    init(_ light: StageLight) {
+        self.light = light
+        let lit = smoothstep(-0.25, 0.3, light.day), u = light.day - 0.3, time = light.time
+        self.lit = lit
+        first = Lamp(x: -0.62 + 0.16 * sine(time * 0.23 + u * 3), y: -0.72 - 0.2 * u, sharp: 1.15, strength: 1.25)
+        second = Lamp(x: 0.74 + 0.14 * cosine(time * 0.19), y: -0.42 + 0.9 * u, sharp: 1.35, strength: 1)
+        third = Lamp(x: 0.5 + 0.2 * sine(time * 0.16 + 2), y: 0.86 - 1.15 * u + (1 - lit) * 0.75, sharp: 1.2, strength: 1.1)
+        fourth = Lamp(x: -0.78 + 1.35 * u + 0.12 * cosine(time * 0.21), y: 0.92 - 0.35 * u + (1 - lit) * 0.9, sharp: 1.5, strength: 1)
+        fifth = Lamp(x: 0.05 + 0.3 * sine(time * 0.13), y: 0.16 - 0.3 * u, sharp: 1.9, strength: 0.55)
+    }
+
     func color(_ at: StagePoint, _ ripples: [StageRipple], _ palette: StagePalette) -> (Double, Double, Double) {
-        let moved = rippled(ripples, at, 46)
-        var x = clamped((moved.x - centerX) / max(width, 250), -1.25, 1.25)
-        var y = clamped((moved.y - StageTheatre.center.y) / max(height, 200), -1.25, 1.25)
+        let moved = ripples.isEmpty ? at : rippled(ripples, at, 46), time = light.time, seed = light.seed
+        var x = clamped((moved.x - light.centerX) / max(light.width, 250), -1.25, 1.25)
+        var y = clamped((moved.y - StageTheatre.center.y) / max(light.height, 200), -1.25, 1.25)
         let driftX = layered(x * 0.55 + time * 0.045, y * 0.55 + seed) - 0.47
         let driftY = layered(x * 0.55 + seed + 4, y * 0.55 - time * 0.04) - 0.47
         x += driftX * 1.15
         y += driftY * 1.15
-        let lit = smoothstep(-0.25, 0.3, day), u = day - 0.3
-        func near(_ px: Double, _ py: Double, _ sharp: Double) -> Double {
-            let dx = x - px, dy = y - py
-            return exponential(-(dx * dx + dy * dy) * sharp)
-        }
-        let w1 = near(-0.62 + 0.16 * sine(time * 0.23 + u * 3), -0.72 - 0.2 * u, 1.15) * 1.25
-        let w2 = near(0.74 + 0.14 * cosine(time * 0.19), -0.42 + 0.9 * u, 1.35)
-        let w3 = near(0.5 + 0.2 * sine(time * 0.16 + 2), 0.86 - 1.15 * u + (1 - lit) * 0.75, 1.2) * 1.1
-        let w4 = near(-0.78 + 1.35 * u + 0.12 * cosine(time * 0.21), 0.92 - 0.35 * u + (1 - lit) * 0.9, 1.5)
-        let w5 = near(0.05 + 0.3 * sine(time * 0.13), 0.16 - 0.3 * u, 1.9) * 0.55
+        let w1 = first.light(x, y), w2 = second.light(x, y), w3 = third.light(x, y), w4 = fourth.light(x, y), w5 = fifth.light(x, y)
         let sum = w1 + w2 + w3 + w4 + w5 + 1e-4
         let night = clamped((w3 + w4) * 0.42 * (0.35 + lit))
         let shown = night + (1 - night) * lit
-        func mix(_ part: KeyPath<StageColor, Double>, _ floor: Double) -> Double {
-            let a = palette[0][keyPath: part], b = palette[1][keyPath: part], c = palette[2][keyPath: part], d = palette[3][keyPath: part]
+        func mix(_ a: Double, _ b: Double, _ c: Double, _ d: Double, _ floor: Double) -> Double {
             let first = a * w1 + b * w2 + c * w3
             let color = (first + d * w4 + (b + c) / 2 * w5) / sum
             let dark = a * 0.085 + floor
             return dark + (color - dark) * shown
         }
-        return (mix(\.red, 0.004), mix(\.green, 0.005), mix(\.blue, 0.02))
+        let (a, b, c, d) = (palette[0], palette[1], palette[2], palette[3])
+        return (mix(a.red, b.red, c.red, d.red, 0.004), mix(a.green, b.green, c.green, d.green, 0.005), mix(a.blue, b.blue, c.blue, d.blue, 0.02))
     }
 }
 
 /// 別の配色が，1 点から広がって替わる途中
-struct StageFlood {
+struct StageFlood: Sendable {
     var x: Double
     var y: Double
     var radius: Double
@@ -104,35 +126,33 @@ struct StageFlood {
 
 extension StagePicture {
     /// 光の面を，area を覆う画像にする．cell は格子の幅．覆った範囲を返す
-    mutating func paintSky(_ area: StageRect, cell: Double, _ light: StageLight, _ ripples: [StageRipple], _ from: StagePalette, _ flood: StageFlood?) -> StageRect {
+    mutating func paintSky(_ area: StageRect, cell: Double, _ light: StageLight, _ ripples: [StageRipple], _ from: StagePalette, _ flood: StageFlood?, _ spread: StageSpread) -> StageRect {
         let margin = 2
         let columns = Int((area.width / cell).rounded(.up)) + margin * 2, rows = Int((area.height / cell).rounded(.up)) + margin * 2
-        let left = area.x - cell * Double(margin), top = area.y - cell * Double(margin)
+        let left = area.x - cell * Double(margin), top = area.y - cell * Double(margin), tones = light.tones()
         resize(columns, rows)
-        for row in 0..<rows {
-            for column in 0..<columns {
-                let at = StagePoint(left + (Double(column) + 0.5) * cell, top + (Double(row) + 0.5) * cell)
-                var color = light.color(at, ripples, from)
-                if let flood {
-                    let wave = (stageNoise(at.x * 0.0026 + light.time * 0.2, at.y * 0.0026 + light.time * 0.2) - 0.5) * 260
-                    let share = smoothstep(190, -190, length(at.x - flood.x, at.y - flood.y) + wave - flood.radius)
-                    if share > 0 {
-                        let next = light.color(at, ripples, flood.to)
-                        color.0 += (next.0 - color.0) * share
-                        color.1 += (next.1 - color.1) * share
-                        color.2 += (next.2 - color.2) * share
-                    }
+        paint(spread) { column, row in
+            let at = StagePoint(left + (Double(column) + 0.5) * cell, top + (Double(row) + 0.5) * cell)
+            var color = tones.color(at, ripples, from)
+            if let flood {
+                let wave = (stageNoise(at.x * 0.0026 + light.time * 0.2, at.y * 0.0026 + light.time * 0.2) - 0.5) * 260
+                let share = smoothstep(190, -190, length(at.x - flood.x, at.y - flood.y) + wave - flood.radius)
+                if share > 0 {
+                    let next = tones.color(at, ripples, flood.to)
+                    color.0 += (next.0 - color.0) * share
+                    color.1 += (next.1 - color.1) * share
+                    color.2 += (next.2 - color.2) * share
                 }
-                let bright = 1 + light.flash * 0.22 * exponential(-length(at.x - light.centerX, at.y - StageTheatre.center.y) * 0.003)
-                set(column, row, color.0 * bright, color.1 * bright, color.2 * bright)
             }
+            let bright = 1 + light.flash * 0.22 * exponential(-length(at.x - light.centerX, at.y - StageTheatre.center.y) * 0.003)
+            return StageColor(color.0 * bright, color.1 * bright, color.2 * bright)
         }
         return StageRect(left, top, Double(columns) * cell, Double(rows) * cell)
     }
 }
 
 /// 液体のかたまり
-struct StageBlob {
+struct StageBlob: Sendable {
     var x = StageTheatre.center.x
     var y = StageTheatre.center.y
     var vx = 0.0
@@ -163,7 +183,7 @@ func roundedDistance(_ p: StagePoint, _ center: StagePoint, _ halfWidth: Double,
 }
 
 /// 液体の窓の形
-struct StageShape {
+struct StageShape: Sendable {
     static let corner = 18.0
 
     var blobs: [StageBlob]
@@ -188,6 +208,7 @@ struct StageShape {
             p.x += dx * swing * 1.9
             p.y += dy * swing * 1.9
         }
+        guard !ripples.isEmpty else { return p }
         let waved = rippled(ripples, at, 34)
         return StagePoint(p.x + waved.x - at.x, p.y + waved.y - at.y)
     }
@@ -214,8 +235,8 @@ struct StageShape {
     }
 
     /// 縁の折れ線．窓の形に落ち着いているときは，四角の縁を波のぶんだけ動かす．かたまりのときは，格子の上で縁を探す
-    func outline(_ area: StageRect, cell: Double) -> [[StagePoint]] {
-        united >= 0.999 ? [windowOutline()] : contours(area, cell: cell)
+    func outline(_ area: StageRect, cell: Double, _ spread: StageSpread) -> [[StagePoint]] {
+        united >= 0.999 ? [windowOutline()] : contours(area, cell: cell, spread)
     }
 
     private func windowOutline() -> [StagePoint] {
@@ -248,16 +269,29 @@ struct StageShape {
     }
 
     /// 距離が 0 になる線を，格子の上で探してつなぐ
-    private func contours(_ area: StageRect, cell: Double) -> [[StagePoint]] {
+    private func contours(_ area: StageRect, cell: Double, _ spread: StageSpread) -> [[StagePoint]] {
         let columns = Int((area.width / cell).rounded(.up)) + 1, rows = Int((area.height / cell).rounded(.up)) + 1
-        func place(_ column: Int, _ row: Int) -> StagePoint { StagePoint(area.x + Double(column) * cell, area.y + Double(row) * cell) }
+        @Sendable func place(_ column: Int, _ row: Int) -> StagePoint { StagePoint(area.x + Double(column) * cell, area.y + Double(row) * cell) }
         var values = [Double](repeating: 0, count: columns * rows)
-        for row in 0..<rows {
-            for column in 0..<columns {
-                // 端は必ず外にして，線を閉じる
-                let isEdge = column == 0 || row == 0 || column + 1 == columns || row + 1 == rows
-                let value = distance(place(column, row))
-                values[row * columns + column] = isEdge ? max(value, 0.01) : value
+        // 縁から遠い所は，粗い升目の真ん中の距離だけで，中か外かが決まる．揺れと波で距離が縮むぶんを見込んで，広めに調べる
+        let block = 6, reach = cell * Double(block) * 0.75 * 2.6
+        values.withUnsafeMutableBufferPointer { all in
+            // 升目の段ごとに別の場所だけを書く
+            nonisolated(unsafe) let all = all
+            spread((rows + block - 1) / block) { step in
+                let top = step * block
+                for left in stride(from: 0, to: columns, by: block) {
+                    let middle = distance(StagePoint(area.x + (Double(left) + Double(block - 1) / 2) * cell, area.y + (Double(top) + Double(block - 1) / 2) * cell))
+                    let isFar = abs(middle) > reach
+                    for row in top..<min(top + block, rows) {
+                        for column in left..<min(left + block, columns) {
+                            // 端は必ず外にして，線を閉じる
+                            let isEdge = column == 0 || row == 0 || column + 1 == columns || row + 1 == rows
+                            let value = isFar ? middle : distance(place(column, row))
+                            all[row * columns + column] = isEdge ? max(value, 0.01) : value
+                        }
+                    }
+                }
             }
         }
         // 線が横切る辺の番号: 横の辺は 2 × 点の番号，縦の辺は 2 × 点の番号 + 1
@@ -272,6 +306,9 @@ struct StageShape {
         for row in 0..<rows - 1 {
             for column in 0..<columns - 1 {
                 let index = row * columns + column
+                // 4 つの角がそろっている升目に，線は通らない
+                let corner = values[index] < 0
+                if (values[index + 1] < 0) == corner, (values[index + columns] < 0) == corner, (values[index + columns + 1] < 0) == corner { continue }
                 let isInside = [values[index] < 0, values[index + 1] < 0, values[index + columns + 1] < 0, values[index + columns] < 0]
                 // 上・右・下・左の辺
                 let edges = [index * 2, (index + 1) * 2 + 1, (index + columns) * 2, index * 2 + 1]

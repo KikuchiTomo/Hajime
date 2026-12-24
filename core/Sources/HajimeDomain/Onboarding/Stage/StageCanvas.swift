@@ -111,6 +111,9 @@ public struct StageAffine: Sendable, Equatable {
     public func apply(_ x: Double, _ y: Double) -> StagePoint { StagePoint(a * x + c * y + dx, b * x + d * y + dy) }
 }
 
+/// 行ごとに分けられる計算(行の数と，1 行の計算)を動かす口．アプリが，いくつかのスレッドに分けて同時に動かせる
+public typealias StageSpread = @Sendable (_ rows: Int, _ row: @Sendable (Int) -> Void) -> Void
+
 /// 引き伸ばして塗る小さい画像(アルファを掛けた RGBA)
 public struct StagePicture: Sendable, Equatable {
     public private(set) var width = 0
@@ -131,12 +134,28 @@ public struct StagePicture: Sendable, Equatable {
     }
 
     mutating func set(_ x: Int, _ y: Int, _ red: Double, _ green: Double, _ blue: Double, _ alpha: Double = 1) {
-        let at = (y * width + x) * 4
-        let a = min(max(alpha, 0), 1)
+        let width = width
+        pixels.withUnsafeMutableBufferPointer { Self.write($0, (y * width + x) * 4, StageColor(red, green, blue, alpha)) }
+    }
+
+    /// 全部の点の色を求めて塗る．行ごとに分けて動かす
+    mutating func paint(_ spread: StageSpread, _ color: @escaping @Sendable (_ column: Int, _ row: Int) -> StageColor) {
+        let width = width, height = height
+        pixels.withUnsafeMutableBufferPointer { all in
+            // 行ごとに別の場所だけを書く
+            nonisolated(unsafe) let all = all
+            spread(height) { row in
+                for column in 0..<width { Self.write(all, (row * width + column) * 4, color(column, row)) }
+            }
+        }
+    }
+
+    private static func write(_ pixels: UnsafeMutableBufferPointer<UInt8>, _ at: Int, _ color: StageColor) {
+        let a = min(max(color.alpha, 0), 1)
         func level(_ value: Double) -> UInt8 { UInt8(min(max(value, 0), 1) * a * 255 + 0.5) }
-        pixels[at] = level(red)
-        pixels[at + 1] = level(green)
-        pixels[at + 2] = level(blue)
+        pixels[at] = level(color.red)
+        pixels[at + 1] = level(color.green)
+        pixels[at + 2] = level(color.blue)
         pixels[at + 3] = UInt8(a * 255 + 0.5)
     }
 }

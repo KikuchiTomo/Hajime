@@ -49,6 +49,8 @@ final class OnboardingModel: ObservableObject {
     weak var window: NSWindow?
     /// ウィンドウを閉じる処理
     var onEnd: () -> Void = {}
+    /// 舞台を出せなかった．今までの画面で開き直す
+    var onStageFailure: () -> Void = {}
     private let store: any SettingsStoring
     private let progress: OnboardingProgress
     private let openSettings: (SettingsView.Page) -> Void
@@ -147,6 +149,7 @@ final class OnboardingModel: ObservableObject {
 
     private func showStage(_ status: OnboardingStageRenderer.Status) {
         guard stage != nil else { return }
+        guard !status.isBroken else { return onStageFailure() }
         stageStatus = status
         if status.phase == .closed { onEnd() }
         // 案内だけになったら，押すのも打つのも，後ろのアプリに返す
