@@ -1030,6 +1030,7 @@ enum UIStrings {
         /// 併用を選んだときに出す，入力中と変換で使うモデル
         static let zenzaiCombinedNote = "入力中は速度、変換時は精度が優先されます。"
         static let candidateReranking = "2 番目以降の候補も文脈で並べ替え"
+        static let aiUsage = "AI の使用"
         static let jinenModel = "Jinen モデルを併用"
         static let resetLearning = "学習した内容を消去"
         static let reading = "読み"
@@ -1109,6 +1110,14 @@ enum UIStrings {
             case .small: "small"
             case .xsmall: "xsmall"
             case .off: "オフ"
+            }
+        }
+
+        static func label(for usage: AIUsage) -> String {
+            switch usage {
+            case .automatic: "自動"
+            case .always: "すべての文"
+            case .never: "使用しない"
             }
         }
 
@@ -1683,7 +1692,7 @@ extension UIStrings {
             "numberFormGrouped": UIStrings.Settings.numberFormGrouped,
             "numberFormParenthesized": UIStrings.Settings.numberFormParenthesized, "numberFormKanji": UIStrings.Settings.numberFormKanji,
             "numberFormRoman": UIStrings.Settings.numberFormRoman, "learning": UIStrings.Settings.learning, "contextLearning": UIStrings.Settings.contextLearning, "zenzaiModel": UIStrings.Settings.zenzaiModel,
-            "candidateReranking": UIStrings.Settings.candidateReranking, "jinenModel": UIStrings.Settings.jinenModel,
+            "candidateReranking": UIStrings.Settings.candidateReranking, "jinenModel": UIStrings.Settings.jinenModel, "aiUsage": UIStrings.Settings.aiUsage,
             "theme": More.theme, "candidateFontSize": "候補の文字サイズ", "showsModeIndicator": UIStrings.Settings.showsModeIndicator,
             "modeIndicatorDuration": More.modeIndicatorDuration, "customThemes": More.customThemes, "customThemeID": "使用するカスタムテーマ",
             "escapeSwitchesToDirect": UIStrings.Settings.escapeSwitchesToDirect, "terminalCommands": More.terminalCommands,

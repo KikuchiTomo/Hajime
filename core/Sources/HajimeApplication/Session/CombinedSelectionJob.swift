@@ -68,6 +68,8 @@ public struct CombinedSelectionJob {
         public var arbitration: FirstCandidateArbitration.Scores?
         /// 候補ごとの点数(評価の道具が，点数の付き方を確かめるのに使う)
         public var report: [CombinedSelectionReport]
+        /// 1 番目と 2 番目の点差．足した点数のほかの決まり(文末・書き方)で 1 番目が替わったときは，点差では確かさが分からないので nil
+        public var margin: Double?
     }
 
     private struct Item {
@@ -352,6 +354,16 @@ public struct CombinedSelectionJob {
         return zip(items, totals).map { $0.ended.models.isEmpty ? nil : $1 }
     }
 
+    private func margin(of first: Candidate?, _ entries: [CombinedSelection.Entry], _ weights: CombinedSelection.Weights, _ alternative: CombinedSelection.Weights?) -> Double? {
+        // 2 つの重みのうち，1 番目を選んだほうの点差を見る
+        for weights in [weights, alternative].compactMap({ $0 }) {
+            let order = CombinedSelection.order(entries, weights: weights), totals = CombinedSelection.totals(entries, weights: weights)
+            guard let best = order.first, items[best].candidate.text == first?.text, let total = totals[best] else { continue }
+            return order.dropFirst().first.flatMap { totals[$0] }.map { total - $0 } ?? .infinity
+        }
+        return nil
+    }
+
     private func outcome(_ weights: CombinedSelection.Weights, alternative: CombinedSelection.Weights?, promotionMargin: Double) -> Outcome {
         let entries = items.map(\.entry)
         let totals = CombinedSelection.totals(entries, weights: weights)
@@ -370,7 +382,7 @@ public struct CombinedSelectionJob {
             return CombinedSelectionReport(text: item.candidate.text, models: item.entry.models, table: item.entry.table, search: item.entry.search,
                                            learned: item.entry.learned, readingShare: item.entry.readingShare, total: totals[index], endedTotal: ended[index])
         }
-        return Outcome(ranking: ranking, arbitration: arbitration, report: report)
+        return Outcome(ranking: ranking, arbitration: arbitration, report: report, margin: margin(of: ranking.first, entries, weights, alternative))
     }
 }
 

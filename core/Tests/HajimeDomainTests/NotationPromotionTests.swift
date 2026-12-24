@@ -24,10 +24,33 @@ struct NotationPromotionTests {
         #expect(NotationPromotion.promoted([0, 1], totals: [-10, -10.1], texts: greeting, margin: 0.8) == [0, 1])
     }
 
-    @Test("漢字の割合が高い語の語幹にあたらない所は替えない(なんで → 何で)")
+    @Test("方針の語幹の一覧に無い所は替えない")
     func keepsUnlistedStems() {
-        let sentences = ["なんで行くの。", "何で行くの。"]
+        let sentences = ["もちろん行く。", "勿論行く。"]
         #expect(NotationPromotion.promoted([0, 1], totals: [-10, -10.1], texts: sentences, margin: 0.8) == [0, 1])
+    }
+
+    @Test("「なん」は，理由の「なんで」と驚きの「なんて」「なんと」ではかな，ほかは漢字", arguments: [
+        ("なんで行くの。", "何で行くの。", false), ("なんて綺麗。", "何て綺麗。", false), ("なんと五人。", "何と五人。", false), ("さっきのやつ。", "さっきの奴。", false),
+        ("なんでもない。", "何でもない。", true), ("それはなんですか。", "それは何ですか。", true), ("なんとなく。", "何となく。", true), ("なんという人。", "何という人。", true), ("なんの映画。", "何の映画。", true),
+    ])
+    func decidesByFollowing(kana: String, kanji: String, isPromoted: Bool) {
+        #expect(NotationPromotion.promoted([0, 1], totals: [-10, -10.1], texts: [kana, kanji], margin: 0.8) == (isPromoted ? [1, 0] : [0, 1]))
+    }
+
+    @Test("「ほか」は，「他の」「他に」と続けば漢字にし，前が「の」「より」か連体の形ならかなのまま残す", arguments: [
+        ("ほかのモデルを使う。", "他のモデルを使う。", true), ("集会にはほかに誰も来なかった。", "集会には他に誰も来なかった。", true),
+        ("大半ですが、ほかにもあります。", "大半ですが、他にもあります。", true),
+        ("そのほかの資料", "その他の資料", false), ("私のほかに誰もいない。", "私の他に誰もいない。", false), ("待つほかにない。", "待つ他にない。", false),
+        ("思ったよりほかに", "思ったより他に", false), ("芸妓ほか百人", "芸妓他百人", false), ("ほかならない", "他ならない", false),
+    ])
+    func decidesOther(kana: String, kanji: String, isPromoted: Bool) {
+        #expect(NotationPromotion.promoted([0, 1], totals: [-10, -10.1], texts: [kana, kanji], margin: 0.8) == (isPromoted ? [1, 0] : [0, 1]))
+    }
+
+    @Test("方針で漢字にする語は，ふつうの文ではかなの割合が高くても替える(つかめない → 掴めない)")
+    func promotesPolicyWords() {
+        #expect(NotationPromotion.promoted([0, 1], totals: [-10, -10.1], texts: ["真意がつかめない。", "真意が掴めない。"], margin: 0.8) == [1, 0])
     }
 
     @Test("ひらがなの所を漢字に替えただけでない違いは替えない(別の語・カタカナ・逆向き)")

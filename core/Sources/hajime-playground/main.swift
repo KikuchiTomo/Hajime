@@ -220,6 +220,10 @@ MainActor.assumeIsolated {
             // 渡した重みを，学習した重みで選び直した変換にも使う(既定では別の重みを使う)
             playground.engine.learnedSelectionWeights = nil
         }
+        // AI に尋ねずに決める点差．off なら，いつも尋ねる
+        if let text = arguments.value(of: "--settling-margin") { playground.engine.settlingMargin = Double(text) }
+        // 別のモデルに尋ねずに決める点差．off なら，いつも尋ねる
+        if let text = arguments.value(of: "--other-margin") { playground.engine.otherModelMargin = Double(text) }
         if let count = arguments.value(of: "--selection-search-count").flatMap(Int.init) { playground.engine.combinedSelectionSearchCount = count }
         // 第 1 候補のかなを漢字に替えただけの表記を前に出す点数の差(0 なら出さない．同じビルドで比べるため)
         if let margin = arguments.value(of: "--notation-margin").flatMap(Double.init) { playground.engine.notationPromotionMargin = margin }

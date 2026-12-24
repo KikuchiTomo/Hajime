@@ -3347,9 +3347,9 @@ public final class InputSession {
         return builder
     }
 
-    /// 別のモデルとの合議に使うもの．設定で「使わない」なら nil
+    /// 合議に使うもの．別のモデルを使わない設定でも，残りの点数を足して選べるなら使う
     private var activeFusing: (any CandidateFusing)? {
-        settings.current.jinenModel == .off ? nil : fusing
+        settings.current.jinenModel == .off && fusing?.selectsWithoutOtherModel != true ? nil : fusing
     }
 
     /// Space で変換するとき，別のモデルとの合議を求めておく(ADR 0016 の案 2)．

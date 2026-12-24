@@ -11,6 +11,8 @@ final class FusionInference: @unchecked Sendable {
             case generating(step: Int)
             /// 言語モデルを使わない変換で，文全体の候補を集める
             case searching
+            /// メインのモデルの変換で，文全体の候補を集める(AI を使わずに第 1 候補を決めた読みの，2 番目から後ろに使う)
+            case converting
             /// メインのモデル・別のモデルの採点
             case scoringMain([String])
             case scoringOther([String])

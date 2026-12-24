@@ -181,6 +181,13 @@ pub const ZENZAI_MODELS: &[Choice] = &[
     ("combined", "自動"),
 ];
 
+/// AI のモデルをいつ使うか(AIUsage)．UIStrings.Settings.label(for: AIUsage)
+pub const AI_USAGES: &[Choice] = &[
+    ("automatic", "自動"),
+    ("always", "すべての文"),
+    ("never", "使用しない"),
+];
+
 /// 合議に使う Jinen モデル(JinenModelChoice)．UIStrings.Settings.label(for: JinenModelChoice, automaticResult:)
 pub const JINEN_MODELS: &[Choice] = &[
     ("automatic", "自動"),
@@ -376,6 +383,7 @@ mod tests {
             OKURIGANA,
             LEARNING,
             ZENZAI_MODELS,
+            AI_USAGES,
             JINEN_MODELS,
             THEMES,
             WORD_LANGUAGES,

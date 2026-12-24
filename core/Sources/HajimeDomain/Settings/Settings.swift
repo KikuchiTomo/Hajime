@@ -265,6 +265,8 @@ public struct Settings: Sendable, Equatable {
     /// 別のモデル(jinen)でも変換し，読みにそろえてから Zenzai の結果と合わせる(ADR 0016 の案 2)．使うモデルの大きさか，使わないか．
     /// 2 つのモデルの点数で上回れば第 1 候補に，そうでなければ 2 番目に置く．モデルが無ければ何もしない
     public var jinenModel = JinenModelChoice.automatic
+    /// AI のモデルをいつ使うか
+    public var aiUsage = AIUsage.automatic
 
     // MARK: 辞書と学習
     /// 確定した候補から学ぶか
@@ -542,7 +544,7 @@ extension Settings: Codable {
         case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, segmentEditEnterKeepsConverting, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
         case valueConversion, numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
         case association, associationLimit, showsAssociationHint, zenzaiModel, contextualSegmentCandidates, listSegmentAlternatives, candidateReranking,
-             jinenModel
+             jinenModel, aiUsage
         case learning, contextLearning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage, checksForUpdates
         case theme, candidateFontSize, showsModeIndicator
         case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, returnsToDirectInGames, profileRules
@@ -689,6 +691,7 @@ extension Settings: Codable {
         read(.listSegmentAlternatives, into: \.listSegmentAlternatives)
         read(.candidateReranking, into: \.candidateReranking)
         read(.jinenModel, into: \.jinenModel)
+        read(.aiUsage, into: \.aiUsage)
         read(.learning, into: \.learning)
         read(.contextLearning, into: \.contextLearning)
         readList(.userDictionary, into: \.userDictionary)
@@ -863,6 +866,7 @@ extension Settings: Codable {
         try container.encode(listSegmentAlternatives, forKey: .listSegmentAlternatives)
         try container.encode(candidateReranking, forKey: .candidateReranking)
         try container.encode(jinenModel, forKey: .jinenModel)
+        try container.encode(aiUsage, forKey: .aiUsage)
         try container.encode(learning, forKey: .learning)
         try container.encode(contextLearning, forKey: .contextLearning)
         try container.encode(userDictionary, forKey: .userDictionary)

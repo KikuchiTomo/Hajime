@@ -68,7 +68,7 @@ enum SettingsDetails: CaseIterable, Hashable {
         case .grid: [UIStrings.More.gridColumns, UIStrings.More.expandsGridOnPaging]
         case .meaning: [UIStrings.Settings.meaningPlacement, UIStrings.Settings.meaningSenseLimit, UIStrings.Settings.showsPartOfSpeech,
                         UIStrings.Settings.showsUsageExamples, UIStrings.Settings.showsHomophones]
-        case .model: [UIStrings.Settings.jinenModel]
+        case .model: [UIStrings.Settings.aiUsage, UIStrings.Settings.jinenModel]
         case .special: [UIStrings.Settings.numberFormGrouped, UIStrings.Settings.numberFormCircled, UIStrings.Settings.numberFormParenthesized,
                         UIStrings.Settings.numberFormKanji, UIStrings.Settings.numberFormRoman, UIStrings.Settings.valueConversion]
         case .rereading: [UIStrings.More.rereadingDelay, UIStrings.More.dimsAgreedText]

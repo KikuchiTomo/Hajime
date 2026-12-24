@@ -15,6 +15,7 @@
     "symbolSequences" : "symbol-sequences.tsv"
   },
   "fields" : [
+    "aiUsage",
     "alphabetWidth",
     "alphanumericHyphen",
     "alphanumericSpacing",
