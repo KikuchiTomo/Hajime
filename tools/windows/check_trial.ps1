@@ -122,7 +122,8 @@ foreach ($version in $From) {
     Set-Language
     Start-Sleep 20
     Check (Wait-Typing) "$version で打てる"
-    Remove-Item $userKey -Recurse -Force -ErrorAction SilentlyContinue; Set-UserMark 'SetupCompleted' # 前の版で初期設定を終えた利用者
+    Remove-Item $userKey -Recurse -Force -ErrorAction SilentlyContinue; # 前の版で初期設定を終えた利用者．番号を書く版(0.4.20 から)では，印の名前に番号が付く
+    $before = Get-InstallId; Set-UserMark $(if ($before) { "SetupCompleted.$($before -replace '[^0-9A-Za-z]')" } else { 'SetupCompleted' })
     $updates = Join-Path $env:LOCALAPPDATA 'haji.men\IME\updates'; New-Item -ItemType Directory -Force $updates | Out-Null
     $copy = (Copy-Item $Msi $updates -PassThru -Force).FullName
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -139,7 +140,7 @@ foreach ($version in $From) {
     Start-Sleep 5
     Check ((Get-Engine) -eq "$install\app\$Expected\hajime-engine.exe") "$version から: 新しい版のエンジンだけが動いている ($(Get-Engine))"
     Check (Wait-Typing) "$version から: 更新のあと，日本語が打てる"
-    Check ((Get-InstallId) -eq 'upgraded') "$version から: 更新では，入れたときの番号を新しくしない ($(Get-InstallId))"
+    Check ((Get-InstallId) -eq $(if ($before) { $before } else { 'upgraded' })) "$version から: 更新では，入れたときの番号を新しくしない ($before → $(Get-InstallId))"
     Check (-not (Test-Wizard "wizard-after-$version")) "$version から: 更新のあとは，初期設定が出ない"
     $process = Start-Process msiexec.exe -ArgumentList '/x', @(Get-Installed)[0].PSChildName, '/qn', '/norestart' -PassThru -Wait
     Check ($process.ExitCode -in 0, 3010 -and @(Get-Installed).Count -eq 0) "$version から: 削除した ($($process.ExitCode))"
