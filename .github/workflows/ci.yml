@@ -8,6 +8,14 @@ on:
 permissions:
   contents: read
 jobs:
+  roles:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tools/macos/probe/roles.sh
   app-macos:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
     # macOS のアプリをビルドできるか(署名はアドホック．project.yml の CODE_SIGN_IDENTITY)
