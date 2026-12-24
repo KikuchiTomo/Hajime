@@ -5,6 +5,9 @@ set -e
 if [ "$1" = configure ]; then
     /usr/lib/hajime-ime/finish-install || true
     # 初めて入れたとき($2 は前に設定した版)．デスクトップは，入れた入力メソッドをログインのときに見つける
+    if [ -z "${2:-}" ] || [ -e /var/lib/hajime-ime/removed ]; then
+        /usr/lib/hajime-ime/install-id new || true
+    fi
     if [ -z "${2:-}" ]; then
         echo "Hajime IME: ログアウトして，再度ログインすると使用できます．"
     fi

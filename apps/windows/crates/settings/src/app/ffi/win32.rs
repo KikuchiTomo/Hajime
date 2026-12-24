@@ -22,7 +22,8 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{
-    RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD, RRF_RT_REG_DWORD,
+    RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_DWORD,
+    RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
 };
 use windows::Win32::System::Threading::{CreateMutexW, GetCurrentThreadId};
 use windows::Win32::System::Time::SystemTimeToTzSpecificLocalTime;
@@ -566,25 +567,63 @@ fn registry_dword(name: PCWSTR) -> Option<u32> {
 /// 利用者ごとの印を書く場所(エンジンの設定のファイルには書かない)
 const USER_KEY: PCWSTR = w!("Software\\haji.men\\IME");
 /// 初期設定ウィザードを済ませた印
-const SETUP_VALUE: PCWSTR = w!("SetupCompleted");
+const SETUP_VALUE: &str = "SetupCompleted";
 /// 利用者の入力方式に Hajime IME を加えた印．一度だけ加え，利用者があとで外したら加え直さない
-const INPUT_METHOD_VALUE: PCWSTR = w!("InputMethodAdded");
+const INPUT_METHOD_VALUE: &str = "InputMethodAdded";
 
 /// 初期設定ウィザードを済ませたか
 pub fn setup_completed() -> bool {
-    user_flag(SETUP_VALUE)
+    user_flag(PCWSTR(installed_name(SETUP_VALUE).as_ptr()))
+}
+
+/// 今までに一度でも，初期設定ウィザードを済ませたか(入れ直した人には，今のキー設定を残して見せる)
+pub fn setup_completed_before() -> bool {
+    user_flag(PCWSTR(HSTRING::from(SETUP_VALUE).as_ptr()))
 }
 
 /// 初期設定ウィザードを済ませたことを書く
 pub fn set_setup_completed() -> bool {
-    set_user_flag(SETUP_VALUE)
+    set_user_flag(PCWSTR(HSTRING::from(SETUP_VALUE).as_ptr()))
+        && set_user_flag(PCWSTR(installed_name(SETUP_VALUE).as_ptr()))
 }
 
 /// この利用者の入力方式に Hajime IME をまだ加えていなければ加える(既定の入力方式の上書きの一覧に出すため)
 pub fn add_input_method_once() {
-    if !user_flag(INPUT_METHOD_VALUE) && hajime_tsf::add_to_user_input_methods() {
-        set_user_flag(INPUT_METHOD_VALUE);
+    let name = installed_name(INPUT_METHOD_VALUE);
+    if !user_flag(PCWSTR(name.as_ptr())) && hajime_tsf::add_to_user_input_methods() {
+        set_user_flag(PCWSTR(name.as_ptr()));
     }
+}
+
+/// 利用者ごとの印の，この入れ方での名前(アンインストールして入れ直すと変わる．crate::install_mark)
+fn installed_name(name: &str) -> HSTRING {
+    HSTRING::from(crate::install_mark::name_for(name, install_id().as_deref()))
+}
+
+/// 初めて入れたときにインストーラーが書いた番号(hajime.wxs の InstallMark)．無ければ None
+fn install_id() -> Option<String> {
+    let mut buffer = [0_u16; 64];
+    let mut size = std::mem::size_of_val(&buffer) as u32;
+    // SAFETY: buffer と size はこの関数の中の値で，大きさを正しく渡す．収まらない値は失敗になる．終わりの 0 は OS が付ける
+    let result = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            USER_KEY,
+            w!("InstallId"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buffer.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    if result.is_err() {
+        return None;
+    }
+    let length = buffer
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(buffer.len());
+    String::from_utf16(&buffer[..length]).ok()
 }
 
 /// この利用者の画面の状態(書き方のチップを開いているかなど)．HKCU の Hajime IME のキーの DWORD．無ければ false

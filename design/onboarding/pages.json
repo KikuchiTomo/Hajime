@@ -638,9 +638,8 @@
     {
       "id": "updates",
       "chapter": "start",
-      "title": "更新を自動で確認",
-      "body": "更新は、1 日に 1 回まで haji.men に接続して確認されます。入力した文字は送信されません。",
-      "notice": "1 日に 1 回まで haji.men に接続します。",
+      "title": "自動でアップデートを確認",
+      "body": "新しいバージョンの有無が、haji.men に接続して確認されます。入力した文字は送信されません。",
       "set": ["checksForUpdates"],
       "show": { "checksForUpdates": true },
       "scenes": [

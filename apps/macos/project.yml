@@ -236,6 +236,8 @@ targets:
         PRODUCT_NAME: "Hajime IME Updater"
         PRODUCT_MODULE_NAME: HajimeUpdater
         PRODUCT_BUNDLE_IDENTIFIER: men.haji.inputmethod.Hajime.Updater
+        # IME の本体が頼みを渡す URL スキーム．本体は，この値を更新用のアプリの Info.plist から読む
+        HAJIME_UPDATER_SCHEME: hajime-ime-updater
         INFOPLIST_FILE: HajimeUpdater/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Manual
@@ -244,8 +246,10 @@ targets:
       configs:
         Dev:
           PRODUCT_BUNDLE_IDENTIFIER: men.haji.inputmethod.develop.Updater
+          HAJIME_UPDATER_SCHEME: hajime-ime-updater-dev
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: men.haji.inputmethod.debug.Updater
+          HAJIME_UPDATER_SCHEME: hajime-ime-updater-debug
   # 入力ソースの登録を直す補助のアプリ．OS が入れた IME を入力ソースの一覧から外したとき，IME の本体はサンドボックスの中から
   # 登録し直せないので，このアプリが登録し直す．キー入力は受け取らず，通信もしない．入力ソースの一覧はサンドボックスの外で
   # 共有されているので，サンドボックスには入れない(ハードンドランタイムは付ける)

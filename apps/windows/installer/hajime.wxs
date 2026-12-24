@@ -53,6 +53,7 @@
       <ComponentRef Id="Autostart" />
       <ComponentRef Id="SettingsShortcut" />
       <ComponentRef Id="SetupWizard" />
+      <ComponentRef Id="InstallMark" />
       <ComponentRef Id="VerificationRecord" />
     </Feature>
 
@@ -78,6 +79,15 @@
     <!-- ログオンのたびに初期設定ウィザードを起動する．済んでいれば(HKCU の SetupCompleted)すぐに終わる -->
     <Component Id="SetupWizard" Directory="INSTALLFOLDER" Guid="B3E1F0A2-7C4D-4E8B-9A61-2D5C8F7E3A14">
       <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Hajime Setup" Type="string" Value="&quot;[INSTALLFOLDER]hajime-settings.exe&quot; --setup-if-needed" KeyPath="yes" />
+    </Component>
+
+    <!-- 初めて入れた(アンインストールしてから入れたときも)ごとに変わる番号．初期設定を済ませた印(HKCU)は，アンインストールしても残るので，
+         印の名前にこの番号を付けて，入れ直したら初期設定をもう一度出す(crates/settings/src/install_mark.rs)．
+         上書きでは書き直さない(NeverOverwrite)．番号を書かない版からの上書きでは「upgraded」とし，前の印をそのまま使う -->
+    <Property Id="INSTALLMARK" Value="upgraded" Secure="yes" />
+    <SetProperty Id="INSTALLMARK" Value="[Date] [Time]" Sequence="execute" After="FindRelatedProducts" Condition="NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
+    <Component Id="InstallMark" Directory="INSTALLFOLDER" Guid="6E1D94B7-0A52-4C3F-8B7E-91F2C6A05D38" NeverOverwrite="yes">
+      <RegistryValue Root="HKLM" Key="Software\haji.men\IME" Name="InstallId" Type="string" Value="[INSTALLMARK]" KeyPath="yes" />
     </Component>
 
     <!-- モデルと辞書を確かめた記録(VerifyInstallation がエンジンの隣に書く)を，その版を消すときに消す．部品は版ごとに別になる

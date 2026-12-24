@@ -1,0 +1,4 @@
+#!/bin/sh
+# 設定ごと削除するとき(purge)に，入れたときの番号(install-id)の場所を消す
+set -e
+if [ "${1:-}" = purge ]; then rm -rf /var/lib/hajime-ime; fi

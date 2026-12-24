@@ -149,7 +149,8 @@ if [ -n "$notary_profile" ]; then
 fi
 
 cp "$root/tools/macos/pkg/postinstall" "$work/scripts/postinstall"
-chmod +x "$work/scripts/postinstall"
+sed -e "s/@BUNDLE_ID@/$bundle_id/g" "$root/tools/macos/pkg/preinstall" > "$work/scripts/preinstall"
+chmod +x "$work/scripts/postinstall" "$work/scripts/preinstall"
 # インストール後処理が入力ソースを登録する道具．アプリはサンドボックスの中で動き，そこから登録しても OS の入力ソースに届かないため，
 # サンドボックスの外で動く別の実行ファイルにする．入れる先の Mac の CPU を選ばないよう，両方の CPU 向けにまとめる
 for arch in arm64 x86_64; do
