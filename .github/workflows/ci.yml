@@ -8,11 +8,48 @@ on:
 permissions:
   contents: read
 jobs:
-  probe:
+  app-macos:
+    # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
+    # macOS のアプリをビルドできるか(署名はアドホック．project.yml の CODE_SIGN_IDENTITY)
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 45
+    env:
+      # アプリの組み立て(copy_search_tables.sh)が探索のデータを取り込むので，core-macos と同じくモデルをリポジトリの外に置き，キャッシュから戻す
+      MODELS_DIR: ${{ github.workspace }}/../models
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: tools/macos/probe/run.sh
+      - run: |
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+      # xcodegen の版は mise.toml で固定している
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: xcodegen
+      - id: appbuild
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/macos/build/SourcePackages
+          key: app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          restore-keys: |
+            app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-
+      # モデルは毎回取らずにキャッシュする(core-macos と同じキー)．キャッシュから戻したときも SHA-256 を確かめる
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ github.workspace }}/../models
+          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv') }}
+      - run: make fetch-models
+      - run: make build-macos
+      - run: tools/macos/probe/updater.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: updater-check
+          path: /tmp/updater-check/*.png
+      - if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/macos/build/SourcePackages
+          key: app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+
