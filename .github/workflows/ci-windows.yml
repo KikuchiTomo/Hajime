@@ -45,9 +45,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: update, part: update, from: v0.4.20 }
-          - { name: first, part: first, from: v0.4.20 }
-          - { name: again, part: again, from: v0.4.20 }
+          - { name: update-20, part: update, from: v0.4.20 }
+          - { name: update-19, part: update, from: v0.4.19 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

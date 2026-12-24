@@ -110,9 +110,10 @@ function Test-Wizard([string]$Name) {
 }
 
 $Msi = (Resolve-Path $Msi).Path; Write-Host "MSI $((Get-FileHash $Msi).Hash.ToLower()) $((Get-Item $Msi).Length)"
-$arguments = @{ 'v0.4.4' = @('/passive', '/promptrestart', 'MSIRESTARTMANAGERCONTROL=Disable'); 'v0.4.19' = @('/passive', '/promptrestart', 'MSIRESTARTMANAGERCONTROL=Disable') }
+$arguments = @{ 'v0.4.4' = @('/passive', '/promptrestart', 'MSIRESTARTMANAGERCONTROL=Disable'); 'v0.4.19' = @('/passive', '/promptrestart', 'MSIRESTARTMANAGERCONTROL=Disable'); 'v0.4.20' = @('/passive', '/norestart', 'MSIRESTARTMANAGERCONTROL=Disable') }
 if ($Part -ne 'update') { $From = @() }
 foreach ($version in $From) {
+    if (-not $arguments[$version]) { throw "$version の更新の引数を書いていない" }
     Write-Host "== $version から"
     gh release download $version -p '*.msi' -D "$Work\base-$version"; if ($LASTEXITCODE -ne 0) { throw '前の版を取れません' }
     $base = (Get-ChildItem "$Work\base-$version" -Filter *.msi | Select-Object -First 1).FullName
