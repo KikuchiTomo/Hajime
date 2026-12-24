@@ -63,8 +63,8 @@ final class OnboardingStageMetal {
     fileprivate let letters: StageLetterSheet
     fileprivate var density = 2.0
 
-    init?() {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
+    init?(_ device: MTLDevice) {
+        guard let queue = device.makeCommandQueue(),
               let library = try? device.makeLibrary(source: Self.shader, options: nil), let letters = StageLetterSheet(device: device, size: Self.glyphSize) else { return nil }
         func state(_ vertex: String, _ fragment: String, writes: Bool) -> MTLRenderPipelineState? {
             let made = MTLRenderPipelineDescriptor()

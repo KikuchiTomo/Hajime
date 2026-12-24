@@ -1,5 +1,6 @@
 import AppKit
 import HajimeDomain
+import Metal
 import QuartzCore
 
 /// 初期設定の舞台(StageTheatre)を，描画用のスレッドで進めて画面に出す．
@@ -18,6 +19,8 @@ final class OnboardingStageRenderer: NSObject, CAMetalDisplayLinkDelegate, @unch
         var isNotifying = false
         /// 終わりの動きが済み，案内だけを出しているか
         var showsHintOnly = false
+        /// GPU の準備ができず，舞台を出せないか
+        var isBroken = false
     }
 
     let layer = CAMetalLayer()
@@ -27,7 +30,7 @@ final class OnboardingStageRenderer: NSObject, CAMetalDisplayLinkDelegate, @unch
     private let loop: StageLoop
 
     // ---- ここから下は loop のスレッドの中だけで使う
-    private let metal: OnboardingStageMetal
+    private var metal: OnboardingStageMetal?
     private let theatre: StageTheatre
     private var link: CAMetalDisplayLink?
     private var area = StageRect(0, 0, 1200, 760)
@@ -45,20 +48,26 @@ final class OnboardingStageRenderer: NSObject, CAMetalDisplayLinkDelegate, @unch
     private static let hidden = 0.5
 
     init?(isCalm: Bool, isSheer: Bool, report: @escaping @Sendable (Status) -> Void) {
-        guard let faces = Self.faces(), let metal = OnboardingStageMetal() else { return nil }
-        self.metal = metal
+        guard let faces = Self.faces(), let device = MTLCreateSystemDefaultDevice() else { return nil }
         theatre = StageTheatre(faces: faces, seed: UInt64.random(in: 1...UInt64.max), isCalm: isCalm)
         self.report = report
         self.isSheer = isSheer
         loop = StageLoop(name: "\(AppIdentity.bundleIdentifier).onboarding-stage")
         super.init()
-        layer.device = metal.device
+        theatre.spread = { rows, row in DispatchQueue.concurrentPerform(iterations: rows, execute: row) }
+        layer.device = device
         layer.pixelFormat = .bgra8Unorm
         layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         layer.isOpaque = false
         layer.framebufferOnly = true
         loop.start()
         loop.perform { [self] in
+            // シェーダーの準備には時間がかかるので，入力を処理するメインスレッドでは行わない
+            guard let metal = OnboardingStageMetal(device) else {
+                status.isBroken = true
+                return report(status)
+            }
+            self.metal = metal
             let link = CAMetalDisplayLink(metalLayer: layer)
             link.delegate = self
             // 動きに合わせて，画面が出せるだけの速さで描く
@@ -133,6 +142,7 @@ final class OnboardingStageRenderer: NSObject, CAMetalDisplayLinkDelegate, @unch
     func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
         drawn = CACurrentMediaTime()
         // 画面に出る時刻の絵を描く．描くのにかかる時間が揺れても，動きの速さは揺れない
+        guard let metal else { return }
         step(to: elapsed(update.targetPresentationTimestamp))
         let backdrop = theatre.backdrop(area)
         metal.draw(into: update.drawable.texture, area: area, density: unit * pixels, backdrop: StageTokens.backdrop.opacity(theatre.backdropOpacity(isSheer: isSheer))) { canvas in
