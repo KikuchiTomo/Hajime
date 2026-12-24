@@ -98,14 +98,14 @@ $userKey = 'HKCU:\Software\haji.men\IME'; $machineKey = 'HKLM:\Software\haji.men
 function Get-InstallId { (Get-ItemProperty $machineKey -ErrorAction SilentlyContinue).InstallId }
 function Set-UserMark([string]$Name) { if (-not (Test-Path $userKey)) { New-Item -Force $userKey | Out-Null }; Set-ItemProperty $userKey -Name $Name -Value 1 -Type DWord }
 function Test-Wizard([string]$Name) {
-    Get-Process hajime-settings -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.Id -Force }
+    Get-Process hajime-settings -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
     Start-Sleep 1
     $command = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').'Hajime Setup'
     if (-not $command) { Write-Host '    ログオンのときの登録が無い'; return $false }
     $file, $rest = ($command -split '" ', 2); $started = Start-Process $file.Trim('"') -ArgumentList $rest -PassThru
     Start-Sleep 12; $started.Refresh(); $shown = -not $started.HasExited -and $started.MainWindowHandle -ne 0
     Save-Screen $Name
-    if (-not $started.HasExited) { Stop-Process -Id $started.Id -Force }
+    if (-not $started.HasExited) { Stop-Process -Id $started.Id -Force -ErrorAction SilentlyContinue }
     return $shown
 }
 
@@ -188,7 +188,13 @@ if ($Part -eq 'kill') {
     # 再起動を尋ねる画面を，答えずに外から終わらせたら，機械が再起動するか(前の確かめが途中で切れた理由を調べる)
     Write-Host "画面を終わらせる $(Get-Date -Format HH:mm:ss)"
     Get-Process msiexec -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | ForEach-Object { Write-Host "  $($_.Id) [$($_.MainWindowTitle)]"; Stop-Process -Id $_.Id -Force }
-    foreach ($n in 1..18) { Start-Sleep 10; Write-Host "  動いている $(Get-Date -Format HH:mm:ss)" }
+    foreach ($n in 1..3) { Start-Sleep 10; Write-Host "  動いている $(Get-Date -Format HH:mm:ss)" }
+    $process = Start-Process msiexec.exe -ArgumentList '/x', @(Get-Installed)[0].PSChildName, '/qn', '/norestart' -PassThru -Wait
+    Check ($process.ExitCode -in 0, 3010) "画面を閉じたあと，アンインストールできる ($($process.ExitCode)) $(Get-Date -Format HH:mm:ss)"
+    $process = Start-Process msiexec.exe -ArgumentList '/i', "`"$Msi`"", '/qn', '/norestart' -PassThru -Wait
+    Check ($process.ExitCode -in 0, 3010) "入れ直せる ($($process.ExitCode)) $(Get-Date -Format HH:mm:ss)"
+    Check (Test-Wizard 'wizard-again') '入れ直したあと，初期設定が出る'
+    foreach ($n in 1..12) { Start-Sleep 10; Write-Host "  動いている $(Get-Date -Format HH:mm:ss)" }
     Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074 } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.TimeCreated) $($_.Message)" }
 }
 Finish

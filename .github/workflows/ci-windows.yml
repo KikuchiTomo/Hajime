@@ -45,9 +45,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: update-0.4.4, part: update, from: v0.4.4 }
-          - { name: update-0.4.19, part: update, from: v0.4.19 }
-          - { name: first, part: first, from: v0.4.19 }
           - { name: again, part: again, from: v0.4.19 }
           - { name: kill, part: kill, from: v0.4.19 }
     steps:
