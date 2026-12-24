@@ -15,6 +15,17 @@ struct UpdateNoticeTests {
         #expect(DefaultSettings.updateAutoCheckPollInterval < DefaultSettings.updateAutoCheckInterval)
     }
 
+    @Test("更新用のアプリへの頼みは URL で渡し，受けた側で同じものに戻る．知らない頼みとほかのスキームは受けない")
+    func requestsByURL() throws {
+        for request in UpdaterRequest.allCases {
+            #expect(UpdaterRequest(try #require(request.url(scheme: "hajime-ime-updater")), scheme: "hajime-ime-updater") == request)
+        }
+        #expect(UpdaterRequest(try #require(URL(string: "hajime-ime-updater:install")), scheme: "hajime-ime-updater") == nil)
+        #expect(UpdaterRequest(try #require(URL(string: "https:check")), scheme: "hajime-ime-updater") == nil)
+        #expect(UpdaterRequest.scheme(in: ["CFBundleURLTypes": [["CFBundleURLSchemes": ["hajime-ime-updater"]]]]) == "hajime-ime-updater")
+        #expect(UpdaterRequest.scheme(in: [:]) == nil)
+    }
+
     @Test("記録が無いか，間隔が空いていれば確かめる")
     func dueWhenNoRecordOrIntervalPassed() {
         #expect(UpdateNoticePolicy.isDue(UpdateNoticeRecord(), now: Self.now))
