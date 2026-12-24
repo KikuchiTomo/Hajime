@@ -1056,7 +1056,7 @@ public enum DefaultSettings {
     /// 自動の確認の記録のファイル名(Windows・Linux．この PC のデータの置き場所に置く)．
     /// 最後に確かめようとした時刻と，知らせた版だけを書く．macOS は更新用のアプリの UserDefaults に同じ 2 つを書く
     public static let updateNoticeFileName = "update-notice.json"
-    /// 自動の確認だけを行う更新用のアプリ・設定の画面の起動の引数．確認の間隔を過ぎていなければ何もせず，新しい版があるときだけ知らせて終わる
+    /// 自動の確認だけを行う設定の画面のアプリの起動の引数(Windows・Linux．macOS は UpdaterRequest)．確認の間隔を過ぎていなければ何もせず，新しい版があるときだけ知らせて終わる
     public static let updateAutoCheckArgument = "--auto-check-update"
 
     /// 最新のバージョンと配布物の場所・SHA-256・変更点(tools/release/upload_downloads.sh が書く)

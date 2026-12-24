@@ -425,13 +425,14 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
     - 受け入れ条件: 公開済みの版からの上書きで，入力できない時間が切り替えの数秒だけになる．切り替える前に失敗したら，古い版は一度も止まらず，そのまま使える．上書きを繰り返しても古い版のファイルが積もらない(`tools/windows/check_upgrade.ps1`．実機では `check_update_typing.ps1`)
 - 送るのは GET の要求(User-Agent に名前とバージョンと OS)だけで，入力の中身・設定・識別子は送らない．既定では自動で確かめない
 - 設定の「情報」(macOS はバージョンの下，Windows と Linux はバージョンの行の近く)に「更新を自動で確認」を置く(`Settings.checksForUpdates`．既定はオフ．ほかの Mac から同期で変わらないよう，同期の対象外のまとまり `SyncGroup.updates` に置く)．初期設定のページ「自動でアップデートを確認」でも選べる．通信先と，入力した文字を送らないことは，そのページの読み上げの文，設定の説明，プライバシーポリシーに書く
-- オンのときだけ，エンジン(macOS は IME の本体，Windows と Linux は `hajime-engine-host`)が `DefaultSettings.updateAutoCheckPollInterval` ごとに更新用のアプリ(macOS は Hajime IME Updater，Windows と Linux は `hajime-settings`)を，引数 `DefaultSettings.updateAutoCheckArgument` で起動する(起動から `updateAutoCheckStartDelay` のあとに初めて見る)．見るだけでは通信しない
+- オンのときだけ，エンジン(macOS は IME の本体，Windows と Linux は `hajime-engine-host`)が `DefaultSettings.updateAutoCheckPollInterval` ごとに更新用のアプリに自動の確認を頼む．macOS は Hajime IME Updater に URL(`UpdaterRequest.autoCheck`)で頼み(サンドボックスの中から渡した起動の引数は OS が捨てるため)，Windows と Linux は `hajime-settings` を引数 `DefaultSettings.updateAutoCheckArgument` で起動する(起動から `updateAutoCheckStartDelay` のあとに初めて見る)．見るだけでは通信しない
   - 起動された側は，記録(`UpdateNoticeRecord`．最後に確かめようとした時刻と，知らせたバージョンだけ)を読み，前の確認から `DefaultSettings.updateAutoCheckInterval`(1 日)が経っていなければ通信せずに終わる．確かめるときは，通信の前に時刻を書く(失敗しても同じ間隔が空くまで繰り返さない)
   - 通信先・内容は手動の確認と同じ(latest.json の GET だけ．配布物は取らない．ウィンドウも出さない)．Linux は設定の画面のアプリが `curl` で取る
   - 今のバージョンより新しく，記録の知らせたバージョンと違うときだけ，OS の通知で 1 度だけ知らせ(macOS は通知センター，Windows は通知領域の風船，Linux は `notify-send`)，知らせたバージョンを記録する．同じバージョンは 2 度知らせない．通知が出せなかったとき(許可が無い，`notify-send` が無い)は記録しないで終わる
-  - 通知を選ぶと，手動の「更新を確認」と同じ画面を開く(macOS は更新用のアプリが引数なしで起動する．Windows と Linux は `hajime-settings --check-for-updates`)
+  - 今のバージョンが最新なら，何も出さない
+  - 通知を選ぶと，手動の「更新を確認」と同じ画面を開く(macOS は更新用のアプリが起動する．すでに最新なら何も出さない．Windows と Linux は `hajime-settings --check-for-updates`)
 - 確かめられないとき(通信の失敗，形式の違う応答，ハッシュや署名の不一致，署名の無い開発用のビルド)は入れずに理由を出し，最新のリリースのページ(`DefaultSettings.latestReleaseURL`)を開けるようにする
-- 受け入れ条件: 古いバージョンで「更新を確認」を押すと変更点と「更新する」が出て，選ぶと新しいバージョンが入り，macOS はログアウト，Windows は再起動のあとに新しいバージョンで入力できる．最新のバージョンで押すと最新であると出る．「更新を自動で確認」がオフのあいだは，押すまでアプリから何も送らない 「更新を自動で確認」はオフが既定で，オフのままなら押す以外に何も送らない．オンにして新しいバージョンが出ているときは，通知が 1 度だけ出て，選ぶと「更新を確認」と同じ画面が開く．同じバージョンの通知は 2 度目は出ず，確認は 1 日に 1 回までで，失敗しても繰り返さない
+- 受け入れ条件: 古いバージョンで「更新を確認」を押すと変更点と「更新する」が出て，選ぶと新しいバージョンが入り，macOS はログアウト，Windows は再起動のあとに新しいバージョンで入力できる．最新のバージョンで押すと最新であると出る．「更新を自動で確認」がオフのあいだは，押すまでアプリから何も送らない 「更新を自動で確認」はオフが既定で，オフのままなら押す以外に何も送らない．オンにして新しいバージョンが出ているときは，通知が 1 度だけ出て，選ぶと「更新を確認」と同じ画面が開く．同じバージョンの通知は 2 度目は出ず，確認は 1 日に 1 回までで，失敗しても繰り返さない．最新のあいだは，自動の確認では何も出ない
 
 ## R-20 うろ覚えの語と発音どおりの綴り
 
