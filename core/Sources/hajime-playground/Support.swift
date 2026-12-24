@@ -85,7 +85,7 @@ struct PlaygroundEngine {
     /// 合議するか(--jinen を渡したか)
     private let hasJinen: Bool
     /// Jinen を渡さなくても，言語モデルなどのデータがあれば，点数を足して選ぶ
-    var usesFusion: Bool { hasJinen || engine.selectsWithoutJinen }
+    var usesFusion: Bool { hasJinen || engine.selectsWithoutOtherModel }
     private let memory: URL
 
     /// - Parameters:

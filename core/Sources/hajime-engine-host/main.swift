@@ -240,7 +240,7 @@ private func makeJinenRelease(_ engine: AzooKeyConverterEngine) -> IdleAction {
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { body() } }
     }
     return IdleAction(delay: DefaultSettings.jinenReleaseDelay, schedule: schedule) { [weak engine] in
-        guard engine?.releaseIdleJinen(after: .seconds(DefaultSettings.jinenReleaseDelay)) == true, FreedMemory.isSupported else { return }
+        guard engine?.releaseIdleOtherModel(after: .seconds(DefaultSettings.jinenReleaseDelay)) == true, FreedMemory.isSupported else { return }
         DispatchQueue.global(qos: .utility).async { FreedMemory.returnToSystem() }
     }
 }

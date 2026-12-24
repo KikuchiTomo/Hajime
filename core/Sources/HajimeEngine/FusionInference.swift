@@ -26,7 +26,7 @@ final class FusionInference: @unchecked Sendable {
     }
 
     enum Output {
-        case progress(ExperimentalJinen.ConversionProgress)
+        case progress(ModelConversion)
         case scores([Double?])
         /// 文全体の候補と，学習した重みで求めた候補ごとの点数
         case candidates([KanaKanjiConverterModule.Candidate], learned: LearnedScores)
@@ -54,44 +54,5 @@ final class FusionInference: @unchecked Sendable {
     func wait() {
         guard output == nil else { return }
         done.wait()
-    }
-}
-
-/// jinen を裏のスレッドに渡すための入れ物．推論は合議のスレッド(AzooKeyConverterEngine.fusionQueue)だけで行う
-struct FusionModel: @unchecked Sendable {
-    let jinen: ExperimentalJinen
-}
-
-/// jinen を読む仕事．run を呼んだスレッドで 1 度だけ読み，ほかから呼んだときは読み終わるまで待つ
-final class JinenLoad: @unchecked Sendable {
-    let variant: JinenModel.Variant
-    private let url: URL
-    private let load: @Sendable (URL) throws -> ExperimentalJinen
-    /// 読んでいるあいだ持つ鍵
-    private let running = NSLock()
-    /// stored だけを守る鍵(isFinished を待たせないため，running と分ける)
-    private let lock = NSLock()
-    private var stored: Result<FusionModel, any Error>?
-
-    init(variant: JinenModel.Variant, url: URL, load: @escaping @Sendable (URL) throws -> ExperimentalJinen) {
-        self.variant = variant
-        self.url = url
-        self.load = load
-    }
-
-    var isFinished: Bool { lock.withLock { stored != nil } }
-
-    func run() { _ = finished() }
-
-    /// 読んだモデル．まだなら読み終わるまで待つ
-    func result() throws -> FusionModel { try finished().get() }
-
-    private func finished() -> Result<FusionModel, any Error> {
-        running.withLock {
-            if let stored = lock.withLock({ stored }) { return stored }
-            let made = Result { FusionModel(jinen: try load(url)) }
-            lock.withLock { stored = made }
-            return made
-        }
     }
 }

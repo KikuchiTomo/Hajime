@@ -132,15 +132,15 @@ struct CandidateFusionTests {
     func draftKeepsOutput(reading: String, drafts: [String]) throws {
         let model = try JinenModel.verified(at: URL(fileURLWithPath: try #require(environment["HAJIME_JINEN_MODEL"])))
         func converted(draft: String?) throws -> (text: String, steps: Int) {
-            let jinen = try ExperimentalJinen(modelURL: model.url)
+            let jinen = try JinenConversionModel(url: model.url)
             var progress = try #require(jinen.beginConversion(reading: reading, leftContext: "", draft: draft))
             var steps = 0
             while progress.state == .running {
                 jinen.advance(&progress)
                 steps += 1
             }
-            guard case .finished(let conversion?) = progress.state else { return ("", steps) }
-            return (conversion.text, steps)
+            guard case .finished(let text?) = progress.state else { return ("", steps) }
+            return (text, steps)
         }
         let plain = try converted(draft: nil)
         #expect(!plain.text.isEmpty)
@@ -183,19 +183,19 @@ struct CandidateFusionTests {
         // 合議の途中(jinen で 1 トークン出したところ)で設定を替える
         _ = session.advanceFusion(for: reading)
         _ = session.advanceFusion(for: reading)
-        weak var loaded = engine.jinen
-        #expect(engine.loadedJinenVariant == .small)
+        weak var loaded = engine.otherModel
+        #expect(engine.otherModelSlot.loadedName == "small")
         var settings = DefaultSettings.settings
         settings.jinenModel = .off
         engine.apply(settings)
-        #expect(engine.loadedJinenVariant == nil)
+        #expect(engine.otherModelSlot.loadedName == nil)
         #expect(loaded == nil)
         #expect(session.advanceFusion(for: reading))
         #expect(!session.hasFusion(for: reading))
         settings.jinenModel = .small
         engine.apply(settings)
         session.prepareFusion(for: reading)
-        #expect(engine.loadedJinenVariant == .small)
+        #expect(engine.otherModelSlot.loadedName == "small")
         #expect(session.hasFusion(for: reading))
         session.endComposition()
     }
@@ -204,19 +204,19 @@ struct CandidateFusionTests {
     func releasesIdleJinen() throws {
         let engine = try makeEngine()
         let reading = "いとうさんはらいげつからかいはつちーむにいどうします。"
-        #expect(!engine.releaseIdleJinen(after: .zero))
+        #expect(!engine.releaseIdleOtherModel(after: .zero))
         let session = engine.makeSession()
         session.prepareFusion(for: reading)
         let before = session.candidates(for: reading).map(\.text)
         session.endComposition()
-        #expect(engine.loadedJinenVariant == .small)
-        #expect(!engine.releaseIdleJinen(after: .seconds(3600)))
-        #expect(engine.loadedJinenVariant == .small)
-        #expect(engine.releaseIdleJinen(after: .zero))
-        #expect(engine.loadedJinenVariant == nil)
+        #expect(engine.otherModelSlot.loadedName == "small")
+        #expect(!engine.releaseIdleOtherModel(after: .seconds(3600)))
+        #expect(engine.otherModelSlot.loadedName == "small")
+        #expect(engine.releaseIdleOtherModel(after: .zero))
+        #expect(engine.otherModelSlot.loadedName == nil)
         let again = engine.makeSession()
         again.prepareFusion(for: reading)
-        #expect(engine.loadedJinenVariant == .small)
+        #expect(engine.otherModelSlot.loadedName == "small")
         #expect(again.candidates(for: reading).map(\.text) == before)
         again.endComposition()
     }

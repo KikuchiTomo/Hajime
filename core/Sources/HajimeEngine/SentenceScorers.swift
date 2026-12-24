@@ -20,21 +20,21 @@ final class ZenzaiSentenceScorer: SentenceScoring {
     }
 }
 
-/// もう一方のモデル(jinen)
+/// 別のモデル(ConversionModel)
 @MainActor
-final class JinenSentenceScorer: SentenceScoring {
+final class ConversionModelScorer: SentenceScoring {
     private unowned let session: AzooKeyConverterSession
-    private let jinen: ExperimentalJinen
+    private let model: any ConversionModel
     /// 表記ごとに推論するので，1 つずつ渡してもらう
     let scoresTogether = false
 
-    init(session: AzooKeyConverterSession, jinen: ExperimentalJinen) {
+    init(session: AzooKeyConverterSession, other model: any ConversionModel) {
         self.session = session
-        self.jinen = jinen
+        self.model = model
     }
 
     func logProbabilities(of texts: [String], reading: String, leftContext: String) -> [Double?]? {
-        session.jinenLogProbabilities(of: texts, jinen: jinen, reading: reading, leftContext: leftContext)
+        session.otherLogProbabilities(of: texts, other: model, reading: reading, leftContext: leftContext)
     }
 }
 
