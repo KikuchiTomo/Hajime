@@ -11,8 +11,20 @@ struct OnboardingProgress {
     private static let lastKey = "onboardingLastPage"
 
     let defaults: UserDefaults
+    /// 済んだかどうかを記録するキーの，この入れ方での名前(アプリを消して入れ直すと変わる)
+    private let installedKey: String
 
-    var isCompleted: Bool { defaults.bool(forKey: Self.completedKey) }
+    init(defaults: UserDefaults, installID: String? = OnboardingProgress.writtenInstallID()) {
+        self.defaults = defaults
+        installedKey = InstallMark.name(for: Self.completedKey, written: installID)
+    }
+
+    /// 初めて入れたときにパッケージが書いた番号(tools/macos/pkg/preinstall)．サンドボックスの中からも読める場所に置く
+    static func writtenInstallID() -> String? {
+        try? String(contentsOfFile: "/Library/Application Support/\(AppIdentity.bundleIdentifier)/install-id", encoding: .utf8)
+    }
+
+    var isCompleted: Bool { defaults.bool(forKey: installedKey) }
     /// 見たページ
     var seen: Set<String> { Set(defaults.stringArray(forKey: Self.seenKey) ?? []) }
     /// 最後に開いていたページ
@@ -20,6 +32,7 @@ struct OnboardingProgress {
 
     func complete() {
         defaults.set(true, forKey: Self.completedKey)
+        defaults.set(true, forKey: installedKey)
     }
 
     func visit(_ page: String, seen: Set<String>) {
