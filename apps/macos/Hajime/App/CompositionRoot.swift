@@ -317,34 +317,37 @@ final class CompositionRoot {
     /// 更新用のアプリが無いか起動できなければ，最新のリリースのページをブラウザで開く
     private static func checkForUpdates() {
         let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "update")
-        guard let updater = updaterURL() else {
+        guard let updater = updaterURL(), ask(updater, .check, activates: true, failed: { error in
+            logger.error("更新用のアプリを起動できませんでした: \(String(describing: error), privacy: .public)")
+            Task { @MainActor in openLatestRelease() }
+        }) else {
             logger.notice("更新用のアプリが無いので，最新のリリースのページを開きます")
             openLatestRelease()
             return
         }
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        NSWorkspace.shared.openApplication(at: updater, configuration: configuration) { _, error in
-            guard let error else { return }
-            logger.error("更新用のアプリを起動できませんでした: \(String(describing: error), privacy: .public)")
-            Task { @MainActor in openLatestRelease() }
-        }
     }
 
-    /// 「更新を自動で確認」(R-19)．設定がオンのときだけ呼ばれる．更新用のアプリを自動の確認の引数で，前に出さずに起動する．
+    /// 更新用のアプリに URL で頼む．サンドボックスの中からの起動の引数は，OS が捨てるため(UpdaterRequest)．頼む URL を作れなければ false
+    private static func ask(_ updater: URL, _ request: UpdaterRequest, activates: Bool, failed: @escaping @Sendable (any Error) -> Void) -> Bool {
+        guard let scheme = UpdaterRequest.scheme(in: Bundle(url: updater)?.infoDictionary), let url = request.url(scheme: scheme) else { return false }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = activates
+        configuration.addsToRecentItems = false
+        NSWorkspace.shared.open([url], withApplicationAt: updater, configuration: configuration) { _, error in
+            if let error { failed(error) }
+        }
+        return true
+    }
+
+    /// 「更新を自動で確認」(R-19)．設定がオンのときだけ呼ばれる．更新用のアプリに自動の確認を頼み，前に出さずに起動する．
     /// 更新用のアプリは前の確認から 1 日が経っていなければ通信せずに終わり，新しいバージョンがあるときだけ通知で 1 度知らせる．
     /// 起動できなくても何も出さない(手動の「更新を確認」と違い，利用者が操作したのではない)
     private static func autoCheckForUpdates() {
         guard let updater = updaterURL() else { return }
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = false
-        configuration.addsToRecentItems = false
-        configuration.arguments = [DefaultSettings.updateAutoCheckArgument]
-        NSWorkspace.shared.openApplication(at: updater, configuration: configuration) { _, error in
-            guard let error else { return }
+        _ = ask(updater, .autoCheck, activates: false, failed: { error in
             Logger(subsystem: AppIdentity.bundleIdentifier, category: "update")
                 .error("更新用のアプリを自動の確認で起動できませんでした: \(String(describing: error), privacy: .public)")
-        }
+        })
     }
 
     private static func updaterURL() -> URL? {
