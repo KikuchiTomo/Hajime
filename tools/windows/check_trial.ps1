@@ -88,6 +88,22 @@ function Save-Screen([string]$Name) {
 }
 
 
+# 初期設定が，ログオンのときに出るか(ログオンのときに動く登録をそのまま動かし，ウィンドウが出るかを見る．出たら閉じる)
+$userKey = 'HKCU:\Software\haji.men\IME'; $machineKey = 'HKLM:\Software\haji.men\IME'
+function Get-InstallId { (Get-ItemProperty $machineKey -ErrorAction SilentlyContinue).InstallId }
+function Set-UserMark([string]$Name) { if (-not (Test-Path $userKey)) { New-Item -Force $userKey | Out-Null }; Set-ItemProperty $userKey -Name $Name -Value 1 -Type DWord }
+function Test-Wizard([string]$Name) {
+    Get-Process hajime-settings -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.Id -Force }
+    Start-Sleep 1
+    $command = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').'Hajime Setup'
+    if (-not $command) { Write-Host '    ログオンのときの登録が無い'; return $false }
+    $file, $rest = ($command -split '" ', 2); $started = Start-Process $file.Trim('"') -ArgumentList $rest -PassThru
+    Start-Sleep 12; $started.Refresh(); $shown = -not $started.HasExited -and $started.MainWindowHandle -ne 0
+    Save-Screen $Name
+    if (-not $started.HasExited) { Stop-Process -Id $started.Id -Force }
+    return $shown
+}
+
 $Msi = (Resolve-Path $Msi).Path; Write-Host "MSI $((Get-FileHash $Msi).Hash.ToLower()) $((Get-Item $Msi).Length)"
 $arguments = @{ 'v0.4.4' = @('/passive', '/promptrestart', 'MSIRESTARTMANAGERCONTROL=Disable'); 'v0.4.19' = @('/passive', '/promptrestart', 'MSIRESTARTMANAGERCONTROL=Disable') }
 foreach ($version in $From) {
@@ -100,6 +116,7 @@ foreach ($version in $From) {
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$Work\language.ps1" | Out-Host
     Start-Sleep 20
     Check (Wait-Typing) "$version で打てる"
+    Remove-Item $userKey -Recurse -Force -ErrorAction SilentlyContinue; Set-UserMark 'SetupCompleted' # 前の版で初期設定を終えた利用者
     $updates = Join-Path $env:LOCALAPPDATA 'haji.men\IME\updates'; New-Item -ItemType Directory -Force $updates | Out-Null
     $copy = (Copy-Item $Msi $updates -PassThru -Force).FullName
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -116,6 +133,8 @@ foreach ($version in $From) {
     Start-Sleep 5
     Check ((Get-Engine) -eq "$install\app\$Expected\hajime-engine.exe") "$version から: 新しい版のエンジンだけが動いている ($(Get-Engine))"
     Check (Wait-Typing) "$version から: 更新のあと，日本語が打てる"
+    Check ((Get-InstallId) -eq 'upgraded') "$version から: 更新では，入れたときの番号を新しくしない ($(Get-InstallId))"
+    Check (-not (Test-Wizard "wizard-after-$version")) "$version から: 更新のあとは，初期設定が出ない"
     $process = Start-Process msiexec.exe -ArgumentList '/x', @(Get-Installed)[0].PSChildName, '/qn', '/norestart' -PassThru -Wait
     Check ($process.ExitCode -in 0, 3010 -and @(Get-Installed).Count -eq 0) "$version から: 削除した ($($process.ExitCode))"
     Start-Sleep 5
@@ -144,5 +163,17 @@ while ($clock.Elapsed.TotalMinutes -lt 12 -and -not $process.HasExited) {
 if (-not $process.HasExited) { Save-Screen 'first-install-left'; Get-Process | Where-Object MainWindowTitle | ForEach-Object { Write-Host "    残っている画面: $($_.ProcessName) [$($_.MainWindowTitle)]" }; Get-Content "$Work\first-install.log" -Tail 12 | Write-Host }
 Check $asked "初めて入れるとき: 終わりに再起動を尋ねた ($([int]$clock.Elapsed.TotalSeconds) 秒，$($process.ExitCode))"
 Start-Sleep 20; Check (Wait-Typing) '初めて入れたあと，日本語が打てる'
+# アンインストールしても残る印(SetupCompleted)がある PC に入れ直したとき，初期設定が出る．済ませたら出ない．もう一度入れ直すと，また出る
+$first = Get-InstallId; Check ($first -match '\d' -and (Get-ItemProperty $userKey).SetupCompleted -eq 1) "入れ直した: 済ませた印は残っていて，番号は新しい ($first)"
+Check (Test-Wizard 'wizard-reinstalled') '入れ直したあと，初期設定が出る'
+Set-UserMark "SetupCompleted.$($first -replace '[^0-9A-Za-z]')"
+Check (-not (Test-Wizard 'wizard-completed')) '初期設定を済ませると，次からは出ない'
+Get-Process msiexec -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | ForEach-Object { Stop-Process -Id $_.Id -Force }; Start-Sleep 3
+$copy = Join-Path $Work 'same.msi'; Copy-Item $Msi $copy
+$process = Start-Process msiexec.exe -ArgumentList '/x', @(Get-Installed)[0].PSChildName, '/qn', '/norestart' -PassThru -Wait
+Check ($process.ExitCode -in 0, 3010 -and -not (Get-InstallId)) "アンインストールすると，番号が消える ($($process.ExitCode))"
+$process = Start-Process msiexec.exe -ArgumentList '/i', "`"$copy`"", '/qn', '/norestart' -PassThru -Wait
+$second = Get-InstallId; Check ($process.ExitCode -in 0, 3010 -and $second -and $second -ne $first) "もう一度入れ直すと，番号が変わる ($second)"
+Check (Test-Wizard 'wizard-again') 'もう一度入れ直しても，初期設定が出る'
 if ($bad) { throw "だめ $($bad.Count) 件: $($bad -join '，')" }
 Write-Host 'ok: 試し版の確かめを終えました'
