@@ -507,6 +507,7 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
 - 英単語として英字のまま確定させた語(「githubを使う」)は，辞書の書き方にした候補(「GitHubを使う」)を先に出す．大文字を含めて打った語は打ったとおりにする
 - 英単語の補正(R-02)でも辞書の語を英単語とみなし，補正した語を辞書の書き方にする(`EnglishTermLexicon`)．スペルチェッカーが知らない語(「claude」→ Claude)や，文の中の語(「chatgptwotukau」→ ChatGPTを使う)も英語にできる
 - 英単語かどうかは，OS のスペルチェッカー(macOS は NSSpellChecker，Windows は OS のスペルチェッカー，Linux は Hunspell)に加えて，同梱の英単語のデータ `data/english/english-words.txt` でも答える(`EnglishWordListLexicon`)．OS のスペルチェッカーは OS と入っている辞書で知っている語が違い，Linux は Hunspell の辞書が入っていなければ 1 語も知らず，アメリカの辞書はイギリスの綴り(colour・organise)を知らないため．データは SCOWL の size 60(Hunspell の標準の英語の辞書と同じ大きさ)のアメリカとイギリスの綴りの，英字だけの約 9.3 万語(`tools/english/update-words.sh`)．バイトの順に並べ，語ごとの文字列を作らずに二分探索で引く(`EnglishWordList`)．大文字と小文字は Hunspell と同じに扱う(window は Window・WINDOW でも引け，Google は google では引けない)．綴りの誤りに近い語は，今までどおり OS のスペルチェッカーに聞く
+  - 途中に大文字のある並び(「karaOK」「iPhone」)は，OS のスペルチェッカーに聞かず，同梱のデータと用語の辞書だけで答える．macOS は「karaOK」「moOU」にも「誤りなし」と答え，「からOK」が英単語になるため(2026-12-24 に macOS 15 と Windows で確かめた．Windows は誤りと答える)
   - 2026-12-10 の確認(Linux，Zenzai small，Hunspell あり)．SCOWL の size 35 の小文字の語から無作為に選んだ 1500 語を打って Enter で確定し，打ったとおりの英単語になったのは，データを入れる前が 1401 語，入れたあとが 1446 語．日本語の 494 文で英字が混ざった文は 0 のまま．AJIMEE-Bench・Tatoeba・conversion-everyday・英単語を混ぜた文の結果は 1 行も変わらない
 - コマンドや開発ツールの名前(tmux・kubectl・rsync・adb・env など)も同梱の辞書に持つ．ローマ字として読めない並び(「tむx」「くべctl」)になる語で，辞書に無いとかなと英字が混ざった読みのまま変換にかかる．小文字で書く語は小文字のまま持ち，打ったままの書き方で確定する．ローマ字で読むと日本語の語になる語(sudo → 数度，conda → 混んだ)は入れない
 - 同梱の辞書は `data/english/english-terms.txt`(1 行に 1 語)．利用者は設定で語を追加でき，追加した語は同梱の語より先に出す．追加した語は同じ形のファイルに書き出し・読み込みできる(`RuleList.englishTerms`)
