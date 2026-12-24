@@ -1083,6 +1083,9 @@ public final class StageTheatre {
         public var opacity = 1.0
     }
 
+    /// 光の面と窓の形の計算を，行ごとに分けて動かす口．決めなければ，順に動かす
+    public var spread: StageSpread = { rows, row in (0..<rows).forEach(row) }
+
     /// 奥の光の面を作る．paint より先に呼ぶ．area は描く所の全体
     public func backdrop(_ area: StageRect) -> Backdrop {
         let night = clamped(self.night.value)
@@ -1095,20 +1098,20 @@ public final class StageTheatre {
         let light = StageLight(time: time, seed: seed, day: day.value, centerX: lightX.value, width: lightWidth.value * wide, height: 330 * tall, flash: flash)
         let flood = flood.map { StageFlood(x: $0.x, y: $0.y, radius: -320 + 1900 * (1 - power(1 - min($0.age / 1.35, 1), 2.4)), to: $0.to) }
         if night > 0.5 || grown >= 1 {
-            let covered = sky.paintSky(area, cell: 24, light, ripples, colors, flood)
+            let covered = sky.paintSky(area, cell: 24, light, ripples, colors, flood, spread)
             return Backdrop(sky: (sky, covered, nil), opacity: presence)
         }
         let shape = StageShape(blobs: blobs, united: united.value, sway: sway, time: time, seed: seed, ripples: ripples, shift: StagePoint(shiftX.value, shiftY.value), zoom: zoom.value)
         let glow = energy * 0.26 + (1 - united.value) * 0.12, isSettled = united.value >= 0.999 && farewellAge == nil
         let region = isSettled ? StageRect(130, 68, 940, 640) : StageRect(area.x - 20, area.y - 20, area.width + 40, area.height + 40)
-        lines = shape.outline(region, cell: 11)
+        lines = shape.outline(region, cell: 11, spread)
         if grown > 0 {
             // 窓の縁を，画面の端の外まで広げる
             func reach(_ low: Double, _ high: Double, _ center: Double, _ half: Double) -> Double { 1 + max((max(center - low, high - center) + 40) / half - 1, 0) * grown }
             let wide = reach(area.x, area.maxX, Self.center.x, Self.window.width / 2), tall = reach(area.y, area.maxY, Self.center.y, Self.window.height / 2)
             lines = lines.map { $0.map { StagePoint(Self.center.x + ($0.x - Self.center.x) * wide, Self.center.y + ($0.y - Self.center.y) * tall) } }
         }
-        let covered = sky.paintSky(region, cell: isSettled ? 12 : 14, light, ripples, colors, flood)
+        let covered = sky.paintSky(region, cell: isSettled ? 12 : 14, light, ripples, colors, flood, spread)
         return Backdrop(halo: glow > 0.008 ? paintHalo(area, shape, glow) : nil, landing: landing, sky: (sky, covered, lines))
     }
 
@@ -1220,13 +1223,10 @@ public final class StageTheatre {
     private func paintHalo(_ area: StageRect, _ shape: StageShape, _ glow: Double) -> (picture: StagePicture, area: StageRect) {
         let cell = 26.0, columns = Int((area.width / cell).rounded(.up)) + 1, rows = Int((area.height / cell).rounded(.up)) + 1
         halo.resize(columns, rows)
-        for row in 0..<rows {
-            for column in 0..<columns {
-                let at = StagePoint(area.x + (Double(column) + 0.5) * cell, area.y + (Double(row) + 0.5) * cell)
-                let strength = exponential(-max(shape.distance(at), 0) * 0.012) * glow
-                let color = colors[1].mixed(colors[2], 0.5 + 0.5 * sine(at.x * 0.004 + time))
-                halo.set(column, row, color.red, color.green, color.blue, strength)
-            }
+        let first = colors[1], second = colors[2], time = time
+        halo.paint(spread) { column, row in
+            let at = StagePoint(area.x + (Double(column) + 0.5) * cell, area.y + (Double(row) + 0.5) * cell)
+            return first.mixed(second, 0.5 + 0.5 * sine(at.x * 0.004 + time)).opacity(exponential(-max(shape.distance(at), 0) * 0.012) * glow)
         }
         return (halo, StageRect(area.x, area.y, Double(columns) * cell, Double(rows) * cell))
     }

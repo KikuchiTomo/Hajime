@@ -87,7 +87,8 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
     }
 
     /// 開く．開くたびに今の設定から作り直す(前に開いたときの，書いていない選択は残さない)
-    func show(from start: Start = .setup) {
+    /// - Parameter usesStage: 光の面の舞台で見せるか．GPU の準備ができなかったときだけ false で開き直す
+    func show(from start: Start = .setup, usesStage: Bool = true) {
         let guide: OnboardingGuide
         do {
             guide = try OnboardingGuide.load().limited(to: "mac")
@@ -100,13 +101,14 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
         let model = OnboardingModel(guide: guide, store: settings, progress: progress, start: start,
                                     reducesMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, input: input, openSettings: openSettings, settingsPreview: settingsPreview)
         // 光の面の舞台は，枠の無い画面いっぱいのウィンドウに置く．使えないときは，今までのウィンドウで見せる
-        let stage = model.useStage()
+        let stage = usesStage ? model.useStage() : nil
         if let window, (window is OnboardingStageWindow) != (stage != nil) {
             window.close()
             self.window = nil
         }
         let window = window ?? Self.makeWindow(title: guide.text("windowTitle"), isStage: stage != nil)
         model.onEnd = { [weak window] in window?.close() }
+        model.onStageFailure = { [weak self] in self?.show(from: start, usesStage: false) }
         window.delegate = self
         window.contentView = stage.map { Self.makeStage(model: model, renderer: $0) } ?? Self.makeContent(model: model)
         self.window = window
