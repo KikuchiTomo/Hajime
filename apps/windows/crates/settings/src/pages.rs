@@ -2008,11 +2008,11 @@ fn conversion() -> Vec<Section> {
                 ],
                 details(
                     "page.details.model",
-                    vec![Row::choice(
-                        settings::JINEN_MODEL,
-                        "jinenModel",
-                        options::JINEN_MODELS,
-                    )],
+                    vec![
+                        Row::choice(settings::AI_USAGE, "aiUsage", options::AI_USAGES),
+                        Row::choice(settings::JINEN_MODEL, "jinenModel", options::JINEN_MODELS)
+                            .enabled_when(IsNot("aiUsage", "never")),
+                    ],
                 ),
             ]),
         ),

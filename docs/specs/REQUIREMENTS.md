@@ -561,7 +561,11 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
   - 2026-12-11 の計測(Linux，Zenzai なし，表記の違いを許した正解率．かなと漢字，カタカナと漢字，数字と漢数字の違いは誤変換に数えない)．データは Tatoeba の評価に使わない 8 万文と Wikipedia の 100 万文から作った 4-gram(73MB)．Tatoeba 1,959 文は 87.3% → 93.0%(誤変換 249 文 → 137 文)，AJIMEE-Bench 200 文は 51.5% → 67.0%(97 文 → 66 文)．同音で書き分けのある漢字のまとまり(Tatoeba の人が付けたふりがなから集めた 708 種類の読み)2,592 個の取り違えは 7.6% → 5.0%．変換の時間の中央値は 13.5 ミリ秒のまま
   - Zenzai と jinen を使う変換の第 1 候補には，まだ使っていない(Tatoeba 97.2%，AJIMEE-Bench 90.0%)．食い違ったときに言語モデルの点差で古典的な変換の結果に切り替える方式は，Tatoeba で 96.5% → 96.8%，AJIMEE-Bench で 90.5% → 90.0% で，採らなかった
   - Zenzai と jinen を使う変換では，探索の中で言語モデルの点を足す変換のデータを渡したときだけ，合議で第 1 候補と候補の並びを選び直す(`CombinedSelection`，`CombinedSelectionJob`)．比べる候補は，今の第 1 候補，読みにそろえた jinen の候補，Zenzai を使わない変換の文全体の候補の上位 `DefaultSettings.combinedSelectionSearchCount` 件．モデルごとの対数確率，言語モデルの点数，探索の値に `DefaultSettings.combinedSelectionWeights` の重みをかけて足し，高い順に並べる．データを渡さないときと，採点が遅い環境(採点 1 回の時間が `DefaultSettings.candidateScoringSlowThreshold` を超える)では，今までの合議のまま
-    - モデルは「文の一覧と読みと左の文脈を渡すと対数確率が返るインターフェース」(`SentenceScoring`)の後ろに置く．使うモデルの数は重みの数で決まる(モデルを 1 つにするときは，重みを 1 つにする)．選び方の規則と手順は，変換器の型を使わない
+    - モデルは「文の一覧と読みと左の文脈を渡すと対数確率が返るインターフェース」(`SentenceScoring`)の後ろに置く．選び方の規則と手順は，変換器の型を使わない
+    - 足す点(モデルごとの対数確率・言語モデル・探索の値・学習した重みの点)は，どれも 1 つずつ外せる．外しても，残りの点を足して選ぶ処理は止めない．外した点は，点どうしの共分散(`DefaultSettings.selectionCovariance`)を使って残りの点から見積もるので，組ごとに重みを決め直さない(`CombinedSelection.Weights.removing`)．設定の「Jinen モデルを併用」がオフのときも，Zenzai と統計の点を足して選ぶ
+    - 軽い順に使い，迷う文でだけ次のモデルに尋ねる．AI を使わない変換の 1 番目と 2 番目の点差が `DefaultSettings.settlingMargin` を超えたら，第 1 候補をそこで決めて見せる．点差が `DefaultSettings.screeningGap` 以上なら，Zenzai までの点を足し，点差が `DefaultSettings.otherModelMargin` を超えたら決める．どちらでもなければ jinen にも尋ねる．読みが `DefaultSettings.otherModelLongReading` 字以上の文では，点差に関わらず尋ねる
+    - 早く決めた文でも，2 番目から後ろの候補は，打鍵が止まっているあいだに Zenzai と jinen の文も合わせて並べる．第 1 候補は変えない．求め終える前に Space を押したときは，待たずに出す
+    - 設定の「AI の使用」(`Settings.aiUsage`．変換のページの詳細設定)で，自動(上の決め方)・すべての文(点差に関わらず，使えるモデルを全部使う)・使用しない(モデルが無いときと同じ変換)を選べる
     - 選び直すのは，打鍵が止まったあとと Space を押したとき．打っている途中の表示は変えない．止まったあとに選び終えたら表示を出し直し，Space を押す前に見えていた文と Space の第 1 候補を同じにする．止まったときの表示を出したあと，選び終える前に Space を押したときは，見えている文を第 1 候補に残し，残りを点数の順に並べる
     - 試すときは `hajime-playground --jinen <モデル> --ngram <言語モデル> --search-table <探索のデータ> …` に，`--evaluate-selection <TSV>`(候補ごとの点数と時間)，`--selection-weights <モデルの重み…,表,探索,探索に無い表記>`，`--no-combined-selection`(今までの合議)を付ける
 - 文節の区切り．Space を押した直後の文節の区切りが，文節(自立語とそのあとの付属語)の途中に来ないこと．形態素解析(Sudachi)の結果から作った文節の区切りと比べ，Hajime IME の区切りがその途中にある文を数える(比べるのは，変換した文が期待する文と同じ文だけ)

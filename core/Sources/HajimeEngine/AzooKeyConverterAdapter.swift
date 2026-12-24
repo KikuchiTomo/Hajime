@@ -33,6 +33,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private let fastZenzai: ZenzaiModel?
     /// 設定で選んだモデルの使い方(apply(_:) で入れ替える)
     private var zenzaiChoice = ZenzaiModelChoice.accurate
+    /// AI のモデルをいつ使うか．使わないなら，モデルが無いときと同じに変換する
+    private var aiUsage = AIUsage.automatic
     /// 変換に効く設定(学習・日付・絵文字)．apply(_:) で入れ替える
     private var learningType: LearningType = .inputAndOutput
     /// 絵文字の辞書．変換の設定(options)には渡さない．変換ライブラリが引くのは確定後の予測(requestPostCompositionPredictionCandidates)だけで，ここでは呼ばない
@@ -283,6 +285,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 合議に使う jinen の大きさ．設定で選んだもの(「自動」なら small)．そのモデルが無ければもう一方．
     /// 使わない設定のときと，どちらのモデルも無いときは nil
     public var resolvedJinenVariant: JinenModel.Variant? {
+        guard aiUsage != .never else { return nil }
         let preferred: JinenModel.Variant
         switch jinenChoice {
         case .off: return nil
@@ -292,6 +295,9 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         let other: JinenModel.Variant = preferred == .small ? .xsmall : .small
         return [preferred, other].first { jinenModels[$0] != nil && !hasFailedRecently($0) }
     }
+
+    /// jinen を使わない(使えない)ときに，Zenzai・言語モデル・探索の点数だけを足して選ぶか．言語モデルなどのデータが無ければ選ばない
+    public var selectsWithoutJinen: Bool { usesZenzai && resolvedJinenVariant == nil && combinedSelectionTable != nil }
 
     private func hasFailedRecently(_ variant: JinenModel.Variant) -> Bool {
         jinenFailures[variant].map { now() - $0 < .seconds(DefaultSettings.modelRetryDelay) } ?? false
@@ -385,9 +391,9 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// 2 つのモデルが使える状態か(設定の「情報」に出す)
     public var modelStatuses: LanguageModelStatuses {
-        let main: LanguageModelStatus = zenzai.map { gate.hasFailedToLoad($0.url) ? .failed : .available } ?? .missing
+        let main: LanguageModelStatus = aiUsage == .never ? .unused : zenzai.map { gate.hasFailedToLoad($0.url) ? .failed : .available } ?? .missing
         let second: LanguageModelStatus
-        if jinenChoice == .off {
+        if jinenChoice == .off || aiUsage == .never {
             second = .unused
         } else if jinenModels.isEmpty {
             second = .missing
@@ -475,6 +481,21 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 学習した重みの並びは，1 番目が今の重みの 1 番目より漢字が多いときだけ使う(CombinedSelection.order．
     /// 漢字が増えない直しで，かなと漢字の書き分けが壊れたため．評価で #827 が 1 行純減したのを受けた形)
     public var learnedSelectionWeights: CombinedSelection.Weights? = DefaultSettings.learnedSelectionWeights
+    /// AI を使わない変換の点差がこの値を超えたら，AI に尋ねない．nil なら，いつも尋ねる
+    public var settlingMargin: Double? = DefaultSettings.settlingMargin
+    /// メインのモデルまでの点差がこの値を超えたら，別のモデルに尋ねない．nil なら，いつも尋ねる
+    public var otherModelMargin: Double? = DefaultSettings.otherModelMargin
+    /// 設定で「すべての文」を選んだら，点差に関わらず尋ねる
+    fileprivate var effectiveSettlingMargin: Double? { aiUsage == .always ? nil : settlingMargin }
+    fileprivate var effectiveOtherModelMargin: Double? { aiUsage == .always ? nil : otherModelMargin }
+    /// 足し合わせる点のうち，別のモデルの点
+    private static let otherModelTerm = SelectionTerm.model(1)
+    /// 使う点に合わせた重み．別のモデルを使わなければ，その点を残りの点から見積もる
+    fileprivate func selectionWeights(usesOtherModel: Bool) -> (base: CombinedSelection.Weights, learned: CombinedSelection.Weights?) {
+        let removed: Set<SelectionTerm> = usesOtherModel ? [] : [Self.otherModelTerm]
+        let covariance = DefaultSettings.selectionCovariance
+        return (combinedSelectionWeights.removing(removed, covariance), learnedSelectionWeights?.removing(removed, covariance))
+    }
     /// 点数を足して選ぶときに比べる，言語モデルを使わない変換の文全体の候補の数
     public var combinedSelectionSearchCount = DefaultSettings.combinedSelectionSearchCount
     /// 第 1 候補のかなを漢字に替えただけの表記を前に出す点数の差(NotationPromotion)．0 なら出さない
@@ -639,8 +660,9 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         case .readOnly: .onlyOutput
         case .disabled: .nothing
         }
-        if settings.jinenModel != jinenChoice {
+        if settings.jinenModel != jinenChoice || settings.aiUsage != aiUsage {
             jinenChoice = settings.jinenModel
+            aiUsage = settings.aiUsage
             jinenFailures = [:]
             // 使わなくなったモデルとコンテキストを解放する(使わない設定にしたときと，大きさを替えたとき)．替えた大きさは次の合議で読む
             if jinenRunner?.variant != resolvedJinenVariant { jinenRunner = nil }
@@ -751,7 +773,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// 打鍵が止まったときと変換(Space)に使うモデル．速さを優先するときだけ xsmall
     var zenzai: ZenzaiModel? {
-        switch zenzaiChoice {
+        guard aiUsage != .never else { return nil }
+        return switch zenzaiChoice {
         case .fast: fastZenzai ?? accurateZenzai
         case .accurate, .combined: accurateZenzai ?? fastZenzai
         }
@@ -759,7 +782,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// 打っている間の表示に別に使うモデル．併用のときの xsmall．nil なら打っている間も zenzai を使う
     var typingZenzai: ZenzaiModel? {
-        guard zenzaiChoice == .combined, accurateZenzai != nil else { return nil }
+        guard aiUsage != .never, zenzaiChoice == .combined, accurateZenzai != nil else { return nil }
         return fastZenzai
     }
 
@@ -1043,6 +1066,10 @@ extension AzooKeyConverterEngine {
                 ranked = searchModel.ranked(described, reading: reading) ?? ranked
             }
             learned?.set(zip(candidates, ranked.learned).map { ($0.text, $1) })
+            if ZenzaiTrace.isEnabled {
+                let parts = candidates.indices.map { "\(candidates[$0].text):\(ranked.learned[$0]):\(ranked.values[$0]):\(candidates[$0].value)" }
+                ZenzaiTrace.note("ranked \(reading.count) " + parts.joined(separator: " | "))
+            }
             return zip(ranked.values, candidates).map { $0 - Float($1.value) }
         }
     }
@@ -1141,6 +1168,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var learned: LearnedScores
         /// 前の部分をそろえる(ShownContinuity)前の，文全体の第 1 候補の字
         var typed: String?
+        /// AI を使わない変換の点差が開いていて，AI に尋ねずに決めたか
+        var isSettled = false
+        /// AI を使わない変換の，1 番目と 2 番目の点差．確かめていないか，分からなければ nil
+        var gap: Double?
     }
 
     /// 候補の語の書き直しの結果の覚え．語・読み・品詞が同じなら結果は同じなので，候補ごとに求め直さない(変換の結果の後処理を速くする)
@@ -1165,6 +1196,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var scoreCache: [String: [Double?]] = [:]
     /// 合議の結果(prepareFusion)．読みがキー．重ねる候補と，それを第 1 候補にするか．左の文脈が変わったときと入力を終えたときに捨てる
     private var fusionCache: [String: Fusion] = [:]
+    /// 第 1 候補を早く決めた読みの，そこまでの点で並べた結果．第 1 候補は替えず，別のモデルの文は，打鍵の合間に求めて 2 番目から後ろに足す(fusionCache)
+    private var earlyFusions: [String: Fusion] = [:]
     /// 並びを求め終える前に決まった第 1 候補(CombinedSelectionJob.decidedFirst)．読みがキー
     private var decidedFirsts: [String: HajimeDomain.Candidate] = [:]
     /// 合議の前に，文がここで終わる見込みを混ぜて決めた第 1 候補(mixingSentenceEnd)．読みがキー
@@ -1405,7 +1438,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             guard let steadied, steadied.reading == reading, cache[reading] != nil else { return all }
             return [steadied.candidate] + all.filter { $0.text != steadied.candidate.text }
         }
-        guard let fusion = fusionCache[reading] else {
+        guard let fusion = fusionCache[reading] ?? earlyFusions[reading] else {
             guard let first = decidedFirsts[reading] else { return all }
             return [first] + all.filter { $0.text != first.text }
         }
@@ -1568,7 +1601,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                                          learned: learned)
             if learningSuspended { options.learningType = .nothing }
             stages.append(.init(stream: .typing, session: typingSessionID, options: options, learned: learned, key: Self.typingCacheKey(reading), usesZenzai: false,
-                                onlyIfLatest: false))
+                                onlyIfLatest: false, isQuick: skipsZenzai))
         }
         // 待って求める変換(request)と同じく，文全体の候補を言語モデルで並べ直す(Zenzai を使う変換では変換器が並べ直さない)
         let learned = LearnedScores()
@@ -1576,7 +1609,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         if learningSuspended { options.learningType = .nothing }
         // 速い変換を先に出したときは，打ち進めていれば Zenzai の変換を飛ばす(次の読みの速い変換を待たせない)
         stages.append(.init(stream: nil, session: sessionID, options: options, learned: learned, key: reading, usesZenzai: engine.usesZenzai,
-                            onlyIfLatest: !stages.isEmpty))
+                            onlyIfLatest: !stages.isEmpty, settling: settling(committedText: "")))
         var building = BackgroundConversion(reading: reading, stages: stages, restSession: restSessionID, generation: generation, gate: engine.converterGate,
                                        streams: streams, mailbox: mailbox, wanted: wanted, cancellation: cancellation, reportsFailure: settledOnly)
         building.protectsFromInterruption = settledOnly && ZenzaiHistory.protectsSettledRequest
@@ -1623,7 +1656,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         for delivery in taken.deliveries where delivery.generation == generation {
             if delivery.usesZenzai { engine.recordZenzaiCost(delivery.duration) }
             guard cache[delivery.key] == nil else { continue }
-            let result = makeResult(delivery.result, learned: delivery.learned, readingLength: delivery.reading.count)
+            var result = makeResult(delivery.result, learned: delivery.learned, readingLength: delivery.reading.count)
+            result.isSettled = delivery.isSettled
+            result.gap = delivery.gap
             if delivery.key == delivery.reading {
                 cache[delivery.key] = result
                 // 打つ前に求めた続きの読みは，打ったときに通す(convertedCandidates)
@@ -2283,6 +2318,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             /// 言語モデルを使わない変換の候補も合わせ，2 つのモデル・言語モデル・探索の点数を足して並べる(CombinedSelectionJob)．
             /// challenger は読みにそろえた jinen の候補(そろえられなければ nil)
             case selecting(CombinedSelectionJob, challenger: HajimeDomain.Candidate?, table: CharacterNGramModel)
+            /// 別のモデルに尋ねる前に，メインのモデル・言語モデル・探索の点数だけを足して並べる．点差が開いていれば，そこで決める
+            case screening(CombinedSelectionJob, table: CharacterNGramModel)
+            /// AI を使わずに第 1 候補を決めた読みを，メインのモデルでも変換する．第 1 候補は替えず，2 番目から後ろに使う
+            case converting(table: CharacterNGramModel)
         }
 
         var reading: String
@@ -2291,12 +2330,26 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         /// 合議の番号と，別のモデルの変換を進めた歩の数(FusionInference.Key)
         var id: Int
         var generationSteps = 0
+        /// 一緒に比べる候補(converting で求めた，メインのモデルの文)
+        var compared: [HajimeDomain.Candidate] = []
         /// 始めたときに読み込んでいた jinen(AzooKeyConverterEngine.jinenGeneration)．替わったら始め直す
         var generation: Int
     }
 
     private var fusionJob: FusionJob?
     private var nextFusionJob = 0
+    /// AI を使わない変換の点差が開いていて，AI に尋ねずに決めた読みか
+    private func isSettled(_ reading: String) -> Bool { cache[reading]?.isSettled == true }
+
+    /// AI に尋ねる前に，AI を使わない変換だけで決められるかを確かめる変換．確かめないときは nil
+    private func settling(committedText: String) -> SettlingQuestion? {
+        guard let margin = engine.effectiveSettlingMargin, engine.usesZenzai, engine.typingZenzai == nil else { return nil }
+        let learned = LearnedScores()
+        var options = engine.options(leftContext: leftContext, usesZenzai: false, rescores: true, committedText: committedText, learned: learned)
+        if learningSuspended { options.learningType = .nothing }
+        return SettlingQuestion(options: options, learned: learned, session: typingSessionID, margin: margin)
+    }
+
     /// 裏で動いている合議の推論
     private var fusionInference: FusionInference?
     /// 合議の推論が終わるまで待つか(continueFusion だけが待たない)
@@ -2307,19 +2360,25 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 読み全体を jinen でも変換し，読みにそろえてから，今の第 1 候補(Zenzai)と比べる．
     /// 2 つのモデルの点数(FirstCandidateArbitration)で上回れば第 1 候補に，そうでなければ 2 番目に重ねる
     func prepareFusion(for reading: String, keepingFirst: Bool) {
-        guard let jinen = engine.jinen else { return }
+        let jinen = engine.jinen
+        // AI を使わずに第 1 候補を決めた読みでは，待たない．2 番目から後ろは，打鍵の合間に求め終えていれば使う
+        guard jinen != nil || engine.selectsWithoutJinen, !isSettled(reading) else { return }
         keepsFusionFirst = keepingFirst
         defer { keepsFusionFirst = false }
-        while !advanceRecordingCost(reading, jinen: jinen) {}
+        // 第 1 候補が決まったら待たない．残りは，打鍵の合間に求める
+        while earlyFusions[reading] == nil, !advanceRecordingCost(reading, jinen: jinen) {}
     }
 
     /// 打鍵の合間に，合議を 1 歩(推論 1 回か，読みにそろえる 1 回か，採点 1 回)進める．結果を覚え終えたら(重ねるものが無いときも) true
     func advanceFusion(for reading: String) -> Bool {
-        guard let jinen = engine.jinen else { return true }
+        let jinen = engine.jinen
+        guard jinen != nil || engine.selectsWithoutJinen else { return true }
         return advanceRecordingCost(reading, jinen: jinen)
     }
 
-    var canFuse: Bool { engine.usesZenzai && engine.resolvedJinenVariant != nil }
+    var selectsWithoutOtherModel: Bool { engine.selectsWithoutJinen }
+
+    var canFuse: Bool { engine.usesZenzai && (engine.resolvedJinenVariant != nil || engine.selectsWithoutJinen) }
 
     func continueFusion(for reading: String) -> FusionProgress {
         // 評価の道具で結果を待つときも，アプリと同じに裏で求める(結果は変わらない)
@@ -2328,12 +2387,15 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         waitsForInference = false
         defer { waitsForInference = true }
         switch engine.readyJinen() {
-        case .unavailable: return .finished
+        case .unavailable: return engine.selectsWithoutJinen ? stepFusion(for: reading, using: nil) : .finished
         case .loading: return .waiting
-        case .ready(let jinen):
-            guard !advanceFusion(for: reading, using: jinen) else { return .finished }
-            return fusionInference == nil ? .advanced : .waiting
+        case .ready(let jinen): return stepFusion(for: reading, using: jinen)
         }
+    }
+
+    private func stepFusion(for reading: String, using jinen: ExperimentalJinen?) -> FusionProgress {
+        guard !advanceFusion(for: reading, using: jinen) else { return .finished }
+        return fusionInference == nil ? .advanced : .waiting
     }
 
     /// 推論 1 回を裏で動かす．終わっていれば結果を返し，まだなら nil．待つとき(waitsForInference)は終わるまで待つ
@@ -2362,17 +2424,20 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return output
     }
 
+    /// 進めている合議で，メインのモデルが付けた点(読みと文ごと)
+    private var mainScores: (job: Int?, values: [String: Double?]) = (nil, [:])
     /// 進めている合議の番号(advanceFusion の中だけ)
     private var runningFusionJob: Int?
 
-    private func advanceRecordingCost(_ reading: String, jinen: ExperimentalJinen) -> Bool {
+    private func advanceRecordingCost(_ reading: String, jinen: ExperimentalJinen?) -> Bool {
         guard !reading.isEmpty, fusionCache[reading] == nil else { return true }
         let started = ContinuousClock.now
         defer { engine.recordFusionStepCost(ContinuousClock.now - started) }
         return advanceFusion(for: reading, using: jinen)
     }
 
-    private func advanceFusion(for reading: String, using jinen: ExperimentalJinen) -> Bool {
+    /// jinen が nil なら，別のモデルの変換を求めずに，Zenzai・言語モデル・探索の点数を足して選ぶ
+    private func advanceFusion(for reading: String, using jinen: ExperimentalJinen?) -> Bool {
         guard !reading.isEmpty, fusionCache[reading] == nil else { return true }
         guard var job = fusionJob, job.reading == reading, job.generation == engine.jinenGeneration else {
             fusionJob = startFusion(reading, jinen: jinen)
@@ -2383,6 +2448,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         defer { runningFusionJob = nil }
         switch job.stage {
         case .generating(let before):
+            guard let jinen else { return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed)) }
             let model = FusionModel(jinen: jinen)
             guard case .progress(let progress)? = infer(.generating(step: job.generationSteps), {
                 var progress = before
@@ -2402,10 +2468,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             let aligned = align(text, reading: reading)
             if let table = engine.combinedSelectionTable {
                 // 点数を足して選ぶときは，読みにそろえられなくても，同じ表記でも，言語モデルを使わない変換の候補と比べる
-                // 第 1 候補が文を終われない形(早く寝)なら，終わりを終助詞にした文(早くね)も比べる．合議の前の選び直しと同じ候補にする
-                let ending = engine.sentenceEndProbability > 0
-                    ? candidateEndingAsSentence(job.current, among: cache[reading]?.all ?? [], reading: reading) : nil
-                job.stage = .selecting(CombinedSelectionJob(current: job.current, challenger: aligned, endings: ending.map { [$0] } ?? []), challenger: aligned, table: table)
+                job.stage = selectingStage(reading, current: job.current, challenger: aligned, comparing: job.compared, table: table)
                 break
             }
             guard let challenger = aligned else {
@@ -2421,6 +2484,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             guard let main = zenzaiLogProbabilities(of: texts, reading: reading, leftContext: left) else { return false }
             job.stage = .scoringOther(challenger, main: main)
         case .scoringOther(let challenger, let main):
+            guard let jinen else { return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed)) }
             let texts = [job.current.text, challenger.text]
             guard let other = jinenLogProbabilities(of: texts, jinen: jinen, reading: reading, leftContext: left) else { return false }
             var first = false
@@ -2435,29 +2499,73 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             let outcome = FusionOutcome.differs(challenger: challenger, current: job.current, adopted: first, margin: margin)
             return finishFusion(reading, Fusion(candidate: challenger, first: first, outcome: outcome))
         case .selecting(var selection, let challenger, let table):
-            guard let result = selection.advance(selectionSources(reading, jinen: jinen, table: table), weights: engine.combinedSelectionWeights,
-                                                 learnedWeights: engine.learnedSelectionWeights,
+            let weights = engine.selectionWeights(usesOtherModel: jinen != nil)
+            guard let result = selection.advance(selectionSources(reading, jinen: jinen, table: table), weights: weights.base, learnedWeights: weights.learned,
                                                  searchCount: engine.combinedSelectionSearchCount, promotionMargin: engine.notationPromotionMargin) else {
                 job.stage = .selecting(selection, challenger: challenger, table: table)
-                if let first = selection.decidedFirst, !keepsFusionFirst {
+                if let first = selection.decidedFirst, !keepsFusionFirst, earlyFusions[reading] == nil {
                     if ZenzaiTrace.isEnabled, decidedFirsts[reading] == nil { ZenzaiTrace.note("decided \(reading.count) current=\(job.current.text) first=\(first.text)") }
                     decidedFirsts[reading] = first
                 }
                 break
             }
-            return finishFusion(reading, selectedFusion(result, current: job.current, challenger: challenger, shownFirst: decidedFirsts[reading], mixedFirst: mixedFirsts[reading]))
+            return finishFusion(reading, selectedFusion(result, current: job.current, challenger: challenger, shownFirst: decidedFirsts[reading], mixedFirst: mixedFirsts[reading],
+                                                        keepingCurrent: isSettled(reading) || earlyFusions[reading] != nil))
+        case .converting(let table):
+            guard case .candidates(let found, _)? = infer(.converting, conversionQuestion(for: reading)) else { return false }
+            // 変換器は，文全体の候補のよいものを先頭に返す
+            job.compared = found.first { Self.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
+                .map { [register(Self.rewritten($0, memo: rewriteMemo, startsSentence: startsSentence) ?? $0, readingLength: reading.count)] } ?? []
+            job.stage = screeningStage(reading, current: job.current, comparing: job.compared, table: table)
+        case .screening(var selection, let table):
+            let weights = engine.selectionWeights(usesOtherModel: false)
+            guard let result = selection.advance(selectionSources(reading, jinen: nil, table: table), weights: weights.base, learnedWeights: weights.learned,
+                                                 searchCount: engine.combinedSelectionSearchCount, promotionMargin: engine.notationPromotionMargin) else {
+                job.stage = .screening(selection, table: table)
+                break
+            }
+            let isSure = engine.effectiveOtherModelMargin.flatMap { margin in result.margin.map { $0 > margin } } ?? false
+            let screened = selectedFusion(result, current: job.current, challenger: nil, shownFirst: decidedFirsts[reading], mixedFirst: mixedFirsts[reading],
+                                          keepingCurrent: isSettled(reading))
+            guard let jinen else { return finishFusion(reading, screened) }
+            if isSettled(reading) || (isSure && reading.count < DefaultSettings.otherModelLongReading), let first = screened.ranking.first {
+                earlyFusions[reading] = screened
+                decidedFirsts[reading] = first
+            }
+            guard let stage = generatingStage(reading, current: job.current, jinen: jinen) else { return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed)) }
+            job.stage = stage
         }
         fusionJob = job
         return false
     }
 
+    /// 第 1 候補が文を終われない形(早く寝)なら，終わりを終助詞にした文(早くね)も比べる．合議の前の選び直しと同じ候補にする
+    private func selectingStage(_ reading: String, current: HajimeDomain.Candidate, challenger: HajimeDomain.Candidate?,
+                                comparing: [HajimeDomain.Candidate], table: CharacterNGramModel) -> FusionJob.Stage {
+        let ending = engine.sentenceEndProbability > 0 ? candidateEndingAsSentence(current, among: cache[reading]?.all ?? [], reading: reading) : nil
+        return .selecting(CombinedSelectionJob(current: current, challenger: challenger, endings: (ending.map { [$0] } ?? []) + comparing), challenger: challenger, table: table)
+    }
+
+    /// 別のモデルに尋ねる前の並べ方で始める
+    private func screeningStage(_ reading: String, current: HajimeDomain.Candidate, comparing: [HajimeDomain.Candidate] = [], table: CharacterNGramModel) -> FusionJob.Stage {
+        guard case .selecting(let job, _, _) = selectingStage(reading, current: current, challenger: nil, comparing: comparing, table: table) else { preconditionFailure() }
+        return .screening(job, table: table)
+    }
+
+    private func generatingStage(_ reading: String, current: HajimeDomain.Candidate, jinen: ExperimentalJinen) -> FusionJob.Stage? {
+        // 2 つのモデルの文は多くが同じか一部だけ違うので，今の第 1 候補を出力の見込みに渡し，まとめて確かめる(出力は変わらない)
+        jinen.beginConversion(reading: reading, leftContext: leftContext ?? "", maximumLeftContextLength: DefaultSettings.maximumLeftContextLength,
+                              draft: current.text).map { .generating($0) }
+    }
+
     /// 点数を足して並べた結果を，合議の結果にする．今の第 1 候補を採点できなかったときは並びを使わず，第 1 候補を替えない
+    /// - Parameter keepingCurrent: 早く決めた第 1 候補か．替えずに，2 番目から後ろだけを並べる
     private func selectedFusion(_ result: CombinedSelectionJob.Outcome, current: HajimeDomain.Candidate, challenger: HajimeDomain.Candidate?,
-                                shownFirst: HajimeDomain.Candidate?, mixedFirst: HajimeDomain.Candidate?) -> Fusion {
+                                shownFirst: HajimeDomain.Candidate?, mixedFirst: HajimeDomain.Candidate?, keepingCurrent: Bool) -> Fusion {
         var ranking = result.ranking.contains { $0.text == current.text } ? result.ranking : []
         // 見えている第 1 候補(決まったものがあればそれ)を保つ
         let shown = shownFirst?.text ?? mixedFirst?.text ?? current.text
-        if keepsFusionFirst, let index = ranking.firstIndex(where: { $0.text == shown }) {
+        if keepsFusionFirst || keepingCurrent, let index = ranking.firstIndex(where: { $0.text == shown }) {
             ranking.insert(ranking.remove(at: index), at: 0)
         }
         guard let challenger else { return Fusion(candidate: nil, first: false, outcome: .unaligned, ranking: ranking, report: result.report) }
@@ -2471,12 +2579,14 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     /// 点数を足して選ぶときの，候補と点数の求め方(CombinedSelectionJob)．選ぶ手順は変換器の型を使わない．
     /// モデルは「文と読みを渡すと対数確率が返る口」(SentenceScoring)で渡し，変換器を通す呼び方はその後ろに隠す(SentenceScorers.swift)
-    private func selectionSources(_ reading: String, jinen: ExperimentalJinen, table: CharacterNGramModel) -> CombinedSelectionJob.Sources {
+    private func selectionSources(_ reading: String, jinen: ExperimentalJinen?, table: CharacterNGramModel) -> CombinedSelectionJob.Sources {
         let left = leftContext ?? ""
         // 言語モデルに渡す前の文字は，文の変換の再ランキング(AzooKeyConverterEngine.options)と同じにする
         // 使うモデルの数は重みの数で決まる(CombinedSelectionJob)．モデルを替えたり減らしたりするときは，この並びと重みを替える
+        var models: [any SentenceScoring] = [ZenzaiSentenceScorer(session: self)]
+        if let jinen { models.append(JinenSentenceScorer(session: self, jinen: jinen)) }
         return CombinedSelectionJob.Sources(reading: reading, leftContext: left, searchCandidates: { [self] in searchSentences(for: reading) },
-                                            models: [ZenzaiSentenceScorer(session: self), JinenSentenceScorer(session: self, jinen: jinen)],
+                                            models: models,
                                             table: table, tableContext: left + committedText,
                                             preference: { [self] candidate in preferenceProvider?(candidate, reading) ?? 0 },
                                             readingShare: { [self] candidate in readingShare(of: candidate, reading: reading) }, endProbability: engine.sentenceEndProbability)
@@ -2524,9 +2634,44 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         }
     }
 
+    /// メインのモデル(Zenzai)の変換を，採点用のセッションで求める問い(ライブ変換の状態を変えない)
+    private func conversionQuestion(for reading: String) -> @Sendable () -> FusionInference.Output {
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(reading, inputStyle: .direct)
+        let learned = LearnedScores()
+        var options = engine.options(leftContext: leftContext, usesZenzai: true, rescores: true, committedText: committedText, learned: learned)
+        if learningSuspended { options.learningType = .nothing }
+        let gate = engine.converterGate
+        let session = scoringSessionID
+        return { [composing, options] in
+            let found: [KanaKanjiConverterModule.Candidate]?? = gate.infer { converter in
+                try? converter.withSession(session) {
+                    converter.stopComposition()
+                    defer { converter.stopComposition() }
+                    return converter.requestCandidates(composing, options: options).mainResults
+                }
+            }
+            guard let found else { return .interrupted }
+            return .candidates(found ?? [], learned: learned)
+        }
+    }
+
     /// メインのモデル(Zenzai)の対数確率を，検証木で 1 回の推論にまとめて求める(ZenzaiSentenceScorer の中身)．
     /// 裏で求めている途中なら nil
+    ///
+    /// 点は，まとめて採点する文の組が変わると 0.1 ほど揺れるが，別のモデルに尋ねる前に採点した文(点差が DefaultSettings.screeningGap 以上の読み)の点は，
+    /// 使い回して採点を増やさない
     func zenzaiLogProbabilities(of texts: [String], reading: String, leftContext left: String) -> [Double?]? {
+        if mainScores.job != runningFusionJob { mainScores = (runningFusionJob, [:]) }
+        let missing = texts.filter { mainScores.values[reading + "\n" + $0] == nil }
+        if !missing.isEmpty {
+            guard let scores = inferZenzaiLogProbabilities(of: missing, reading: reading, leftContext: left) else { return nil }
+            for (text, score) in zip(missing, scores) { mainScores.values[reading + "\n" + text] = .some(score) }
+        }
+        return texts.map { mainScores.values[reading + "\n" + $0] ?? nil }
+    }
+
+    private func inferZenzaiLogProbabilities(of texts: [String], reading: String, leftContext left: String) -> [Double?]? {
         let options = engine.options(leftContext: left.isEmpty ? nil : left)
         let gate = engine.converterGate
         let session = scoringSessionID
@@ -2556,22 +2701,29 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     /// 合議を始める．今の第 1 候補(Space と同じ問い)を求め，jinen のプロンプトを作る．始められなければ結果なしで終える
-    private func startFusion(_ reading: String, jinen: ExperimentalJinen) -> FusionJob? {
+    private func startFusion(_ reading: String, jinen: ExperimentalJinen?) -> FusionJob? {
         let wasTyping = typing
         typing = false
         defer { typing = wasTyping }
         guard let current = request(reading)?.all.first(where: { $0.readingCount == reading.count }),
-              // 2 つのモデルの文は多くが同じか一部だけ違うので，今の第 1 候補を出力の見込みに渡し，まとめて確かめる(出力は変わらない)
-              let progress = jinen.beginConversion(reading: reading, leftContext: leftContext ?? "",
-                                                   maximumLeftContextLength: DefaultSettings.maximumLeftContextLength, draft: current.text) else {
+              let stage = firstStage(reading, current: current, jinen: jinen) else {
             _ = finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed))
             return nil
         }
         nextFusionJob += 1
-        return FusionJob(reading: reading, current: current, stage: .generating(progress), id: nextFusionJob, generation: engine.jinenGeneration)
+        return FusionJob(reading: reading, current: current, stage: stage, id: nextFusionJob, generation: engine.jinenGeneration)
     }
 
-    private func finishFusion(_ reading: String, _ fusion: Fusion) -> Bool {
+    private func firstStage(_ reading: String, current: HajimeDomain.Candidate, jinen: ExperimentalJinen?) -> FusionJob.Stage? {
+        if isSettled(reading) { return engine.combinedSelectionTable.map { .converting(table: $0) } }
+        let screens = engine.effectiveOtherModelMargin != nil && (cache[reading]?.gap ?? 0) >= DefaultSettings.screeningGap
+        if let table = engine.combinedSelectionTable, jinen == nil || screens { return screeningStage(reading, current: current, table: table) }
+        return jinen.flatMap { generatingStage(reading, current: current, jinen: $0) }
+    }
+
+    private func finishFusion(_ reading: String, _ found: Fusion) -> Bool {
+        // 別のモデルの文を求められなかったら，早く決めたときの並びを残す
+        let fusion = found.ranking.isEmpty ? earlyFusions[reading] ?? found : found
         fusionCache[reading] = fusion
         if ZenzaiTrace.isEnabled {
             ZenzaiTrace.note("fused \(reading.count) " + fusion.report.map { "\($0.text):\($0.models.map { $0 ?? .nan }):\($0.table):\($0.search ?? .nan):\($0.total ?? .nan)" }.joined(separator: " | "))
@@ -2586,7 +2738,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     func hasDecidedFirst(for reading: String) -> Bool {
-        fusionCache[reading] != nil || decidedFirsts[reading] != nil
+        fusionCache[reading] != nil || decidedFirsts[reading] != nil || isSettled(reading)
     }
 
     func hasFusion(for reading: String) -> Bool {
@@ -2598,11 +2750,11 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     }
 
     func fusionRanking(for reading: String) -> [HajimeDomain.Candidate] {
-        fusionCache[reading]?.ranking ?? []
+        (fusionCache[reading] ?? earlyFusions[reading])?.ranking ?? []
     }
 
     func combinedSelectionReport(for reading: String) -> [CombinedSelectionReport] {
-        fusionCache[reading]?.report ?? []
+        (fusionCache[reading] ?? earlyFusions[reading])?.report ?? []
     }
 
     var prefersPrecomputedFusion: Bool { engine.prefersPrecomputedFusion }
@@ -2692,6 +2844,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         cache = [:]
         scoreCache = [:]
         fusionCache = [:]
+        earlyFusions = [:]
         decidedFirsts = [:]
         mixedFirsts = [:]
         sentenceEndings = [:]
@@ -2858,6 +3011,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         segmentationCache = [:]
         scoreCache = [:]
         fusionCache = [:]
+        earlyFusions = [:]
         decidedFirsts = [:]
         mixedFirsts = [:]
         sentenceEndings = [:]
@@ -2899,6 +3053,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         segmentCandidateCache = [:]
         scoreCache = [:]
         fusionCache = [:]
+        earlyFusions = [:]
         decidedFirsts = [:]
         mixedFirsts = [:]
         sentenceEndings = [:]
@@ -2949,7 +3104,17 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let streams = streams
         let ids = (typing: typingSessionID, sentence: sessionID, rest: restSessionID)
         var stream = ConversionStreams.Stream.sentence
+        let settling = separatesTyping ? nil : settling(committedText: committedText)
+        var isSettled = false
+        var gap: Double?
         let result: ConversionResult? = engine.converterGate.use { converter in
+            if let settling, let found = settling.answer(composing, reading: reading, converter: converter, streams: streams) {
+                gap = found.gap
+                if let known = found.gap, known > settling.margin {
+                    isSettled = true
+                    return found.result
+                }
+            }
             stream = streams.stream(for: reading, separatesTyping: separatesTyping)
             let continues = streams.last(stream).map(reading.hasPrefix) ?? false
             let session = switch stream {
@@ -2966,8 +3131,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         }
         guard let result else { return nil }
         if stream == .typing, !answersWithShown { deferredReading = reading }
-        if stream != .typing, engine.usesZenzai { engine.recordZenzaiCost(ContinuousClock.now - started) }
-        var value = makeResult(result, learned: learned, readingLength: reading.count)
+        if stream != .typing, engine.usesZenzai, !isSettled { engine.recordZenzaiCost(ContinuousClock.now - started) }
+        var value = makeResult(result, learned: isSettled ? settling?.learned ?? learned : learned, readingLength: reading.count)
+        value.isSettled = isSettled
+        value.gap = gap
         if separatesTyping { value = continuingRefined(value, reading: reading) }
         cache[key] = value
         return value
@@ -3263,6 +3430,10 @@ final class ConversionMailbox: @unchecked Sendable {
         var learned: LearnedScores
         var duration: Duration
         var usesZenzai: Bool
+        /// AI に尋ねずに決めたか
+        var isSettled = false
+        /// AI を使わない変換の，1 番目と 2 番目の点差．確かめていないか，分からなければ nil
+        var gap: Double?
         var generation: Int
     }
 
@@ -3305,6 +3476,37 @@ final class ConversionCancellation: @unchecked Sendable {
     func cancel() { lock.withLock { cancelled = true } }
 }
 
+/// AI に尋ねる前に，AI を使わない変換だけで決められるかを確かめる変換 1 回分．
+/// 文全体の候補の 1 番目と 2 番目の点差(学習した重みで選び直した点)が margin を超えたら，その結果を答えにする
+struct SettlingQuestion: @unchecked Sendable {
+    var options: ConvertRequestOptions
+    var learned: LearnedScores
+    /// 打っているあいだの変換と同じセッション．前の読みからの差分で求められる
+    var session: KanaKanjiConverter.ConversionSessionID
+    var margin: Double
+
+    /// もう求めてある変換(打っているあいだに先に見せたもの．options の問いは同じ)の，1 番目と 2 番目の点差．分からなければ nil
+    func gap(_ result: ConversionResult, learned: LearnedScores, reading: String) -> Double? {
+        let whole = result.mainResults.filter { AzooKeyConverterSession.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
+        guard let first = whole.first, let score = learned[first.text] else { return nil }
+        // 点の無い候補(選び直していない候補)が混ざっていたら，点差が分からないので AI に尋ねる
+        guard let second = whole.dropFirst().filter({ $0.text != first.text }).compactMap({ learned[$0.text] }).max() else { return nil }
+        return score - second
+    }
+
+    /// AI を使わない変換と，その点差
+    func answer(_ composing: ComposingText, reading: String, converter: KanaKanjiConverter, streams: ConversionStreams) -> (result: ConversionResult, gap: Double?)? {
+        let continues = streams.last(.typing).map(reading.hasPrefix) ?? false
+        let result = try? converter.withSession(session) {
+            if !continues { converter.stopComposition() }
+            return converter.requestCandidates(composing, options: options)
+        }
+        guard let result else { return nil }
+        streams.setLast(reading, for: .typing)
+        return (result, gap(result, learned: learned, reading: reading))
+    }
+}
+
 /// 裏の変換 1 回分．変換用のスレッドで動かす．メインスレッドの状態には触れず，結果は ConversionMailbox に置く
 struct BackgroundConversion: @unchecked Sendable {
     struct Stage {
@@ -3318,6 +3520,10 @@ struct BackgroundConversion: @unchecked Sendable {
         var usesZenzai: Bool
         /// 打ち進めていたら(求めたい最新の読みが変わっていたら)求めない
         var onlyIfLatest: Bool
+        /// 先に，AI を使わない変換だけで決められるかを確かめる
+        var settling: SettlingQuestion?
+        /// AI を使わずに，先に見せる変換か
+        var isQuick = false
     }
 
     var reading: String
@@ -3338,13 +3544,26 @@ struct BackgroundConversion: @unchecked Sendable {
     func run(stageFinished: @Sendable () -> Void) {
         var composing = ComposingText()
         composing.insertAtCursorPosition(reading, inputStyle: .direct)
+        // 先に見せる変換(AI を使わない)の結果．次の段で，AI に尋ねずに決められるかを，求め直さずに確かめる
+        var quick: (result: ConversionResult, learned: LearnedScores)?
         for (index, stage) in stages.enumerated() {
             guard !cancellation.isCancelled else { return }
             if stage.onlyIfLatest, !wanted.isLatest(reading) { continue }
             let started = ContinuousClock.now
             var result: ConversionResult?
+            var settled: ConversionResult?
+            var gap: Double?
             // キーの処理が変換器を使うために途中でやめさせられたら，一から求め直す
             while !cancellation.isCancelled {
+                if let settling = stage.settling {
+                    let found = quick.map { ($0.result, settling.gap($0.result, learned: $0.learned, reading: reading)) }
+                        ?? gate.use { settling.answer(composing, reading: reading, converter: $0, streams: streams) }
+                    gap = found?.1
+                    if let found, let gap, gap > settling.margin {
+                        settled = found.0
+                        break
+                    }
+                }
                 var used: (stream: ConversionStreams.Stream, session: KanaKanjiConverter.ConversionSessionID)?
                 let attempt: ConversionResult?? = gate.infer(protected: protectsFromInterruption && stage.usesZenzai) { converter in
                     let stream = stage.stream ?? streams.stream(for: reading, separatesTyping: false)
@@ -3368,12 +3587,19 @@ struct BackgroundConversion: @unchecked Sendable {
                 }
             }
             guard !cancellation.isCancelled else { return }
+            if let settled, let settling = stage.settling {
+                mailbox.put(.init(reading: reading, key: stage.key, result: settled, learned: quick?.learned ?? settling.learned, duration: ContinuousClock.now - started,
+                                  usesZenzai: false, isSettled: true, gap: gap, generation: generation))
+                if index < stages.count - 1 { stageFinished() }
+                continue
+            }
             guard let result else {
                 if reportsFailure { mailbox.put(ConversionMailbox.Failure(reading: reading, generation: generation)) }
                 continue
             }
+            if stage.isQuick { quick = (result, stage.learned) }
             mailbox.put(.init(reading: reading, key: stage.key, result: result, learned: stage.learned, duration: ContinuousClock.now - started,
-                              usesZenzai: stage.usesZenzai, generation: generation))
+                              usesZenzai: stage.usesZenzai, gap: gap, generation: generation))
             if index < stages.count - 1 { stageFinished() }
         }
     }

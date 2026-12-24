@@ -104,7 +104,7 @@ struct OnboardingField: Sendable {
         "typoCorrection": choice(\.typoCorrection), "correctionSensitivity": choice(\.correctionSensitivity),
         "branchWindowWidth": choice(\.branchWindowWidth), "initialFocus": choice(\.initialFocus),
         "convertingArrowStyle": choice(\.convertingArrowStyle), "meaningPlacement": choice(\.meaningPlacement), "zenzaiModel": choice(\.zenzaiModel),
-        "jinenModel": choice(\.jinenModel), "okuriganaStyle": choice(\.okuriganaStyle), "keyboardLayout": choice(\.keyboardLayout),
+        "jinenModel": choice(\.jinenModel), "aiUsage": choice(\.aiUsage), "okuriganaStyle": choice(\.okuriganaStyle), "keyboardLayout": choice(\.keyboardLayout),
         "romajiTable": choice(\.romajiTable), "thumbShiftLayout": choice(\.thumbShiftLayout), "thumbShiftKeys": choice(\.thumbShiftKeys),
         "learning": choice(\.learning),
     ]
