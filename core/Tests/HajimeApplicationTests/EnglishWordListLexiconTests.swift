@@ -24,6 +24,42 @@ struct EnglishWordListLexiconTests {
         #expect(lexicon.suggestions(for: "mergify").isEmpty)
     }
 
+    /// 大文字の混ざる並びに「誤りなし」と答えるスペルチェッカー(macOS は「karaOK」「moOU」にそう答える)
+    private final class SkippingMixedCaseLexicon: EnglishLexicon {
+        func isWord(_ text: String) -> Bool { text.contains(where: \.isUppercase) || text == "window" }
+        func suggestions(for text: String) -> [String] { [] }
+    }
+
+    @Test("R-02: 大文字と小文字の混ざる並びは，OS のスペルチェッカーが「誤りなし」と答えても英単語にしない．同梱のデータにある語(「iPhone」)は英単語にする")
+    func ignoresMixedCaseAnsweredBySystem() {
+        let lexicon = EnglishWordListLexicon(SkippingMixedCaseLexicon(), words: Words(["iPhone"]))
+        #expect(!lexicon.isWord("karaOK"))
+        #expect(!lexicon.isWord("moOU"))
+        #expect(lexicon.isWord("iPhone"))
+        #expect(lexicon.isWord("window"))
+        #expect(lexicon.isWord("Window"))
+    }
+
+    @Test("R-02: 日本語に大文字の略語を続けて打ったら(「からOK」)，日本語はかなのままにする", arguments: [
+        ("karaOK", "からOK"), ("soredeOK", "それでOK"), ("asitakaraOKdesu", "あしたからOKです"), ("karaNG", "からNG"),
+    ])
+    func keepsJapaneseBeforeUppercase(keys: String, expected: String) {
+        let lexicon = EnglishWordListLexicon(SkippingMixedCaseLexicon(), words: Words(["iPhone"]))
+        let converter = FakeConverter()
+        // 範囲を選ぶときは，読みのどの一部も，もっともらしさが分かっていないと比べない
+        let kana = Array(expected.filter { !$0.isASCII })
+        for start in kana.indices {
+            for end in start..<kana.count { converter.scores[String(kana[start...end])] = -8 - Double(end - start) }
+        }
+        let session = InputSession(converter: converter, lexicon: lexicon, settings: FakeSettings())
+        for character in keys { _ = session.handle(KeyEvent(.character(character)), context: InputContext()) }
+        let committed = session.handle(KeyEvent(.enter), context: InputContext()).actions.compactMap { action -> String? in
+            if case .commit(let value) = action { return value }
+            return nil
+        }.joined()
+        #expect(committed == expected)
+    }
+
     /// 聞かれた綴りを覚える辞書
     private final class AskedLexicon: EnglishLexicon {
         private(set) var asked: [String] = []
