@@ -5,7 +5,8 @@ import HajimeDomain
 /// イギリスの綴り(colour)も知らないことがあるので，英単語かどうかは同梱のデータでも答える．
 /// 綴りの誤りに近い語は，今までどおり OS のスペルチェッカーに聞く．
 /// 英単語にしては長すぎる並び(確定せずに打った日本語の文のローマ字)は，OS のスペルチェッカーに聞かない．
-/// 長い並びを調べずに「誤りなし」と答えるものがあり，文の全体が 1 つの英単語になるため
+/// 長い並びを調べずに「誤りなし」と答えるものがあり，文の全体が 1 つの英単語になるため．
+/// 途中に大文字のある並びも聞かない．macOS は，日本語に略語を続けた「karaOK」(からOK)にも「誤りなし」と答える
 @MainActor
 public final class EnglishWordListLexicon: EnglishLexicon {
     private let base: any EnglishLexicon
@@ -38,7 +39,7 @@ public final class EnglishWordListLexicon: EnglishLexicon {
     }
 
     public func isWord(_ text: String) -> Bool {
-        (words.englishWords?.contains(text) ?? false) || (Self.isCheckable(text) && base.isWord(text))
+        (words.englishWords?.contains(text) ?? false) || (Self.isCheckable(text) && !Self.isMixedCase(text) && base.isWord(text))
     }
 
     /// 同梱のデータにある語だけを候補にする．OS の辞書の候補には，めったに使わない語や語尾を付けて作った語(mergefy)が混ざり，
@@ -53,6 +54,11 @@ public final class EnglishWordListLexicon: EnglishLexicon {
 
     /// OS のスペルチェッカーに聞いてよい長さか
     private static func isCheckable(_ text: String) -> Bool { text.count <= DefaultSettings.maximumSpellCheckLength }
+
+    /// 先頭のほかに大文字があり，小文字も混ざる並びか(「karaOK」「iPhone」)．こう書く英単語は，同梱のデータと用語の辞書で答える
+    private static func isMixedCase(_ text: String) -> Bool {
+        text.dropFirst().contains(where: \.isUppercase) && text.contains(where: \.isLowercase)
+    }
 
     public func spelling(of word: String) -> String? {
         base.spelling(of: word)
