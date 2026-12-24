@@ -273,10 +273,12 @@ private struct ConversionTab: View {
                 }
                 ResettableToggle(model: model, title: UIStrings.Arrange.segmentOrder, keyPath: \.contextualSegmentCandidates, name: UIStrings.More.contextualSegmentCandidates)
                 ResettableToggle(model: model, title: UIStrings.Arrange.candidateOrder, keyPath: \.candidateReranking, name: UIStrings.Settings.candidateReranking)
-                DetailsRows(model: model, details: .model, changes: [SettingsChange(\.jinenModel)]) {
+                DetailsRows(model: model, details: .model, changes: [SettingsChange(\.aiUsage), SettingsChange(\.jinenModel)]) {
+                    ResettablePicker(model: model, title: UIStrings.Settings.aiUsage, keyPath: \.aiUsage, label: UIStrings.Settings.label(for:))
                     ResettablePicker(model: model, title: UIStrings.Settings.jinenModel, keyPath: \.jinenModel) { choice in
                         UIStrings.Settings.label(for: choice, automaticResult: model.automaticJinenModel?())
                     }
+                    .disabled(model, when: \.aiUsage, is: .never)
                 }
             }
             Section(heading: UIStrings.Features.notation) {

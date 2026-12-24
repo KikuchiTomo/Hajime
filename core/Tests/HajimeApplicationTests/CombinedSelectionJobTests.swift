@@ -54,6 +54,32 @@ struct CombinedSelectionJobTests {
         }
     }
 
+    @Test("1 番目と 2 番目の点差を返す．候補が 1 つなら限りなく大きく，文末の見込みで 1 番目が替わったら点差では分からない")
+    func margins() throws {
+        let fake = Fake()
+        fake.search = [("雨", -10), ("飴", -10)]
+        (fake.main.table, fake.other.table) = (["雨": -1, "飴": -3], ["雨": -1, "飴": -2])
+        var job = CombinedSelectionJob(current: candidate("雨"), challenger: nil)
+        #expect(try #require(run(&job, fake).outcome.margin).isApproximately(2.5))
+        let single = Fake()
+        single.search = [("雨", -10)]
+        (single.main.table, single.other.table) = (["雨": -1], ["雨": -1])
+        var alone = CombinedSelectionJob(current: candidate("雨"), challenger: nil)
+        #expect(try run(&alone, single).outcome.margin == .infinity)
+        // 運 → うん のように，点の合計では 1 番目でない候補に替わったとき
+        func word(_ text: String) -> Candidate {
+            Candidate(text: text, readingCount: 2, origin: .engine(id: 0), words: [.init(text: text, readingCount: 2, startsWithNoun: true, nameKind: nil)])
+        }
+        let swapped = Fake()
+        swapped.search = [("運", -10), ("うん", -10)]
+        swapped.main.table = ["運": -1, "うん": -1.2, "運。": -9, "うん。": -1.2]
+        swapped.other.table = swapped.main.table
+        swapped.table = ["うん、": -0.1]
+        var kana = CombinedSelectionJob(current: word("運"), challenger: nil)
+        let outcome = try run(&kana, swapped, reading: "うん", endProbability: 0.9).outcome
+        #expect(outcome.ranking.first?.text == "うん" && outcome.margin == nil)
+    }
+
     @Test("1 語だけの入力は，語が切れる見込みと文がここで終わる見込みの両方が同じ候補を選んだときだけ 1 番目を替える(運 → うん)．名前と漢字で書く語は替えない")
     func singleWord() throws {
         func word(_ text: String, name: Bool = false) -> Candidate {
@@ -296,4 +322,8 @@ struct CombinedSelectionJobTests {
         #expect(outcome.report.map(\.table) == [-7, -1.5, -6.25])
         #expect(outcome.ranking.map(\.text) == ["雨", "雨。", "飴"])
     }
+}
+
+private extension Double {
+    func isApproximately(_ other: Double) -> Bool { abs(self - other) < 1e-6 }
 }

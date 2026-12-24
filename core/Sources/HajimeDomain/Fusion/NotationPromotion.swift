@@ -3,7 +3,8 @@
 /// 漢字とかなの方針は「どちらも正しければ漢字側」だが，AI モデルは学習したウェブの文に引かれてかなで書く向きに寄り，
 /// 点数の足し合わせでも，漢字の表記がわずかな差で 2 番目になることが多い(開発用の文で，第 1 候補が方針と違う誤りの約半数)．
 /// そのため，2 つの表記の点数の差が margin 以内で，漢字側の表記が，第 1 候補のひらがなの所を漢字にしただけの別の書き方なら，漢字側を前に出す．
-/// 替えるのは，漢字の割合が高い語の語幹の一覧(KanjiStemWords)の語幹にあたる所だけ．ふつうかなで書く語・使い方で書き分ける語(KanaKeptWords)に重なる所と，カタカナを漢字にする所は替えない
+/// 替えるのは，方針で漢字にする語の語幹の一覧(KanjiStemWords)の語幹にあたる所だけ．ふつうかなで書く語・使い方で書き分ける語(KanaKeptWords)に重なる所と，カタカナを漢字にする所は替えない
+/// (前後の文字から漢字で書く使い方と分かるもの(「他の」．KanjiStemWords.isKanjiUsage)は替える)
 public enum NotationPromotion {
     /// 点数の高い順の番号(ranking)を，漢字側に寄せた並びにする
     /// - Parameters:
@@ -33,8 +34,12 @@ public enum NotationPromotion {
         for difference in differences {
             let before = kana[difference.old], after = kanji[difference.new]
             guard !before.isEmpty, !after.isEmpty, before.allSatisfy(isHiragana), after.contains(where: isKanji),
-                  !after.contains(where: isKatakana), !KanaKeptWords.overlaps(kana, range: difference.old),
-                  KanjiStemWords.contains(reading: String(before), written: String(after)) else { return false }
+                  !after.contains(where: isKatakana) else { return false }
+            let reading = String(before), written = String(after)
+            let preceding = String(kana[..<difference.old.lowerBound]), following = String(kana[difference.old.upperBound...])
+            guard KanjiStemWords.isKanjiUsage(reading: reading, written: written, preceding: preceding, following: following)
+                || (!KanaKeptWords.overlaps(kana, range: difference.old) && KanjiStemWords.contains(reading: reading, written: written, following: following))
+            else { return false }
         }
         return true
     }

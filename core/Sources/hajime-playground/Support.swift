@@ -83,7 +83,9 @@ struct PlaygroundEngine {
     /// --dictionary の辞書の中の専門用語の辞書(R-29)．辞書を渡さないか，--no-terms を付けたときは nil
     let terms: TermDictionaryStore?
     /// 合議するか(--jinen を渡したか)
-    let usesFusion: Bool
+    private let hasJinen: Bool
+    /// Jinen を渡さなくても，言語モデルなどのデータがあれば，点数を足して選ぶ
+    var usesFusion: Bool { hasJinen || engine.selectsWithoutJinen }
     private let memory: URL
 
     /// - Parameters:
@@ -105,7 +107,7 @@ struct PlaygroundEngine {
         let jinen = try jinenPath.map { try JinenModel.verified(at: URL(fileURLWithPath: $0), variant: jinenVariant) }
         // --jinen-fast <ファイル>: 小さい Jinen モデルも渡し，アプリの既定と同じく大きさを「自動」で決める
         let fastJinen = try fastJinenPath.map { try JinenModel.verified(at: URL(fileURLWithPath: $0), variant: .xsmall) }
-        usesFusion = jinen != nil
+        hasJinen = jinen != nil
         // --ngram <ファイル>: 文字 n-gram の言語モデル(tools/language-model/build.py で作る)
         let languageModelPath = Arguments().value(of: "--ngram")
         // --search-table <ファイル>: 探索の中で使う文字の並びのデータ(試作)．--pair-table <ファイル> と --run-table <ファイル>: 上位の候補を再ランキングする

@@ -36,6 +36,23 @@ struct CandidateFusionTests {
         return engine
     }
 
+    @Test("「AI の使用」で使用しないを選ぶと，モデルがあっても，どちらのモデルも使わない．モデルの状態は「使わない」になる")
+    func stopsUsingModels() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-usage-\(UUID().uuidString)")
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "usage",
+                                                zenzai: ZenzaiModel(url: directory.appendingPathComponent("zenz.gguf")),
+                                                jinen: JinenModel(url: directory.appendingPathComponent("jinen.gguf"), variant: .small))
+        var settings = DefaultSettings.settings
+        #expect(settings.aiUsage == .automatic)
+        for (usage, isUsed) in [(AIUsage.automatic, true), (.never, false), (.always, true)] {
+            settings.aiUsage = usage
+            engine.apply(settings)
+            #expect(engine.usesZenzai == isUsed)
+            #expect((engine.resolvedJinenVariant != nil) == isUsed)
+            #expect((engine.modelStatuses.main == .unused) == !isUsed && (engine.modelStatuses.second == .unused) == !isUsed)
+        }
+    }
+
     @Test("設定で選んだ大きさの jinen を使い，そのモデルが無ければもう一方を使う．自動は，速さを測らずに small にする")
     func resolvesJinenVariant() throws {
         #expect(try engine(models: [.small, .xsmall], choice: .small).resolvedJinenVariant == .small)

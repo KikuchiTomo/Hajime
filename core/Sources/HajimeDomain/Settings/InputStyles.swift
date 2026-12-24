@@ -245,6 +245,16 @@ public enum ZenzaiModelChoice: String, Sendable, Equatable, Codable, CaseIterabl
     case combined
 }
 
+/// 変換に AI のモデル(Zenzai と Jinen)をいつ使うか
+public enum AIUsage: String, Sendable, Equatable, Codable, CaseIterable {
+    /// AI を使わない変換で決めにくい文でだけ使う(点差は DefaultSettings.settlingMargin・otherModelMargin)
+    case automatic
+    /// すべての文で，使えるモデルを全部使う
+    case always
+    /// 使わない．辞書と統計だけで変換する
+    case never
+}
+
 /// 合議(ADR 0016 の案 2)に使う Jinen モデル．jinen でも変換し，読みにそろえてから Zenzai の結果と合わせる
 public enum JinenModelChoice: String, Sendable, Equatable, Codable, CaseIterable {
     /// 起動のあとに 1 回だけ測った 1 文の時間で決める．速ければ small，遅ければ xsmall

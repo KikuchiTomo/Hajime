@@ -201,6 +201,8 @@ extension CandidateScoring {
 public protocol CandidateFusing: AnyObject {
     /// 合議に使うモデルがあるか．無ければ何も求めない
     var canFuse: Bool { get }
+    /// 別のモデルを使わない設定でも，残りの点数を足して第 1 候補と並びを選べるか
+    var selectsWithoutOtherModel: Bool { get }
     /// advanceFusion を，推論を待たずに進める．推論は裏で行い，終わっていなければ waiting を返す(次のキーを待たせないため)
     func continueFusion(for reading: String) -> FusionProgress
     /// 読みを別のモデルでも変換し，合わせる結果を求めておく．すでに求めていれば何もしない．
@@ -235,6 +237,7 @@ public enum FusionProgress: Sendable, Equatable {
 
 extension CandidateFusing {
     public var canFuse: Bool { true }
+    public var selectsWithoutOtherModel: Bool { false }
 
     public func hasDecidedFirst(for reading: String) -> Bool { hasFusion(for: reading) }
 
