@@ -1,4 +1,4 @@
-# デスクトップは，入れた入力メソッドをログインのときに見つける
+# 初めて入れたときの番号を書く(install-id)．デスクトップは，入れた入力メソッドをログインのときに見つける
 [Trigger]
 Operation = Install
 Type = Path
@@ -7,4 +7,4 @@ Target = usr/lib/hajime-ime/hajime-engine-host
 [Action]
 Description = Hajime IME: ログアウトして，再度ログインすると使用できます．
 When = PostTransaction
-Exec = /usr/bin/true
+Exec = /usr/lib/hajime-ime/install-id new

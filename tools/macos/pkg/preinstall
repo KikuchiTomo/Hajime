@@ -1,0 +1,10 @@
+#!/bin/sh
+# 初めて入れるとき(アプリを消してから入れるときも)に，新しい番号を書く．上書きの更新では書かない．
+# 初期設定を済ませた印は，アプリを消しても利用者のコンテナに残るので，印の名前にこの番号を付けて，入れ直したら初期設定をもう一度出す
+# (HajimeDomain の InstallMark)．失敗しても，入れるのは続ける
+app="$2/Hajime.app"
+folder="/Library/Application Support/@BUNDLE_ID@"
+if [ ! -d "$app" ]; then
+  mkdir -p "$folder" && date -u +%Y%m%d%H%M%S > "$folder/install-id" && chmod 755 "$folder" && chmod 644 "$folder/install-id"
+fi
+exit 0

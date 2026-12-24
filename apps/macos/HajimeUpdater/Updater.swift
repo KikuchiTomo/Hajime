@@ -22,11 +22,12 @@ final class Updater {
         self.installer = installer
     }
 
-    func run() async {
+    /// - Parameter announcesUpToDate: 最新のとき，そのことを知らせるか(通知を選んだときは知らせない)
+    func run(announcesUpToDate: Bool) async {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("HajimeUpdate-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         do {
-            try await update(into: folder)
+            try await update(into: folder, announcesUpToDate: announcesUpToDate)
         } catch .cancelled {
             progress.close()
         } catch {
@@ -36,13 +37,13 @@ final class Updater {
         }
     }
 
-    private func update(into folder: URL) async throws(UpdateFailure) {
+    private func update(into folder: URL, announcesUpToDate: Bool) async throws(UpdateFailure) {
         guard let current = installedVersion else { throw .unreadable }
         progress.show(UIStrings.checking)
         let manifest = try await client.manifest()
         guard manifest.version > current else {
             progress.close()
-            inform(UIStrings.upToDate, UIStrings.upToDateDetail(current))
+            if announcesUpToDate { inform(UIStrings.upToDate, UIStrings.upToDateDetail(current)) }
             return
         }
         guard let package = manifest.package(for: .macos, baseURL: DefaultSettings.updateDownloadBaseURL) else { throw .noPackage }
