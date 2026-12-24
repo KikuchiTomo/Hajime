@@ -677,7 +677,7 @@ impl Wizard {
         self.values.templates = self.expanded_templates();
         // 初めての設定では，勧めるキーを選んでおく(済んでいれば，今のキーのまま)
         if let Some(switch) = self.recommended_switch {
-            let first = self.offline || !ffi::setup_completed();
+            let first = self.offline || !ffi::setup_completed_before();
             if self.model.is_some() && first {
                 self.values.choose(values::SWITCH, json!(switch));
             }

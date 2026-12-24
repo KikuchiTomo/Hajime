@@ -46,8 +46,12 @@ cp -a %{hajime_root}/. %{buildroot}/
 %post
 /usr/lib/hajime-ime/finish-install || :
 if [ "$1" -eq 1 ]; then
+    /usr/lib/hajime-ime/install-id new || :
     echo "Hajime IME: ログアウトして，再度ログインすると使用できます．"
 fi
+
+%postun
+if [ "$1" -eq 0 ]; then rm -rf /var/lib/hajime-ime; fi
 
 %files
 %ghost /usr/lib/hajime-ime/verification-record.json
