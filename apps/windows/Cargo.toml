@@ -4,7 +4,9 @@ members = ["crates/ipc", "crates/tsf", "crates/tokens", "crates/candidate-ui", "
 
 [workspace.package]
 # Windows 版のバージョン(docs/dev/adr/0008-versioning.md)．ここだけに書き，インストーラーと設定の画面はこの値を使う．
-# 上げるのは tools/release/bump_version.sh(macOS とそろえて上げる)
+# 上げるのは tools/release/bump_version.sh(macOS とそろえて上げる)．リリース候補は semver の pre-release の形で 0.5.0-rc1 と書く．
+# 設定の画面はこの値(CARGO_PKG_VERSION)を今のバージョンとして出し，更新の確認で比べる(crates/settings/src/update.rs)．
+# MSI の Version には数字だけ(0.5.0)を渡す(.github/workflows/package-windows.yml)
 version = "0.4.22"
 edition = "2021"
 license = "MIT"
@@ -12,7 +14,8 @@ publish = false
 rust-version = "1.90"
 
 [workspace.metadata.hajime]
-# ビルド番号．バージョンごとに 1 ずつ上げる整数(同じバージョンを作り直したときも上げる)
+# ビルド番号．バージョンごとに 1 ずつ上げる整数(同じバージョンを作り直したときも，リリース候補でも上げる)．
+# exe・DLL のファイルの版の 4 つ目の数にする(build/icon_resource.rs)．候補と正式版のファイルの版を見分け，上書きで入れ替えるため
 build = 35
 
 [workspace.dependencies]

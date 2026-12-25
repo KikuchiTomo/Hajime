@@ -152,19 +152,31 @@ fn string_entry(key: &str, value: &str) -> Vec<u8> {
     version_block(key, &utf16z(value), length, true, &[])
 }
 
-/// "1.2.3" や "1.2.3-beta.1" を 4 つの数(主・副・修正・0)にする．読めない部分は 0
-fn version_numbers(version: &str) -> [u16; 4] {
+/// "1.2.3" や "1.2.3-rc1" と ビルド番号を 4 つの数(主・副・修正・ビルド番号)にする．読めない部分は 0．
+/// リリース候補(0.5.0-rc1)と正式版(0.5.0)は前の 3 つが同じなので，4 つ目のビルド番号で正式版のファイルの版を上にする．
+/// Windows Installer は版の上がらないファイルを上書きしないため(installer/hajime.wxs の MajorUpgrade の説明)
+fn version_numbers(version: &str, build: u16) -> [u16; 4] {
     let core = version.split(['-', '+']).next().unwrap_or_default();
     let mut numbers = [0u16; 4];
     for (slot, part) in numbers.iter_mut().zip(core.split('.')) {
         *slot = part.parse().unwrap_or(0);
     }
+    numbers[3] = build;
     numbers
 }
 
+/// ワークスペースの Cargo.toml の [workspace.metadata.hajime] の build(tools/release/bump_version.sh が上げる)
+fn build_number(manifest: &str) -> Option<u16> {
+    let mut lines = manifest.lines().map(str::trim);
+    lines.find(|line| *line == "[workspace.metadata.hajime]")?;
+    lines
+        .take_while(|line| !line.starts_with('['))
+        .find_map(|line| line.strip_prefix("build")?.trim_start().strip_prefix('=')?.trim().parse().ok())
+}
+
 /// VS_VERSIONINFO を作る．dll なら種類を DLL にする
-fn version_info(version: &str, file_name: &str, dll: bool) -> Vec<u8> {
-    let [major, minor, patch, build] = version_numbers(version);
+fn version_info(version: &str, build: u16, file_name: &str, dll: bool) -> Vec<u8> {
+    let [major, minor, patch, build] = version_numbers(version, build);
     let high = (u32::from(major) << 16) | u32::from(minor);
     let low = (u32::from(patch) << 16) | u32::from(build);
     let mut fixed = Vec::new();
@@ -227,7 +239,13 @@ fn embed_resources(link_kind: &str, file_name: &str) {
         println!("cargo:warning=アイコンを読めませんでした: {}", ico.display());
     }
     let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
-    let info = version_info(&version, file_name, link_kind == "cdylib");
+    let workspace = manifest.join("../../Cargo.toml");
+    println!("cargo:rerun-if-changed={}", workspace.display());
+    let build = std::fs::read_to_string(&workspace).ok().and_then(|text| build_number(&text));
+    if build.is_none() {
+        println!("cargo:warning=ビルド番号を読めませんでした: {}", workspace.display());
+    }
+    let info = version_info(&version, build.unwrap_or(0), file_name, link_kind == "cdylib");
     push_resource(&mut res, RT_VERSION, VERSION_ID, VERSION_FLAGS, &info);
     let out = Path::new(&std::env::var("OUT_DIR").unwrap_or_default()).join("hajime-resources.res");
     if std::fs::write(&out, res).is_ok() {

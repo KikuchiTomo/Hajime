@@ -54,6 +54,17 @@ struct UpdateNoticeTests {
         #expect(UpdateNoticePolicy.shouldNotify(latest: newer, installed: installed, record: UpdateNoticeRecord(notifiedVersion: "0.2.8")))
     }
 
+    @Test("リリース候補も 1 度だけ知らせ，正式版はもう一度知らせる")
+    func notifiesCandidatesOnce() throws {
+        let installed = try #require(ReleaseVersion("0.4.22"))
+        let candidate = try #require(ReleaseVersion("0.5.0-rc1"))
+        #expect(UpdateNoticePolicy.shouldNotify(latest: candidate, installed: installed, record: UpdateNoticeRecord()))
+        #expect(!UpdateNoticePolicy.shouldNotify(latest: candidate, installed: installed, record: UpdateNoticeRecord(notifiedVersion: "0.5.0-rc1")))
+        let release = try #require(ReleaseVersion("0.5.0"))
+        #expect(UpdateNoticePolicy.shouldNotify(latest: release, installed: candidate, record: UpdateNoticeRecord(notifiedVersion: "0.5.0-rc1")))
+        #expect(!UpdateNoticePolicy.shouldNotify(latest: candidate, installed: release, record: UpdateNoticeRecord()))
+    }
+
     @Test("同じか古い版は知らせない")
     func doesNotNotifyForSameOrOlder() throws {
         let installed = try #require(ReleaseVersion("0.2.7"))

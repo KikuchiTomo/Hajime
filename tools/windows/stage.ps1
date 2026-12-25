@@ -24,7 +24,8 @@ New-Item -ItemType Directory -Force -Path $Output | Out-Null
 $Output = (Resolve-Path -LiteralPath $Output).Path
 New-Item -ItemType Directory -Force -Path (Join-Path $Output 'x86') | Out-Null
 $manifest = Get-Content -Raw -Encoding utf8 (Join-Path $root 'apps\windows\Cargo.toml')
-if ($manifest -notmatch '(?ms)^\[workspace\.package\].*?^version = "(\d+\.\d+\.\d+)"') { throw 'apps/windows/Cargo.toml のバージョンが読めません' }
+# 版ごとのフォルダの名前はバージョンの全体(リリース候補なら 0.5.0-rc1)．設定の画面(CARGO_PKG_VERSION)とインストーラーの ReleaseVersion と同じ
+if ($manifest -notmatch '(?ms)^\[workspace\.package\].*?^version = "(\d+\.\d+\.\d+(?:-rc[1-9]\d*)?)"') { throw 'apps/windows/Cargo.toml のバージョンが読めません' }
 $app = Join-Path $Output "app\$($Matches[1])"
 $data = Join-Path $Output 'data'
 New-Item -ItemType Directory -Force -Path $app, $data | Out-Null
