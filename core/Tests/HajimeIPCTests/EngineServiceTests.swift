@@ -173,12 +173,12 @@ struct EngineServiceTests {
         let first = try open(id)
         let second = try open(id)
         #expect(activate("A.exe", session: first, from: id) == .japanese)
-        _ = service.handle(WireRequest(id: 10, body: .deactivate(session: first)), from: id)
+        _ = service.handle(WireRequest(id: 10, body: .deactivate(session: first, leaves: nil)), from: id)
         #expect(activate("b.exe", session: second, from: id) == .japanese)
         setMode(.direct, session: second, from: id)
-        _ = service.handle(WireRequest(id: 10, body: .deactivate(session: second)), from: id)
+        _ = service.handle(WireRequest(id: 10, body: .deactivate(session: second, leaves: nil)), from: id)
         #expect(activate("a.exe", session: first, from: id) == .japanese)
-        _ = service.handle(WireRequest(id: 10, body: .deactivate(session: first)), from: id)
+        _ = service.handle(WireRequest(id: 10, body: .deactivate(session: first, leaves: nil)), from: id)
         #expect(activate("b.exe", session: second, from: id) == .japanese)
     }
 
@@ -195,7 +195,7 @@ struct EngineServiceTests {
         #expect(state.mode == .direct)
         #expect(operations.contains(.selectMode(mode: .direct)))
         // もう同じモードなら何も送らない
-        _ = service.handle(WireRequest(id: 10, body: .deactivate(session: session)), from: id)
+        _ = service.handle(WireRequest(id: 10, body: .deactivate(session: session, leaves: nil)), from: id)
         let again = service.handle(WireRequest(id: 8, body: .activate(session: session, context: WireFieldContext(applicationId: "off.exe", isSecure: false))), from: id).body
         guard case .edit(_, let none, _) = again else { return }
         #expect(none.isEmpty)
@@ -213,7 +213,7 @@ struct EngineServiceTests {
 
     /// 入力モードを変えずに，答えの state のモードを返す
     private func deactivate(_ session: UInt32, from id: EngineService.ConnectionID) -> WireInputMode? {
-        guard case .edit(_, _, let state) = service.handle(WireRequest(id: 1, body: .deactivate(session: session)), from: id).body else { return nil }
+        guard case .edit(_, _, let state) = service.handle(WireRequest(id: 1, body: .deactivate(session: session, leaves: nil)), from: id).body else { return nil }
         return state.mode
     }
 
@@ -1045,7 +1045,7 @@ struct EngineServiceTests {
         let session = try open(id)
         _ = openHandwriting(session: session, from: id)
         sent.value.removeAll()
-        guard case .edit(_, _, let state) = service.handle(WireRequest(id: 34, body: .deactivate(session: session)), from: id).body else {
+        guard case .edit(_, _, let state) = service.handle(WireRequest(id: 34, body: .deactivate(session: session, leaves: nil)), from: id).body else {
             Issue.record("deactivate に答えない")
             return
         }
@@ -1066,7 +1066,7 @@ struct EngineServiceTests {
         let id = greeted()
         let session = try open(id)
         _ = type("kana", session: session, from: id)
-        guard case .edit(_, _, let state) = service.handle(WireRequest(id: 34, body: .deactivate(session: session)), from: id).body else {
+        guard case .edit(_, _, let state) = service.handle(WireRequest(id: 34, body: .deactivate(session: session, leaves: nil)), from: id).body else {
             Issue.record("deactivate に答えない")
             return
         }
@@ -1080,7 +1080,7 @@ struct EngineServiceTests {
         let owner = try open(id)
         let other = try open(id)
         _ = openHandwriting(session: owner, from: id)
-        _ = service.handle(WireRequest(id: 34, body: .deactivate(session: owner)), from: id)
+        _ = service.handle(WireRequest(id: 34, body: .deactivate(session: owner, leaves: nil)), from: id)
         _ = service.handle(WireRequest(id: 32, body: .handwritingChosen(text: "鬱")), from: candidateWindow())
         guard case .edit(_, let operations, _) = service.handle(
             WireRequest(id: 36, body: .activate(session: other, context: Self.field)), from: id).body else {

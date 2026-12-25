@@ -1154,6 +1154,8 @@ pub enum RequestBody {
     },
     Deactivate {
         session: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        leaves: Option<bool>,
     },
     Abandon {
         session: u32,
@@ -1419,9 +1421,10 @@ impl fmt::Debug for RequestBody {
                 .field("session", session)
                 .field("context", context)
                 .finish(),
-            Self::Deactivate { session, .. } => f
+            Self::Deactivate { session, leaves, .. } => f
                 .debug_struct("Deactivate")
                 .field("session", session)
+                .field("leaves", leaves)
                 .finish(),
             Self::Abandon { session, leaves, .. } => f
                 .debug_struct("Abandon")

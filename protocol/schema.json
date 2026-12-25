@@ -1281,6 +1281,11 @@
             {
               "name": "session",
               "type": "u32"
+            },
+            {
+              "name": "leaves",
+              "type": "bool?",
+              "doc": "入力先から外れたか．false なら，まだ入力先で，組み立てだけを終えた(Fcitx 5 の reset と，Windows で同じアプリの別の欄に移ったとき)．省くと，外れたとみなす"
             }
           ]
         },

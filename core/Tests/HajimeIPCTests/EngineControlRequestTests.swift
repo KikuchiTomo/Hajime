@@ -58,9 +58,9 @@ struct EngineControlRequestTests {
         // 次の入力先に入ったあとで，前の入力先から外れた知らせが遅れて届いても，今の入力先を忘れない
         _ = ask(.activate(session: second.session, context: Self.field), from: second.id)
         _ = ask(.setMode(session: second.session, mode: .japanese), from: second.id)
-        _ = ask(.deactivate(session: first.session), from: first.id)
+        _ = ask(.deactivate(session: first.session, leaves: nil), from: first.id)
         #expect(ask(.readControlStatus, from: command) == .controlStatus(version: "1.2.3", mode: .japanese))
-        _ = ask(.deactivate(session: second.session), from: second.id)
+        _ = ask(.deactivate(session: second.session, leaves: nil), from: second.id)
         #expect(ask(.readControlStatus, from: command) == .controlStatus(version: "1.2.3", mode: nil))
     }
 
@@ -75,6 +75,21 @@ struct EngineControlRequestTests {
         }
         _ = ask(.abandon(session: input.session, shown: "", leaves: true), from: input.id)
         #expect(ask(.readControlStatus, from: command) == .controlStatus(version: "1.2.3", mode: nil))
+    }
+
+    /// 前のバージョンの Fcitx 5 の GTK の部品は，Hajime IME が使わなかったキー(Return や Esc)のたびに reset を送る．アドオンはそれを deactivate で知らせる
+    /// Windows の DLL は，同じアプリの別の欄に移ったときも，activate を送り直さずに deactivate だけを送る
+    @Test("R-40: まだ入力先のまま組み立てをやめた deactivate では，今の入力先のまま．外れたあとに戻ったときも入力先になる")
+    func resettingKeepsTheFocusedSession() throws {
+        let command = service.connect(isCommand: true, hasGreeted: true)
+        let input = try openSession()
+        _ = ask(.activate(session: input.session, context: Self.field), from: input.id)
+        _ = ask(.deactivate(session: input.session, leaves: false), from: input.id)
+        #expect(ask(.readControlStatus, from: command) == .controlStatus(version: "1.2.3", mode: .japanese))
+        _ = ask(.deactivate(session: input.session, leaves: true), from: input.id)
+        #expect(ask(.readControlStatus, from: command) == .controlStatus(version: "1.2.3", mode: nil))
+        _ = ask(.deactivate(session: input.session, leaves: false), from: input.id)
+        #expect(ask(.readControlStatus, from: command) == .controlStatus(version: "1.2.3", mode: .japanese))
     }
 
     @Test("R-40: 入力欄の側のプロセスが終わったら，今の入力先は無い")

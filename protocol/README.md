@@ -87,7 +87,7 @@ Wayland には，候補ウィンドウを入力位置に配置できない入力
 
 ### コマンド
 
-- コマンドは `readControlStatus` で，エンジンのバージョンと，今の入力先の入力モードを読む．入力先が無ければ `mode` を省く．今の入力先は，最後に `activate` か `key` を送ったセッションで，`deactivate` か，`leaves` が真の `abandon` で無くなる
+- コマンドは `readControlStatus` で，エンジンのバージョンと，今の入力先の入力モードを読む．入力先が無ければ `mode` を省く．今の入力先は，最後に `activate` か `key` か `leaves` が偽の `deactivate` を送ったセッションで，ほかの `deactivate` か，`leaves` が真の `abandon` で無くなる
 - `selectMode` を受けたエンジンは，入力欄を担当するプロセス(Fcitx 5 のアドオンと IBus のエンジン)に UiCommand の `selectMode` を送る．担当するプロセスが `setMode` で切り替えるので，応答の時点ではまだ変わっていない．コマンドは，変わるまで `readControlStatus` を繰り返す
 - Windows の DLL にはエンジンから指示を送る接続が無い．コマンドが OS の入力モードを変え，DLL が `setMode` で知らせる
 - 大きすぎて送れない応答は，コマンドには `error` の `tooLarge` で返す(ほかの接続は閉じる)

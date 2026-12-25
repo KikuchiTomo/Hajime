@@ -570,7 +570,7 @@ void Engine::finish(fcitx::InputContext *inputContext, bool committed, bool keep
     if (committed) {
         hajime_bridge_abandon(bridge_, display, keepsFocus ? 1 : 0);
     } else {
-        hajime_bridge_deactivate(bridge_, display);
+        hajime_bridge_deactivate(bridge_, display, keepsFocus ? 1 : 0);
     }
     apply(inputContext, display);
     if (display == HAJIME_DISPLAY_POPUP) {

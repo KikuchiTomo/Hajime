@@ -319,7 +319,7 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
             if !late.is_empty() {
                 self.type_unanswered(late);
             }
-            self.finish_composition(None);
+            self.finish_composition(None, false);
             self.unwatch_edits();
             self.cancel_timer();
             timer::close();
@@ -2440,7 +2440,18 @@ impl TextService_Impl {
         );
     }
 
-    fn finish_composition(&self, context: Option<&ITfContext>) {
+    /// 入力欄に注目が移り，アプリもまだ入力先か．同じアプリの中で欄を移ったときは activate を送らないので，入力先のままであることを deactivate で知らせる
+    fn keeps_focus(&self, focus: Option<&ITfDocumentMgr>) -> bool {
+        let thread_mgr = self.inner.borrow().thread_mgr.clone();
+        focus.is_some()
+            && thread_mgr.is_some_and(|manager| {
+                // SAFETY: Activate で受け取った生きているスレッドマネージャー．注目があるかを返すだけ
+                unsafe { manager.IsThreadFocus() }.is_ok_and(|focused| focused.as_bool())
+            })
+    }
+
+    /// 組み立てを終える．keeps_focus なら，まだ入力先のまま
+    fn finish_composition(&self, context: Option<&ITfContext>, keeps_focus: bool) {
         self.settle_lost();
         self.settle_terminated();
         let (composition, engine, session) = {
@@ -2454,7 +2465,10 @@ impl TextService_Impl {
         let (Some(engine), Some(session)) = (engine, session) else {
             return;
         };
-        let pending = engine.send(RequestBody::Deactivate { session });
+        let pending = engine.send(RequestBody::Deactivate {
+            session,
+            leaves: Some(!keeps_focus),
+        });
         let target = context
             .cloned()
             .or_else(|| {
@@ -2975,10 +2989,11 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
 
     fn OnSetFocus(
         &self,
-        _pdimfocus: Ref<ITfDocumentMgr>,
+        pdimfocus: Ref<ITfDocumentMgr>,
         _pdimprevfocus: Ref<ITfDocumentMgr>,
     ) -> Result<()> {
         guard(|| {
+            let keeps_focus = self.keeps_focus(pdimfocus.as_ref());
             self.schedule_timer(None);
             // 注目が動いたら，前の入力先に組み立てを断られていても，次の入力先ではまた試す．
             // 断られたままエンジンが組み立て中なら，下の finish_composition がやめさせる
@@ -2986,7 +3001,7 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
             self.inner.borrow_mut().privacy = None;
             self.leave_held();
             self.inner.borrow_mut().returns_to_direct = false;
-            self.finish_composition(None);
+            self.finish_composition(None, keeps_focus);
             // 手書きのウィンドウを開いているあいだは，選んだ文字を取りに来続ける．エンジンは deactivate の答えで，そのときだけ
             // 来るよう頼む(入力メニューを出し入れするなど，同じアプリの中で注目が動いても，選んだ文字を入れられるように)
             let wake = self
@@ -3031,7 +3046,7 @@ impl ITfThreadFocusSink_Impl for TextService_Impl {
         guard(|| {
             // 組み立て中の文字を確定する．モードは，変わるたびにエンジンが覚えている
             self.leave_held();
-            self.finish_composition(None);
+            self.finish_composition(None, false);
             self.schedule_timer(None);
             self.await_late();
             self.inner.borrow_mut().kept_mode = None;

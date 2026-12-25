@@ -80,7 +80,7 @@ struct EngineClientDisplayTests {
         #expect(Self.showsCandidates(client.value))
         #expect(!Self.showsCandidates(window.value))
 
-        _ = service.handle(WireRequest(id: 4, body: .deactivate(session: clientSession)), from: id)
+        _ = service.handle(WireRequest(id: 4, body: .deactivate(session: clientSession, leaves: nil)), from: id)
         #expect(client.value.last == .hide)
         client.value = []
 

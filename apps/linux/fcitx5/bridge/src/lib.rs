@@ -268,8 +268,8 @@ impl Bridge {
         self.store(output);
     }
 
-    pub fn deactivate(&mut self, display: Display) {
-        let output = self.session(display).deactivate();
+    pub fn deactivate(&mut self, display: Display, keeps_focus: bool) {
+        let output = self.session(display).deactivate(keeps_focus);
         self.output_display = display;
         self.store(output);
     }
