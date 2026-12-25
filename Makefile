@@ -34,6 +34,7 @@ check:
 	$(PYTHON) tools/onboarding/generate.py --check
 	$(PYTHON) tools/release/changelog.py check
 	$(PYTHON) -m unittest discover -s tools/evaluation -p 'test_*.py'
+	$(PYTHON) -m unittest discover -s tools/postal -p 'test_*.py'
 
 # モデルがあれば本物の Zenzai のテストも動かす．無ければ飛ばしたことを最後に出す
 test: test-debug
