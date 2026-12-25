@@ -81,6 +81,10 @@ macro_rules! vector {
 
 /// Direct2D の座標の移し方(windows_numerics::Matrix3x2)を，その型の名前を出さずに作る
 macro_rules! matrix {
+    ($place:expr) => {{
+        let place: Affine = $place;
+        matrix!(place.a, place.b, place.c, place.d, place.dx, place.dy)
+    }};
     ($a:expr, $b:expr, $c:expr, $d:expr, $x:expr, $y:expr) => {{
         let mut matrix = D2D1_BRUSH_PROPERTIES::default().transform;
         matrix.M11 = $a;
@@ -712,34 +716,6 @@ struct D2dCanvas<'a> {
     sheets: &'a SheetCache,
 }
 
-/// 点を first で移してから second で移す
-fn then(first: Affine, second: Affine) -> Affine {
-    Affine {
-        a: second.a * first.a + second.c * first.b,
-        b: second.b * first.a + second.d * first.b,
-        c: second.a * first.c + second.c * first.d,
-        d: second.b * first.c + second.d * first.d,
-        dx: second.a * first.dx + second.c * first.dy + second.dx,
-        dy: second.b * first.dx + second.d * first.dy + second.dy,
-    }
-}
-
-/// 逆に移す(潰れた移し方なら None)
-fn inverse(place: Affine) -> Option<Affine> {
-    let det = place.a * place.d - place.b * place.c;
-    if det.abs() < 1e-12 {
-        return None;
-    }
-    Some(Affine {
-        a: place.d / det,
-        b: -place.b / det,
-        c: -place.c / det,
-        d: place.a / det,
-        dx: (place.c * place.dy - place.d * place.dx) / det,
-        dy: (place.b * place.dx - place.a * place.dy) / det,
-    })
-}
-
 /// picture を描き先の画像にする(96dpi．1 ピクセル = 1 DIP)
 fn bitmap(target: &ID2D1RenderTarget, picture: &Picture) -> Option<ID2D1Bitmap> {
     let (Ok(width), Ok(height)) = (u32::try_from(picture.width), u32::try_from(picture.height))
@@ -874,9 +850,7 @@ impl Canvas for D2dCanvas<'_> {
                 }
                 self.paint(sprite.color);
                 let moved = self.placed(sprite.place);
-                self.target.SetTransform(&matrix!(
-                    moved.a, moved.b, moved.c, moved.d, moved.dx, moved.dy
-                ));
+                self.target.SetTransform(&matrix!(moved));
                 let [left, top, width, height] = sprite.from;
                 let from = D2D_RECT_F {
                     left,
@@ -914,7 +888,7 @@ impl Canvas for D2dCanvas<'_> {
             return;
         };
         let moved = self.placed(place);
-        let Some(back) = inverse(moved) else {
+        let Some(back) = moved.inverse() else {
             return;
         };
         // 絵のピクセルを描き先の area に移してから，輪郭の座標へ戻す(塗るあいだは輪郭の座標で描くため)
@@ -924,7 +898,7 @@ impl Canvas for D2dCanvas<'_> {
             area.width / picture.width as f32,
             area.height / picture.height as f32,
         ));
-        let brush_place = then(spread, back);
+        let within = spread.then(back);
         let stretch = D2D1_BITMAP_BRUSH_PROPERTIES {
             extendModeX: D2D1_EXTEND_MODE_CLAMP,
             extendModeY: D2D1_EXTEND_MODE_CLAMP,
@@ -932,14 +906,7 @@ impl Canvas for D2dCanvas<'_> {
         };
         let properties = D2D1_BRUSH_PROPERTIES {
             opacity: self.opacity,
-            transform: matrix!(
-                brush_place.a,
-                brush_place.b,
-                brush_place.c,
-                brush_place.d,
-                brush_place.dx,
-                brush_place.dy
-            ),
+            transform: matrix!(within),
         };
         // SAFETY: target・geometry・bitmap は生きている COM の参照．座標の移し方は，塗ったあとに戻す
         unsafe {
@@ -949,9 +916,7 @@ impl Canvas for D2dCanvas<'_> {
             else {
                 return;
             };
-            self.target.SetTransform(&matrix!(
-                moved.a, moved.b, moved.c, moved.d, moved.dx, moved.dy
-            ));
+            self.target.SetTransform(&matrix!(moved));
             self.target.FillGeometry(&geometry, &brush, None);
         }
         self.apply_base();
@@ -965,22 +930,13 @@ impl Canvas for D2dCanvas<'_> {
             return;
         };
         self.paint(value);
-        // 形を置いてから，全体の拡大(push_scale)を掛ける
-        let (s, x, y) = self.base();
-        let moved = matrix!(
-            place.a * s,
-            place.b * s,
-            place.c * s,
-            place.d * s,
-            (place.dx + self.dx) * s + x,
-            (place.dy + self.dy) * s + y
-        );
+        let moved = self.placed(place);
         // SAFETY: target・geometry・brush は生きている COM の参照．座標の移し方は，塗ったあとに戻す
         unsafe {
-            self.target.SetTransform(&moved);
+            self.target.SetTransform(&matrix!(moved));
             self.target.FillGeometry(&geometry, &self.brush, None);
-            self.target.SetTransform(&matrix!(s, 0.0, 0.0, s, x, y));
         }
+        self.apply_base();
     }
 
     fn stroke_line(&mut self, points: &[(f32, f32)], width: f32, value: Color) {

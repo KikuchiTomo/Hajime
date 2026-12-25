@@ -126,6 +126,8 @@ public final class StageTheatre {
     public static let size = (width: 1200.0, height: 760.0)
     public static let window = StageRect(150, 88, 900, 600)
     static let center = StagePoint(600, 388)
+    /// 舞台の全体に広げた光の面を求める，ます目の大きさ
+    private static let skyCell = 24.0
 
     /// ライブ変換のページで打つ文．かなのままの並びと，変換した並び・その意味の色・日の高さ
     private struct Sentence {
@@ -177,6 +179,8 @@ public final class StageTheatre {
         static let small = 0.52
         /// ぼけながら字が替わる長さ(秒)
         static let melt = 0.34
+        /// 「あ」の通った所を，いくつ前まで光らせるか
+        static let trail = 26
     }
 
     /// 終わりに出す案内の時刻(秒)
@@ -678,8 +682,8 @@ public final class StageTheatre {
     private func arrive() {
         agenda.clear()
         // 字の中に見えていた光の面が，画面いっぱいになったところから続ける
-        day.set(0.3)
-        day.tune(0.3, 9, 5.4)
+        day.set(StageScene.hero.day)
+        day.tune(StageScene.hero.day, 9, 5.4)
         ribbon = nil
         sway = 96
         energy = 1.1
@@ -1001,7 +1005,7 @@ public final class StageTheatre {
         letter.blur = 0.05 * eased((along - 0.5) / 0.5)
         sway = 8 * (1 - along) + 1
         trail.insert(StagePoint(letter.x, letter.y), at: 0)
-        if trail.count > 26 { trail.removeLast(trail.count - 26) }
+        if trail.count > Ending.trail { trail.removeLast(trail.count - Ending.trail) }
     }
 
     /// 動かない 1 つの丸
@@ -1114,7 +1118,7 @@ public final class StageTheatre {
                                veil: isSheer && phase == .intro ? StageTokens.backdropOpacity : 1)
         let flood = flood.map { StageFlood(x: $0.x, y: $0.y, radius: -320 + 1900 * (1 - power(1 - min($0.age / 1.35, 1), 2.4)), to: $0.to) }
         if night > 0.5 || grown >= 1 {
-            let covered = sky.paintSky(area, cell: 24, light, ripples, colors, flood, spread)
+            let covered = sky.paintSky(area, cell: Self.skyCell, light, ripples, colors, flood, spread)
             // 透けるウィンドウでは，帯が出てくるまでに，デスクトップから夜へ暗くなる
             let dusk = isSheer ? ribbon.map { eased($0.time / 0.7) } ?? 1 : 1
             return Backdrop(sky: (sky, covered, nil), opacity: presence * dusk)
@@ -1148,24 +1152,26 @@ public final class StageTheatre {
             word.paint(canvas, faces, time: time)
             canvas.opacity = 1
         }
-        if let ribbon {
-            paintGlows(&glow, canvas, area, ribbon.glows, colors)
-            var world: (picture: StagePicture, area: StageRect)?
-            if ribbon.lit > 0 {
-                var light = StageLight(time: time, seed: seed, day: 0.3, centerX: lightX.value, width: lightWidth.value, height: 330, flash: 0)
-                let open = clamped(night.value)
-                light.width *= 1 + (max(area.width / Self.size.width, 1) - 1) * open
-                light.height *= 1 + (max(area.height / Self.size.height, 1) - 1) * open
-                let covered = self.world.paintSky(area, cell: 24, light, [], colors, nil, spread)
-                world = (self.world, covered)
-            }
-            let reach = [StagePoint(area.x, area.y), StagePoint(area.maxX, area.y), StagePoint(area.x, area.maxY), StagePoint(area.maxX, area.maxY)]
-                .map { length($0.x - 600, $0.y - 430) }.max() ?? 0
-            ribbon.paint(canvas, colors, light: world, reach: reach)
-        }
+        paintRibbon(canvas, area)
         paintLetter(canvas, area)
         paintScene(canvas, area)
         paintHint(canvas, area)
+    }
+
+    /// 始まりの帯と，字の中に見える光の面
+    private func paintRibbon(_ canvas: any StageCanvas, _ area: StageRect) {
+        guard let ribbon else { return }
+        paintGlows(&glow, canvas, area, ribbon.glows, colors)
+        var world: (picture: StagePicture, area: StageRect)?
+        if ribbon.lit > 0 {
+            var light = StageLight(time: time, seed: seed, day: StageScene.hero.day, centerX: lightX.value, width: lightWidth.value, height: 330, flash: 0)
+            let open = clamped(night.value)
+            light.width *= 1 + (max(area.width / Self.size.width, 1) - 1) * open
+            light.height *= 1 + (max(area.height / Self.size.height, 1) - 1) * open
+            let covered = self.world.paintSky(area, cell: Self.skyCell, light, [], colors, nil, spread)
+            world = (self.world, covered)
+        }
+        ribbon.paint(canvas, colors, light: world, in: area)
     }
 
     /// 着いた所の光．閃光・広がる波・画面の端に沿って走る光・「あ」のまわりの明かりを，小さい画像で重ね，引き伸ばしてぼかす
@@ -1233,6 +1239,7 @@ public final class StageTheatre {
         return [String(text[...comma]), String(text[text.index(after: comma)...])]
     }
 
+    /// 終わりの「あ」と，通った所に残る光
     private func paintLetter(_ canvas: any StageCanvas, _ area: StageRect) {
         guard var letter else { return }
         // 弧を描いて飛び始めるまでは，しずくの真ん中に載せる
@@ -1241,13 +1248,13 @@ public final class StageTheatre {
             letter.y = blobs.map(\.y).reduce(0, +) / Double(blobs.count)
         }
         let glows = stride(from: 0, to: trail.count, by: 2).map { index in
-            let order = Double(index) / 26, at = trail[index]
+            let order = Double(index) / Double(Ending.trail), at = trail[index]
             return StageRibbon.Glow(x: at.x, y: at.y, wide: 58 * (1 - 0.5 * order), tall: 58 * (1 - 0.5 * order), strength: 0.4 * power(1 - order, 2), hue: order * 2)
         }
         paintGlows(&glow, canvas, area, glows, colors)
         let size = 66 * letter.scale.value, wide = size * letter.wide, tall = size * letter.tall
         var soft: [StageSprite] = []
-        for (character, share) in [(Character("あ"), 1 - letter.latin), ("A", letter.latin)] where share > 0.004 {
+        for (character, share) in [(Character("あ"), 1 - letter.latin), ("A", letter.latin)] where share > stageFaintest {
             let white = StageColor(1, 1, 1, letter.alpha * share)
             if letter.blur > 0.012 {
                 sheet.put(&soft, character, letter.x, letter.y + 0.03 * tall, wide: wide, tall: tall, turn: 0, blur: letter.blur, white)
@@ -1260,7 +1267,7 @@ public final class StageTheatre {
 
     /// 帯や字から出る光を，小さい画像で重ね，引き伸ばしてぼかす
     private func paintGlows(_ picture: inout StagePicture, _ canvas: any StageCanvas, _ area: StageRect, _ glows: [StageRibbon.Glow], _ colors: StagePalette) {
-        let cell = 24.0, shown = glows.filter { $0.strength > 0.004 }.map { ($0, stageTint(colors, $0.hue, 0.08)) }
+        let cell = 24.0, shown = glows.filter { $0.strength > stageFaintest }.map { ($0, stageTint(colors, $0.hue, 0.08)) }
         guard !shown.isEmpty else { return }
         let columns = Int((area.width / cell).rounded(.up)) + 1, rows = Int((area.height / cell).rounded(.up)) + 1
         picture.resize(columns, rows)

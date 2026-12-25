@@ -5,6 +5,7 @@
 //! 動きは，コマを見せ始めてからの時間(ミリ秒)だけで決まる．core の StageArt と同じ式と数で動く
 
 use super::glyph::Faces;
+use super::motion::eased;
 use super::soft_shadow;
 use crate::app::paint::{Canvas, Picture};
 use crate::app::theme::Color;
@@ -56,12 +57,6 @@ pub enum Art {
     Calculator {
         title: String,
     },
-}
-
-/// 0 から 1 までを，出だしと終わりをゆるめて進める
-fn eased(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// 行き過ぎてから戻る
