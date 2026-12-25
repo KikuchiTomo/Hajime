@@ -107,6 +107,8 @@ final class TypingLatencyProbe {
         let result = session.handle(KeyEvent(key, modifiers: modifiers), context: context)
         let elapsed = measuresCPUTime ? processCPUMilliseconds() - cpuStart : Self.milliseconds(clock.now - start)
         for action in result.actions { if case .commit(let value) = action { committed += value } }
+        // エンジンが扱わずにアプリへ渡した Space(半角の空白)は，アプリが入力欄に入れる．次の左の文脈に入るように同じく足す
+        if !result.handled, key == .space, modifiers.isEmpty { committed += " " }
         record(result.actions, source: "鍵")
         lastContext = context
         if session.awaitsConversion {
