@@ -31,7 +31,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 精度を優先するモデル(small)と，速さを優先するモデル(xsmall)．どちらも確かめ済み．無ければ nil
     private let accurateZenzai: ZenzaiModel?
     private let fastZenzai: ZenzaiModel?
-    /// 自前のモデル nihongoKit．仲裁役(CandidateArbiter)だけに使う．無ければ nil
+    /// 自前のモデル nihongoKit．変換の候補を作る位置では使わず，仲裁役(CandidateArbiter)に使う(打ち間違いの訂正にも，別の変換器で使う)．無ければ nil
     private let nihongoKit: ZenzaiModel?
     /// 設定で選んだモデルの使い方(apply(_:) で入れ替える)
     private var zenzaiChoice = ZenzaiModelChoice.accurate

@@ -160,7 +160,8 @@ struct PlaygroundEngine {
             return usesTerms && FileManager.default.fileExists(atPath: url.path) ? TermDictionaryStore(url: url) : nil
         }
         let directory = memory
-        typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: directory, versionString: "hajime-playground") }
+        // 打ち間違いの訂正は，アプリと同じく nihongoKit があればそれ，無ければ Zenzai で求める
+        typoService = (nihongoKit ?? zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: directory, versionString: "hajime-playground") }
     }
 
     func removeMemory() {

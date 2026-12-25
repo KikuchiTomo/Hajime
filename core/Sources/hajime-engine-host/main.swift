@@ -451,8 +451,8 @@ func run() -> Int32 {
     let englishWords = EnglishWordFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledEnglishWordFileName))
     let englishFrequencies = EnglishWordFrequencyFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledEnglishWordFrequencyFileName))
     let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: englishWords, frequencies: englishFrequencies), terms: englishTerms)
-    // 打ち間違いの訂正は時間がかかるので，別の変換器で裏で求める(Zenzai があるときだけ．macOS の CompositionRoot と同じ)
-    let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: HostPaths.versionString) }
+    // 打ち間違いの訂正は時間がかかるので，別の変換器で裏で求める(nihongoKit か Zenzai があるときだけ．nihongoKit を先に使う．macOS の CompositionRoot と同じ)
+    let typoService = (resources.nihongoKit ?? zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: HostPaths.versionString) }
     // 直した変換の記録(文脈学習．R-33)．学習データと同じフォルダに置く
     let corrections = FileCorrectionLedgerStore(fileURL: memory.appendingPathComponent(DefaultSettings.correctionLedgerFileName), settings: settings)
     // 候補の指示は候補ウィンドウ(hajime-candidate-ui)が受け取る．Linux では，候補のウィンドウを入力位置に置けない入力欄(Wayland)の
