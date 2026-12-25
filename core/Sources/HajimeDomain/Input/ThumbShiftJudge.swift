@@ -166,10 +166,7 @@ public struct ThumbShiftJudge: Sendable, Equatable {
         return gap <= window && gap < interval(from: other, to: target)
     }
 
-    /// 2 つのキーを押した時刻の間(ミリ秒)．時刻は 32 ビットで一周するので，差を符号付きで読む．逆順に届いたら 0 とみなす
-    private static func interval(from first: Press, to second: Press) -> Int {
-        max(Int(Int32(bitPattern: second.time &- first.time)), 0)
-    }
+    private static func interval(from first: Press, to second: Press) -> Int { KeyEvent.interval(from: first.time, to: second.time) }
 }
 
 extension ThumbShiftJudge: CustomStringConvertible, CustomDebugStringConvertible {

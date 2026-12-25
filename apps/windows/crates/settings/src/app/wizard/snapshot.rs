@@ -147,8 +147,7 @@ impl Wizard {
             while *clock < start + length {
                 *clock += STEP;
                 wizard.film_clock = Some(*clock);
-                if let Some((at, index)) = press.filter(|(at, _)| *clock >= start + at) {
-                    let _ = at;
+                if let Some((_, index)) = press.filter(|(at, _)| *clock >= start + at) {
                     press = None;
                     wizard.choose(0, index);
                 }

@@ -85,7 +85,7 @@ enum ChordPreset {
         let singles = Set(rules.filter { $0.keys.count == 1 }.flatMap(\.keys))
         let names = Set((numberRow + upperRow + homeRow + lowerRow).filter { !singles.contains($0) })
         let used = names.intersection(rules.flatMap(\.keys))
-        return rules + used.sorted().map { ChordRule(keys: [$0], output: "{key}") }
+        return rules + used.sorted().map { ChordRule(keys: [$0], output: ChordOutput.ownKey) }
     }
 
     /// 刻印の並びの先頭から，セルを順に当てる．「-」のセルは行にしない
@@ -158,9 +158,9 @@ enum ChordPreset {
         rules += singles(place(upperRow, "そ け せ て ょ つ ん の を り ち"))
         rules += singles(place(homeRow, "は か し と た く う い ゛ き な"))
         rules += singles(place(lowerRow, "す こ に さ あ っ る 、 。 れ"))
-        rules += shifted(by: "space", place(upperRow, "ぁ ゜ ほ ふ め ひ え み や ぬ 「"), kind: .held)
-        rules += shifted(by: "space", place(homeRow, "ぃ へ ら ゅ よ ま お も わ ゆ 」"), kind: .held)
-        rules += shifted(by: "space", place(lowerRow, "ぅ ぇ ぉ ね ゃ む ろ ・ ー"), kind: .held)
+        rules += shifted(by: ChordLayout.spaceName, place(upperRow, "ぁ ゜ ほ ふ め ひ え み や ぬ 「"), kind: .held)
+        rules += shifted(by: ChordLayout.spaceName, place(homeRow, "ぃ へ ら ゅ よ ま お も わ ゆ 」"), kind: .held)
+        rules += shifted(by: ChordLayout.spaceName, place(lowerRow, "ぅ ぇ ぉ ね ゃ む ろ ・ ー"), kind: .held)
         return rules
     }()
 

@@ -5,18 +5,28 @@ final class StageRibbon {
     private static let lines = 11
     private static let length = 118
     private static let pitch = 17.0
+    /// 帯の通り道に並べる点の間隔
+    private static let spacing = 6.0
     /// 書き終えるまでの秒
-    static let writing = 3.5
-    /// 大きい字の大きさと，左の端・上下の真ん中
+    private static let writing = 3.5
+    /// 大きい字の大きさと，左の端・書き終える右の端・左右と上下の真ん中
     private static let titleSize = 200.0
     private static let titleLeft = 200.0
+    private static let titleRight = 1000.0
+    private static let titleCenter = 600.0
     private static let titleMiddle = 430.0
     private static let titleSpacing = -0.055
-    /// 字を切り分ける短冊の幅
+    /// 字を切り分ける短冊の幅と，切り分け始める左の端
     private static let strip = 5.0
+    private static let stripsLeft = 100.0
+    /// 大きい字の色
+    private static let ink = StageTokens.white
     /// 見る所から，ぼけない面までの距離と，その真ん中
     private static let focal = 900.0
-    private static let eye = StagePoint(600, 388)
+    private static let eye = StageTheatre.center
+    /// カーソルが字の上を走る秒と，「始める」が落ち着くまでの秒
+    private static let sweeping = 0.8
+    private static let settling = 1.05
     /// 飛び込むのにかかる秒
     static let diving = 1.05
 
@@ -49,10 +59,23 @@ final class StageRibbon {
         var x, y, wide, tall, strength, hue: Double
     }
 
-    private var pieces: [Piece] = []
-    /// 帯の通り道(同じ間隔．横・縦・奥行き)
-    private var path: [(x: Double, y: Double, z: Double)] = []
-    private var entrance = 0.0
+    /// 帯の通り道の点(横・縦・奥行き)
+    private typealias Point = (x: Double, y: Double, z: Double)
+
+    /// 飛び込む途中の見え方(倍率と，字の真ん中に見せる所)
+    private struct View {
+        var scale: Double
+        var focus: StagePoint
+
+        func place(_ x: Double, _ y: Double) -> StagePoint {
+            StagePoint(titleCenter + (x - focus.x) * scale, titleMiddle + (y - focus.y) * scale)
+        }
+    }
+
+    private var pieces: [Piece]
+    /// 帯の通り道(spacing ごとの点)と，字を書く行に入るまでの長さ
+    private let path: [Point]
+    private let entrance: Double
     private let run: Double
     private let twist: Double
     private(set) var time = 0.0
@@ -69,50 +92,8 @@ final class StageRibbon {
     private let door: (x: Double, y: Double, width: Double)
 
     init(_ faces: StageFaces, _ sheet: StageSoftSheet, _ chance: inout StageChance) {
-        // 帯の通り道．目の前を横切り，右の奥へ回り込んで，左から字を書く行に入る．形は毎回少し変わる
-        func near(_ x: Double, _ dx: Double, _ y: Double, _ dy: Double, _ z: Double) -> (Double, Double, Double) {
-            let x = chance.around(x, dx)
-            return (x, chance.around(y, dy), z)
-        }
-        let knots = [
-            near(-700, 0, 860, 40, -520), near(120, 0, 620, 30, -610), near(480, 30, 470, 25, -590), near(860, 30, 330, 25, -400),
-            near(1230, 40, 190, 25, 60), near(1090, 40, 40, 25, 620), near(480, 60, 60, 25, 760), near(-60, 40, 300, 25, 420),
-            near(-40, 20, 480, 15, 90), (120, 440, 0), (330, 430, 0), (700, 430, 0), (1300, 430, 0),
-        ]
-        var rough: [(x: Double, y: Double, z: Double, length: Double)] = []
-        for index in 1..<knots.count - 2 {
-            for step in 0..<40 {
-                let t = Double(step) / 40
-                func curve(_ pick: ((Double, Double, Double)) -> Double) -> Double {
-                    let a = pick(knots[index - 1]), b = pick(knots[index]), c = pick(knots[index + 1]), d = pick(knots[index + 2])
-                    let first = 2 * b + (c - a) * t
-                    let second = (2 * a - 5 * b + 4 * c - d) * t * t
-                    return 0.5 * (first + second + (3 * b - a - 3 * c + d) * t * t * t)
-                }
-                let x = curve { $0.0 }, y = curve { $0.1 }, z = curve { $0.2 }
-                let traveled = rough.last.map { $0.length + HajimeDomain.length(HajimeDomain.length(x - $0.x, y - $0.y), z - $0.z) } ?? 0
-                if entrance == 0, index >= 8, x > 190 { entrance = traveled }
-                rough.append((x, y, z, traveled))
-            }
-        }
-        // 同じ間隔に並べ直す(6 ピクセルごと)
-        var at = 1, distance = 0.0
-        while distance < rough[rough.count - 1].length {
-            while rough[at].length < distance { at += 1 }
-            let a = rough[at - 1], b = rough[at]
-            let t = (distance - a.length) / max(b.length - a.length, 1e-3)
-            path.append((a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t))
-            distance += 6
-        }
-        let song = Self.song.compactMap { character in faces.heavy.glyph(character).map { (character, $0.outline) } }
-        for line in 0..<Self.lines where !song.isEmpty {
-            for index in 0..<Self.length {
-                let (character, outline) = song[(index + line * 17) % song.count]
-                pieces.append(Piece(character: character, outline: outline, lane: Double(line) / Double(Self.lines - 1) * 2 - 1,
-                                    back: Double(index) * Self.pitch + Double(line % 2) * 8, landing: Double(index) / Double(Self.length) * 800,
-                                    height: chance.around(0, 62), hue: Double(index) / 46 + Double(line) * 0.05))
-            }
-        }
+        (path, entrance) = Self.path(&chance)
+        pieces = Self.pieces(faces, &chance)
         run = entrance + Double(Self.length) * Self.pitch + 860
         twist = chance.between(0, turnAround)
         func title(_ text: String) -> Title {
@@ -133,6 +114,75 @@ final class StageRibbon {
         door = (left + heart.x * Self.titleSize, Self.titleMiddle + (faces.heavy.middle + heart.y) * Self.titleSize, heart.distance * Self.titleSize)
     }
 
+    /// 帯の通り道(spacing ごとの点)と，字を書く行に入るまでの長さ．
+    /// 目の前を横切り，右の奥へ回り込んで，左から字を書く行に入る．形は毎回少し変わる
+    private static func path(_ chance: inout StageChance) -> (path: [Point], entrance: Double) {
+        func near(_ x: Double, _ dx: Double, _ y: Double, _ dy: Double, _ z: Double) -> Point {
+            let x = chance.around(x, dx)
+            return (x, chance.around(y, dy), z)
+        }
+        let knots = [
+            near(-700, 0, 860, 40, -520), near(120, 0, 620, 30, -610), near(480, 30, 470, 25, -590), near(860, 30, 330, 25, -400),
+            near(1230, 40, 190, 25, 60), near(1090, 40, 40, 25, 620), near(480, 60, 60, 25, 760), near(-60, 40, 300, 25, 420),
+            near(-40, 20, 480, 15, 90), (120, 440, 0), (330, titleMiddle, 0), (700, titleMiddle, 0), (1300, titleMiddle, 0),
+        ]
+        var rough: [(point: Point, length: Double)] = [], entrance = 0.0
+        for index in 1..<knots.count - 2 {
+            for step in 0..<40 {
+                let t = Double(step) / 40
+                func curve(_ pick: (Point) -> Double) -> Double {
+                    let a = pick(knots[index - 1]), b = pick(knots[index]), c = pick(knots[index + 1]), d = pick(knots[index + 2])
+                    let first = 2 * b + (c - a) * t
+                    let second = (2 * a - 5 * b + 4 * c - d) * t * t
+                    return 0.5 * (first + second + (3 * b - a - 3 * c + d) * t * t * t)
+                }
+                let point = (x: curve { $0.x }, y: curve { $0.y }, z: curve { $0.z })
+                let traveled = rough.last.map { $0.length + HajimeDomain.length(HajimeDomain.length(point.x - $0.point.x, point.y - $0.point.y), point.z - $0.point.z) } ?? 0
+                // 左の手前から戻ってきて，字を書く行に入った所
+                if entrance == 0, index >= 8, point.x > 190 { entrance = traveled }
+                rough.append((point, traveled))
+            }
+        }
+        return (evenly(rough), entrance)
+    }
+
+    /// 点(始めからの長さ付き)を，spacing ごとに並べ直す
+    private static func evenly(_ rough: [(point: Point, length: Double)]) -> [Point] {
+        var path: [Point] = [], at = 1, distance = 0.0
+        while distance < rough[rough.count - 1].length {
+            while rough[at].length < distance { at += 1 }
+            let (a, from) = rough[at - 1], (b, to) = rough[at]
+            let t = (distance - from) / max(to - from, 1e-3)
+            path.append((a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t))
+            distance += spacing
+        }
+        return path
+    }
+
+    /// 帯に並べる字(lines 行 × length 字)
+    private static func pieces(_ faces: StageFaces, _ chance: inout StageChance) -> [Piece] {
+        let song = song.compactMap { character in faces.heavy.glyph(character).map { (character, $0.outline) } }
+        var pieces: [Piece] = []
+        for line in 0..<lines where !song.isEmpty {
+            for index in 0..<length {
+                let (character, outline) = song[(index + line * 17) % song.count]
+                pieces.append(Piece(character: character, outline: outline, lane: Double(line) / Double(lines - 1) * 2 - 1,
+                                    back: Double(index) * pitch + Double(line % 2) * 8, landing: Double(index) / Double(length) * (titleRight - titleLeft),
+                                    height: chance.around(0, 62), hue: Double(index) / 46 + Double(line) * 0.05))
+            }
+        }
+        return pieces
+    }
+
+    /// 見る所からの遠さで決まる，奥行き depth の所の倍率
+    private static func nearness(_ depth: Double) -> Double { focal / max(focal + depth, 160) }
+
+    /// 点の，画面の中の位置と倍率
+    private static func see(_ point: Point) -> (x: Double, y: Double, scale: Double) {
+        let scale = nearness(point.z)
+        return (eye.x + (point.x - eye.x) * scale, eye.y + (point.y - eye.y) * scale, scale)
+    }
+
     /// カーソルを走らせ始める
     func sweep() { sweepTime = 0 }
 
@@ -147,23 +197,27 @@ final class StageRibbon {
 
     private var caret: Double? {
         sweepTime.map {
-            let t = min($0 / 0.8, 1)
+            let t = min($0 / Self.sweeping, 1)
             return 190 + 790 * (t < 0.5 ? 8 * power(t, 4) : 1 - power(-2 * t + 2, 4) / 2)
         }
     }
 
     /// 飛び込む途中の，見る所の倍率と，画面の中の行き先．少し引いてから，一気に近づく
-    private func camera(_ reach: Double) -> (scale: Double, focus: StagePoint) {
+    private func camera(_ area: StageRect) -> View {
         guard let time = diveTime else {
             // 字に光が入ってから，ゆっくり近づき始める
-            return (1 + 0.035 * lit, StagePoint(600, Self.titleMiddle))
+            return View(scale: 1 + 0.035 * lit, focus: StagePoint(Self.titleCenter, Self.titleMiddle))
         }
         let t = min(time / Self.diving, 1)
         let pull = -0.09 * sine(.pi * min(t / 0.34, 1))
         let rush = power(max((t - 0.2) / 0.8, 0), 2.1)
+        // 画面のいちばん遠い角まで，飛び込む先の画で覆う
+        let reach = [StagePoint(area.x, area.y), StagePoint(area.maxX, area.y), StagePoint(area.x, area.maxY), StagePoint(area.maxX, area.maxY)]
+            .map { HajimeDomain.length($0.x - Self.titleCenter, $0.y - Self.titleMiddle) }.max() ?? 0
         let full = max(reach / max(door.width, 1) * 1.25, 2)
         let moved = eased((t - 0.12) / 0.75)
-        return ((1.035 + pull) * power(full, rush), StagePoint(600 + (door.x - 600) * moved, Self.titleMiddle + (door.y - Self.titleMiddle) * moved))
+        return View(scale: (1.035 + pull) * power(full, rush),
+                    focus: StagePoint(Self.titleCenter + (door.x - Self.titleCenter) * moved, Self.titleMiddle + (door.y - Self.titleMiddle) * moved))
     }
 
     func step(_ seconds: Double) {
@@ -172,20 +226,15 @@ final class StageRibbon {
         if let running = diveTime { diveTime = running + seconds }
         let t = min(time / Self.writing, 1)
         head = run * (t - 0.07 * sine(2 * .pi * t))
-        pen = 200 + 800 * clamped((head - entrance) / (run - entrance - 60))
+        pen = Self.titleLeft + (Self.titleRight - Self.titleLeft) * clamped((head - entrance) / (run - entrance - 60))
         guard t < 1 else {
             pieces = []
             return
         }
         let last = path.count - 2
-        // 見る所からの遠さで，大きさと位置を決める
-        func see(_ point: (x: Double, y: Double, z: Double)) -> (x: Double, y: Double, scale: Double) {
-            let scale = Self.focal / max(Self.focal + point.z, 160)
-            return (Self.eye.x + (point.x - Self.eye.x) * scale, Self.eye.y + (point.y - Self.eye.y) * scale, scale)
-        }
         for index in pieces.indices {
             var piece = pieces[index]
-            let distance = head - piece.back, at = distance / 6
+            let distance = head - piece.back, at = distance / Self.spacing
             guard distance >= 0, at < Double(last) else {
                 pieces[index].alpha = 0
                 continue
@@ -197,10 +246,10 @@ final class StageRibbon {
             let across = piece.lane * 122 * (1 - 0.45 * near)
             let past = distance - entrance - piece.landing
             let landed = eased((past + 260) / 260)
-            let from = see(here), to = see(next)
+            let from = Self.see(here), to = Self.see(next)
             let angle = arctangent(to.y - from.y, to.x - from.x)
             let depth = here.z + across * sin * (1 - landed)
-            let scale = Self.focal / max(Self.focal + depth, 160)
+            let scale = Self.nearness(depth)
             let side = across * cos * scale
             piece.depth = -depth
             piece.twist = cos
@@ -222,22 +271,23 @@ final class StageRibbon {
         var glows: [Glow] = []
         if time < Self.writing {
             for step in 0..<13 {
-                let distance = head - Double(step) * 150, at = distance / 6
+                let distance = head - Double(step) * 150, at = distance / Self.spacing
                 guard distance >= 0, at < Double(path.count), distance <= entrance else { continue }
-                let point = path[Int(at)], scale = Self.focal / max(Self.focal + point.z, 160)
-                glows.append(Glow(x: Self.eye.x + (point.x - Self.eye.x) * scale, y: Self.eye.y + (point.y - Self.eye.y) * scale, wide: 210 * scale, tall: 150 * scale,
+                let (x, y, scale) = Self.see(path[Int(at)])
+                glows.append(Glow(x: x, y: y, wide: 210 * scale, tall: 150 * scale,
                                   strength: 0.34 * power(1 - Double(step) / 13, 0.7) / max(scale, 0.8), hue: distance / 900))
             }
         }
         let writing = time - Self.writing * 0.62
-        if writing > 0, pen < 1000 {
+        if writing > 0, !isWritten {
             glows.append(Glow(x: pen, y: Self.titleMiddle, wide: 150, tall: 170, strength: 0.5 * min(writing / 0.3, 1), hue: 2))
         }
         // 書いた字のうしろに残る光
-        let warm = clamped((pen - 200) / 800)
+        let warm = clamped((pen - Self.titleLeft) / (Self.titleRight - Self.titleLeft))
         if warm > 0.02 {
             let fade = 1 - (diveTime.map { eased($0 / 0.5) } ?? 0)
-            glows.append(Glow(x: 200 + 400 * warm, y: Self.titleMiddle + 20, wide: 90 + 420 * warm, tall: 190, strength: (0.2 + 0.3 * lit) * fade, hue: 0.6 + time * 0.16))
+            glows.append(Glow(x: Self.titleLeft + (Self.titleCenter - Self.titleLeft) * warm, y: Self.titleMiddle + 20, wide: 90 + 420 * warm, tall: 190,
+                              strength: (0.2 + 0.3 * lit) * fade, hue: 0.6 + time * 0.16))
         }
         if let caret, let time = sweepTime {
             let light = min(time / 0.12, 1) * (1 - eased((time - 0.7) / 0.6))
@@ -246,51 +296,58 @@ final class StageRibbon {
         return glows
     }
 
-    /// light は，字の中に見える光の面(絵と，画面の中の範囲)．reach は，画面のいちばん遠い角までの長さ
-    func paint(_ canvas: any StageCanvas, _ colors: StagePalette, light: (picture: StagePicture, area: StageRect)?, reach: Double) {
-        let ink = StageTokens.white
+    /// 「はじめる」を書き終えたか
+    private var isWritten: Bool { pen >= Self.titleRight }
+
+    /// light は，字の中に見える光の面(絵と，画面の中の範囲)．area は描く所の全体
+    func paint(_ canvas: any StageCanvas, _ colors: StagePalette, light: (picture: StagePicture, area: StageRect)?, in area: StageRect) {
         paintPieces(canvas, colors)
-        let (scale, focus) = camera(reach)
-        func view(_ x: Double, _ y: Double) -> StagePoint { StagePoint(600 + (x - focus.x) * scale, Self.titleMiddle + (y - focus.y) * scale) }
-        let caret = caret, isSettled = (sweepTime ?? 0) > 1.05, isWritten = pen >= 1000
-        // 字は，縦の細い短冊に分けて描く．書いた所・カーソルが通った所から，順に起き上がる
-        if !isSettled {
-            if isWritten, caret == nil {
-                title(canvas, before, nil, 0, ink)
-            } else {
-                strips(canvas, before, from: caret ?? 0, to: 1100, ink, age: { isWritten ? 1 : (self.pen - $0) / 150 }, rise: { 26 * power(1 - min($0, 1), 2) })
-            }
-        }
+        let caret = caret, isSettled = (sweepTime ?? 0) > Self.settling
+        if !isSettled { paintBefore(canvas, caret) }
         if let caret {
-            let lit = lit
-            if lit > 0 {
-                // 字のまわりにもれる光
-                var bloom: [StageSprite] = []
-                for glyph in after {
-                    let center = view(glyph.left + glyph.width / 2, Self.titleMiddle), size = Self.titleSize * scale
-                    let fade = 1 - eased((scale - 1.6) / 3)
-                    for (blur, strength) in [(0.07, 0.5), (0.2, 0.55)] {
-                        sheet.put(&bloom, glyph.character, center.x, center.y, wide: size, tall: size, turn: 0, blur: blur, stageTint(colors, 1.6 + glyph.left * 0.0014, 0.25).opacity(strength * lit * fade))
-                    }
-                }
-                canvas.draw(sheet.sprites, bloom)
-            }
-            if isSettled || diveTime != nil || lit >= 1 {
-                window(canvas, light, view, scale, lit, ink)
-            } else {
-                let sweep = sweepTime ?? 0
-                // カーソルが右の端で止まったあとも，字の起き上がりは進める
-                strips(canvas, after, from: 100, to: caret, ink, age: { (caret + max(sweep - 0.8, 0) * 1300 - $0) / 34 },
-                       rise: { $0 > 9 ? 0 : -44 * exponential(-$0 * 0.55) * cosine($0 * 0.95) })
-                if lit > 0 { window(canvas, light, view, scale, lit, ink) }
+            let lit = lit, view = camera(area)
+            if lit > 0 { paintBloom(canvas, colors, view, lit) }
+            let isOpened = isSettled || diveTime != nil || lit >= 1
+            if !isOpened { paintAfter(canvas, caret) }
+            if isOpened || lit > 0 { window(canvas, light, view, lit) }
+        }
+        if showsCaret { paintCaret(canvas, caret) }
+    }
+
+    /// 「はじめる」．書いた所から順に起き上がり，カーソルが通った所から消える
+    private func paintBefore(_ canvas: any StageCanvas, _ caret: Double?) {
+        let isWritten = isWritten
+        if isWritten, caret == nil { return title(canvas, before, nil, 0, Self.ink) }
+        strips(canvas, before, from: caret ?? 0, to: 1100, age: { isWritten ? 1 : (self.pen - $0) / 150 }, rise: { 26 * power(1 - min($0, 1), 2) })
+    }
+
+    /// 「始める」．カーソルが通った所から，順に起き上がる
+    private func paintAfter(_ canvas: any StageCanvas, _ caret: Double) {
+        // カーソルが右の端で止まったあとも，字の起き上がりは進める
+        let passed = max((sweepTime ?? 0) - Self.sweeping, 0) * 1300
+        strips(canvas, after, from: Self.stripsLeft, to: caret, age: { (caret + passed - $0) / 34 },
+               rise: { $0 > 9 ? 0 : -44 * exponential(-$0 * 0.55) * cosine($0 * 0.95) })
+    }
+
+    /// 「始める」のまわりにもれる光
+    private func paintBloom(_ canvas: any StageCanvas, _ colors: StagePalette, _ view: View, _ lit: Double) {
+        var bloom: [StageSprite] = []
+        let size = Self.titleSize * view.scale, fade = 1 - eased((view.scale - 1.6) / 3)
+        for glyph in after {
+            let center = view.place(glyph.left + glyph.width / 2, Self.titleMiddle), tone = stageTint(colors, 1.6 + glyph.left * 0.0014, 0.25)
+            for (blur, strength) in [(0.07, 0.5), (0.2, 0.55)] {
+                sheet.put(&bloom, glyph.character, center.x, center.y, wide: size, tall: size, turn: 0, blur: blur, tone.opacity(strength * lit * fade))
             }
         }
-        if showsCaret {
-            let isRunning = (sweepTime ?? 9) < 0.8
-            let fading = sweepTime.map { 1 - eased(($0 - 0.8) / 0.4) } ?? 1
-            if isRunning || (time * 1.9).truncatingRemainder(dividingBy: 1) < 0.55 {
-                canvas.fillRound(StageRect(caret ?? 986, 334, 6, 192), radius: 3, StageTokens.ribbonCaret.opacity(fading))
-            }
+        canvas.draw(sheet.sprites, bloom)
+    }
+
+    /// カーソル．走っているあいだは点滅させず，走り終えたら消える
+    private func paintCaret(_ canvas: any StageCanvas, _ caret: Double?) {
+        let isRunning = sweepTime.map { $0 < Self.sweeping } ?? false
+        let shown = sweepTime.map { 1 - eased(($0 - Self.sweeping) / 0.4) } ?? 1
+        if isRunning || (time * 1.9).truncatingRemainder(dividingBy: 1) < 0.55 {
+            canvas.fillRound(StageRect(caret ?? 986, 334, 6, 192), radius: 3, StageTokens.ribbonCaret.opacity(shown))
         }
     }
 
@@ -321,11 +378,11 @@ final class StageRibbon {
     }
 
     /// 「始める」を，光の面の見える窓として描く．lit までは白い字を重ねる
-    private func window(_ canvas: any StageCanvas, _ light: (picture: StagePicture, area: StageRect)?, _ view: (Double, Double) -> StagePoint, _ scale: Double, _ lit: Double, _ ink: StageColor) {
+    private func window(_ canvas: any StageCanvas, _ light: (picture: StagePicture, area: StageRect)?, _ view: View, _ lit: Double) {
         for glyph in after {
-            let corner = view(glyph.left, Self.titleMiddle + middle * Self.titleSize), place = StageAffine.placed(corner.x, corner.y, Self.titleSize * scale)
+            let corner = view.place(glyph.left, Self.titleMiddle + middle * Self.titleSize), place = StageAffine.placed(corner.x, corner.y, Self.titleSize * view.scale)
             if let light { canvas.fill(glyph.outline, place, picture: light.picture, in: light.area) }
-            if lit < 1 { canvas.fill(glyph.outline, place, ink.opacity(1 - lit)) }
+            if lit < 1 { canvas.fill(glyph.outline, place, Self.ink.opacity(1 - lit)) }
         }
     }
 
@@ -335,7 +392,8 @@ final class StageRibbon {
         }
     }
 
-    private func strips(_ canvas: any StageCanvas, _ title: Title, from: Double, to: Double, _ color: StageColor, age: (Double) -> Double, rise: (Double) -> Double) {
+    /// 大きい字の from から to までを，縦の細い短冊に分けて描く．age は左の端が x の短冊が起き上がり始めてからの進み，rise はそのときの上下のずれ
+    private func strips(_ canvas: any StageCanvas, _ title: Title, from: Double, to: Double, age: (Double) -> Double, rise: (Double) -> Double) {
         func strip(_ from: Double, _ to: Double, _ rise: Double, _ color: StageColor) {
             canvas.pushClip(StageRect(from, 200, to - from, 460))
             self.title(canvas, title, (from, to), rise, color)
@@ -343,19 +401,19 @@ final class StageRibbon {
         }
         // 落ち着いた所は，まとめて 1 枚で描く
         var steady: Double?
-        var x = max(from, 100)
+        var x = max(from, Self.stripsLeft)
         while x < to {
             let width = min(Self.strip, to - x), old = age(x), alpha = clamped(old), lift = rise(old)
             if old > 0, alpha >= 1, abs(lift) < 0.3 {
                 steady = steady ?? x
             } else {
-                if let start = steady { strip(start, x, 0, color) }
+                if let start = steady { strip(start, x, 0, Self.ink) }
                 steady = nil
-                if old > 0 { strip(x, x + width, lift, color.opacity(alpha)) }
+                if old > 0 { strip(x, x + width, lift, Self.ink.opacity(alpha)) }
             }
             x += Self.strip
         }
-        if let start = steady { strip(start, to, 0, color) }
+        if let start = steady { strip(start, to, 0, Self.ink) }
     }
 }
 

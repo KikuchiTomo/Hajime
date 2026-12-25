@@ -177,6 +177,36 @@ impl Affine {
             self.b * x + self.d * y + self.dy,
         )
     }
+
+    /// 点を self で移してから next で移す(絵を輪郭の中に塗る Direct2D の描き方が使う)
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn then(self, next: Self) -> Self {
+        Self {
+            a: next.a * self.a + next.c * self.b,
+            b: next.b * self.a + next.d * self.b,
+            c: next.a * self.c + next.c * self.d,
+            d: next.b * self.c + next.d * self.d,
+            dx: next.a * self.dx + next.c * self.dy + next.dx,
+            dy: next.b * self.dx + next.d * self.dy + next.dy,
+        }
+    }
+
+    /// 逆に移す(潰れた移し方なら None)
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn inverse(self) -> Option<Self> {
+        let det = self.a * self.d - self.b * self.c;
+        if det.abs() < 1e-12 {
+            return None;
+        }
+        Some(Self {
+            a: self.d / det,
+            b: -self.b / det,
+            c: -self.c / det,
+            d: self.a / det,
+            dx: (self.c * self.dy - self.d * self.dx) / det,
+            dy: (self.b * self.dx - self.a * self.dy) / det,
+        })
+    }
 }
 
 /// 引き伸ばして塗る小さい画像(アルファを掛けた BGRA)
@@ -922,6 +952,25 @@ pub fn progress_ring(canvas: &mut dyn Canvas, theme: &Theme, x: f32, y: f32, pha
 mod tests {
     use super::*;
     use crate::app::theme::Theme;
+
+    #[test]
+    fn 続けて移すことと逆に移すことが点の移し方と合う() {
+        let near = |a: (f32, f32), b: (f32, f32)| {
+            assert!((a.0 - b.0).hypot(a.1 - b.1) < 1e-3, "{a:?} {b:?}");
+        };
+        let first = Affine::turned(12.0, -5.0, 30.0, 18.0, 0.7);
+        let second = Affine::stretched(-40.0, 8.0, 0.5, 2.0);
+        for (x, y) in [(0.0, 0.0), (1.0, 0.0), (0.3, -0.8)] {
+            let (moved_x, moved_y) = first.apply(x, y);
+            near(
+                first.then(second).apply(x, y),
+                second.apply(moved_x, moved_y),
+            );
+            near(first.inverse().unwrap().apply(moved_x, moved_y), (x, y));
+        }
+        // 幅の無い移し方は，元に戻せない
+        assert!(Affine::stretched(3.0, 4.0, 0.0, 2.0).inverse().is_none());
+    }
 
     /// 描いたものを覚えるだけの Canvas
     #[derive(Default)]

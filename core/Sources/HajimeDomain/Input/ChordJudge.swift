@@ -23,10 +23,13 @@ public struct ChordJudge: Sendable {
 
         /// 行の出力が「{key}」だけなら，配列に行が無いキーと同じに扱う
         static func decided(_ output: String, _ event: KeyEvent) -> Stroke {
-            output == ownKeyOutput ? .plain(event) : .text(output, event)
+            output == ChordOutput.ownKey ? .plain(event) : .text(output, event)
         }
 
-        private static let ownKeyOutput = "{key}"
+        /// 単打の行が無いキー．親指キーは普通のキーとして返し，文字のキーは何も出さない
+        static func unlisted(_ name: String, _ event: KeyEvent) -> [Stroke] {
+            ChordLayout.specialKeyNames[name] == nil ? [] : [.plain(event)]
+        }
     }
 
     private struct Press: Sendable {
@@ -63,32 +66,12 @@ public struct ChordJudge: Sendable {
     /// キーを押した．配列に使えないキー(keyName が nil)は，待っている打鍵を決めて，普通のキーとして返す
     public mutating func press(_ event: KeyEvent, at time: UInt32, window: Int, layout: ChordLayout) -> [Stroke] {
         if layout.isMutual { return mutual.press(event, at: time, layout: layout) }
-        guard let name = layout.name(of: event) ?? ChordLayout.keyName(for: event) else { return flush(layout: layout) + [.plain(event)] }
+        guard let name = Self.name(of: event, in: layout) else { return flush(layout: layout) + [.plain(event)] }
         let press = Press(name: name, event: event, time: time)
         if event.isRepeat { return repeated(press, layout: layout) }
         var strokes: [Stroke] = []
-        if let first = pending.first, Self.interval(from: first, to: press) > window { strokes += settle(layout: layout) }
-        if layout.holdShifts.contains(name) {
-            // 同時打鍵の連続シフト: 文字のキーを先に押して待っているところへシフトのキーが来たら，その文字のキーと組にする
-            if layout.sustainShifts.contains(name),
-               let index = pending.lastIndex(where: { layout.holds[.init(shift: name, key: $0.name)] != nil }),
-               let text = layout.holds[.init(shift: name, key: pending[index].name)] {
-                let key = pending[index]
-                let newer = Array(pending[(index + 1)...])
-                pending = Array(pending[..<index])
-                strokes += settle(layout: layout)
-                strokes.append(decided(text, [key, press]))
-                pending = newer
-                strokes += settle(layout: layout)
-                held.removeAll { $0.press.name == name }
-                held.append(Held(press: press, used: true))
-                return strokes
-            }
-            strokes += settle(layout: layout)
-            held.removeAll { $0.press.name == name }
-            held.append(Held(press: press))
-            return strokes
-        }
+        if let first = pending.first, KeyEvent.interval(from: first.time, to: time) > window { strokes += settle(layout: layout) }
+        if layout.holdShifts.contains(name) { return strokes + hold(press, layout: layout) }
         if let shift = armed {
             armed = nil
             // シフトのキーを続けて打つ組(d のあとの k，d のあとの d)もある
@@ -110,6 +93,33 @@ public struct ChordJudge: Sendable {
         }
         // 行の無い文字のキーを打っても，押しているシフトのキーは「ほかのキーを打った」ことになり，離したときに単打を出さない
         for index in held.indices { held[index].used = true }
+        return strokes + gather(press, layout: layout)
+    }
+
+    /// 連続シフトのキーを押した
+    private mutating func hold(_ press: Press, layout: ChordLayout) -> [Stroke] {
+        let shift = press.name
+        var strokes: [Stroke] = []
+        // 同時打鍵の連続シフト: 文字のキーを先に押して待っているところへシフトのキーが来たら，その文字のキーと組にする
+        let index = layout.sustainShifts.contains(shift) ? pending.lastIndex { layout.holds[.init(shift: shift, key: $0.name)] != nil } : nil
+        if let index, let text = layout.holds[.init(shift: shift, key: pending[index].name)] {
+            let key = pending[index]
+            let newer = Array(pending[(index + 1)...])
+            pending = Array(pending[..<index])
+            strokes += settle(layout: layout)
+            strokes.append(decided(text, [key, press]))
+            pending = newer
+        }
+        strokes += settle(layout: layout)
+        held.removeAll { $0.press.name == shift }
+        held.append(Held(press: press, used: index != nil))
+        return strokes
+    }
+
+    /// シフトの効いていないキーを，待っている打鍵と組にする．もっと長い組になりうるあいだは待ち，組になりえなければ，待っている打鍵を先に決める
+    private mutating func gather(_ press: Press, layout: ChordLayout) -> [Stroke] {
+        let name = press.name
+        var strokes: [Stroke] = []
         let names = Set((pending + [press]).map(\.name))
         if names.count == pending.count + 1, layout.partials.contains(names) {
             pending.append(press)
@@ -131,7 +141,7 @@ public struct ChordJudge: Sendable {
     /// キーを離した
     public mutating func release(_ event: KeyEvent, at time: UInt32, layout: ChordLayout) -> [Stroke] {
         if layout.isMutual { return mutual.release(event, layout: layout) }
-        guard let name = layout.name(of: event) ?? ChordLayout.keyName(for: event) else { return [] }
+        guard let name = Self.name(of: event, in: layout) else { return [] }
         if let index = held.firstIndex(where: { $0.press.name == name }) {
             let shift = held.remove(at: index)
             return shift.used ? [] : single(shift.press, layout: layout)
@@ -186,10 +196,10 @@ public struct ChordJudge: Sendable {
         return strokes + single(press, layout: layout)
     }
 
-    /// 1 つのキーの単打．行が無ければ，親指キーは普通のキーとして返し，文字のキーは何も出さない
+    /// 1 つのキーの単打
     private mutating func single(_ press: Press, layout: ChordLayout) -> [Stroke] {
-        if let text = layout.chords[[press.name]] { return [decided(text, [press])] }
-        return ChordLayout.specialKeyNames[press.name] == nil ? [] : [.plain(press.event)]
+        guard let text = layout.chords[[press.name]] else { return Stroke.unlisted(press.name, press.event) }
+        return [decided(text, [press])]
     }
 
     private mutating func decided(_ text: String, _ presses: [Press]) -> Stroke {
@@ -202,10 +212,8 @@ public struct ChordJudge: Sendable {
         return .decided(text, primary.event)
     }
 
-    /// 2 つのキーを押した時刻の間(ミリ秒)．時刻は 32 ビットで一周するので，差を符号付きで読む．逆順に届いたら 0 とみなす
-    private static func interval(from first: Press, to second: Press) -> Int {
-        max(Int(Int32(bitPattern: second.time &- first.time)), 0)
-    }
+    /// 配列の行に無いキーも，待っている打鍵を決めるために名前で扱う
+    private static func name(of event: KeyEvent, in layout: ChordLayout) -> String? { layout.name(of: event) ?? ChordLayout.keyName(for: event) }
 }
 
 extension ChordJudge: CustomStringConvertible, CustomDebugStringConvertible {

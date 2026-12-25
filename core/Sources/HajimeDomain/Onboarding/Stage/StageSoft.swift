@@ -18,6 +18,9 @@ public struct StageSprite: Sendable, Equatable {
     public var color: StageColor
 }
 
+/// これより薄いものは，見えないので描かない
+let stageFaintest = 0.004
+
 /// ぼかした字の一覧
 final class StageSoftSheet {
     /// ぼかす段(字の大きさを 1 とした標準偏差)
@@ -89,7 +92,7 @@ final class StageSoftSheet {
             parts = [(above - 1, 1 - share), (above, share)]
         }
         let centered = StageAffine.turned(x, y, wide * Self.reach, tall * Self.reach, turn)
-        for (level, share) in parts where share * color.alpha > 0.004 {
+        for (level, share) in parts where share * color.alpha > stageFaintest {
             // 透明な所は塗らない(ます目の中の，字の見える所だけを置く)
             guard let inked = inked[row * levels.count + level] else { continue }
             let corner = centered.apply(Double(inked.x) / cell - 0.5, Double(inked.y) / cell - 0.5)
@@ -120,16 +123,25 @@ private func flatten(_ outline: StageOutline) -> [[StagePoint]] {
     return lines
 }
 
+/// 輪郭の辺を順に渡す(終わりの点は，始めの点につなぐ)
+private func forEachEdge(_ lines: [[StagePoint]], _ body: (StagePoint, StagePoint) -> Void) {
+    for line in lines {
+        for index in line.indices { body(line[index], line[(index + 1) % line.count]) }
+    }
+}
+
+/// 横の線 y が輪郭を横切る所と，その向き
+private func crossings(_ lines: [[StagePoint]], _ y: Double) -> [(x: Double, turn: Int)] {
+    var found: [(x: Double, turn: Int)] = []
+    forEachEdge(lines) { a, b in
+        if (a.y <= y) != (b.y <= y) { found.append((a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x), b.y > a.y ? 1 : -1)) }
+    }
+    return found
+}
+
 /// (x, y) が輪郭の内側か
 private func inside(_ lines: [[StagePoint]], _ x: Double, _ y: Double) -> Bool {
-    var winding = 0
-    for line in lines {
-        for index in line.indices {
-            let a = line[index], b = line[(index + 1) % line.count]
-            if (a.y <= y) != (b.y <= y), a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x) > x { winding += b.y > a.y ? 1 : -1 }
-        }
-    }
-    return winding != 0
+    crossings(lines, y).reduce(0) { $1.x > x ? $0 + $1.turn : $0 } != 0
 }
 
 /// 1 字の形を cell × cell のます目に塗った濃さ(1 ます 4 × 4 の点で数える)．横の 1 列ずつ，輪郭を横切る所から求める
@@ -138,14 +150,7 @@ private func coverage(_ lines: [[StagePoint]], _ cell: Int, _ toGlyph: (Double, 
     var sharp = [Double](repeating: 0, count: cell * cell)
     for row in 0..<cell * parts {
         let y = (Double(row) + 0.5) / Double(parts), glyphY = toGlyph(0, y).1
-        var found: [(x: Double, turn: Int)] = []
-        for line in lines {
-            for index in line.indices {
-                let a = line[index], b = line[(index + 1) % line.count]
-                if (a.y <= glyphY) != (b.y <= glyphY) { found.append((a.x + (glyphY - a.y) / (b.y - a.y) * (b.x - a.x), b.y > a.y ? 1 : -1)) }
-            }
-        }
-        found.sort { $0.x < $1.x }
+        let found = crossings(lines, glyphY).sorted { $0.x < $1.x }
         // 左から順に，横切った向きを足していく．閉じた輪郭なので，左の和が 0 でなければ内側
         var next = 0, winding = 0
         for column in 0..<cell * parts {
@@ -199,12 +204,10 @@ func stageHeart(_ glyph: StageFace.Glyph, _ face: StageFace) -> (x: Double, y: D
             let x = glyph.advance * (Double(column) + 0.5) / Double(grid), y = -face.middle - 0.6 + 1.2 * (Double(row) + 0.5) / Double(grid)
             guard inside(lines, x, y) else { continue }
             var near = Double.greatestFiniteMagnitude
-            for line in lines {
-                for index in line.indices {
-                    let a = line[index], b = line[(index + 1) % line.count], dx = b.x - a.x, dy = b.y - a.y
-                    let t = clamped(((x - a.x) * dx + (y - a.y) * dy) / max(dx * dx + dy * dy, 1e-9))
-                    near = min(near, length(a.x + dx * t - x, a.y + dy * t - y))
-                }
+            forEachEdge(lines) { a, b in
+                let dx = b.x - a.x, dy = b.y - a.y
+                let t = clamped(((x - a.x) * dx + (y - a.y) * dy) / max(dx * dx + dy * dy, 1e-9))
+                near = min(near, length(a.x + dx * t - x, a.y + dy * t - y))
             }
             if near > best.distance { best = (x, y, near) }
         }

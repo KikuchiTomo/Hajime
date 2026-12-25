@@ -27,19 +27,15 @@ struct StageTheatreTests {
         func pushClip(_ rect: StageRect) { depth += 1 }
         func popClip() { depth -= 1 }
         func translate(_ dx: Double, _ dy: Double) {}
+        func draw(_ sheet: StageSpriteSheet, _ sprites: [StageSprite]) {
+            for sprite in sprites { note(sprite.place.a, sprite.place.d, sprite.place.dx, sprite.place.dy, sprite.color.alpha) }
+        }
+        func fill(_ outline: StageOutline, _ place: StageAffine, picture: StagePicture, in area: StageRect) { note(place.a, place.dx, place.dy, area.width) }
     }
 
-    private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     private static let area = StageRect(0, 0, 1200, 760)
     /// 何回進めるごとに 1 枚描くか
     private static let stepsPerPicture = 10
-
-    private func faces() throws -> StageFaces {
-        func bytes(_ weight: String) throws -> [UInt8] {
-            [UInt8](try Data(contentsOf: Self.root.appendingPathComponent("design/onboarding/fonts/LINESeedJP-\(weight).subset.ttf")))
-        }
-        return try #require(StageFaces(heavy: bytes("ExtraBold"), bold: bytes("Bold")))
-    }
 
     /// 時間を 60 分の 1 秒ずつ進めながら，ときどき描き，壊れた座標と，閉じ忘れた切り抜きが無いことを確かめる．
     /// デバッグ版では 1 枚描くのに 0.1 秒ほどかかり，毎回描くと，並べて動くほかのテストの CPU を奪う
@@ -61,7 +57,7 @@ struct StageTheatreTests {
 
     @Test("始まりから，すべてのページを通って，終わりの場面まで進む")
     func wholeShow() throws {
-        let theatre = StageTheatre(faces: try faces(), seed: 3, isCalm: false)
+        let theatre = StageTheatre(faces: try .repository(), seed: 3, isCalm: false)
         theatre.start(0)
         #expect(theatre.phase == .intro)
         var now = run(theatre, from: 0, for: 8600)
@@ -78,7 +74,7 @@ struct StageTheatreTests {
 
     @Test("始まりの暗い所は，透けるウィンドウなら後ろのデスクトップが見える")
     func sheerIntro() throws {
-        let theatre = StageTheatre(faces: try faces(), seed: 3, isCalm: false)
+        let theatre = StageTheatre(faces: try .repository(), seed: 3, isCalm: false)
         theatre.start(0)
         _ = run(theatre, from: 0, for: 1500)
         #expect(theatre.backdropOpacity(isSheer: true) == 0 && theatre.backdropOpacity(isSheer: false) == 1)
@@ -92,7 +88,7 @@ struct StageTheatreTests {
     @Test("終わりの場面は，最後まで動いてから閉じ，押すとすぐ閉じる", arguments: [false, true])
     func ending(tour: Bool) throws {
         func close(_ theatre: StageTheatre, _ now: Double) { if tour { theatre.farewell(now) } else { theatre.finish(StagePoint(1100, 8), now) } }
-        let theatre = StageTheatre(faces: try faces(), seed: 5, isCalm: false)
+        let theatre = StageTheatre(faces: try .repository(), seed: 5, isCalm: false)
         theatre.settle(.done)
         #expect(theatre.backdropOpacity(isSheer: true) == StageTokens.backdropOpacity && theatre.backdropOpacity(isSheer: false) == 1)
         close(theatre, 0)
@@ -100,7 +96,7 @@ struct StageTheatreTests {
         #expect(theatre.phase == .ending && theatre.backdropOpacity(isSheer: true) < StageTokens.backdropOpacity)
         _ = run(theatre, from: now, for: 3000)
         #expect(theatre.phase == .closed && theatre.backdropOpacity(isSheer: true) == 0)
-        let other = StageTheatre(faces: try faces(), seed: 5, isCalm: false)
+        let other = StageTheatre(faces: try .repository(), seed: 5, isCalm: false)
         other.settle(.done)
         close(other, 0)
         other.hurry(run(other, from: 0, for: 300))
@@ -109,7 +105,7 @@ struct StageTheatreTests {
 
     @Test("終わりの案内は，動きを飛ばしても減らしても見せる", arguments: [false, true])
     func hint(isCalm: Bool) throws {
-        let theatre = StageTheatre(faces: try faces(), seed: 7, isCalm: isCalm)
+        let theatre = StageTheatre(faces: try .repository(), seed: 7, isCalm: isCalm)
         theatre.settle(.done)
         theatre.finish(StagePoint(1100, 8), 0)
         theatre.announce("機能の紹介は、設定の「情報」から見られます")
@@ -126,7 +122,7 @@ struct StageTheatreTests {
 
     @Test("機能の紹介の絵と文を描ける．絵を見せているあいだは動き続ける")
     func demos() throws {
-        let guide = try OnboardingGuide.load(), theatre = StageTheatre(faces: try faces(), seed: 7, isCalm: false), canvas = Counter()
+        let guide = try OnboardingGuide.load(), theatre = StageTheatre(faces: try .repository(), seed: 7, isCalm: false), canvas = Counter()
         var now = 0.0, painted: Set<String> = []
         for (index, page) in guide.pages.enumerated() where guide.stageScene(of: index).layout != nil {
             theatre.settle(guide.stageScene(of: index))
@@ -145,7 +141,7 @@ struct StageTheatreTests {
 
     @Test("視差効果を減らす設定では，動かさずに落ち着いた形を見せる")
     func calm() throws {
-        let theatre = StageTheatre(faces: try faces(), seed: 3, isCalm: true)
+        let theatre = StageTheatre(faces: try .repository(), seed: 3, isCalm: true)
         theatre.start(0)
         #expect(theatre.phase == .open && !theatre.isLively)
         theatre.go(.done, StageFacts(), 10)
@@ -156,7 +152,7 @@ struct StageTheatreTests {
 
     @Test("始まりの場面は，押すと飛ばせる")
     func hurry() throws {
-        let theatre = StageTheatre(faces: try faces(), seed: 9, isCalm: false)
+        let theatre = StageTheatre(faces: try .repository(), seed: 9, isCalm: false)
         theatre.start(0)
         let now = run(theatre, from: 0, for: 400)
         theatre.hurry(now)
@@ -166,8 +162,8 @@ struct StageTheatreTests {
 
     @Test("書体に，画面で見せる字がすべてある．絵文字や矢印は OS の書体で描く")
     func glyphs() throws {
-        let faces = try faces()
-        let source = try String(contentsOf: Self.root.appendingPathComponent("design/onboarding/pages.json"), encoding: .utf8)
+        let faces = try StageFaces.repository()
+        let source = try String(contentsOf: Repository.root.appendingPathComponent("design/onboarding/pages.json"), encoding: .utf8)
         let names = source.unicodeScalars.filter { (0x3041...0x30FF).contains($0.value) || (0x21...0x7E).contains($0.value) }
         for scalar in Set(names) where scalar.value != 0x3099 && scalar.value != 0x309A { #expect(faces.bold.glyph(Character(scalar)) != nil, "\(scalar)") }
         #expect(StageFace([]) == nil && StageFace([UInt8](repeating: 0, count: 64)) == nil)

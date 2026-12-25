@@ -58,22 +58,23 @@ final class AppKeySender {
 
     /// 配列の行は Windows のキーで書いてあるので，macOS で同じ働きをするキーにする(Ctrl+C → ⌘C，Home → ⌘←，Ctrl+Y → ⇧⌘Z)
     private static func stroke(for event: KeyEvent) -> Stroke? {
+        typealias KeyCode = NSEventKeyTranslator.KeyCode
         var stroke: Stroke
         switch (event.key, event.modifiers.contains(.control)) {
-        case (.enter, _): stroke = Stroke(code: 36)
-        case (.backspace, _): stroke = Stroke(code: 51)
-        case (.delete, _): stroke = Stroke(code: 117)
-        case (.escape, _): stroke = Stroke(code: 53)
-        case (.left, _): stroke = Stroke(code: 123)
-        case (.right, _): stroke = Stroke(code: 124)
-        case (.down, _): stroke = Stroke(code: 125)
-        case (.up, _): stroke = Stroke(code: 126)
-        case (.pageUp, _): stroke = Stroke(code: 116)
-        case (.pageDown, _): stroke = Stroke(code: 121)
-        case (.home, false): stroke = Stroke(code: 123, flags: .maskCommand)
-        case (.end, false): stroke = Stroke(code: 124, flags: .maskCommand)
-        case (.home, true): stroke = Stroke(code: 126, flags: .maskCommand)
-        case (.end, true): stroke = Stroke(code: 125, flags: .maskCommand)
+        case (.enter, _): stroke = Stroke(code: KeyCode.returnKey)
+        case (.backspace, _): stroke = Stroke(code: KeyCode.delete)
+        case (.delete, _): stroke = Stroke(code: KeyCode.forwardDelete)
+        case (.escape, _): stroke = Stroke(code: KeyCode.escape)
+        case (.left, _): stroke = Stroke(code: KeyCode.left)
+        case (.right, _): stroke = Stroke(code: KeyCode.right)
+        case (.down, _): stroke = Stroke(code: KeyCode.down)
+        case (.up, _): stroke = Stroke(code: KeyCode.up)
+        case (.pageUp, _): stroke = Stroke(code: KeyCode.pageUp)
+        case (.pageDown, _): stroke = Stroke(code: KeyCode.pageDown)
+        case (.home, false): stroke = Stroke(code: KeyCode.left, flags: .maskCommand)
+        case (.end, false): stroke = Stroke(code: KeyCode.right, flags: .maskCommand)
+        case (.home, true): stroke = Stroke(code: KeyCode.up, flags: .maskCommand)
+        case (.end, true): stroke = Stroke(code: KeyCode.down, flags: .maskCommand)
         case (.character("y"), true): stroke = Stroke(code: 6, flags: [.maskCommand, .maskShift])
         case (.character(let character), true):
             guard let code = letterCodes[character] else { return nil }

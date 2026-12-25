@@ -33,7 +33,7 @@ struct LayoutSheet {
         case "R=": rule([ChordLayout.rightThumbName, key], .sustained)
         default:
             switch plane.first {
-            case "_": rule(["space"] + others + [key], .held)
+            case "_": rule([ChordLayout.spaceName] + others + [key], .held)
             case "+": rule(others + [key], .simultaneous)
             case ">": others.flatMap { rule([$0, key], .prefix) }
             case "~": rule(others + [key], .mutual)

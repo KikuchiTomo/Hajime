@@ -138,12 +138,6 @@ extern "C" {
     pub fn cairo_pattern_create_for_surface(surface: *mut cairo_surface_t) -> *mut cairo_pattern_t;
     pub fn cairo_pattern_status(pattern: *mut cairo_pattern_t) -> c_int;
     pub fn cairo_mask(cr: *mut cairo_t, pattern: *mut cairo_pattern_t);
-    pub fn cairo_mask_surface(
-        cr: *mut cairo_t,
-        surface: *mut cairo_surface_t,
-        x: c_double,
-        y: c_double,
-    );
     pub fn cairo_set_operator(cr: *mut cairo_t, operator: c_int);
     pub fn cairo_set_source_rgba(
         cr: *mut cairo_t,
