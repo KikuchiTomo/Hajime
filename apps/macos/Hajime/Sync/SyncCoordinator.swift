@@ -19,6 +19,8 @@ final class SyncCoordinator: ObservableObject {
     private var writeTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
     private var isSyncing = false
+    /// 同期しているあいだに，もう一度頼まれたか．終わったら続けて同期する(捨てると，次に見に行くまで届かない．PathSyncCoordinator と同じ)
+    private var isRequestedAgain = false
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "sync")
 
     init(synchronizer: SettingsSynchronizer, runner: FolderSyncRunner, settings: any SettingsObserving) {
@@ -100,7 +102,11 @@ final class SyncCoordinator: ObservableObject {
     /// 同期のファイルの読み書きはメインスレッドの外で行い，時間の上限を過ぎたら待つのをやめる(FolderSyncRunner.syncSettings)．
     /// 入力の処理(メインスレッド)は止めない
     func syncNow() {
-        guard state.isEnabled, let bookmark = state.folderBookmark, !isSyncing else { return }
+        guard state.isEnabled, let bookmark = state.folderBookmark else { return }
+        guard !isSyncing else {
+            isRequestedAgain = true
+            return
+        }
         let folder: URL
         do {
             var isStale = false
@@ -132,6 +138,10 @@ final class SyncCoordinator: ObservableObject {
                 self.syncDictionaryFiles(bookmark: self.state.folderBookmark ?? bookmark)
             }
             self.refresh()
+            if self.isRequestedAgain {
+                self.isRequestedAgain = false
+                self.syncNow()
+            }
         }
     }
 

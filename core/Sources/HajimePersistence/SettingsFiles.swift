@@ -31,6 +31,11 @@ public final class SettingsFiles: SettingsFileHandling {
         let dictionary = existing ?? ImportedDictionary(id: UUID().uuidString, name: source.deletingPathExtension().lastPathComponent, wordCount: 0)
         let imported = try await Self.importFile(source, as: dictionary, into: dictionaries)
         dictionaries.reload(imported)
+        if existing != nil, !settings.current.importedDictionaries.contains(where: { $0.id == imported.id }) {
+            // 読んでいるあいだに一覧から消した辞書は戻さない．書き直した索引も，どこからも使われないので消す
+            dictionaries.remove(imported)
+            throw .unknownDictionary
+        }
         do {
             try settings.update { _ = ImportedDictionary.record(imported, isNew: existing == nil, in: &$0.importedDictionaries) }
         } catch {
@@ -70,6 +75,11 @@ public final class SettingsFiles: SettingsFileHandling {
         }
         associations.reload(dictionary)
         let imported = dictionary
+        if existing != nil, !settings.current.associationDictionaries.contains(where: { $0.id == imported.id }) {
+            // 読んでいるあいだに一覧から消した辞書は戻さない(importDictionary と同じ)
+            associations.remove(imported)
+            throw .unknownDictionary
+        }
         do {
             try settings.update { settings in
                 if let index = settings.associationDictionaries.firstIndex(where: { $0.id == imported.id }) {

@@ -16,6 +16,8 @@ public final class PathSyncCoordinator: SyncControlling {
     private var problem: SyncProblem?
     /// 設定とユーザー辞書を突き合わせている仕事．終わるまで次の同期を始めない
     private var settingsTask: Task<Void, Never>?
+    /// 同期しているあいだに，もう一度頼まれたか．終わったら続けて同期する(捨てると，次に見に行くまで届かない)
+    private var isRequestedAgain = false
     private var dictionaryTask: Task<Void, Never>?
     private var writeTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
@@ -72,7 +74,11 @@ public final class PathSyncCoordinator: SyncControlling {
     /// どこで失敗しても problem に記録するだけで，入力は止めない
     public func syncNow() {
         let state = synchronizer.state
-        guard state.isEnabled, let path = state.folderPath, settingsTask == nil else { return }
+        guard state.isEnabled, let path = state.folderPath else { return }
+        guard settingsTask == nil else {
+            isRequestedAgain = true
+            return
+        }
         guard let folder = LocalFilePath.existingDirectory(path) else {
             // 外付けのドライブを外した，クラウドのアプリを止めたなど．フォルダが戻れば次の同期で続ける
             problem = .folderUnavailable
@@ -80,8 +86,15 @@ public final class PathSyncCoordinator: SyncControlling {
         }
         settingsTask = Task { [weak self] in
             await self?.syncSettings(in: folder)
-            self?.settingsTask = nil
+            self?.finishSettings()
         }
+    }
+
+    private func finishSettings() {
+        settingsTask = nil
+        guard isRequestedAgain else { return }
+        isRequestedAgain = false
+        syncNow()
     }
 
     private func syncSettings(in folder: URL) async {
@@ -124,7 +137,7 @@ public final class PathSyncCoordinator: SyncControlling {
 
     /// 同期と索引の運びが終わるまで待つ(テスト用)
     func waitForSync() async {
-        await settingsTask?.value
+        while let settingsTask { await settingsTask.value }
         await dictionaryTask?.value
     }
 }

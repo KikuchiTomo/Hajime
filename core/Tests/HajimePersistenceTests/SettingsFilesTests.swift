@@ -47,6 +47,32 @@ struct SettingsFilesTests {
         #expect(!FileManager.default.fileExists(atPath: dictionaries.url(for: imported).path))
     }
 
+    @Test("取り込み直しているあいだに消した辞書は，一覧にもファイルにも戻さない")
+    func removedWhileReimporting() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let associations = AssociationDictionaryStore(directory: root.appendingPathComponent("associations", isDirectory: true))
+        let files = SettingsFiles(settings: settings, dictionaries: dictionaries, associations: associations)
+        let words = try file("電気.txt", "でんあつ\t電圧\t名詞\n")
+        let dictionary = try await files.importDictionary(from: words, replacing: nil)
+        let related = try file("似た語.txt", "速い\t早い\t迅速\n大きい,巨大\n")
+        let association = try await files.importAssociationDictionary(from: related, replacing: nil)
+
+        let importing = Task { try await files.importDictionary(from: words, replacing: dictionary.id) }
+        // 取り込みを始めさせ，メインスレッドの外で読んでいるあいだに消す
+        await Task.yield()
+        try files.removeDictionary(id: dictionary.id)
+        await #expect(throws: SettingsFileFailure.unknownDictionary) { try await importing.value }
+        #expect(settings.current.importedDictionaries.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: dictionaries.url(for: dictionary).path))
+
+        let relating = Task { try await files.importAssociationDictionary(from: related, replacing: association.id) }
+        await Task.yield()
+        try files.removeAssociationDictionary(id: association.id)
+        await #expect(throws: SettingsFileFailure.unknownDictionary) { try await relating.value }
+        #expect(!settings.current.associationDictionaries.contains { $0.id == association.id })
+        #expect(!FileManager.default.fileExists(atPath: associations.url(for: association).path))
+    }
+
     @Test("連想の辞書を取り込んで一覧に足し，引ける．取り込み直すと名前はそのまま，消すと索引も消える．同梱の辞書は消せない")
     func importAssociationDictionary() async throws {
         defer { try? FileManager.default.removeItem(at: root) }

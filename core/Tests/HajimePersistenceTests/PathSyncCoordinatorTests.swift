@@ -56,6 +56,22 @@ struct PathSyncCoordinatorTests {
         b.sync.stop()
     }
 
+    @Test("同期しているあいだに別のフォルダを選んでも，終わったら続けてそのフォルダと同期する")
+    func requestedWhileSyncing() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folders = ["OneDrive", "Dropbox"].map { root.appendingPathComponent($0, isDirectory: true) }
+        let machine = Machine(root.appendingPathComponent("a"))
+        try machine.settings.update { $0.liveConversion = false }
+        for folder in folders {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try machine.sync.chooseFolder(path: folder.path)
+        }
+        await machine.sync.waitForSync()
+        #expect(machine.sync.status.problem == nil)
+        #expect(FileManager.default.fileExists(atPath: folders[1].appendingPathComponent(FolderSyncBackend.fileName).path))
+        machine.sync.stop()
+    }
+
     @Test("無いフォルダは選べず，選んだフォルダが無くなれば folderUnavailable")
     func folderProblems() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
