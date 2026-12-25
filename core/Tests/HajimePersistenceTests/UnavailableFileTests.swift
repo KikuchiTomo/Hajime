@@ -1,4 +1,5 @@
 import Foundation
+import HajimeApplication
 import HajimeDomain
 @testable import HajimePersistence
 import Testing
