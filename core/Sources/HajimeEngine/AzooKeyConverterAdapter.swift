@@ -2204,6 +2204,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var ranking: [HajimeDomain.Candidate] = []
         /// 候補ごとの点数(評価の道具用)
         var report: [CombinedSelectionReport] = []
+
+        /// 重ねる候補が無い結果
+        static func empty(_ outcome: FusionOutcome) -> Fusion { Fusion(candidate: nil, first: false, outcome: outcome) }
     }
 
     /// 途中まで進めた合議．読みが変わったら捨てて始め直す
@@ -2213,12 +2216,12 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             case generating(ModelConversion)
             /// 別のモデルの表記を読みにそろえる
             case aligning(String)
-            /// 今の第 1 候補と，読みにそろえた 別のモデルの候補を Zenzai で採点する
+            /// 今の第 1 候補と，読みにそろえた別のモデルの候補を Zenzai で採点する
             case scoringMain(HajimeDomain.Candidate)
-            /// 同じ 2 つを 別のモデルで採点し，2 つのモデルの点数で比べる(1 歩を短くするため，Zenzai の採点と分ける)
+            /// 同じ 2 つを別のモデルで採点し，2 つのモデルの点数で比べる(1 歩を短くするため，Zenzai の採点と分ける)
             case scoringOther(HajimeDomain.Candidate, main: [Double?])
             /// 言語モデルを使わない変換の候補も合わせ，2 つのモデル・言語モデル・探索の点数を足して並べる(CombinedSelectionJob)．
-            /// challenger は読みにそろえた 別のモデルの候補(そろえられなければ nil)
+            /// challenger は読みにそろえた別のモデルの候補(そろえられなければ nil)
             case selecting(CombinedSelectionJob, challenger: HajimeDomain.Candidate?, table: CharacterNGramModel)
             /// 別のモデルに尋ねる前に，メインのモデル・言語モデル・探索の点数だけを足して並べる．点差が開いていれば，そこで決める
             case screening(CombinedSelectionJob, table: CharacterNGramModel)
@@ -2259,7 +2262,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 求めている合議の結果で，第 1 候補を替えないか(prepareFusion の keepingFirst)
     private var keepsFusionFirst = false
 
-    /// 読み全体を 別のモデルでも変換し，読みにそろえてから，今の第 1 候補(Zenzai)と比べる．
+    /// 読み全体を別のモデルでも変換し，読みにそろえてから，今の第 1 候補(Zenzai)と比べる．
     /// 2 つのモデルの点数(FirstCandidateArbitration)で上回れば第 1 候補に，そうでなければ 2 番目に重ねる
     func prepareFusion(for reading: String, keepingFirst: Bool) {
         let other = engine.otherModel
@@ -2350,11 +2353,11 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         defer { runningFusionJob = nil }
         switch job.stage {
         case .generating(let before):
-            guard let other else { return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed)) }
-            let model = ConversionModelBox(model: other)
+            guard let other else { return finishFusion(reading, .empty(.failed)) }
+            let box = ConversionModelBox(model: other)
             guard case .progress(let progress)? = infer(.generating(step: job.generationSteps), {
                 var progress = before
-                model.model.advance(&progress)
+                box.model.advance(&progress)
                 return .progress(progress)
             }) else { return false }
             job.generationSteps += 1
@@ -2364,20 +2367,20 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             case .finished(let text?):
                 job.stage = .aligning(text)
             case .finished(nil), .failed:
-                return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed))
+                return finishFusion(reading, .empty(.failed))
             }
         case .aligning(let text):
             let aligned = align(text, reading: reading)
             if let table = engine.combinedSelectionTable {
                 // 点数を足して選ぶときは，読みにそろえられなくても，同じ表記でも，言語モデルを使わない変換の候補と比べる
-                job.stage = selectingStage(reading, current: job.current, challenger: aligned, comparing: job.compared, table: table)
+                job.stage = .selecting(selectionJob(reading, current: job.current, challenger: aligned, comparing: job.compared), challenger: aligned, table: table)
                 break
             }
             guard let challenger = aligned else {
-                return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .unaligned))
+                return finishFusion(reading, .empty(.unaligned))
             }
             guard challenger.text != job.current.text else {
-                return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .agreed))
+                return finishFusion(reading, .empty(.agreed))
             }
             job.stage = .scoringMain(challenger)
         case .scoringMain(let challenger):
@@ -2386,12 +2389,12 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             guard let main = zenzaiLogProbabilities(of: texts, reading: reading, leftContext: left) else { return false }
             job.stage = .scoringOther(challenger, main: main)
         case .scoringOther(let challenger, let main):
-            guard let other else { return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed)) }
+            guard let other else { return finishFusion(reading, .empty(.failed)) }
             let texts = [job.current.text, challenger.text]
-            guard let other = otherLogProbabilities(of: texts, other: other, reading: reading, leftContext: left) else { return false }
+            guard let byOther = otherLogProbabilities(of: texts, other: other, reading: reading, leftContext: left) else { return false }
             var first = false
             var margin: Double?
-            if let currentByMain = main[0], let challengerByMain = main[1], let currentByOther = other[0], let challengerByOther = other[1] {
+            if let currentByMain = main[0], let challengerByMain = main[1], let currentByOther = byOther[0], let challengerByOther = byOther[1] {
                 let scores = FirstCandidateArbitration.Scores(currentByMain: currentByMain, challengerByMain: challengerByMain,
                                                               currentByOther: currentByOther, challengerByOther: challengerByOther)
                 first = !keepsFusionFirst
@@ -2434,24 +2437,23 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
                 earlyFusions[reading] = screened
                 decidedFirsts[reading] = first
             }
-            guard let stage = generatingStage(reading, current: job.current, other: other) else { return finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed)) }
+            guard let stage = generatingStage(reading, current: job.current, other: other) else { return finishFusion(reading, .empty(.failed)) }
             job.stage = stage
         }
         fusionJob = job
         return false
     }
 
-    /// 第 1 候補が文を終われない形(早く寝)なら，終わりを終助詞にした文(早くね)も比べる．合議の前の選び直しと同じ候補にする
-    private func selectingStage(_ reading: String, current: HajimeDomain.Candidate, challenger: HajimeDomain.Candidate?,
-                                comparing: [HajimeDomain.Candidate], table: CharacterNGramModel) -> FusionJob.Stage {
+    /// 点数を足して並べる手順．第 1 候補が文を終われない形(早く寝)なら，終わりを終助詞にした文(早くね)も比べる．合議の前の選び直しと同じ候補にする
+    private func selectionJob(_ reading: String, current: HajimeDomain.Candidate, challenger: HajimeDomain.Candidate?,
+                              comparing: [HajimeDomain.Candidate]) -> CombinedSelectionJob {
         let ending = engine.sentenceEndProbability > 0 ? candidateEndingAsSentence(current, among: cache[reading]?.all ?? [], reading: reading) : nil
-        return .selecting(CombinedSelectionJob(current: current, challenger: challenger, endings: (ending.map { [$0] } ?? []) + comparing), challenger: challenger, table: table)
+        return CombinedSelectionJob(current: current, challenger: challenger, endings: (ending.map { [$0] } ?? []) + comparing)
     }
 
     /// 別のモデルに尋ねる前の並べ方で始める
     private func screeningStage(_ reading: String, current: HajimeDomain.Candidate, comparing: [HajimeDomain.Candidate] = [], table: CharacterNGramModel) -> FusionJob.Stage {
-        guard case .selecting(let job, _, _) = selectingStage(reading, current: current, challenger: nil, comparing: comparing, table: table) else { preconditionFailure() }
-        return .screening(job, table: table)
+        .screening(selectionJob(reading, current: current, challenger: nil, comparing: comparing), table: table)
     }
 
     private func generatingStage(_ reading: String, current: HajimeDomain.Candidate, other: any ConversionModel) -> FusionJob.Stage? {
@@ -2607,7 +2609,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         defer { typing = wasTyping }
         guard let current = request(reading)?.all.first(where: { $0.readingCount == reading.count }),
               let stage = firstStage(reading, current: current, other: other) else {
-            _ = finishFusion(reading, Fusion(candidate: nil, first: false, outcome: .failed))
+            _ = finishFusion(reading, .empty(.failed))
             return nil
         }
         nextFusionJob += 1
