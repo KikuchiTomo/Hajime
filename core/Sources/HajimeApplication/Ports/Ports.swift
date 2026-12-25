@@ -50,6 +50,9 @@ public protocol KanaKanjiConverting: AnyObject {
     /// 表記を読みの語に切った並び(辞書で，その表記になる語の並びを引く)．Zenzai や別のモデルが出した文節は語の区切りと固有名詞の種類を持たないので，
     /// 直した変換の記録(R-33)で，直した語だけを取り出すのに使う．確定のときの 1 回だけ呼ぶ．作れなければ nil
     func alignedWords(of text: String, reading: String) -> [Candidate.Word]?
+    /// alignedWords と同じく辞書で表記を読みにそろえたときの，その語の並びの点数(語の点とつなぎの点．大きいほどよい)．作れなければ nil．
+    /// 古典エンジンが出していない表記(文節を差し替えた文など)を，古典の候補と同じ物差しで比べるのに使う(評価の道具)
+    func alignedScore(of text: String, reading: String) -> Double?
     /// 文として自然かを，文字の並びの言語モデルで採点する(自然対数．大きいほどよい)．データが無ければ nil．
     /// 読み直しで，見えている文と，文節を別の表記に替えた文を比べるのに使う
     func sentenceScores(of texts: [String]) -> [Double]?
@@ -139,6 +142,7 @@ extension KanaKanjiConverting {
     public func warmUp(leftContext: String?) {}
     public func settleWarmUp() {}
     public func alignedWords(of text: String, reading: String) -> [Candidate.Word]? { nil }
+    public func alignedScore(of text: String, reading: String) -> Double? { nil }
     public func setPreference(_ provider: (@MainActor (_ candidate: Candidate, _ reading: String) -> Double)?) {}
     public func didCommitWithoutLearning(_ candidate: Candidate) {}
     public func learnPhrase(_ candidates: [Candidate], chosen: Bool) {}

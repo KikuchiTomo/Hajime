@@ -2001,6 +2001,10 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return words
     }
 
+    func alignedScore(of text: String, reading: String) -> Double? {
+        lightlyAligned(text, reading: reading).map { Double($0.value) }
+    }
+
     /// 表記を軽い変換器で読みにそろえたもの．そろえられなければ nil
     private func lightlyAligned(_ text: String, reading: String) -> KanaKanjiConverterModule.Candidate? {
         guard !text.isEmpty, !reading.isEmpty else { return nil }
