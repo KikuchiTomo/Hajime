@@ -425,8 +425,8 @@ public final class EngineService {
             // (パスワードなどの秘密の欄には入れず，入れる先は前の入力先のままにする)
             if !wire.isSecure { actions += retargetHandwriting(to: session, current: current) }
             return edit(actions, handled: true, session: session, anchor: wire.caret ?? lastAnchor)
-        case .deactivate(let session):
-            defer { noteLeft(session) }
+        case .deactivate(let session, let leaves):
+            defer { if leaves != false { noteLeft(session) } }
             return leave(session, by: id) { $0.deactivate() }
         case .abandon(let session, let shown, let leaves):
             defer { if leaves == true { noteLeft(session) } }

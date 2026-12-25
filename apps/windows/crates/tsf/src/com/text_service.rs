@@ -2454,7 +2454,10 @@ impl TextService_Impl {
         let (Some(engine), Some(session)) = (engine, session) else {
             return;
         };
-        let pending = engine.send(RequestBody::Deactivate { session });
+        let pending = engine.send(RequestBody::Deactivate {
+            session,
+            leaves: None,
+        });
         let target = context
             .cloned()
             .or_else(|| {

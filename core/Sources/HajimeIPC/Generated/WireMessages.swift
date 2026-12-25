@@ -1254,7 +1254,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case key(session: UInt32, input: WireKeyInput, context: WireFieldContext)
     case setMode(session: UInt32, mode: WireInputMode)
     case activate(session: UInt32, context: WireFieldContext)
-    case deactivate(session: UInt32)
+    case deactivate(session: UInt32, leaves: Bool?)
     case abandon(session: UInt32, shown: String?, leaves: Bool?)
     case keyReleased(session: UInt32, input: WireKeyInput, context: WireFieldContext)
     case wake(session: UInt32, context: WireFieldContext)
@@ -1328,7 +1328,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case selectMode(mode: WireInputMode)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, drawsWindow, session, input, context, mode, shown, leaves, text, reading, rect, composition, settings, command, path, enabled, group, scope, field, isLocal, id, replacing, list, kind, output, isEnabled, inputs, target, names, defaults, values, preset, theme, precedingText, pattern, offset, limit, entries, entry, mirrored
+        case type, protocolVersion, drawsWindow, session, input, context, mode, leaves, shown, text, reading, rect, composition, settings, command, path, enabled, group, scope, field, isLocal, id, replacing, list, kind, output, isEnabled, inputs, target, names, defaults, values, preset, theme, precedingText, pattern, offset, limit, entries, entry, mirrored
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1352,7 +1352,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
         case "activate":
             self = try .activate(session: container.decode(UInt32.self, forKey: .session), context: container.decode(WireFieldContext.self, forKey: .context))
         case "deactivate":
-            self = try .deactivate(session: container.decode(UInt32.self, forKey: .session))
+            self = try .deactivate(session: container.decode(UInt32.self, forKey: .session), leaves: container.decodeIfPresent(Bool.self, forKey: .leaves))
         case "abandon":
             self = try .abandon(session: container.decode(UInt32.self, forKey: .session), shown: container.decodeIfPresent(String.self, forKey: .shown), leaves: container.decodeIfPresent(Bool.self, forKey: .leaves))
         case "keyReleased":
@@ -1529,9 +1529,10 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             try container.encode("activate", forKey: .type)
             try container.encode(session, forKey: .session)
             try container.encode(context, forKey: .context)
-        case .deactivate(let session):
+        case .deactivate(let session, let leaves):
             try container.encode("deactivate", forKey: .type)
             try container.encode(session, forKey: .session)
+            try container.encodeIfPresent(leaves, forKey: .leaves)
         case .abandon(let session, let shown, let leaves):
             try container.encode("abandon", forKey: .type)
             try container.encode(session, forKey: .session)

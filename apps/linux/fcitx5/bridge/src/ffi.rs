@@ -384,10 +384,14 @@ pub unsafe extern "C" fn hajime_bridge_activate(
 /// # Safety
 /// bridge は生きているブリッジ
 #[no_mangle]
-pub unsafe extern "C" fn hajime_bridge_deactivate(bridge: *mut Bridge, display: u32) {
+pub unsafe extern "C" fn hajime_bridge_deactivate(
+    bridge: *mut Bridge,
+    display: u32,
+    keeps_focus: c_int,
+) {
     // SAFETY: 呼ぶ側の約束どおり
     if let Some(bridge) = unsafe { self::bridge(bridge) } {
-        bridge.deactivate(self::display(display));
+        bridge.deactivate(self::display(display), keeps_focus != 0);
     }
 }
 

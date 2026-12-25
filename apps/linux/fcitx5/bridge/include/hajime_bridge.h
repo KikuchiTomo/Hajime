@@ -128,8 +128,8 @@ void hajime_bridge_activate(HajimeBridge *bridge, uint32_t display, const Hajime
 /* エンジンの準備を待って，打ったキーを溜めているか(HAJIME_PREPARING_NOTE を入力位置の近くに出す) */
 int hajime_bridge_is_preparing(HajimeBridge *bridge, uint32_t display);
 #define HAJIME_PREPARING_NOTE "変換の準備をしています…"
-/* 入力先から外れた．結果(確定する文字など)は key と同じに読む */
-void hajime_bridge_deactivate(HajimeBridge *bridge, uint32_t display);
+/* 入力先から外れた．keeps_focus が 1 なら，同じ入力欄のまま組み立てだけをやめた．結果(確定する文字など)は key と同じに読む */
+void hajime_bridge_deactivate(HajimeBridge *bridge, uint32_t display, int keeps_focus);
 /* 入力欄の側が，画面に出ていた文字をもう確定して組み立てを終えた(IBus)．エンジンの確定は使わない(使うと二重に入る)．
  * keeps_focus が 1 なら同じ入力欄のままで，まだ画面に出ていなかったキーは，新しい組み立てとして送り直す(結果は key と同じに読む) */
 void hajime_bridge_abandon(HajimeBridge *bridge, uint32_t display, int keeps_focus);

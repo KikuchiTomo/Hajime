@@ -170,7 +170,7 @@ struct EngineThumbShiftTests {
     @Test("入力先を離れるときに，決まっていない文字を確定する")
     func deactivateDecides() throws {
         _ = try press(.character(text: "w"), label: "w", pressedAt: 5000)
-        let left = try reply(.deactivate(session: session))
+        let left = try reply(.deactivate(session: session, leaves: nil))
         #expect(left.committed == "か")
         #expect(!left.state.isComposing)
     }
