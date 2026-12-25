@@ -20,6 +20,8 @@ public struct ChordOutput: Sendable, Equatable {
 
     public let steps: [Step]
 
+    /// 打ったキーをそのまま使う出力(Step.ownKey だけ)
+    static let ownKey = "{key}"
     /// 1 行に書ける操作の数の上限(くり返しも数える)
     static let maximumSteps = 24
     /// 「{名前*回数}」の回数の上限

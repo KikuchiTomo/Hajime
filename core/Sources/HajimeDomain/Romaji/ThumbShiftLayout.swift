@@ -80,7 +80,7 @@ public struct ThumbShiftLayout: Sendable {
 
     /// 打ったキーの刻印
     public static func key(of event: KeyEvent) -> String? {
-        event.keyLabel ?? (event.key == .yen ? "¥" : nil)
+        event.keyLabel ?? (event.key == .yen ? ChordLayout.yenName : nil)
     }
 }
 
@@ -111,9 +111,9 @@ public enum ThumbShiftKeys: String, Sendable, Equatable, Codable, CaseIterable {
     /// 左右の親指キーの，同時打鍵の配列(ChordLayout)でのキーの名前
     public var names: (left: String, right: String) {
         switch self {
-        case .muhenkanHenkan: ("muhenkan", "henkan")
-        case .spaceHenkan: ("space", "henkan")
-        case .muhenkanSpace: ("muhenkan", "space")
+        case .muhenkanHenkan: (ChordLayout.muhenkanName, ChordLayout.henkanName)
+        case .spaceHenkan: (ChordLayout.spaceName, ChordLayout.henkanName)
+        case .muhenkanSpace: (ChordLayout.muhenkanName, ChordLayout.spaceName)
         }
     }
 

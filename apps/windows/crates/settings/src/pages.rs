@@ -3215,7 +3215,7 @@ const ROMAJI_TABLE_BUTTONS: &[(&str, Action)] = &[(
 /// どちらの一覧も 入力・出力・次の入力 の 3 列で，一覧の下の帯でファイルをインポート・エクスポートする
 fn romaji() -> Vec<Section> {
     use crate::strings::{LimitedText, Text};
-    use Condition::Is;
+    use Condition::{Any, Is};
     let azik = || Is(ROMAJI_TABLE, ROMAJI_TABLE_AZIK);
     let tsuki = || Is(ROMAJI_TABLE, ROMAJI_TABLE_TSUKI);
     let custom = || Is(ROMAJI_TABLE, ROMAJI_TABLE_CUSTOM);
@@ -3236,14 +3236,14 @@ fn romaji() -> Vec<Section> {
         Section::untitled(vec![
             Row::choice(settings::ROMAJI_TABLE, ROMAJI_TABLE, options::ROMAJI_TABLES),
             Row::note(settings::ROMAJI_TABLE_AZIK_NOTE).visible_when(azik()),
-            Row::note(settings::ROMAJI_TABLE_DVORAK_NOTE)
-                .visible_when(Is(ROMAJI_TABLE, ROMAJI_TABLE_ACT)),
-            Row::note(settings::ROMAJI_TABLE_DVORAK_NOTE)
-                .visible_when(Is(ROMAJI_TABLE, ROMAJI_TABLE_DVORAK_JP)),
-            Row::note(settings::ROMAJI_TABLE_EXTENDED_NOTE)
-                .visible_when(Is(ROMAJI_TABLE, ROMAJI_TABLE_GACT10)),
-            Row::note(settings::ROMAJI_TABLE_EXTENDED_NOTE)
-                .visible_when(Is(ROMAJI_TABLE, ROMAJI_TABLE_SKY)),
+            Row::note(settings::ROMAJI_TABLE_DVORAK_NOTE).visible_when(Any(&[
+                Is(ROMAJI_TABLE, ROMAJI_TABLE_ACT),
+                Is(ROMAJI_TABLE, ROMAJI_TABLE_DVORAK_JP),
+            ])),
+            Row::note(settings::ROMAJI_TABLE_EXTENDED_NOTE).visible_when(Any(&[
+                Is(ROMAJI_TABLE, ROMAJI_TABLE_GACT10),
+                Is(ROMAJI_TABLE, ROMAJI_TABLE_SKY),
+            ])),
             Row::note(settings::ROMAJI_TABLE_TSUKI_NOTE).visible_when(tsuki()),
             Row::note(settings::ROMAJI_TABLE_CUSTOM_NOTE).visible_when(custom()),
             // 注記は前の行の説明として出すので，カスタムの注意も選ぶ行に添える(ボタンの行には添えられない)

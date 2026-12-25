@@ -564,6 +564,9 @@ public final class InputSession {
         return perform(thumbShift.release(character: label, at: time))
     }
 
+    /// 親指シフトの判定で使う表．同時打鍵の配列(chordLayout)を選んでいるときは NICOLA
+    private var thumbShiftLayout: ThumbShiftLayout { settings.current.thumbShiftLayout.thumbShiftLayout ?? .nicola }
+
     /// 判定時間が過ぎた．決まっていない打鍵を，今の組で決めて処理する
     public func resolveThumbShift() -> [ClientAction] {
         guard !isThumbShiftIdle else { return [] }
@@ -583,8 +586,7 @@ public final class InputSession {
         // 英数のモード・IME を使わないアプリ・英字を打っている文節の打ち直しでは判定しない
         guard mode == .japanese, context.profile != .direct, inlineEdit?.direct != true, !event.isKeypad else { return nil }
         let current = settings.current
-        let chords = chordLayout
-        let layout = current.thumbShiftLayout.thumbShiftLayout ?? .nicola
+        let chords = chordLayout, layout = thumbShiftLayout
         // Shift の面に行のあるキー．待たずに決める
         if let output = chords.map({ $0.shiftedOutput(for: event) }) ?? layout.shiftedOutput(for: event) {
             let decided = resolveThumbShift()
@@ -632,7 +634,7 @@ public final class InputSession {
 
     /// 決まった打鍵を順に処理する
     private func perform(_ strokes: [ThumbShiftJudge.Stroke]) -> [ClientAction] {
-        let layout = settings.current.thumbShiftLayout.thumbShiftLayout ?? .nicola
+        let layout = thumbShiftLayout
         return strokes.flatMap { stroke in
             switch stroke {
             case .character(let event, let thumb):
@@ -646,41 +648,56 @@ public final class InputSession {
     /// 配列の行の出力(ChordOutput)を順に処理する．文字は，打ったキー(event)で入ったものとして読みに足す
     private func perform(output: String, for event: KeyEvent) -> [ClientAction] {
         guard let output = ChordOutput(output) else { return [] }
-        func character(_ text: String) -> KeyEvent {
-            var event = event
-            event.modifiers = []
-            if case .character = event.key {} else { event = KeyEvent(.character(text.first ?? " "), pressedAt: event.pressedAt) }
-            event.chordText = chordText(text)
-            return event
-        }
-        let actions = output.steps.flatMap { step -> [ClientAction] in
-            switch step {
-            case .text(let text): return performKey(character(text))
-            case .pair(let open, let close):
-                placedCloser = close.first
-                defer { placedCloser = nil }
-                return performKey(character(open))
-            case .key(.character(let sent), []): return thumbShiftContext.canSendKeys ? [.sendKey(KeyEvent(.character(sent)))] : [.commit(String(sent))]
-            case .key(let key, let modifiers): return performKey(KeyEvent(key, modifiers: modifiers, pressedAt: event.pressedAt))
-            case .ownKey: return performKey(event)
-            case .type(let typed): return performKey(KeyEvent(.character(typed), pressedAt: event.pressedAt))
-            case .commit: return isComposing ? performKey(KeyEvent(.enter, pressedAt: event.pressedAt)) : []
-            case .cancel:
-                var actions: [ClientAction] = []
-                // 候補から読みへ，読みから取り消しへと戻るので，組み立てが終わるまでくり返す
-                for _ in 0..<DefaultSettings.maximumCancelSteps where isComposing { actions += performKey(KeyEvent(.escape, pressedAt: event.pressedAt)) }
-                return actions
-            case .mode(let mode):
-                modeKeyCommand = mode == .japanese ? .japaneseMode : .directMode
-                defer { modeKeyCommand = nil }
-                return handleDecided(KeyEvent(mode == .japanese ? .kana : .eisu), context: thumbShiftContext).actions
-            }
-        }
+        let actions = output.steps.flatMap { perform($0, for: event) }
         // 送ったキーは，あとの確定より遅れてアプリに届く．あとに確定が続く改行は，順が入れ替わらないよう文字として入れる
         let lastCommit = actions.lastIndex { if case .commit = $0 { true } else { false } } ?? 0
         return actions.enumerated().map { index, action in
             index < lastCommit && action == .sendKey(KeyEvent(.enter)) ? .commit("\n") : action
         }
+    }
+
+    /// 配列の行の出力の操作を 1 つ処理する
+    private func perform(_ step: ChordOutput.Step, for event: KeyEvent) -> [ClientAction] {
+        /// 打ったキーの時刻のまま，ほかのキーを打ったことにする
+        func performOther(_ key: KeyEvent.Key, _ modifiers: KeyEvent.Modifiers = []) -> [ClientAction] {
+            performKey(KeyEvent(key, modifiers: modifiers, pressedAt: event.pressedAt))
+        }
+        switch step {
+        case .text(let text):
+            return performKey(chordEvent(event, text: text))
+        case .pair(let open, let close):
+            placedCloser = close.first
+            defer { placedCloser = nil }
+            return performKey(chordEvent(event, text: open))
+        case .key(.character(let sent), []):
+            return thumbShiftContext.canSendKeys ? [.sendKey(KeyEvent(.character(sent)))] : [.commit(String(sent))]
+        case .key(let key, let modifiers):
+            return performOther(key, modifiers)
+        case .ownKey:
+            return performKey(event)
+        case .type(let typed):
+            return performOther(.character(typed))
+        case .commit:
+            return isComposing ? performOther(.enter) : []
+        case .cancel:
+            var actions: [ClientAction] = []
+            // 候補から読みへ，読みから取り消しへと戻るので，組み立てが終わるまでくり返す
+            for _ in 0..<DefaultSettings.maximumCancelSteps where isComposing { actions += performOther(.escape) }
+            return actions
+        case .mode(let mode):
+            modeKeyCommand = mode == .japanese ? .japaneseMode : .directMode
+            defer { modeKeyCommand = nil }
+            return handleDecided(KeyEvent(mode == .japanese ? .kana : .eisu), context: thumbShiftContext).actions
+        }
+    }
+
+    /// 打ったキー(event)で，配列の行の文字 text が入ったことにしたキー
+    private func chordEvent(_ event: KeyEvent, text: String) -> KeyEvent {
+        var typed = event
+        typed.modifiers = []
+        if case .character = event.key {} else { typed = KeyEvent(.character(text.first ?? " "), pressedAt: event.pressedAt) }
+        typed.chordText = chordText(text)
+        return typed
     }
 
     /// 句読点と「・」は，ローマ字入力・かな入力と同じく設定の文字にする

@@ -60,7 +60,13 @@ extension ChordRule: CustomStringConvertible, CustomDebugStringConvertible {
 public struct ChordLayout: Sendable, Equatable {
     /// 同時に打つキーの数の上限
     public static let maximumChordKeys = 3
-    static let specialKeyNames: [String: KeyEvent.Key] = ["space": .space, "henkan": .henkan, "muhenkan": .muhenkan]
+    /// 親指キーに使えるキーの名前
+    static let spaceName = "space"
+    static let henkanName = "henkan"
+    static let muhenkanName = "muhenkan"
+    static let specialKeyNames: [String: KeyEvent.Key] = [spaceName: .space, henkanName: .henkan, muhenkanName: .muhenkan]
+    /// ¥ のキーの名前
+    static let yenName = "¥"
     /// 設定の親指キー(ThumbShiftKeys)の左と右を表す名前．表の行に書き，配列を作るときに設定のキーに置き換える
     public static let leftThumbName = "thumbL"
     public static let rightThumbName = "thumbR"
@@ -93,6 +99,8 @@ public struct ChordLayout: Sendable, Equatable {
     let continuingShifts: [Set<String>]
     /// mutualShift の行のキーの組と，そのうち続くシフトになるキー
     private let continuingParts: [Set<String>: Set<String>]
+    /// 行に出てくるキー(文字のキーの刻印と，親指キーの名前)
+    public let keyNames: Set<String>
     /// 行に入れた数と，形の誤りなどで入れなかった数
     public let acceptedCount: Int
     public let rejectedCount: Int
@@ -192,17 +200,13 @@ public struct ChordLayout: Sendable, Equatable {
 
     public var isEmpty: Bool { acceptedCount == 0 }
 
-    /// 行に出てくるキー(文字のキーの刻印と，親指キーの名前)
-    public let keyNames: Set<String>
-
     /// 配列を使うあいだ，入力していないときにも IME が受け取るキー(親指キーなど，文字のキーでないもの)．
     /// macOS の英数・かなは，変換・無変換と同じ位置のキーとして並べる(keyName)
     public var specialKeys: [KeyEvent.Key] {
-        let names = keyNames
         var keys: [KeyEvent.Key] = []
-        if names.contains("space") { keys.append(.space) }
-        if names.contains("muhenkan") { keys += [.muhenkan, .eisu] }
-        if names.contains("henkan") { keys += [.henkan, .kana] }
+        if uses(Self.spaceName) { keys.append(.space) }
+        if uses(Self.muhenkanName) { keys += [.muhenkan, .eisu] }
+        if uses(Self.henkanName) { keys += [.henkan, .kana] }
         return keys
     }
 
@@ -235,18 +239,17 @@ public struct ChordLayout: Sendable, Equatable {
     public static func keyName(for event: KeyEvent) -> String? {
         switch event.key {
         case .character: event.keyLabel
-        case .space: "space"
-        case .henkan, .kana: "henkan"
-        case .muhenkan, .eisu: "muhenkan"
-        case .yen: "¥"
+        case .space: spaceName
+        case .henkan, .kana: henkanName
+        case .muhenkan, .eisu: muhenkanName
+        case .yen: yenName
         default: nil
         }
     }
 
     /// キーの名前として使えるか．親指キーの名前か，¥ のキーか，英大文字・空白・制御文字を除く ASCII の図形文字 1 文字
     public static func isValidKeyName(_ name: String) -> Bool {
-        if specialKeyNames[name] != nil || name == leftThumbName || name == rightThumbName { return true }
-        if name == "¥" { return true }
+        if specialKeyNames[name] != nil || [leftThumbName, rightThumbName, yenName].contains(name) { return true }
         guard name.count == 1, let value = name.unicodeScalars.first?.value else { return false }
         return (0x21...0x7E).contains(value) && !(0x41...0x5A).contains(value)
     }

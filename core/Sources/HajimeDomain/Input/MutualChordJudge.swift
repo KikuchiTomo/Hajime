@@ -34,7 +34,7 @@ struct MutualChordJudge: Sendable {
         if event.isRepeat { return repeated(name, event: event, layout: layout) }
         repeating = nil
         // 離したことが届かなかったキーを，押し続けているとみなさない
-        down.removeAll { $0.name == name || Self.interval(from: $0.time, to: time) > DefaultSettings.maximumChordHold }
+        down.removeAll { $0.name == name || KeyEvent.interval(from: $0.time, to: time) > DefaultSettings.maximumChordHold }
         let held = Set(down.map(\.name))
         pending.removeAll { !held.contains($0.name) }
         let press = Press(name: name, event: event, time: time)
@@ -127,10 +127,9 @@ struct MutualChordJudge: Sendable {
         return continuing(besides: names, layout: layout).contains { partials.contains(names.union($0)) }
     }
 
-    /// 1 つのキーの単打．行が無ければ，親指キーは普通のキーとして返し，文字のキーは何も出さない
+    /// 1 つのキーの単打
     private func single(_ press: Press, layout: ChordLayout) -> [Stroke] {
-        if let output = layout.chords[[press.name]] { return [.decided(output, press.event)] }
-        return ChordLayout.specialKeyNames[press.name] == nil ? [] : [.plain(press.event)]
+        layout.chords[[press.name]].map { [.decided($0, press.event)] } ?? Stroke.unlisted(press.name, press.event)
     }
 
     /// 押し続けて OS がくり返したキー．操作を出すキー(Backspace など)を 1 つだけ押し続けているときに，その操作をくり返す
@@ -140,10 +139,5 @@ struct MutualChordJudge: Sendable {
               ChordOutput(output)?.startsWithKey == true else { return [] }
         repeating = (name, output)
         return settle(layout: layout) + [.decided(output, event)]
-    }
-
-    /// 2 つの時刻の間(ミリ秒)．時刻は 32 ビットで一周するので，差を符号付きで読む
-    private static func interval(from first: UInt32, to second: UInt32) -> Int {
-        max(Int(Int32(bitPattern: second &- first)), 0)
     }
 }
