@@ -85,6 +85,35 @@ enum Evaluation {
         var scoreMilliseconds: Double?
     }
 
+    private struct TextScores: Encodable {
+        var id: Int
+        var scores: [Double?]
+        var milliseconds: Double
+    }
+
+    /// 1 行 1 つの JSON(reading・context・candidates の text．candidates の代わりに texts の文字列の並びでもよい)を読み，
+    /// 表記ごとの log P(表記，出力の終わり | 読み，左の文脈)を JSON Lines で出す(--score-texts)．
+    /// --zenzai に渡したモデルで，変換の候補を採点するときと同じ求め方(候補の木を 1 回の推論にまとめる)を使う．
+    /// 別に求めた値と照らし合わせて，同じプロンプトで採点できているかを確かめるため
+    static func scoreTexts(file: String, engine: AzooKeyConverterEngine) throws {
+        let clock = ContinuousClock()
+        let encoder = JSONEncoder()
+        let lines = try String(contentsOfFile: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: true)
+        for (index, line) in lines.enumerated() {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let reading = object["reading"] as? String else { continue }
+            let context = (object["context"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let texts = (object["texts"] as? [String]) ?? ((object["candidates"] as? [[String: Any]]) ?? []).compactMap { $0["text"] as? String }
+            // 採点はエンジンのセッションでする(記号などを足す包みは採点の口を持たない)
+            let session = engine.makeEvaluationSession()
+            session.setLeftContext(context)
+            var scores: [Double?] = []
+            let duration = clock.measure { scores = session.scores(of: texts, reading: reading, before: "", after: "") }
+            guard let output = try? encoder.encode(TextScores(id: index, scores: scores, milliseconds: milliseconds(duration))) else { continue }
+            print(String(decoding: output, as: UTF8.self))
+        }
+    }
+
     /// 古典エンジンの候補の 1 つ(表記・語の区切り(表記と読みの字数の組)・エンジンの点数)
     private struct RankedCandidate: Encodable {
         var text: String
