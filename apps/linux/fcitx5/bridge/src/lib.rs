@@ -28,7 +28,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use ui::{Panel, Receiver};
 
-pub use session::Display;
+pub use session::{Display, NativeKey};
 
 /// 候補ウィンドウが動いているかを確かめ直す間隔
 const WINDOW_CHECK_INTERVAL: Duration = Duration::from_secs(1);
@@ -45,11 +45,13 @@ pub struct MenuItem {
     pub checked: bool,
 }
 
-/// キーの位置(evdev のキーコード)と，キーを受けた時刻(ミリ秒)．分からなければ None
+/// キーの位置(evdev のキーコード)と，キーを受けた時刻(ミリ秒)と，受けたままのキー．分からなければ None
 #[derive(Clone, Copy, Debug, Default)]
 pub struct KeyPress {
     pub scan: Option<u16>,
     pub time: Option<u32>,
+    /// 枠組みから受けたままのキー(エンジンがあとから使わないと答えたときに，アプリに送り直す)
+    pub native: Option<NativeKey>,
 }
 
 /// エンジンの実行ファイルを起こし，エンジンと候補の指示の両方につなぐ
@@ -174,7 +176,7 @@ impl Bridge {
             is_repeat,
             sets_mode: None,
         };
-        let output = self.session(display).key(input, context);
+        let output = self.session(display).key(input, press.native, context);
         self.output_display = display;
         self.store(output)
     }
@@ -203,7 +205,8 @@ impl Bridge {
             return false;
         }
         let input = solo::input(key, Some(time).filter(|time| *time != 0));
-        let output = self.session(display).key(input, context);
+        // Alt はアプリにこれまでどおり渡しているので，送り直さない
+        let output = self.session(display).key(input, None, context);
         self.output_display = display;
         self.store(output)
     }
@@ -485,6 +488,18 @@ impl Bridge {
         self.session_ref(display).is_composing()
     }
 
+    /// 組み立てているか，文字に関わる返事を待っているか(このあいだは，候補の出し方が変わってもこのセッションを使い続ける)
+    pub fn is_busy(&self, display: Display) -> bool {
+        let session = self.session_ref(display);
+        session.is_composing() || session.awaits_reply()
+    }
+
+    /// 入力位置の前から消す文字の数．エンジンは UTF-16 で数え，入力の枠組みは文字の数で消す(絵文字や「𠮟」は，UTF-16 では 2 つで 1 文字)．
+    /// preceding は入力位置の前の文字．読めなければ，1 文字が UTF-16 で 1 つとみなす
+    pub fn replaced_characters(&self, preceding: Option<&str>) -> u32 {
+        replaced_characters(self.output.replaced_length, preceding.unwrap_or_default())
+    }
+
     pub fn mode(&self, display: Display) -> InputMode {
         self.session_ref(display).mode()
     }
@@ -562,6 +577,20 @@ impl Bridge {
     }
 }
 
+/// UTF-16 で units の長さの文字が，preceding の末尾の何文字にあたるか．preceding が足りない分は，1 文字を UTF-16 で 1 つとみなす
+fn replaced_characters(units: u32, preceding: &str) -> u32 {
+    let mut remaining = units;
+    let mut characters = 0;
+    for character in preceding.chars().rev() {
+        if remaining == 0 {
+            break;
+        }
+        remaining = remaining.saturating_sub(character.len_utf16() as u32);
+        characters += 1;
+    }
+    characters + remaining
+}
+
 /// C に渡す文字列．途中に NUL のある文字列は C では表せないので空にする
 fn c_string(text: &str) -> CString {
     CString::new(text).unwrap_or_default()
@@ -576,6 +605,23 @@ fn key_label(scan: u16) -> Option<String> {
         EVDEV_YEN => Some("¥".into()),
         EVDEV_RO => hajime_tsf::key::jis_label(SCAN_RO, false).map(String::from),
         scan => hajime_tsf::key::jis_label(scan, false).map(String::from),
+    }
+}
+
+#[cfg(test)]
+mod replaced_characters_tests {
+    use super::replaced_characters;
+
+    #[test]
+    fn 消す長さを_utf16_から文字の数にする() {
+        assert_eq!(replaced_characters(0, "きょう"), 0);
+        assert_eq!(replaced_characters(2, "きょう"), 2);
+        // 絵文字や「𠮟」は UTF-16 では 2 つで 1 文字
+        assert_eq!(replaced_characters(2, "今日は😊"), 1);
+        assert_eq!(replaced_characters(3, "今日は𠮟る"), 2);
+        // 前の文字を読めないか足りないときは，1 文字を 1 つとみなす
+        assert_eq!(replaced_characters(3, ""), 3);
+        assert_eq!(replaced_characters(4, "😊"), 3);
     }
 }
 

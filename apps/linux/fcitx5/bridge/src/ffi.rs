@@ -6,7 +6,7 @@
 #![allow(unsafe_code)]
 
 use crate::popup::{Appearance, Rendered};
-use crate::{Bridge, Display, KeyPress};
+use crate::{Bridge, Display, KeyPress, NativeKey};
 use ipc::{FieldContext, InputMode, Key, Modifiers, Rect, TextMark, TextStyle};
 use std::ffi::{c_char, c_int, CStr};
 use std::os::fd::AsRawFd;
@@ -43,6 +43,15 @@ pub struct HajimeContext {
     preceding_text: *const c_char,
     caret: *const HajimeRect,
     window_id: *const c_char,
+}
+
+/// hajime_bridge.h の HajimeNativeKey と同じ並び
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct HajimeNativeKey {
+    symbol: u32,
+    code: u32,
+    state: u32,
 }
 
 /// hajime_bridge.h の HajimeKeyKind と同じ順
@@ -224,7 +233,7 @@ pub unsafe extern "C" fn hajime_bridge_notify_fd(bridge: *mut Bridge) -> c_int {
 }
 
 /// # Safety
-/// bridge は生きているブリッジ．text は NULL か NUL で終わる文字列．field は NULL か有効な HajimeContext
+/// bridge は生きているブリッジ．text は NULL か NUL で終わる文字列．native は NULL か有効な HajimeNativeKey．field は NULL か有効な HajimeContext
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_key(
     bridge: *mut Bridge,
@@ -236,6 +245,7 @@ pub unsafe extern "C" fn hajime_bridge_key(
     keypad: c_int,
     scan: u32,
     time: u32,
+    native: *const HajimeNativeKey,
     field: *const HajimeContext,
 ) -> c_int {
     // SAFETY: 呼ぶ側の約束どおり
@@ -263,13 +273,21 @@ pub unsafe extern "C" fn hajime_bridge_key(
         key => key,
     };
     // SAFETY: 呼ぶ側の約束どおり
-    let field = unsafe { context(field) };
+    let (native, field) = (unsafe { native.as_ref() }, unsafe { context(field) });
+    let press = KeyPress {
+        native: native.map(|native| NativeKey {
+            symbol: native.symbol,
+            code: native.code,
+            state: native.state,
+        }),
+        ..key_press(scan, time)
+    };
     c_int::from(bridge.key(
         self::display(display),
         key,
         modifiers,
         keypad != 0,
-        key_press(scan, time),
+        press,
         field,
     ))
 }
@@ -321,6 +339,7 @@ fn key_press(scan: u32, time: u32) -> KeyPress {
     KeyPress {
         scan: u16::try_from(scan).ok().filter(|scan| *scan != 0),
         time: Some(time).filter(|time| *time != 0),
+        native: None,
     }
 }
 
@@ -679,6 +698,44 @@ pub unsafe extern "C" fn hajime_bridge_replaced_length(bridge: *mut Bridge) -> u
 }
 
 /// # Safety
+/// bridge は生きているブリッジ．preceding は NULL か NUL で終わる文字列
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_replaced_characters(
+    bridge: *mut Bridge,
+    preceding: *const c_char,
+) -> u32 {
+    // SAFETY: 呼ぶ側の約束どおり
+    let (bridge, preceding) = (unsafe { self::bridge(bridge) }, unsafe {
+        string(preceding)
+    });
+    bridge.map_or(0, |bridge| bridge.replaced_characters(preceding.as_deref()))
+}
+
+/// # Safety
+/// bridge は生きているブリッジ．native は NULL か，書き込める HajimeNativeKey
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_unused_key(
+    bridge: *mut Bridge,
+    native: *mut HajimeNativeKey,
+) -> c_int {
+    // SAFETY: 呼ぶ側の約束どおり
+    let Some(key) = unsafe { self::bridge(bridge) }.and_then(|bridge| bridge.output.unused_key)
+    else {
+        return 0;
+    };
+    // SAFETY: 呼ぶ側の約束どおり
+    let Some(native) = (unsafe { native.as_mut() }) else {
+        return 0;
+    };
+    *native = HajimeNativeKey {
+        symbol: key.symbol,
+        code: key.code,
+        state: key.state,
+    };
+    1
+}
+
+/// # Safety
 /// bridge は生きているブリッジ
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_reconversion_length(bridge: *mut Bridge) -> u32 {
@@ -696,6 +753,16 @@ pub unsafe extern "C" fn hajime_bridge_registration_length(bridge: *mut Bridge) 
     unsafe { self::bridge(bridge) }
         .and_then(|bridge| bridge.output.registration)
         .unwrap_or(0)
+}
+
+/// # Safety
+/// bridge は生きているブリッジ
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_is_busy(bridge: *mut Bridge, display: u32) -> c_int {
+    // SAFETY: 呼ぶ側の約束どおり
+    unsafe { self::bridge(bridge) }.map_or(0, |bridge| {
+        c_int::from(bridge.is_busy(self::display(display)))
+    })
 }
 
 /// # Safety

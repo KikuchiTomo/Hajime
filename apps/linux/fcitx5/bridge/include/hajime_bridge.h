@@ -98,6 +98,14 @@ typedef struct HajimeContext {
     const char *window_id;
 } HajimeContext;
 
+/* 枠組みから受けたままのキー．エンジンがあとから使わないと答えたときに，アプリに送り直すのに使う(ブリッジは中身を見ない) */
+typedef struct HajimeNativeKey {
+    /* キーの記号(keysym)・キーの番号・修飾キーの状態 */
+    uint32_t symbol;
+    uint32_t code;
+    uint32_t state;
+} HajimeNativeKey;
+
 /* engine_path はエンジンの実行ファイル(NULL なら起こさない)．つなげなくても作れる(あとでつなぐ)．失敗すれば NULL */
 HajimeBridge *hajime_bridge_new(const char *engine_path);
 void hajime_bridge_free(HajimeBridge *bridge);
@@ -110,9 +118,10 @@ int hajime_bridge_notify_fd(HajimeBridge *bridge);
 
 /* キーを送る．受け取ったら 1(アプリに渡さない)．text は HAJIME_KEY_CHARACTER のときの文字，number は HAJIME_KEY_FUNCTION の番号．
    scan はキーの位置(evdev のキーコード．分からなければ 0)．かな入力で，キーの位置からかなを決めるのに使う．
-   time はキーを受けた時刻(ミリ秒．分からなければ 0)．親指シフト入力で，同時に打ったかを決めるのに使う */
+   time はキーを受けた時刻(ミリ秒．分からなければ 0)．親指シフト入力で，同時に打ったかを決めるのに使う．
+   native は受けたままのキー(NULL でもよい)．受け取ったあとでエンジンが使わないと答えたら，hajime_bridge_unused_key で返す */
 int hajime_bridge_key(HajimeBridge *bridge, uint32_t display, uint32_t kind, const char *text, uint32_t number, uint32_t modifiers,
-                      int keypad, uint32_t scan, uint32_t time, const HajimeContext *context);
+                      int keypad, uint32_t scan, uint32_t time, const HajimeNativeKey *native, const HajimeContext *context);
 /* キーを離した．押し続けて OS がくり返したキーを見分けるのに使い，エンジンが頼んでいれば(親指シフト入力)知らせる．
    1 を返したら，結果を hajime_bridge_key と同じに読む．キーはアプリにこれまでどおり渡す */
 int hajime_bridge_key_released(HajimeBridge *bridge, uint32_t display, uint32_t kind, const char *text, uint32_t scan, uint32_t time,
@@ -168,8 +177,12 @@ const char *hajime_bridge_preedit_text(HajimeBridge *bridge, size_t index, uint3
 size_t hajime_bridge_preedit_cursor(HajimeBridge *bridge);
 /* 1 なら，候補のウィンドウをカーソルの位置(選んでいる文節)にそろえる．0 なら入力中の文字の頭にそろえる */
 int hajime_bridge_follows_cursor(HajimeBridge *bridge);
-/* 入力中の文字を出す前に，入力位置の前から消す字数 */
+/* 入力中の文字を出す前に，入力位置の前から消す長さ(UTF-16)．0 なら消さない */
 uint32_t hajime_bridge_replaced_length(HajimeBridge *bridge);
+/* 上の長さを文字の数にしたもの．preceding は入力位置の前の文字(replaced_length 字まで．読めなければ NULL) */
+uint32_t hajime_bridge_replaced_characters(HajimeBridge *bridge, const char *preceding);
+/* 前に受け取ったキーを，エンジンが使わなかった．1 なら native に入れるので，確定と入力中の文字を反映したあとで，アプリに送り直す */
+int hajime_bridge_unused_key(HajimeBridge *bridge, HajimeNativeKey *native);
 /* 0 でなければ，入力先で選んでいる文字(この字数まで)の再変換・単語の登録を頼まれた */
 uint32_t hajime_bridge_reconversion_length(HajimeBridge *bridge);
 uint32_t hajime_bridge_registration_length(HajimeBridge *bridge);
@@ -178,6 +191,9 @@ uint32_t hajime_bridge_wake_after(HajimeBridge *bridge);
 
 /* セッションの今の状態 */
 int hajime_bridge_is_composing(HajimeBridge *bridge, uint32_t display);
+/* 組み立てているか，文字に関わる返事を待っていれば 1．このあいだは，候補の出し方が変わっても同じ display を使い続ける
+   (セッションは display ごとにあり，途中で変えると入力中の文字が消える) */
+int hajime_bridge_is_busy(HajimeBridge *bridge, uint32_t display);
 int hajime_bridge_is_direct(HajimeBridge *bridge, uint32_t display);
 /* エンジンが読みたい，入力位置の前の文字の数 */
 uint32_t hajime_bridge_preceding_text_length(HajimeBridge *bridge, uint32_t display);

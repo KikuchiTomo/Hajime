@@ -56,8 +56,9 @@ std::string utf8(gunichar character) {
 
 // IBus のキーを，エンジンのキー(hajime_bridge.h の HajimeKeyKind)にする．エンジンが扱わないキー(修飾キーだけなど)は nullopt
 std::optional<KeyCode> keyCode(guint keyval, guint keycode) {
-    // ¥ キーは，出す字(\・|)ではなくキーの位置で見分ける(R-04．「ろ」のキーも「\」を出すため)
-    if (keycode == JIS_YEN_KEYCODE && (keyval == IBUS_KEY_backslash || keyval == IBUS_KEY_bar || keyval == IBUS_KEY_yen)) {
+    // ¥ キーは，出す字(\)ではなくキーの位置で見分ける(R-04．「ろ」のキーも「\」を出すため)．
+    // Shift+¥ の | は，配列の文字のまま使う(Windows・macOS と同じ)
+    if (keycode == JIS_YEN_KEYCODE && (keyval == IBUS_KEY_backslash || keyval == IBUS_KEY_yen)) {
         return KeyCode{HAJIME_KEY_YEN, {}};
     }
     switch (keyval) {
@@ -65,8 +66,10 @@ std::optional<KeyCode> keyCode(guint keyval, guint keycode) {
     case IBUS_KEY_KP_Space:
         return KeyCode{HAJIME_KEY_SPACE, {}};
     case IBUS_KEY_Return:
-    case IBUS_KEY_KP_Enter:
         return KeyCode{HAJIME_KEY_ENTER, {}};
+    case IBUS_KEY_KP_Enter:
+        // テンキーの Enter で計算する設定のために，テンキーのキーとして渡す
+        return KeyCode{HAJIME_KEY_ENTER, {}, 0, true};
     case IBUS_KEY_BackSpace:
         return KeyCode{HAJIME_KEY_BACKSPACE, {}};
     case IBUS_KEY_Delete:
@@ -130,7 +133,8 @@ std::optional<KeyCode> keyCode(guint keyval, guint keycode) {
     if (character == 0 || g_unichar_iscntrl(character)) {
         return std::nullopt;
     }
-    return KeyCode{HAJIME_KEY_CHARACTER, utf8(character), 0, keyval >= IBUS_KEY_KP_Space && keyval <= IBUS_KEY_KP_9};
+    const bool keypad = (keyval >= IBUS_KEY_KP_Space && keyval <= IBUS_KEY_KP_9) || keyval == IBUS_KEY_KP_Equal;
+    return KeyCode{HAJIME_KEY_CHARACTER, utf8(character), 0, keypad};
 }
 
 uint32_t modifiers(guint state) {
@@ -180,6 +184,8 @@ struct HajimeEngine {
     gboolean secure;
     // 打った内容を覚えてほしくない欄か(同じく set-content-type で知る)．変換はするが，学習しない
     gboolean isPrivate;
+    // 最後に使った候補の出し先(displayOf)
+    uint32_t display;
     // この入力欄が入力先か(入力先でないときは，候補の一覧を出さない)
     gboolean focused;
     // 入力モードの表示を出し直すために，最後に出したモードを覚える
@@ -291,12 +297,18 @@ void hideShell() {}
 #endif
 
 // 候補の出し先．X11 のセッションは候補ウィンドウ(hajime-candidate-ui)．Wayland のセッションは，GNOME Shell の拡張が動いていれば
-// 拡張に候補ウィンドウと同じ画像を出してもらい，動いていなければ IBus の候補の一覧に出す
-uint32_t displayOf(HajimeEngine *) {
-    if (waylandSession()) {
-        return shellAvailable() ? HAJIME_DISPLAY_POPUP : HAJIME_DISPLAY_CLIENT;
+// 拡張に候補ウィンドウと同じ画像を出してもらい，動いていなければ IBus の候補の一覧に出す．
+// 組み立てている途中で出し先が変わっても(候補ウィンドウが起動した・落ちた)，組み立てを終えるまでは同じ出し先を使う
+uint32_t displayOf(HajimeEngine *self) {
+    if (hajime_bridge_is_busy(bridge, self->display) != 0) {
+        return self->display;
     }
-    return hajime_bridge_window_available(bridge) != 0 ? HAJIME_DISPLAY_WINDOW : HAJIME_DISPLAY_CLIENT;
+    if (waylandSession()) {
+        self->display = shellAvailable() ? HAJIME_DISPLAY_POPUP : HAJIME_DISPLAY_CLIENT;
+    } else {
+        self->display = hajime_bridge_window_available(bridge) != 0 ? HAJIME_DISPLAY_WINDOW : HAJIME_DISPLAY_CLIENT;
+    }
+    return self->display;
 }
 
 // 入力位置の前の文字(最後の length 字)．欄の先頭では空，読めない欄・パスワードなどの欄では nullopt
@@ -532,7 +544,10 @@ bool apply(HajimeEngine *self, uint32_t display) {
     // 入力中の予測を確定した直後に戻すとき，入力位置の前の文字を消してから入力中の文字にする
     const uint32_t replaced = hajime_bridge_replaced_length(bridge);
     if (replaced > 0 && (engine->client_capabilities & IBUS_CAP_SURROUNDING_TEXT) != 0) {
-        ibus_engine_delete_surrounding_text(engine, -static_cast<gint>(replaced), replaced);
+        // エンジンは UTF-16 で数えるので，文字の数にする(絵文字などは UTF-16 では 2 つで 1 文字)
+        const auto preceding = precedingText(self, replaced);
+        const uint32_t characters = hajime_bridge_replaced_characters(bridge, preceding ? preceding->c_str() : nullptr);
+        ibus_engine_delete_surrounding_text(engine, -static_cast<gint>(characters), characters);
     }
     const char *commit = hajime_bridge_commit(bridge);
     if (commit != nullptr && commit[0] != '\0') {
@@ -579,6 +594,13 @@ bool apply(HajimeEngine *self, uint32_t display) {
         // 入力先から外れたときは，出ている入力中の文字を IBus が確定する(IBUS_ENGINE_PREEDIT_COMMIT)
         ibus_engine_update_preedit_text_with_mode(engine, preedit, static_cast<guint>(cursor), whole.empty() ? FALSE : TRUE, IBUS_ENGINE_PREEDIT_COMMIT);
     }
+    // 返事が遅れて受け取ったことにしたキーを，エンジンが使わなかった．アプリに送り直す(Windows と同じ)．
+    // キーはもう離されていることがあるので，離したことも続けて知らせる(押したままとみなしてくり返さないように)
+    HajimeNativeKey unused{};
+    if (hajime_bridge_unused_key(bridge, &unused) != 0) {
+        ibus_engine_forward_key_event(engine, unused.symbol, unused.code, unused.state);
+        ibus_engine_forward_key_event(engine, unused.symbol, unused.code, unused.state | IBUS_RELEASE_MASK);
+    }
     // エンジンの準備を待っているあいだは，溜めたキー(入力中の文字)の近くに，待っていることを出す
     const gboolean preparing = hajime_bridge_is_preparing(bridge, display) != 0 ? TRUE : FALSE;
     if (preparing != self->showsPreparing) {
@@ -601,7 +623,8 @@ bool apply(HajimeEngine *self, uint32_t display) {
             const Field field(self, hajime_bridge_preceding_text_length(bridge, display), anchorFor(self, display));
             hajime_bridge_reconvert(bridge, display, selected.c_str(), &field.context);
             apply(self, display);
-            return hajime_bridge_is_composing(bridge, display) != 0;
+            // 返事が遅れているときも，あとで変換を出すので，始めたものとみなす(キーをアプリに渡さない)
+            return hajime_bridge_is_busy(bridge, display) != 0;
         }
     }
     if (display == HAJIME_DISPLAY_WINDOW) {
@@ -638,7 +661,8 @@ uint32_t soloKind(guint keyval) {
 
 gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint state) {
     auto *self = reinterpret_cast<HajimeEngine *>(engine);
-    if (bridge == nullptr) {
+    // 送り直したキー(apply)が戻ってきたら，もう一度は受け取らない
+    if (bridge == nullptr || (state & IBUS_FORWARD_MASK) != 0) {
         return FALSE;
     }
     // IBus はキーの時刻を知らせないので，届いた時刻を使う
@@ -675,6 +699,16 @@ gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint 
     if (!code) {
         return FALSE;
     }
+    // Super を押したショートカットはアプリに渡す(エンジンに送る形には Super が無く，ふつうの文字として打ってしまう)．
+    // 組み立てている途中なら，確定してから渡す(macOS の Command と同じ)
+    if ((state & (IBUS_SUPER_MASK | IBUS_MOD4_MASK)) != 0) {
+        if (hajime_bridge_is_busy(bridge, display) != 0) {
+            hajime_bridge_deactivate(bridge, display);
+            apply(self, display);
+            resetAnchors(self);
+        }
+        return FALSE;
+    }
     // 組み立てていないときは今の入力位置を使う．組み立てている途中は，組み立てを始めたときの位置(入力中の文字の頭)を使う
     if (hajime_bridge_is_composing(bridge, display) == 0 || !*self->start) {
         *self->start = self->cursor;
@@ -684,8 +718,9 @@ gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint 
         }
     }
     const Field field(self, hajime_bridge_preceding_text_length(bridge, display), anchorFor(self, display));
+    const HajimeNativeKey native{keyval, keycode, state};
     const int handled = hajime_bridge_key(bridge, display, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
-                                          modifiers(state), code->keypad ? 1 : 0, keycode, time, &field.context);
+                                          modifiers(state), code->keypad ? 1 : 0, keycode, time, &native, &field.context);
     // 再変換を始められなければ，キーをアプリに渡す(Ctrl+Shift+R などをアプリで使えるように．Windows・macOS と同じ)
     const bool applied = apply(self, display);
     return handled != 0 && applied ? TRUE : FALSE;
@@ -897,6 +932,9 @@ gboolean onPanel(gint, GIOCondition, gpointer data) {
         // 入力欄ごとのエンジンがそれぞれこの知らせを受ける．入力先のエンジンだけが出す
         if (self->focused) {
             presentShell();
+        } else {
+            // 知らせを読み捨てる(読まないと，入力先が無いあいだ，この知らせが届き続ける)．中身はブリッジが覚えている
+            hajime_bridge_load_panel(bridge);
         }
     } else if (display == HAJIME_DISPLAY_CLIENT && self->focused) {
         showPanel(self);

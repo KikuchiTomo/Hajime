@@ -36,7 +36,7 @@ struct KeyCode {
     bool keypad = false;
 };
 
-bool isKeypad(fcitx::KeySym sym) { return sym >= FcitxKey_KP_Space && sym <= FcitxKey_KP_9; }
+bool isKeypad(fcitx::KeySym sym) { return (sym >= FcitxKey_KP_Space && sym <= FcitxKey_KP_9) || sym == FcitxKey_KP_Equal; }
 
 // JIS 配列の ¥ キーのキーの番号(evdev の KEY_YEN に X11 の 8 を足したもの)．このキーは，日本語の配列では「\」の字を出す
 constexpr int JIS_YEN_KEYCODE = 132;
@@ -44,8 +44,9 @@ constexpr int JIS_YEN_KEYCODE = 132;
 // Fcitx 5 のキーを，エンジンのキー(hajime_bridge.h の HajimeKeyKind)にする．エンジンが扱わないキー(修飾キーだけなど)は nullopt
 std::optional<KeyCode> keyCode(const fcitx::Key &key) {
     const fcitx::KeySym sym = key.sym();
-    // ¥ キーは，出す字(\・|)ではなくキーの位置で見分ける(R-04．「ろ」のキーも「\」を出すため)
-    if (key.code() == JIS_YEN_KEYCODE && (sym == FcitxKey_backslash || sym == FcitxKey_bar || sym == FcitxKey_yen)) {
+    // ¥ キーは，出す字(\)ではなくキーの位置で見分ける(R-04．「ろ」のキーも「\」を出すため)．
+    // Shift+¥ の | は，配列の文字のまま使う(Windows・macOS と同じ)
+    if (key.code() == JIS_YEN_KEYCODE && (sym == FcitxKey_backslash || sym == FcitxKey_yen)) {
         return KeyCode{HAJIME_KEY_YEN, {}};
     }
     switch (sym) {
@@ -53,8 +54,10 @@ std::optional<KeyCode> keyCode(const fcitx::Key &key) {
     case FcitxKey_KP_Space:
         return KeyCode{HAJIME_KEY_SPACE, {}};
     case FcitxKey_Return:
-    case FcitxKey_KP_Enter:
         return KeyCode{HAJIME_KEY_ENTER, {}};
+    case FcitxKey_KP_Enter:
+        // テンキーの Enter で計算する設定のために，テンキーのキーとして渡す
+        return KeyCode{HAJIME_KEY_ENTER, {}, 0, true};
     case FcitxKey_BackSpace:
         return KeyCode{HAJIME_KEY_BACKSPACE, {}};
     case FcitxKey_Delete:
@@ -353,7 +356,11 @@ Engine::~Engine() {
 // アプリの側で候補を描く GTK・Qt の入力モジュール)では，Fcitx 5 の候補の一覧に出す．
 // 古い Fcitx 5(5.0 系)は X11 の入力欄の画面の種類を知らせないことがあるので，Wayland と分かるときだけ一覧にする．
 // ClientSideInputPanel(アプリの側で候補を描ける)は，古い GTK の入力モジュールが X11 でも立てるので，Wayland の印には使わない
+// 組み立てている途中で出し先が変わっても(候補ウィンドウが起動した・落ちた)，組み立てを終えるまでは同じ出し先を使う
 uint32_t Engine::display(fcitx::InputContext *inputContext) {
+    if (target_.get() == inputContext && hajime_bridge_is_busy(bridge_, targetDisplay_) != 0) {
+        return targetDisplay_;
+    }
     const auto flags = inputContext->capabilityFlags();
     const bool wayland = std::string_view(inputContext->display()).substr(0, 7) == "wayland" || flags.test(fcitx::CapabilityFlag::RelativeRect);
     if (wayland) {
@@ -442,6 +449,14 @@ void Engine::keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &keyEvent
     if (!code) {
         return;
     }
+    // Super を押したショートカットはアプリに渡す(エンジンに送る形には Super が無く，ふつうの文字として打ってしまう)．
+    // 組み立てている途中なら，確定してから渡す(macOS の Command と同じ)
+    if (states.test(fcitx::KeyState::Super)) {
+        if (target_.get() == inputContext && hajime_bridge_is_busy(bridge_, display) != 0) {
+            finish(inputContext, false, true);
+        }
+        return;
+    }
     if (target_.get() != inputContext || targetDisplay_ != display) {
         start_.reset();
         sentAnchor_.reset();
@@ -457,9 +472,10 @@ void Engine::keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &keyEvent
     }
     const Field field(inputContext, hajime_bridge_preceding_text_length(bridge_, display),
                       display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
+    const HajimeNativeKey native{static_cast<uint32_t>(raw.sym()), static_cast<uint32_t>(raw.code()), states.toInteger()};
     const int handled = hajime_bridge_key(bridge_, display, code->kind, code->text.empty() ? nullptr : code->text.c_str(), code->number,
                                           modifiers(keyEvent.rawKey()), code->keypad ? 1 : 0,
-                                          scan, time, &field.context);
+                                          scan, time, &native, &field.context);
     // 再変換を始められなければ，キーをアプリに渡す(Ctrl+Shift+R などをアプリで使えるように．Windows・macOS と同じ)
     const bool applied = apply(inputContext, display);
     if (handled != 0 && applied) {
@@ -582,7 +598,10 @@ bool Engine::apply(fcitx::InputContext *inputContext, uint32_t display) {
     // 入力中の予測を確定した直後に戻すとき，入力位置の前の文字を消してから入力中の文字にする
     const uint32_t replaced = hajime_bridge_replaced_length(bridge_);
     if (replaced > 0 && inputContext->capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText)) {
-        inputContext->deleteSurroundingText(-static_cast<int>(replaced), replaced);
+        // エンジンは UTF-16 で数えるので，文字の数にする(絵文字などは UTF-16 では 2 つで 1 文字)
+        const auto preceding = precedingText(inputContext, replaced);
+        const uint32_t characters = hajime_bridge_replaced_characters(bridge_, preceding ? preceding->c_str() : nullptr);
+        inputContext->deleteSurroundingText(-static_cast<int>(characters), characters);
     }
     const char *commit = hajime_bridge_commit(bridge_);
     if (commit != nullptr && commit[0] != '\0') {
@@ -608,6 +627,14 @@ bool Engine::apply(fcitx::InputContext *inputContext, uint32_t display) {
         }
         inputContext->updatePreedit();
         inputContext->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
+    }
+    // 返事が遅れて受け取ったことにしたキーを，エンジンが使わなかった．アプリに送り直す(Windows と同じ)．
+    // キーはもう離されていることがあるので，離したことも続けて知らせる(押したままとみなしてくり返さないように)
+    HajimeNativeKey unused{};
+    if (hajime_bridge_unused_key(bridge_, &unused) != 0) {
+        const fcitx::Key key(static_cast<fcitx::KeySym>(unused.symbol), fcitx::KeyStates(unused.state), static_cast<int>(unused.code));
+        inputContext->forwardKey(key, false);
+        inputContext->forwardKey(key, true);
     }
     // エンジンの準備を待っているあいだは，溜めたキー(入力中の文字)の近くに，待っていることを出す
     const bool preparing = hajime_bridge_is_preparing(bridge_, display) != 0;
@@ -636,7 +663,8 @@ bool Engine::apply(fcitx::InputContext *inputContext, uint32_t display) {
             const Field field(inputContext, hajime_bridge_preceding_text_length(bridge_, display), display == HAJIME_DISPLAY_WINDOW ? start_ : std::nullopt);
             hajime_bridge_reconvert(bridge_, display, selected.c_str(), &field.context);
             apply(inputContext, display);
-            return hajime_bridge_is_composing(bridge_, display) != 0;
+            // 返事が遅れているときも，あとで変換を出すので，始めたものとみなす(キーをアプリに渡さない)
+            return hajime_bridge_is_busy(bridge_, display) != 0;
         }
     }
     if (display == HAJIME_DISPLAY_WINDOW) {
