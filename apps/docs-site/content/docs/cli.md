@@ -5,7 +5,7 @@ description: コマンド hajime-ime で，エディタやスクリプトから 
 
 `hajime-ime` は，ほかのプログラムから Hajime IME を操作するコマンドです．エディタ・ターミナル・自動化ツールから，入力モードの切り替え，設定の変更，ユーザー辞書の編集ができます．
 
-現在は Linux で使用できます．パッケージをインストールすると `/usr/bin/hajime-ime` に入ります．
+Windows と Linux で使用できます．Hajime IME と一緒にインストールされ，PATH の設定は要りません．Windows では，インストール後に開いたターミナルから使用してください．
 
 ```sh
 hajime-ime mode direct     # 英数に切り替え
@@ -31,6 +31,12 @@ Vim でノーマルモードに戻ったときに英数へ切り替えるには�
 
 ```vim
 autocmd InsertLeave * silent! call system('hajime-ime mode direct')
+```
+
+AutoHotkey から切り替えるには，次のように書きます．
+
+```autohotkey
+RunWait "hajime-ime mode toggle",, "Hide"
 ```
 
 ## 動作の確認

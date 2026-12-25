@@ -17,8 +17,17 @@ pub fn program_folder() -> Option<PathBuf> {
     }))
 }
 
+/// インストール先(root)の中の，この実行ファイルと同じ版のフォルダ
+pub fn version_folder(root: &Path) -> PathBuf {
+    versioned(root, env!("CARGO_PKG_VERSION"))
+}
+
+fn versioned(root: &Path, version: &str) -> PathBuf {
+    root.join(APPLICATION_FOLDER).join(version)
+}
+
 fn resolve(folder: &Path, version: &str, exists: impl Fn(&Path) -> bool) -> PathBuf {
-    let versioned = folder.join(APPLICATION_FOLDER).join(version);
+    let versioned = versioned(folder, version);
     if exists(&versioned) {
         versioned
     } else {

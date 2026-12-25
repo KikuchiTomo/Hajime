@@ -17,6 +17,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "command"
+version = "0.4.22"
+dependencies = [
+ "ipc",
+]
+
+[[package]]
 name = "installer-actions"
 version = "0.4.22"
 dependencies = [

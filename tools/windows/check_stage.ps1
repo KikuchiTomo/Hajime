@@ -1,6 +1,7 @@
 ﻿# tools/windows/stage.ps1 で集めたフォルダのエンジンが，そのフォルダの DLL だけで起動できるかを確かめる．
 # ビルドでは llama.cpp の場所を PATH に足しているので，DLL を集め損ねても手元と CI では気づけない．
-# PATH を Windows のフォルダだけにして起動し，決めた時間のあいだ落ちなければよいとする
+# PATH を Windows のフォルダだけにして起動し，決めた時間のあいだ落ちなければよいとする．
+# 動いているあいだに，コマンド(bin\hajime-ime.exe)がエンジンにつながり，同じバージョンを答えることも確かめる
 #
 # 使い方: tools/windows/check_stage.ps1 -Stage <集めたフォルダ>
 param(
@@ -24,6 +25,25 @@ try {
         # 0xC0000135 は DLL が見つからないとき
         throw ('エンジンが起動直後に終わりました(終了コード 0x{0:X8})．足りない DLL がないか確かめてください' -f $process.ExitCode)
     }
+    $version = Split-Path (Split-Path $engine) -Leaf
+    $command = Join-Path (Resolve-Path $Stage) 'bin\hajime-ime.exe'
+    $path = $env:PATH
+    try {
+        $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+        $own = & $command version
+        if ($LASTEXITCODE -ne 0 -or $own -ne $version) { throw ('コマンドのバージョンが違います(終了コード 0x{0:X8}): {1}' -f $LASTEXITCODE, $own) }
+        # 初めての起動では，モデルと辞書を確かめ終えるまで答えないことがあるので，少し待つ
+        foreach ($attempt in 1..30) {
+            $status = & $command status --json
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 2
+        }
+        if ($LASTEXITCODE -ne 0) { throw ('コマンドがエンジンにつながりません(終了コード 0x{0:X8})' -f $LASTEXITCODE) }
+        $status = $status | ConvertFrom-Json
+        if (-not $status.running -or $status.version -ne $version) { throw "コマンドの答えが違います: $($status | ConvertTo-Json -Compress)" }
+    } finally {
+        $env:PATH = $path
+    }
 } finally {
     if (-not $process.HasExited) {
         $process.Kill()
@@ -34,4 +54,4 @@ try {
         Where-Object { $_.Path -and $_.Path.StartsWith((Split-Path $engine), [System.StringComparison]::OrdinalIgnoreCase) } |
         Stop-Process -Force
 }
-Write-Host "ok: $engine は $Seconds 秒のあいだ動き続けました"
+Write-Host "ok: $engine は $Seconds 秒のあいだ動き続け，コマンドに答えました"
