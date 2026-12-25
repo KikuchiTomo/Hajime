@@ -12,10 +12,15 @@ const LEVELS: [f32; 5] = [0.03, 0.07, 0.13, 0.22, 0.34];
 /// 1 字を入れるます目の 1 辺(ピクセル)と，それに入る広さ(字の大きさの倍率)
 const CELL: usize = 64;
 const REACH: f32 = 2.4;
+/// これより薄いものは，見えないので描かない
+pub const FAINTEST: f32 = 0.004;
+
+/// 直線だけにした輪郭(閉じた線の集まり)
+type Lines = Vec<Vec<(f32, f32)>>;
 
 /// 輪郭を直線だけにする
-fn flatten(outline: &Outline) -> Vec<Vec<(f32, f32)>> {
-    let mut lines: Vec<Vec<(f32, f32)>> = Vec::new();
+fn flatten(outline: &Outline) -> Lines {
+    let mut lines: Lines = Vec::new();
     for segment in outline.segments() {
         match *segment {
             Segment::Move(x, y) => lines.push(vec![(x, y)]),
@@ -43,20 +48,29 @@ fn flatten(outline: &Outline) -> Vec<Vec<(f32, f32)>> {
     lines
 }
 
+/// 輪郭の辺(終わりの点は，始めの点につなぐ)
+fn edges(lines: &Lines) -> impl Iterator<Item = ((f32, f32), (f32, f32))> + '_ {
+    lines.iter().flat_map(|line| {
+        (0..line.len()).map(move |index| (line[index], line[(index + 1) % line.len()]))
+    })
+}
+
+/// 横の線 y が輪郭を横切る所と，その向き
+fn crossings(lines: &Lines, y: f32) -> impl Iterator<Item = (f32, i32)> + '_ {
+    edges(lines)
+        .filter(move |(a, b)| (a.1 <= y) != (b.1 <= y))
+        .map(move |(a, b)| {
+            let at = a.0 + (y - a.1) / (b.1 - a.1) * (b.0 - a.0);
+            (at, if b.1 > a.1 { 1 } else { -1 })
+        })
+}
+
 /// (x, y) が輪郭の内側か
-fn inside(lines: &[Vec<(f32, f32)>], x: f32, y: f32) -> bool {
-    let mut winding = 0;
-    for line in lines {
-        for index in 0..line.len() {
-            let (a, b) = (line[index], line[(index + 1) % line.len()]);
-            if (a.1 <= y) != (b.1 <= y) {
-                let at = a.0 + (y - a.1) / (b.1 - a.1) * (b.0 - a.0);
-                if at > x {
-                    winding += if b.1 > a.1 { 1 } else { -1 };
-                }
-            }
-        }
-    }
+fn inside(lines: &Lines, x: f32, y: f32) -> bool {
+    let winding: i32 = crossings(lines, y)
+        .filter(|(at, _)| *at > x)
+        .map(|(_, turn)| turn)
+        .sum();
     winding != 0
 }
 
@@ -77,11 +91,7 @@ pub fn heart(glyph: &Glyph, face: &Face) -> (f32, f32, f32) {
             if !inside(&lines, x, y) {
                 continue;
             }
-            let near = lines
-                .iter()
-                .flat_map(|line| {
-                    (0..line.len()).map(move |index| (line[index], line[(index + 1) % line.len()]))
-                })
+            let near = edges(&lines)
                 .map(|(a, b)| {
                     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
                     let t = (((x - a.0) * dx + (y - a.1) * dy) / (dx * dx + dy * dy).max(1e-9))
@@ -126,30 +136,17 @@ fn blurred(source: &[f32], deviation: f32) -> Vec<f32> {
     pass(&pass(source, true), false)
 }
 
-/// 横の線 y が輪郭を横切る所(左から順．向き付き)
-fn crossings(lines: &[Vec<(f32, f32)>], y: f32, out: &mut Vec<(f32, i32)>) {
-    out.clear();
-    for line in lines {
-        for index in 0..line.len() {
-            let (a, b) = (line[index], line[(index + 1) % line.len()]);
-            if (a.1 <= y) != (b.1 <= y) {
-                let at = a.0 + (y - a.1) / (b.1 - a.1) * (b.0 - a.0);
-                out.push((at, if b.1 > a.1 { 1 } else { -1 }));
-            }
-        }
-    }
-    out.sort_by(|a, b| a.0.total_cmp(&b.0));
-}
-
 /// 1 字の形を CELL × CELL のます目に塗った濃さ(1 ます 4 × 4 の点で数える)．横の 1 列ずつ，輪郭を横切る所から求める
-fn coverage(lines: &[Vec<(f32, f32)>], to_glyph: impl Fn(f32, f32) -> (f32, f32)) -> Vec<f32> {
+fn coverage(lines: &Lines, to_glyph: impl Fn(f32, f32) -> (f32, f32)) -> Vec<f32> {
     const PARTS: usize = 4;
     let mut sharp = vec![0.0_f32; CELL * CELL];
     let mut found = Vec::new();
     for row in 0..CELL * PARTS {
         let y = (row as f32 + 0.5) / PARTS as f32;
         let (_, glyph_y) = to_glyph(0.0, y);
-        crossings(lines, glyph_y, &mut found);
+        found.clear();
+        found.extend(crossings(lines, glyph_y));
+        found.sort_by(|a, b| a.0.total_cmp(&b.0));
         // 左から順に，横切った向きを足していく．閉じた輪郭なので，左の和が 0 でなければ内側
         let (mut next, mut winding) = (0, 0);
         for column in 0..CELL * PARTS {
@@ -273,7 +270,7 @@ impl Sheet {
             let Some([left, top, width, height]) = self.inked[row * LEVELS.len() + level] else {
                 continue;
             };
-            if share * color.alpha > 0.004 {
+            if share * color.alpha > FAINTEST {
                 let cell = CELL as f32;
                 let corner = centered.apply(left as f32 / cell - 0.5, top as f32 / cell - 0.5);
                 let (across, down) = (width as f32 / cell, height as f32 / cell);
@@ -295,6 +292,99 @@ impl Sheet {
                     },
                     color: color.with_alpha(color.alpha * share),
                 });
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::glyph::Faces;
+    use super::*;
+
+    const WHITE: Color = Color::token(tokens::onboarding_sky::WHITE, 1.0);
+
+    fn put(sheet: &Sheet, character: char, blur: f32, alpha: f32) -> Vec<Sprite> {
+        let mut out = Vec::new();
+        let color = WHITE.with_alpha(alpha);
+        sheet.put(
+            &mut out,
+            character,
+            40.0,
+            30.0,
+            (20.0, 20.0),
+            0.0,
+            blur,
+            color,
+        );
+        out
+    }
+
+    #[test]
+    fn 字の中のいちばん太い所は画の内側にある() {
+        let faces = Faces::load().unwrap();
+        for character in "はじめる始あA".chars() {
+            let glyph = faces.heavy.glyph(character).unwrap();
+            let (x, y, distance) = heart(&glyph, &faces.heavy);
+            assert!(distance > 0.02, "{character}");
+            // 縁までの距離より近い所は，どの向きも画の内側
+            let lines = flatten(&glyph.outline);
+            for step in 0..16 {
+                let (sin, cos) = (step as f32 * std::f32::consts::TAU / 16.0).sin_cos();
+                let near = distance * 0.95;
+                assert!(
+                    inside(&lines, x + cos * near, y + sin * near),
+                    "{character}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ぼけの段のあいだは二枚を重ねて段の外は一枚で描く() {
+        let faces = Faces::load().unwrap();
+        let sheet = Sheet::new(&faces.heavy, "ああA".chars());
+        let level = |sprite: &Sprite| sprite.from[0] as usize / CELL;
+        let levels = |blur| {
+            put(&sheet, 'A', blur, 1.0)
+                .iter()
+                .map(level)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(levels(0.0), [0]);
+        assert_eq!(levels(0.1), [1, 2]);
+        assert_eq!(levels(1.0), [LEVELS.len() - 1]);
+        let shares: f32 = put(&sheet, 'A', 0.1, 1.0)
+            .iter()
+            .map(|sprite| sprite.color.alpha)
+            .sum();
+        assert!((shares - 1.0).abs() < 1e-4);
+        // 同じ字は 1 行にまとめるので，2 つめの字は 2 行め
+        assert_eq!(put(&sheet, 'A', 0.0, 1.0)[0].from[1] as usize / CELL, 1);
+    }
+
+    #[test]
+    fn 一覧に無い字と見えない濃さは描かない() {
+        let faces = Faces::load().unwrap();
+        let sheet = Sheet::new(&faces.heavy, "あ".chars());
+        assert!(put(&sheet, 'い', 0.1, 1.0).is_empty());
+        assert!(put(&sheet, 'あ', 0.1, FAINTEST / 2.0).is_empty());
+    }
+
+    #[test]
+    fn 塗る所はますの中の見える所をすべて含む() {
+        let faces = Faces::load().unwrap();
+        let sheet = Sheet::new(&faces.heavy, "始".chars());
+        let picture = sheet.sprites.picture();
+        for (level, part) in sheet.inked.iter().enumerate() {
+            let [left, top, width, height] = part.unwrap();
+            for y in 0..CELL {
+                for x in 0..CELL {
+                    let alpha = picture.pixels[(y * picture.width + level * CELL + x) * 4 + 3];
+                    let covered =
+                        (left..left + width).contains(&x) && (top..top + height).contains(&y);
+                    assert!(alpha == 0 || covered, "{level} {x} {y}");
+                }
             }
         }
     }

@@ -165,6 +165,18 @@ pub struct Context {
     raw: NonNull<sys::cairo_t>,
 }
 
+/// 移し方([xx, yx, xy, yy, x0, y0]．Context::matrix と同じ並び)を cairo の形にする
+fn to_cairo([xx, yx, xy, yy, x0, y0]: [f64; 6]) -> sys::cairo_matrix_t {
+    sys::cairo_matrix_t {
+        xx,
+        yx,
+        xy,
+        yy,
+        x0,
+        y0,
+    }
+}
+
 impl Context {
     /// GTK が描くときに渡す cairo_t を借りる(参照を 1 つ足し，drop で返す)
     ///
@@ -281,14 +293,7 @@ impl Context {
 
     /// 今の座標から描き先のピクセルへの移し方([xx, yx, xy, yy, x0, y0]．x' = xx x + xy y + x0，y' = yx x + yy y + y0)
     pub fn matrix(&self) -> [f64; 6] {
-        let mut matrix = sys::cairo_matrix_t {
-            xx: 1.0,
-            yx: 0.0,
-            xy: 0.0,
-            yy: 1.0,
-            x0: 0.0,
-            y0: 0.0,
-        };
+        let mut matrix = to_cairo([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
         // SAFETY: raw は生きている cairo_t．matrix は呼び出しのあいだ有効
         self.with(|cr| unsafe { sys::cairo_get_matrix(cr, &mut matrix) });
         [
@@ -298,15 +303,7 @@ impl Context {
 
     /// 今の座標から描き先のピクセルへの移し方を決める(matrix と同じ並び)
     pub fn set_matrix(&self, matrix: [f64; 6]) {
-        let [xx, yx, xy, yy, x0, y0] = matrix;
-        let matrix = sys::cairo_matrix_t {
-            xx,
-            yx,
-            xy,
-            yy,
-            x0,
-            y0,
-        };
+        let matrix = to_cairo(matrix);
         // SAFETY: raw は生きている cairo_t．matrix は呼び出しのあいだ有効
         self.with(|cr| unsafe { sys::cairo_set_matrix(cr, &matrix) });
     }
@@ -344,15 +341,7 @@ impl Context {
 
     /// part を，matrix で移した 1 × 1 の四角に引き伸ばし，今の色を part の濃さで塗る
     pub fn mask_part(&self, part: &Part, matrix: [f64; 6]) {
-        let [xx, yx, xy, yy, x0, y0] = matrix;
-        let matrix = sys::cairo_matrix_t {
-            xx,
-            yx,
-            xy,
-            yy,
-            x0,
-            y0,
-        };
+        let matrix = to_cairo(matrix);
         // SAFETY: raw は生きている cairo_t．part の塗りは生きていて，matrix は呼び出しのあいだ有効
         self.with(|cr| unsafe {
             sys::cairo_save(cr);

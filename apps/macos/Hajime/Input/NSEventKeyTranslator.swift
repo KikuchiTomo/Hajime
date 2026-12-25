@@ -10,8 +10,8 @@ enum NSEventKeyTranslator {
     /// 引き直したことを最後に記録した時刻．打つたびに記録しないよう，間を空ける
     private static var lastFallbackLog: ContinuousClock.Instant?
 
-    // macOS の仮想キーコード(HIToolbox の kVK_*)
-    private enum KeyCode {
+    /// macOS の仮想キーコード(HIToolbox の kVK_*)
+    enum KeyCode {
         static let returnKey: UInt16 = 36
         static let keypadEnter: UInt16 = 76
         static let tab: UInt16 = 48
