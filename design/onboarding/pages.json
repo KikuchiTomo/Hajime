@@ -55,7 +55,7 @@
     { "page": "live", "label": "ライブ変換", "note": "自動の漢字変換" },
     { "page": "view", "label": "候補の表示", "note": "3 種類" },
     { "page": "theme", "label": "テーマ", "note": "10 種類" },
-    { "page": "updates", "label": "更新の確認", "note": "通知" }
+    { "page": "updates", "label": "更新を自動で確認", "note": "通知" }
   ],
   "keys": {
     "common": { "Up": "↑", "Down": "↓", "Left": "←", "Right": "→", "HZ": "半角/全角" },
