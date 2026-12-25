@@ -251,6 +251,32 @@ mod tests {
     const DAY: f64 = 86400.0;
 
     #[test]
+    fn リリース候補も_1_度だけ知らせ_正式版はもう一度知らせる() {
+        let candidate = version("0.5.0-rc1");
+        let release = version("0.5.0");
+        assert_eq!(
+            version_to_announce(candidate, version("0.4.22"), &Record::default()),
+            Some(candidate)
+        );
+        let notified = Record {
+            notified_version: Some("0.5.0-rc1".to_string()),
+            ..Record::default()
+        };
+        assert_eq!(
+            version_to_announce(candidate, version("0.4.22"), &notified),
+            None
+        );
+        assert_eq!(
+            version_to_announce(release, candidate, &notified),
+            Some(release)
+        );
+        assert_eq!(
+            version_to_announce(candidate, release, &Record::default()),
+            None
+        );
+    }
+
+    #[test]
     fn 記録を読む_壊れていれば記録なし() {
         let record = Record::parse(br#"{"lastAttemptAt":100,"notifiedVersion":"0.4.5"}"#);
         assert_eq!(record.last_attempt_at, Some(100));

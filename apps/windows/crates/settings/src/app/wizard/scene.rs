@@ -65,7 +65,9 @@ const LEGENDS: [[&str; 3]; 5] = [
 fn version_digits(version: &str) -> (Vec<(String, String, usize)>, String) {
     const TURNS: [usize; 4] = [1, 2, 3, 2];
     let mut current = [0_u32; 3];
-    for (place, part) in current.iter_mut().zip(version.split('.')) {
+    // リリース候補(0.5.3-rc1)は数字の部分だけを見る
+    let number = version.split('-').next().unwrap_or_default();
+    for (place, part) in current.iter_mut().zip(number.split('.')) {
         *place = part.parse().unwrap_or(0);
     }
     let next = [current[0], current[1] + 1, 0];

@@ -4,6 +4,11 @@
 //! latest.json は tools/release/upload_downloads.sh が書く:
 //!   { "version": "0.2.7", "files": { "windows": "v0.2.7/Hajime-0.2.7.msi", … }, "sha256": { "windows": "<64 桁>", … },
 //!     "releases": [{ "version": "0.2.7", "date": "2026-11-11", "notes": "### 追加\n\n- …" }] }
+//!
+//! リリース候補(0.5.0-rc1)では，"version" を数字だけ(0.5.0)にし，印を "label": "rc1" に分ける．配布物も数字のフォルダに置く
+//! (v0.5.0/Hajime-IME-0.5.0-rc1.msi)．配布済みの 0.4.x は "version" を X.Y.Z だけで読み，知らない鍵を無視するので，候補を 0.5.0 として見つける．
+//! この版からは (数字, 印) で比べ，label の無いものを正式版とする．正式版は同じ数字の候補より新しい(0.5.0-rc1 < 0.5.0-rc2 < 0.5.0)．
+//! releases の候補の節も同じ形("version": "0.5.0", "label": "rc1")
 
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -12,36 +17,93 @@ use std::fmt;
 /// latest.json の files・sha256 の鍵
 pub const PLATFORM: &str = "windows";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// バージョン．正式版(0.5.0)か，リリース候補(0.5.0-rc1)．
+/// 比べるときは数として比べ，正式版を同じ数字の候補より新しくする(0.2.10 > 0.2.9，0.5.0-rc10 > 0.5.0-rc9，0.5.0 > 0.5.0-rc2)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Version {
     pub major: u32,
     pub minor: u32,
     pub patch: u32,
+    /// リリース候補の番号(rc1 なら 1)．正式版は None
+    pub candidate: Option<u32>,
 }
 
 impl Version {
-    /// 「0.2.7」の形だけを読む(前に v を付けない)
+    /// 「0.2.7」か「0.5.0-rc1」の形だけを読む(前に v を付けない)
     pub fn parse(text: &str) -> Option<Self> {
-        let mut parts = text.split('.');
-        let mut next = || -> Option<u32> {
-            let part = parts.next()?;
-            if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
-                return None;
-            }
-            part.parse().ok()
-        };
-        let version = Self {
+        match text.split_once('-') {
+            Some((number, label)) => Self::from_parts(number, Some(label)),
+            None => Self::from_parts(text, None),
+        }
+    }
+
+    /// latest.json の "version"(数字だけ)と "label"(rc1．正式版は無い)から作る
+    pub fn from_parts(number: &str, label: Option<&str>) -> Option<Self> {
+        let mut parts = number.split('.');
+        let mut next = || -> Option<u32> { digits(parts.next()?) };
+        let mut version = Self {
             major: next()?,
             minor: next()?,
             patch: next()?,
+            candidate: None,
         };
-        parts.next().is_none().then_some(version)
+        if parts.next().is_some() {
+            return None;
+        }
+        if let Some(label) = label {
+            // 0 で始まる番号(rc01)と rc0 は読まない．同じ候補に 2 つの書き方を作らない
+            let candidate = label.strip_prefix("rc").filter(|n| !n.starts_with('0'))?;
+            version.candidate = Some(digits(candidate)?);
+        }
+        Some(version)
+    }
+
+    /// 数字だけの部分(配布物のフォルダ v<数字>/ の版)
+    pub fn number(self) -> Self {
+        Self {
+            candidate: None,
+            ..self
+        }
+    }
+
+    fn key(self) -> (u32, u32, u32, bool, u32) {
+        (
+            self.major,
+            self.minor,
+            self.patch,
+            self.candidate.is_none(),
+            self.candidate.unwrap_or(0),
+        )
+    }
+}
+
+/// 数字だけの空でない文字列を読む(「+7」や空を通さない)
+fn digits(part: &str) -> Option<u32> {
+    if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    part.parse().ok()
+}
+
+impl Ord for Version {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.key().cmp(&other.key())
+    }
+}
+
+impl PartialOrd for Version {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
     }
 }
 
 impl fmt::Display for Version {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}.{}.{}", self.major, self.minor, self.patch)
+        write!(formatter, "{}.{}.{}", self.major, self.minor, self.patch)?;
+        if let Some(candidate) = self.candidate {
+            write!(formatter, "-rc{candidate}")?;
+        }
+        Ok(())
     }
 }
 
@@ -62,14 +124,19 @@ pub fn latest_version(manifest: &[u8]) -> Option<Version> {
     #[derive(Deserialize)]
     struct Latest {
         version: String,
+        #[serde(default)]
+        label: Option<String>,
     }
     let latest: Latest = serde_json::from_slice(manifest).ok()?;
-    Version::parse(&latest.version)
+    Version::from_parts(&latest.version, latest.label.as_deref())
 }
 
 #[derive(Debug, Deserialize)]
 struct Manifest {
     version: String,
+    /// リリース候補の印(rc1)．正式版には無い
+    #[serde(default)]
+    label: Option<String>,
     #[serde(default)]
     files: BTreeMap<String, String>,
     #[serde(default)]
@@ -81,6 +148,8 @@ struct Manifest {
 #[derive(Debug, Deserialize)]
 struct Release {
     version: String,
+    #[serde(default)]
+    label: Option<String>,
     #[serde(default)]
     date: String,
     #[serde(default)]
@@ -130,7 +199,8 @@ pub fn check(
 ) -> Result<Check, CheckError> {
     let current = Version::parse(current).ok_or(CheckError::UnknownCurrentVersion)?;
     let manifest: Manifest = serde_json::from_slice(manifest).map_err(|_| CheckError::Malformed)?;
-    let latest = Version::parse(&manifest.version).ok_or(CheckError::Malformed)?;
+    let latest = Version::from_parts(&manifest.version, manifest.label.as_deref())
+        .ok_or(CheckError::Malformed)?;
     if latest <= current {
         return Ok(Check::UpToDate);
     }
@@ -147,17 +217,18 @@ pub fn check(
         url: format!("{base_url}{path}"),
         file_name: file_name.to_string(),
         sha256,
-        notes: notes(&manifest.releases, current, notes_length),
+        notes: notes(&manifest.releases, current, latest, notes_length),
     }))
 }
 
-/// 「v0.2.7/Hajime-0.2.7.msi」の形(配る Worker の VERSIONED と同じ)で，フォルダが latest のバージョンのときだけ名前を返す
+/// 「v0.2.7/Hajime-0.2.7.msi」の形(配る Worker の VERSIONED と同じ)で，フォルダが latest のバージョンの数字のときだけ名前を返す．
+/// リリース候補も数字のフォルダに置く(v0.5.0/Hajime-IME-0.5.0-rc1.msi)
 fn package_name(path: &str, latest: Version) -> Option<&str> {
     let (folder, name) = path.split_once('/')?;
-    let version = Version::parse(folder.strip_prefix('v')?)?;
+    let version = Version::from_parts(folder.strip_prefix('v')?, None)?;
     let mut characters = name.chars();
     let first = characters.next()?;
-    let valid = version == latest
+    let valid = version == latest.number()
         && first.is_ascii_alphanumeric()
         && characters.all(|character| {
             character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-')
@@ -172,13 +243,16 @@ pub fn normalized_digest(digest: &str) -> Option<String> {
         .then(|| digest.to_ascii_lowercase())
 }
 
-/// 今のバージョンより新しいバージョンの変更点を，新しい順に「v0.2.7 (2026-11-11)」の見出しを付けて並べる．
+/// 今のバージョンより新しく，知らせのバージョン(latest)までの変更点を，新しい順に「v0.2.7 (2026-11-11)」の見出しを付けて並べる．
 /// Markdown の見出しの「###」と箇条書きの「-」は，確かめるウィンドウで読みやすい形にする．長ければ limit 文字で切る
-fn notes(releases: &[Release], current: Version, limit: usize) -> String {
+fn notes(releases: &[Release], current: Version, latest: Version, limit: usize) -> String {
     let mut newer: Vec<(Version, &Release)> = releases
         .iter()
-        .filter_map(|release| Some((Version::parse(&release.version)?, release)))
-        .filter(|(version, _)| *version > current)
+        .filter_map(|release| {
+            let version = Version::from_parts(&release.version, release.label.as_deref())?;
+            Some((version, release))
+        })
+        .filter(|(version, _)| *version > current && *version <= latest)
         .collect();
     newer.sort_by_key(|(version, _)| std::cmp::Reverse(*version));
     let mut text = String::new();
@@ -268,7 +342,8 @@ mod tests {
             Some(Version {
                 major: 0,
                 minor: 2,
-                patch: 10
+                patch: 10,
+                candidate: None
             })
         );
         for text in ["v0.2.7", "0.2", "0.2.7.1", "0.2.x", "0..7", "", "0.2.+7"] {
@@ -445,5 +520,275 @@ mod tests {
             panic!("新しいバージョンがあるはず");
         };
         assert_eq!(offer.notes, "v0.2.8 (20…");
+    }
+
+    /// upload_downloads.sh が書く形の latest.json．label が None なら正式版(label の鍵を書かない)
+    fn release_manifest(number: &str, label: Option<&str>) -> Vec<u8> {
+        let full = label.map_or(number.to_string(), |label| format!("{number}-{label}"));
+        let mut body = serde_json::json!({
+            "version": number,
+            "files": {
+                "macos": format!("v{number}/Hajime-IME-{full}.pkg"),
+                "windows": format!("v{number}/Hajime-IME-{full}.msi")
+            },
+            "sha256": { "macos": DIGEST, "windows": DIGEST },
+            "releases": [
+                { "version": "0.5.0", "date": "2027-01-20", "notes": "### 修正\n\n- 正式版 (#3)" },
+                { "version": "0.5.0", "label": "rc2", "date": "2027-01-10", "notes": "### 修正\n\n- 候補 2 (#2)" },
+                { "version": "0.5.0", "label": "rc1", "date": "2027-01-01", "notes": "### 追加\n\n- 候補 1 (#1)" },
+                { "version": "0.4.22", "date": "2026-12-25", "notes": "### 追加\n\n- 前の版 (#0)" }
+            ]
+        });
+        if let Some(label) = label {
+            body["label"] = serde_json::json!(label);
+        }
+        body.to_string().into_bytes()
+    }
+
+    fn offered(body: &[u8], current: &str) -> Offer {
+        match check(body, current, BASE, 1000) {
+            Ok(Check::Available(offer)) => offer,
+            other => panic!("{current} から新しいバージョンがあるはず: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn リリース候補のバージョンを読んで比べる() {
+        assert_eq!(
+            Version::parse("0.5.0-rc1"),
+            Some(Version {
+                major: 0,
+                minor: 5,
+                patch: 0,
+                candidate: Some(1)
+            })
+        );
+        assert_eq!(
+            Version::from_parts("0.5.0", Some("rc12")),
+            Version::parse("0.5.0-rc12")
+        );
+        assert_eq!(Version::from_parts("0.5.0", None), Version::parse("0.5.0"));
+        assert_eq!(
+            Version::parse("0.5.0-rc1").unwrap().to_string(),
+            "0.5.0-rc1"
+        );
+        assert_eq!(
+            Version::parse("0.5.0-rc1").unwrap().number().to_string(),
+            "0.5.0"
+        );
+        for text in [
+            "0.5.0-rc0",
+            "0.5.0-rc01",
+            "0.5.0-rc",
+            "0.5.0-beta1",
+            "0.5.0-",
+            "0.5.0-rc1-rc2",
+            "0.5-rc1",
+            "0.5.0-RC1",
+        ] {
+            assert_eq!(Version::parse(text), None, "{text}");
+        }
+        // "version" に印を混ぜた形や，rc でない印は読まない
+        assert_eq!(Version::from_parts("0.5.0-rc1", None), None);
+        assert_eq!(Version::from_parts("0.5.0", Some("")), None);
+        assert_eq!(Version::from_parts("0.5.0", Some("beta1")), None);
+        let ordered = [
+            "0.4.22",
+            "0.5.0-rc1",
+            "0.5.0-rc2",
+            "0.5.0-rc9",
+            "0.5.0-rc10",
+            "0.5.0",
+            "0.5.1-rc1",
+            "0.5.1",
+        ];
+        for pair in ordered.windows(2) {
+            assert_eq!(
+                compare(pair[0], pair[1]),
+                Some(Ordering::Less),
+                "{} < {}",
+                pair[0],
+                pair[1]
+            );
+        }
+    }
+
+    #[test]
+    fn 今のバージョン_cargo_の版_を読める() {
+        // 読めないと，更新の確認が「今のバージョンを読めない」で止まる(apps/windows/Cargo.toml に書く形は X.Y.Z か X.Y.Z-rcN)
+        let current = Version::parse(env!("CARGO_PKG_VERSION"));
+        assert!(current.is_some(), "{}", env!("CARGO_PKG_VERSION"));
+        assert_eq!(current.unwrap().to_string(), env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn 前の正式版からリリース候補が見える() {
+        let body = release_manifest("0.5.0", Some("rc1"));
+        let offer = offered(&body, "0.4.22");
+        assert_eq!(offer.version.to_string(), "0.5.0-rc1");
+        assert_eq!(
+            offer.url,
+            "https://haji.men/download/v0.5.0/Hajime-IME-0.5.0-rc1.msi"
+        );
+        assert_eq!(offer.file_name, "Hajime-IME-0.5.0-rc1.msi");
+        // 変更点は知らせのバージョン(rc1)までの，今より新しい節だけ
+        assert_eq!(
+            offer.notes,
+            "v0.5.0-rc1 (2027-01-01)\n【追加】\n・候補 1 (#1)"
+        );
+        assert_eq!(latest_version(&body), Version::parse("0.5.0-rc1"));
+    }
+
+    #[test]
+    fn 同じリリース候補なら最新とする() {
+        let body = release_manifest("0.5.0", Some("rc1"));
+        assert_eq!(check(&body, "0.5.0-rc1", BASE, 1000), Ok(Check::UpToDate));
+        assert_eq!(check(&body, "0.5.0-rc2", BASE, 1000), Ok(Check::UpToDate));
+    }
+
+    #[test]
+    fn リリース候補から次の候補と正式版が見える() {
+        let rc2 = release_manifest("0.5.0", Some("rc2"));
+        let offer = offered(&rc2, "0.5.0-rc1");
+        assert_eq!(offer.version.to_string(), "0.5.0-rc2");
+        assert_eq!(
+            offer.notes,
+            "v0.5.0-rc2 (2027-01-10)\n【修正】\n・候補 2 (#2)"
+        );
+        let release = release_manifest("0.5.0", None);
+        let offer = offered(&release, "0.5.0-rc1");
+        assert_eq!(offer.version.to_string(), "0.5.0");
+        assert_eq!(offer.file_name, "Hajime-IME-0.5.0.msi");
+        assert_eq!(
+            offer.notes,
+            "v0.5.0 (2027-01-20)\n【修正】\n・正式版 (#3)\n\nv0.5.0-rc2 (2027-01-10)\n【修正】\n・候補 2 (#2)"
+        );
+    }
+
+    #[test]
+    fn 正式版からは同じ数字のリリース候補が見えない() {
+        for label in ["rc1", "rc2", "rc10"] {
+            let body = release_manifest("0.5.0", Some(label));
+            assert_eq!(
+                check(&body, "0.5.0", BASE, 1000),
+                Ok(Check::UpToDate),
+                "{label}"
+            );
+        }
+        // 次の数字の候補は見える
+        let next = release_manifest("0.5.1", Some("rc1"));
+        assert_eq!(offered(&next, "0.5.0").version.to_string(), "0.5.1-rc1");
+    }
+
+    #[test]
+    fn label_の無い_latest_json_は正式版とする() {
+        let body = release_manifest("0.5.0", None);
+        assert_eq!(latest_version(&body), Version::parse("0.5.0"));
+        assert_eq!(offered(&body, "0.4.22").version.candidate, None);
+        // null も印なしとして読む
+        let null = br#"{"version":"0.5.0","label":null}"#;
+        assert_eq!(latest_version(null), Version::parse("0.5.0"));
+    }
+
+    #[test]
+    fn 読めない印の_latest_json_は誤りにする() {
+        for label in ["", "beta1", "rc0", "rc1-x"] {
+            let body = serde_json::json!({ "version": "0.5.0", "label": label }).to_string();
+            assert_eq!(latest_version(body.as_bytes()), None, "{label}");
+            assert_eq!(
+                check(body.as_bytes(), "0.4.22", BASE, 1000),
+                Err(CheckError::Malformed),
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn リリース候補の配布物は数字のフォルダからだけ取る() {
+        let rc1 = Version::parse("0.5.0-rc1").unwrap();
+        assert_eq!(
+            package_name("v0.5.0/Hajime-IME-0.5.0-rc1.msi", rc1),
+            Some("Hajime-IME-0.5.0-rc1.msi")
+        );
+        for path in [
+            "v0.5.0-rc1/Hajime-IME-0.5.0-rc1.msi",
+            "v0.4.22/Hajime-IME-0.5.0-rc1.msi",
+            "v0.5.1/Hajime-IME-0.5.0-rc1.msi",
+            "v0.5.0/Hajime-IME-0.5.0~rc1.msi",
+            "v0.5.0/rc1/Hajime-IME-0.5.0-rc1.msi",
+        ] {
+            assert_eq!(package_name(path, rc1), None, "{path}");
+            let body = serde_json::json!({
+                "version": "0.5.0", "label": "rc1",
+                "files": { "windows": path }, "sha256": { "windows": DIGEST }
+            })
+            .to_string();
+            assert_eq!(
+                check(body.as_bytes(), "0.4.22", BASE, 1000),
+                Err(CheckError::NoPackage(rc1)),
+                "{path}"
+            );
+        }
+    }
+
+    /// 配布済みの 0.4.x の読み方の写し(Version::parse は X.Y.Z だけ．知らない鍵は serde が無視する．
+    /// 配布物はフォルダの版が "version" と同じときだけ取る)．0.4.x のコードは変えられないので，ここで形を守る
+    mod released {
+        use serde::Deserialize;
+
+        #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
+        pub struct Version(pub u32, pub u32, pub u32);
+
+        pub fn parse(text: &str) -> Option<Version> {
+            let mut parts = text.split('.');
+            let mut next = || -> Option<u32> {
+                let part = parts.next()?;
+                if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+                    return None;
+                }
+                part.parse().ok()
+            };
+            let version = Version(next()?, next()?, next()?);
+            parts.next().is_none().then_some(version)
+        }
+
+        #[derive(Deserialize)]
+        pub struct Manifest {
+            pub version: String,
+            #[serde(default)]
+            pub files: std::collections::BTreeMap<String, String>,
+            #[serde(default)]
+            pub releases: Vec<Release>,
+        }
+
+        #[derive(Deserialize)]
+        pub struct Release {
+            pub version: String,
+        }
+
+        pub fn package_name(path: &str, latest: Version) -> Option<&str> {
+            let (folder, name) = path.split_once('/')?;
+            (parse(folder.strip_prefix('v')?)? == latest && name.ends_with(".msi")).then_some(name)
+        }
+    }
+
+    #[test]
+    fn 配布済みの版はリリース候補の_latest_json_を_0_5_0_として読む() {
+        let body = release_manifest("0.5.0", Some("rc1"));
+        let manifest: released::Manifest = serde_json::from_slice(&body).unwrap();
+        let latest = released::parse(&manifest.version).unwrap();
+        assert_eq!(latest, released::Version(0, 5, 0));
+        assert!(latest > released::parse("0.4.22").unwrap());
+        assert_eq!(
+            released::package_name(&manifest.files["windows"], latest),
+            Some("Hajime-IME-0.5.0-rc1.msi")
+        );
+        // 候補の節も v0.5.0 として読める(読めない節は 0.4.x では見せない)
+        let versions: Vec<_> = manifest
+            .releases
+            .iter()
+            .filter_map(|release| released::parse(&release.version))
+            .collect();
+        assert_eq!(versions.len(), 4);
     }
 }
