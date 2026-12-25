@@ -1072,6 +1072,9 @@ public enum DefaultSettings {
 
     /// 「更新を自動で確認」．通信するので既定ではオフ(オンにするのは設定の画面と初期設定で，利用者が選んだときだけ)
     public static let checksForUpdates = false
+    /// コマンド(hajime-ime．R-40)からは読むだけで，変えられない設定の項目．
+    /// 通信を始める設定は，通信先と内容を画面で確かめてから変えてもらう．AI モデルの設定は，選ぶとモデルを読み込み直すので画面でだけ変える
+    public static let controlReadOnlyFields: Set<String> = ["checksForUpdates", "zenzaiModel", "jinenModel", "aiUsage"]
     /// 自動の確認の間隔の下限(秒)．前に確かめようとしてから，成功でも失敗でもこれだけ経つまでは確かめない(1 日)
     public static let updateAutoCheckInterval = 24.0 * 60 * 60
     /// 自動の確認を始める時刻かを入力メソッド・エンジンが見る間隔(秒)．見るだけでは通信しない．間隔を過ぎていなければ更新用のアプリは何もせず終わる
