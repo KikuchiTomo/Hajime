@@ -5,6 +5,7 @@ swiftc -O -swift-version 5 -target arm64-apple-macos15.0 "$PROBE/rec.swift" -o r
 sysctl -n machdep.cpu.brand_string hw.ncpu; uptime
 for k in 1 2; do
   "$exe" --play-onboarding > out/app$k.txt 2>&1 & p=$!
+  [ $k = 1 ] && { sleep 0.5; sample $p 9 1 -mayDie -file out/sample-cold.txt > /dev/null 2>&1 & }
   m=-; [ $k = 2 ] && m=$PWD/out/stage.mov
   ./rec 118 "$m" out/times$k.txt 2>&1 | tee out/rec$k.txt & r=$!
   ( for i in $(seq 23); do sleep 5; ps -o %cpu=,rss= -p $p; done ) > out/cpu$k.txt &
