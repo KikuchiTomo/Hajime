@@ -43,7 +43,7 @@ public struct ZenzaiModel: Sendable, Equatable {
     }
 
     /// 自前のモデル nihongoKit(Hajime IME のために一から学習した，文字ごとのかな漢字変換のモデル．CC BY-SA 4.0)のファイル．
-    /// Zenzai と同じ形のプロンプトで読めるので，Zenzai の位置でも合議の位置でも，このファイルをそのまま使う
+    /// Zenzai と同じ形のプロンプトで読めるので，仲裁役(CandidateArbiter)の採点に，Zenzai と同じ検証木の採点でこのファイルを使う
     public enum NihongoKit {
         /// 置く場所の名前(インストール先の Zenzai・Jinen と並べる)
         public static let directoryName = "NihongoKit"

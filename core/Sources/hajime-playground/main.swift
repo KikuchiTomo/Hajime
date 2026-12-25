@@ -233,7 +233,7 @@ MainActor.assumeIsolated {
         // 第 1 候補のかなを漢字に替えただけの表記を前に出す点数の差(0 なら出さない．同じビルドで比べるため)
         if let margin = arguments.value(of: "--notation-margin").flatMap(Double.init) { playground.engine.notationPromotionMargin = margin }
         print("Zenzai: \(playground.engine.usesZenzai ? "あり" : "なし")")
-        if playground.usesFusion { print("合議: jinen") }
+        if playground.engine.arbitrates { print("仲裁役: nihongoKit") } else if playground.usesFusion { print("合議: jinen") }
         // 読み<TAB>表記 の行ごとに，表記を読みにそろえられるかを出す(合議で別のモデルの候補が落ちた理由を調べる)
         if let file = arguments.value(of: "--align-check") {
             for line in try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline) {

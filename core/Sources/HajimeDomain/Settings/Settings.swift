@@ -267,12 +267,11 @@ public struct Settings: Sendable, Equatable {
     public var jinenModel = JinenModelChoice.automatic
     /// AI のモデルをいつ使うか
     public var aiUsage = AIUsage.automatic
-    /// Zenzai モデルを使うか(使い方は zenzaiModel)．使わないとき，nihongoKit を使う設定なら，nihongoKit を Zenzai の位置で使う
+    /// Zenzai モデルを使うか(使い方は zenzaiModel)
     public var zenzaiEnabled = false
-    /// Jinen モデルを合議に使うか(大きさは jinenModel．jinenModel が off なら使わない)．
-    /// 使わないとき，Zenzai と nihongoKit をどちらも使う設定なら，nihongoKit を合議に使う
+    /// Jinen モデルを合議に使うか(大きさは jinenModel．jinenModel が off なら使わない)．合議は Zenzai を使うときだけ
     public var jinenEnabled = false
-    /// 自前のモデル nihongoKit を使うか．Zenzai を使わないときは Zenzai の位置で，使うときは合議に使う(モデルが無ければ何もしない)
+    /// 自前のモデル nihongoKit を使うか．Zenzai を使わない変換で，古典エンジンの上位の候補を選び直す(仲裁役．モデルが無ければ何もしない)
     public var nihongoKitEnabled = true
 
     // MARK: 辞書と学習

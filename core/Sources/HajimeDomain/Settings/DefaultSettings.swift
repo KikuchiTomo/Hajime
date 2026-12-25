@@ -710,6 +710,22 @@ public enum DefaultSettings {
     public static let fusionMargin = 2.0
     /// 合議で 2 つの表記をメインのモデル(Zenzai)で比べるときの，検証木のトークンの数の上限．長い文の 2 つの表記が入る数にする
     public static let fusionScoringTokenLimit = 256
+    /// 仲裁役(CandidateArbiter)の値．Zenzai を使わない変換で，古典エンジンの上位の候補を nihongoKit の点数で選び直す．
+    /// 4 つとも，nihongoKit を学習した側が今のモデル(take-s24000)で決めた値．モデルを替えたら，学習した側の値に替える
+    /// 選び直す読みの字数の下限(n)．0 ならどの読みでも選び直す
+    public static let arbiterMinimumReadingLength = 0
+    /// 古典エンジンの点数(上から下がるようにそろえたもの)の 1 番と 2 番の差が，これより小さいときだけ選び直す(m)
+    public static let arbiterScoreGap = 15.0
+    /// 比べる古典エンジンの候補の数(K)
+    public static let arbiterCandidateCount = 5
+    /// 選ぶときに nihongoKit の対数確率にかける重み(w)．古典エンジンの点数には重みをかけない
+    public static let arbiterModelWeight = 1.0
+    /// 仲裁役で候補を nihongoKit で採点する(検証木)ときの，トークンの数の上限．比べる候補(arbiterCandidateCount 個)がどれも入る数にする．
+    /// 文節の採点の上限(candidateTreeTokenLimit)では，長い読みで下の候補が入らず，比べずに終わることがあった(学習した側の試験の文で，選び直した 32 行のうち 3 行)
+    public static let arbiterTreeTokenLimit = 512
+    /// 仲裁役の規則(上の 4 つの値)
+    public static let candidateArbiter = CandidateArbiter(minimumReadingLength: arbiterMinimumReadingLength, scoreGap: arbiterScoreGap,
+                                                          candidateCount: arbiterCandidateCount, modelWeight: arbiterModelWeight)
     /// 採点が遅い環境で，分岐図を出してからこの時間(秒)のうちに点数が求まったら，候補を並べ替えて出し直す．
     /// 過ぎたら，見て選ぼうとしている候補を動かさないよう並べ替えない
     public static let shownReorderWindow = 0.3

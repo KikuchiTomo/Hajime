@@ -205,7 +205,7 @@ extension CandidateScoring {
 public protocol CandidateFusing: AnyObject {
     /// 合議に使うモデルがあるか．無ければ何も求めない
     var canFuse: Bool { get }
-    /// 別のモデルを使わない設定でも，残りの点数を足して第 1 候補と並びを選べるか
+    /// 別のモデルを使わない設定でも，第 1 候補を選び直せるか(残りの点数を足して第 1 候補と並びを選ぶか，Zenzai を使わない変換の仲裁役)
     var selectsWithoutOtherModel: Bool { get }
     /// advanceFusion を，推論を待たずに進める．推論は裏で行い，終わっていなければ waiting を返す(次のキーを待たせないため)
     func continueFusion(for reading: String) -> FusionProgress

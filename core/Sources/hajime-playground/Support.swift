@@ -84,8 +84,8 @@ struct PlaygroundEngine {
     let terms: TermDictionaryStore?
     /// 合議するか(--jinen を渡したか)
     private let hasJinen: Bool
-    /// Jinen を渡さなくても，言語モデルなどのデータがあれば，点数を足して選ぶ
-    var usesFusion: Bool { hasJinen || engine.selectsWithoutOtherModel }
+    /// Jinen を渡さなくても，言語モデルなどのデータがあれば，点数を足して選ぶ．Zenzai を渡さずに nihongoKit を渡せば，仲裁役で選び直す
+    var usesFusion: Bool { hasJinen || engine.selectsWithoutOtherModel || engine.arbitrates }
     private let memory: URL
 
     /// - Parameters:
@@ -160,8 +160,7 @@ struct PlaygroundEngine {
             return usesTerms && FileManager.default.fileExists(atPath: url.path) ? TermDictionaryStore(url: url) : nil
         }
         let directory = memory
-        // 打ち間違いの訂正は，アプリと同じく nihongoKit があればそれ，無ければ Zenzai で求める
-        typoService = (nihongoKit ?? zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: directory, versionString: "hajime-playground") }
+        typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: directory, versionString: "hajime-playground") }
     }
 
     func removeMemory() {
@@ -194,7 +193,7 @@ struct Arguments {
 }
 
 extension Settings {
-    /// playground では，渡したモデルだけを使う(--zenzai で Zenzai，--jinen で合議，--nihongokit で nihongoKit)．
+    /// playground では，渡したモデルだけを使う(--zenzai で Zenzai，--jinen で合議，--nihongokit で仲裁役)．
     /// アプリの既定(nihongoKit だけ)のままだと，--zenzai を渡しても使わないので，評価で比べられない
     func usingPassedModels() -> Settings {
         var settings = self

@@ -31,11 +31,11 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 精度を優先するモデル(small)と，速さを優先するモデル(xsmall)．どちらも確かめ済み．無ければ nil
     private let accurateZenzai: ZenzaiModel?
     private let fastZenzai: ZenzaiModel?
-    /// 自前のモデル nihongoKit．Zenzai と同じ形で読めるので，Zenzai を使わないときは Zenzai の位置で使う．無ければ nil
+    /// 自前のモデル nihongoKit．仲裁役(CandidateArbiter)だけに使う．無ければ nil
     private let nihongoKit: ZenzaiModel?
     /// 設定で選んだモデルの使い方(apply(_:) で入れ替える)
     private var zenzaiChoice = ZenzaiModelChoice.accurate
-    /// どのモデルを使うか(apply(_:) で入れ替える)．既定は nihongoKit だけ
+    /// どのモデルを使うか(apply(_:) で入れ替える)．既定は nihongoKit(仲裁役)だけ
     private var zenzaiEnabled = DefaultSettings.settings.zenzaiEnabled
     private var jinenEnabled = DefaultSettings.settings.jinenEnabled
     private var nihongoKitEnabled = DefaultSettings.settings.nihongoKitEnabled
@@ -57,7 +57,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private var auxiliaryWords: [AuxiliaryWord] = []
     /// Zenzai を使った変換にかかった時間の移動平均(秒)．まだ測っていなければ nil
     private var zenzaiCost: Double?
-    /// 合議に使う別のモデル(jinen の small と xsmall と，Zenzai を使うときの nihongoKit)．どのファイルも無ければ合議しない
+    /// 合議に使う別のモデル(jinen の small と xsmall)．どちらのファイルも無ければ合議しない
     let otherModelSlot: ConversionModelSlot
     /// 設定で選んだ Jinen モデル(apply(_:) で入れ替える)
     private var jinenChoice = JinenModelChoice.automatic
@@ -82,7 +82,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     ///   - dictionaryDirectory: かな漢字変換の辞書(dictionary.pack か louds/・cb/・p/ と，mm.binary を持つディレクトリ)．nil なら azooKey に同梱の辞書を使う
     ///   - jinen: 確かめ済みの Jinen モデル(small)．jinen と fastJinen の両方が nil なら合議しない(ADR 0016 の案 2)
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
-    ///   - nihongoKit: 確かめ済みの自前のモデル nihongoKit．Zenzai を使わない設定では Zenzai の位置で，使う設定では合議に使う
+    ///   - nihongoKit: 確かめ済みの自前のモデル nihongoKit．Zenzai を使わない変換で，仲裁役(CandidateArbiter)に使う
     ///   - readingIndexFile: 辞書と一緒に作った索引(ReadingIndex)のファイル．nil か，形が合わなければ，起動のあとで裏で辞書の本文から作る
     ///   - buildsReadingIndex: 辞書の語の読みの前方一致の索引(ReadingIndex)を，起動のあとで裏で作るか．辞書のディレクトリを渡したときだけ作る．作らなければ予測は履歴とエンジンのものだけ
     /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
@@ -142,9 +142,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         self.accurateZenzai = zenzai
         self.fastZenzai = fastZenzai
         self.nihongoKit = nihongoKit
-        let files = [jinen, fastJinen].compactMap { $0 }.map { ConversionModelSlot.File(name: $0.variant.rawValue, url: $0.url) }
-            + (nihongoKit.map { [ConversionModelSlot.File(name: Self.nihongoKitSlotName, url: $0.url)] } ?? [])
-        self.otherModelSlot = ConversionModelSlot(label: "jinen", files: files, order: [], now: now, load: loadOtherModel)
+        self.otherModelSlot = ConversionModelSlot(label: "jinen", files: [jinen, fastJinen].compactMap { $0 }.map { .init(name: $0.variant.rawValue, url: $0.url) },
+                                                  order: [], now: now, load: loadOtherModel)
         self.gate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
         self.lightGate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
         self.sentenceEndConnections = dictionaryDirectory.map(SentenceEndConnections.init(dictionaryDirectory:))
@@ -277,27 +276,19 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// Jinen モデルを「自動」にしたときに使う大きさ．設定の画面に出す．速さでは変えない(遅い PC でも同じ変換になるように)
     public var automaticJinenModel: JinenModelChoice? {
-        // 入れ物には nihongoKit も入るので，jinen のファイルがあるかを大きさごとに見る
-        guard usesZenzai, JinenModel.Variant.allCases.contains(where: { otherModelSlot.has($0.rawValue) }) else { return .off }
+        guard usesZenzai, !otherModelSlot.isEmpty else { return .off }
         return otherModelSlot.has(JinenModel.Variant.small.rawValue) ? .small : .xsmall
     }
 
-    /// 使う jinen の大きさの順．設定で選んだもの(「自動」なら small)が先で，使えなければもう一方．使わない設定なら空
-    /// 合議の位置で使う nihongoKit のファイルの名前(ConversionModelSlot.File)
-    static let nihongoKitSlotName = "nihongoKit"
-
-    /// 合議に使うファイルの順．Jinen を使う設定ならその大きさの順．使わないとき，Zenzai の位置で nihongoKit を使っていなければ nihongoKit
+    /// 合議に使う jinen の大きさの順．設定で選んだもの(「自動」なら small)が先で，使えなければもう一方．使わない設定なら空
     private var otherModelOrder: [String] {
-        guard aiUsage != .never else { return [] }
-        if jinenEnabled {
-            let order: [JinenModel.Variant] = switch jinenChoice {
-            case .off: []
-            case .small, .automatic: [.small, .xsmall]
-            case .xsmall: [.xsmall, .small]
-            }
-            if !order.isEmpty { return order.map(\.rawValue) }
+        guard aiUsage != .never, jinenEnabled else { return [] }
+        let order: [JinenModel.Variant] = switch jinenChoice {
+        case .off: []
+        case .small, .automatic: [.small, .xsmall]
+        case .xsmall: [.xsmall, .small]
         }
-        return nihongoKitEnabled && zenzai.map({ $0 != nihongoKit }) ?? false ? [Self.nihongoKitSlotName] : []
+        return order.map(\.rawValue)
     }
 
     /// 合議に使う jinen の大きさ．使わない設定のときと，どちらのモデルも使えないときは nil
@@ -314,7 +305,9 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// 2 つのモデルが使える状態か(設定の「情報」に出す)
     public var modelStatuses: LanguageModelStatuses {
-        let main: LanguageModelStatus = aiUsage == .never ? .unused : zenzai.map { gate.hasFailedToLoad($0.url) ? .failed : .available } ?? .missing
+        // 1 つ目は，Zenzai を使う設定なら Zenzai，使わない設定なら仲裁役の nihongoKit
+        let mainModel: ZenzaiModel?? = aiUsage == .never ? nil : zenzaiEnabled ? .some(zenzai) : nihongoKitEnabled ? .some(nihongoKit) : nil
+        let main: LanguageModelStatus = mainModel.map { model in model.map { gate.hasFailedToLoad($0.url) ? .failed : .available } ?? .missing } ?? .unused
         let second: LanguageModelStatus
         if otherModelSlot.order.isEmpty {
             second = .unused
@@ -695,17 +688,34 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     public var usesZenzai: Bool { zenzai != nil }
 
-    /// 打鍵が止まったときと変換(Space)に使う，Zenzai の位置のモデル．Zenzai を使うなら選んだ大きさ(速さを優先するときだけ xsmall)，
-    /// 使わないか Zenzai のファイルが無ければ，nihongoKit を使う設定なら nihongoKit
+    /// 打鍵が止まったときと変換(Space)に使うモデル．速さを優先するときだけ xsmall．Zenzai を使わない設定なら nil
     var zenzai: ZenzaiModel? {
-        guard aiUsage != .never else { return nil }
-        let own = nihongoKitEnabled ? nihongoKit : nil
-        guard zenzaiEnabled else { return own }
-        let chosen = switch zenzaiChoice {
+        guard aiUsage != .never, zenzaiEnabled else { return nil }
+        return switch zenzaiChoice {
         case .fast: fastZenzai ?? accurateZenzai
         case .accurate, .combined: accurateZenzai ?? fastZenzai
         }
-        return chosen ?? own
+    }
+
+    /// 仲裁役(CandidateArbiter)の規則
+    let candidateArbiter = DefaultSettings.candidateArbiter
+
+    /// 仲裁役に使うモデル．nihongoKit を使う設定で，そのファイルがあり，変換に Zenzai を使わないときだけ．
+    /// Zenzai を使うときは今までの合議のままにし，仲裁役は動かさない
+    var arbiterModel: ZenzaiModel? {
+        guard aiUsage != .never, nihongoKitEnabled, zenzai == nil else { return nil }
+        return nihongoKit
+    }
+
+    /// 仲裁役で第 1 候補を選び直すか(打鍵が止まったときと変換(Space)．合議と同じ時機)
+    public var arbitrates: Bool { arbiterModel != nil }
+
+    /// 仲裁役の採点の設定．検証木の採点(segmentScoring)と同じ設定で，モデルだけを nihongoKit にする．右の文脈は渡さない
+    fileprivate func arbiterOptions(leftContext: String?) -> ConvertRequestOptions? {
+        guard let model = arbiterModel else { return nil }
+        var options = options(leftContext: leftContext, usesZenzai: false)
+        options.zenzaiMode = zenzaiMode(leftContext: leftContext, rightContext: nil, model: model)
+        return options
     }
 
     /// 打っている間の表示に別に使うモデル．Zenzai の併用のときの xsmall．nil なら打っている間も zenzai を使う
@@ -2257,6 +2267,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             case screening(CombinedSelectionJob, table: CharacterNGramModel)
             /// AI を使わずに第 1 候補を決めた読みを，メインのモデルでも変換する．第 1 候補は替えず，2 番目から後ろに使う
             case converting(table: CharacterNGramModel)
+            /// Zenzai を使わない変換で，古典エンジンの上位の候補(上から順)を nihongoKit で採点し，仲裁役(CandidateArbiter)で選び直す
+            case arbitrating([HajimeDomain.Candidate])
         }
 
         var reading: String
@@ -2297,7 +2309,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     func prepareFusion(for reading: String, keepingFirst: Bool) {
         let other = engine.otherModel
         // AI を使わずに第 1 候補を決めた読みでは，待たない．2 番目から後ろは，打鍵の合間に求め終えていれば使う
-        guard other != nil || engine.selectsWithoutOtherModel, !isSettled(reading) else { return }
+        guard other != nil || selectsWithoutOtherModel, !isSettled(reading) else { return }
         keepsFusionFirst = keepingFirst
         defer { keepsFusionFirst = false }
         // 第 1 候補が決まったら待たない．残りは，打鍵の合間に求める
@@ -2307,13 +2319,14 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     /// 打鍵の合間に，合議を 1 歩(推論 1 回か，読みにそろえる 1 回か，採点 1 回)進める．結果を覚え終えたら(重ねるものが無いときも) true
     func advanceFusion(for reading: String) -> Bool {
         let other = engine.otherModel
-        guard other != nil || engine.selectsWithoutOtherModel else { return true }
+        guard other != nil || selectsWithoutOtherModel else { return true }
         return advanceRecordingCost(reading, other: other)
     }
 
-    var selectsWithoutOtherModel: Bool { engine.selectsWithoutOtherModel }
+    /// 別のモデルを使わずに第 1 候補を選び直せるか(点数を足して選ぶか，Zenzai を使わない変換の仲裁役)
+    var selectsWithoutOtherModel: Bool { engine.selectsWithoutOtherModel || engine.arbitrates }
 
-    var canFuse: Bool { engine.usesZenzai && (engine.otherModelSlot.resolvedName != nil || engine.selectsWithoutOtherModel) }
+    var canFuse: Bool { engine.arbitrates || (engine.usesZenzai && (engine.otherModelSlot.resolvedName != nil || engine.selectsWithoutOtherModel)) }
 
     func continueFusion(for reading: String) -> FusionProgress {
         // 評価の道具で結果を待つときも，アプリと同じに裏で求める(結果は変わらない)
@@ -2321,6 +2334,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         guard cache[reading] != nil || !keepsWaitingForZenzai(reading) || prefetchCandidates(for: reading) else { return .waiting }
         waitsForInference = false
         defer { waitsForInference = true }
+        // 仲裁役は別のモデルを使わない
+        if engine.arbitrates { return stepFusion(for: reading, using: nil) }
         switch engine.readyOtherModel() {
         case .unavailable: return engine.selectsWithoutOtherModel ? stepFusion(for: reading, using: nil) : .finished
         case .loading: return .waiting
@@ -2469,9 +2484,47 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             }
             guard let stage = generatingStage(reading, current: job.current, other: other) else { return finishFusion(reading, .empty(.failed)) }
             job.stage = stage
+        case .arbitrating(let listed):
+            guard let scores = arbiterLogProbabilities(of: listed.map(\.text), reading: reading) else { return false }
+            // 1 番を採点できなければ，古典の 1 番のまま
+            guard scores.first.flatMap({ $0 }) != nil else { return finishFusion(reading, .empty(.failed)) }
+            let index = engine.candidateArbiter.choice(scores: listed.map(\.score), logProbabilities: scores)
+            guard index != 0 else { return finishFusion(reading, .empty(.agreed)) }
+            // 選んだ候補を一覧の先頭に出す(ほかの順は変えない)．見えている文を替えない Space では 2 番目に置く
+            let chosen = listed[index], first = !keepsFusionFirst
+            return finishFusion(reading, Fusion(candidate: chosen, first: first, outcome: .differs(challenger: chosen, current: job.current, adopted: first, margin: nil)))
         }
         fusionJob = job
         return false
+    }
+
+    /// 仲裁役で比べる，古典エンジンの読み全体の候補(一覧と同じ順．同じ表記は 1 つ)．上から CandidateArbiter.candidateCount 個
+    private func arbiterCandidates(for reading: String) -> [HajimeDomain.Candidate] {
+        var seen = Set<String>()
+        let listed = keepingLearnedFirst(request(reading)?.all ?? [], reading: reading)
+        return Array(listed.filter { $0.readingCount == reading.count && seen.insert($0.text).inserted }.prefix(engine.candidateArbiter.candidateCount))
+    }
+
+    /// 仲裁役の採点．nihongoKit の log P(表記, 出力の終わり | 読み, 左の文脈) を，検証木で 1 回の推論にまとめて裏で求める．
+    /// 比べる候補はどれも採点する(上限は DefaultSettings.arbiterTreeTokenLimit)．
+    /// 左の文脈は，入力位置の前の文字と，この入力で先に確定した文字．求めている途中なら nil
+    private func arbiterLogProbabilities(of texts: [String], reading: String) -> [Double?]? {
+        let left = (leftContext ?? "") + committedText
+        guard let options = engine.arbiterOptions(leftContext: left.isEmpty ? nil : left) else { return texts.map { _ in nil } }
+        let gate = engine.converterGate
+        let session = scoringSessionID
+        let output = infer(.arbitrating(texts)) {
+            let result = gate.infer { converter in
+                try? converter.withSession(session) {
+                    converter.experimentalScoreCandidates(texts, convertTarget: reading, options: options, maximumTreeTokens: DefaultSettings.arbiterTreeTokenLimit,
+                                                          maximumCandidates: texts.count)
+                }
+            }
+            guard let result else { return .interrupted }
+            return .scores(result?.scores.map { $0.map(Double.init) } ?? texts.map { _ in nil })
+        }
+        guard case .scores(let scores)? = output else { return nil }
+        return scores
     }
 
     /// 点数を足して並べる手順．第 1 候補が文を終われない形(早く寝)なら，終わりを終助詞にした文(早くね)も比べる．合議の前の選び直しと同じ候補にする
@@ -2637,6 +2690,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         let wasTyping = typing
         typing = false
         defer { typing = wasTyping }
+        if engine.arbitrates { return startArbitration(reading) }
         guard let current = request(reading)?.all.first(where: { $0.readingCount == reading.count }),
               let stage = firstStage(reading, current: current, other: other) else {
             _ = finishFusion(reading, .empty(.failed))
@@ -2644,6 +2698,17 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         }
         nextFusionJob += 1
         return FusionJob(reading: reading, current: current, stage: stage, id: nextFusionJob, generation: engine.otherModelSlot.generation)
+    }
+
+    /// 仲裁役を始める．選び直す条件に当たらなければ(古典の点差が開いているときなど)，推論せずに古典の 1 番のままで終える
+    private func startArbitration(_ reading: String) -> FusionJob? {
+        let listed = arbiterCandidates(for: reading)
+        guard let current = listed.first, engine.candidateArbiter.calls(readingLength: reading.count, scores: listed.map(\.score)) else {
+            _ = finishFusion(reading, .empty(listed.isEmpty ? .failed : .agreed))
+            return nil
+        }
+        nextFusionJob += 1
+        return FusionJob(reading: reading, current: current, stage: .arbitrating(listed), id: nextFusionJob, generation: engine.otherModelSlot.generation)
     }
 
     private func firstStage(_ reading: String, current: HajimeDomain.Candidate, other: (any ConversionModel)?) -> FusionJob.Stage? {
