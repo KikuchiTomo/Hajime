@@ -25,8 +25,8 @@ final class OnboardingStageRenderer: NSObject, CAMetalDisplayLinkDelegate, @unch
 
     let layer = CAMetalLayer()
     private let report: @Sendable (Status) -> Void
-    /// 後ろのデスクトップが透けるか
-    private let isSheer: Bool
+    /// 舞台は，後ろのデスクトップが透けるウィンドウに置く．OS の「透明度を下げる」がオンでも透かす(暗い所の濃さは舞台が決める)
+    private let isSheer = true
     private let loop: StageLoop
 
     // ---- ここから下は loop のスレッドの中だけで使う
@@ -48,11 +48,10 @@ final class OnboardingStageRenderer: NSObject, CAMetalDisplayLinkDelegate, @unch
     /// 画面に出ていないと判断するまでの秒
     private static let hidden = 0.5
 
-    init?(isCalm: Bool, isSheer: Bool, report: @escaping @Sendable (Status) -> Void) {
+    init?(isCalm: Bool, report: @escaping @Sendable (Status) -> Void) {
         guard let faces = Self.faces(), let device = MTLCreateSystemDefaultDevice() else { return nil }
         theatre = StageTheatre(faces: faces, seed: UInt64.random(in: 1...UInt64.max), isCalm: isCalm)
         self.report = report
-        self.isSheer = isSheer
         loop = StageLoop(name: "\(AppIdentity.bundleIdentifier).onboarding-stage")
         super.init()
         theatre.spread = { rows, row in DispatchQueue.concurrentPerform(iterations: rows, execute: row) }
