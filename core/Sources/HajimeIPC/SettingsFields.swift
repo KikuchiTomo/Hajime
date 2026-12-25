@@ -1,4 +1,5 @@
 import Foundation
+import HajimeApplication
 import HajimeDomain
 
 /// 設定の項目を，設定のファイルと同じ名前と JSON の形で読み書きする．Windows の設定の画面がエンジンに頼むときに使う．
@@ -64,28 +65,26 @@ public enum SettingsFields {
         var merged = try object(of: settings)
         merged.merge(changes) { _, new in new }
         guard let encoded = try? JSONEncoder().encode(merged),
-              let result = try? JSONDecoder().decode(Settings.self, from: encoded) else { throw .malformed }
+              var result = try? JSONDecoder().decode(Settings.self, from: encoded) else { throw .malformed }
+        // 学習の一時停止はファイルの形に入らない．設定を変えただけで学習に戻らないよう，今の状態を残す
+        result.learningPaused = settings.learningPaused
         return (result, changes.keys.sorted())
     }
 
-    /// コマンド(hajime-ime)に渡すすべての項目．一覧の項目(ユーザー辞書など)は中身を空にする．
-    /// 名前だけを見せる頼みで，登録した語を渡さず，1 通の大きさの上限も超えないように
+    /// コマンド(hajime-ime)に渡すすべての項目．一覧の項目の中身を空にするので，1 通の大きさの上限も超えない
     static func summary(_ settings: Settings) throws(Failure) -> String {
         let all = try object(of: settings)
-        return try text(of: Dictionary(uniqueKeysWithValues: Settings.fieldNames.map { name in
-            switch all[name] ?? .null {
-            case .array: (name, .array([]))
-            case .object: (name, .object([:]))
-            case let value: (name, value)
-            }
-        }))
+        return try text(of: ControlSettingsFields.summary(of: Dictionary(uniqueKeysWithValues: Settings.fieldNames.map { ($0, all[$0] ?? .null) })))
     }
 
-    /// values のどれかが，コマンド(hajime-ime)から変えられない項目なら断る．変えられるのは，1 つの値で表せて，
-    /// DefaultSettings.controlReadOnlyFields に無い項目だけ．コマンドの側でも確かめるが，エンジンでも確かめる
-    static func requireWritableByCommand(_ values: String) throws(Failure) {
+    /// コマンド(hajime-ime)が頼んだ values を settings に重ねる．使えない値の項目は今の値のまま残し，コマンドが返った値で見分ける．
+    /// コマンドから変えられない項目があれば断る．コマンドの側でも確かめるが，エンジンでも確かめる
+    static func mergeFromCommand(_ values: String, into settings: Settings) throws(Failure) -> (settings: Settings, names: [String]) {
         guard let data = values.data(using: .utf8), let changes = try? JSONDecoder().decode([String: JSONValue].self, from: data),
-              changes.allSatisfy({ !DefaultSettings.controlReadOnlyFields.contains($0.key) && $0.value.isSingle }) else { throw .malformed }
+              changes.allSatisfy({ ControlSettingsFields.isWritable($0.key, $0.value) }) else { throw .malformed }
+        var merged = settings
+        for (name, value) in changes { merged = ControlSettingsFields.changing(name, to: value, in: merged) ?? merged }
+        return (merged, changes.keys.sorted())
     }
 
     private static func object(of settings: Settings) throws(Failure) -> [String: JSONValue] {

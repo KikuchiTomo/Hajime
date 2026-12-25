@@ -107,8 +107,12 @@ struct SettingsFilesTests {
         try settings.update { $0.liveConversion = false; $0.userDictionary = [UserDictionaryEntry(reading: "えすきゅー", word: "hajime")] }
         let path = root.appendingPathComponent("backup.json").path
         try await files.exportSettings(to: path)
-        try settings.update { $0 = DefaultSettings.settings }
+        try settings.update {
+            $0 = DefaultSettings.settings
+            $0.learningPaused = true
+        }
         try await files.importSettings(from: path)
+        #expect(settings.current.learningPaused, "読み込んだだけで，学習の一時停止を解かない")
         #expect(settings.current.liveConversion == false)
         #expect(settings.current.userDictionary.map(\.word) == ["hajime"])
         let notSettings = try file("list.json", "[1, 2]")

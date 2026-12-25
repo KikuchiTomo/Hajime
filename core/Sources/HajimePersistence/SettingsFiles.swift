@@ -144,7 +144,12 @@ public final class SettingsFiles: SettingsFileHandling {
         let source = try Self.url(path)
         let imported = try await Self.read { try SettingsTransfer.read(from: source) }
         // コマンドは読み込んだファイルで置き換えない(アプリやファイルを開く指示を，人から受け取ったファイルで差し込まれないように)
-        try apply { $0 = imported.keepingCommands(of: $0) }
+        // 学習の一時停止はファイルに入らない実行中だけの状態なので，読み込んでも学習に戻さない
+        try apply { settings in
+            let paused = settings.learningPaused
+            settings = imported.keepingCommands(of: settings)
+            settings.learningPaused = paused
+        }
     }
 
     // MARK: 除外設定

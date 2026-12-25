@@ -41,4 +41,12 @@ public enum SettingsCoding {
         LegacyKeySettings.upgrade(&object)
         return try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(JSONValue.object(object)))
     }
+
+    /// 動いている設定 current の項目を変えた JSON のオブジェクトから設定を作る．
+    /// 学習の一時停止はファイルの形に入らない実行中だけの状態なので，current から引き継ぐ(引き継がないと，設定を変えただけで学習に戻る)
+    public static func settings(from object: [String: JSONValue], keepingStateOf current: Settings) throws -> Settings {
+        var settings = try settings(from: object)
+        settings.learningPaused = current.learningPaused
+        return settings
+    }
 }

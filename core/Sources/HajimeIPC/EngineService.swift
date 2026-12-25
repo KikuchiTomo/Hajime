@@ -560,8 +560,8 @@ public final class EngineService {
             }
         case .writeSettingsFields(let values):
             return fields { () throws(SettingsFields.Failure) in
-                let merged = try SettingsFields.merge(values, into: settings.current)
-                if connection.isCommand { try SettingsFields.requireWritableByCommand(values) }
+                let merged = connection.isCommand ? try SettingsFields.mergeFromCommand(values, into: settings.current)
+                    : try SettingsFields.merge(values, into: settings.current)
                 do {
                     try settings.update { $0 = merged.settings }
                 } catch {

@@ -98,6 +98,42 @@ struct EngineControlTests {
         #expect(Set(names) == Settings.fieldNames)
     }
 
+    @Test("R-40: 使えない値は断り，既定から変えてある設定を既定値に戻さない")
+    @MainActor
+    func refusedSettings() async {
+        var initial = DefaultSettings.settings
+        initial.theme = .desk
+        initial.listCandidatesPerPage = DefaultSettings.candidatesPerPageRange.lowerBound
+        let settings = FakeSettings(initial)
+        let service = Self.makeService(settings)
+        for (name, value) in [("theme", "nosuch"), ("listCandidatesPerPage", "2.5")] {
+            let result = await Self.run(["settings", "set", name, value], service: service)
+            #expect(result.exitCode == .usage && result.errors == ["この設定では使えない値です．変更していません．"], "\(name) \(value)")
+        }
+        #expect(settings.current == initial)
+        // 範囲の外の整数は範囲に収め，収まった値を知らせる
+        let upper = DefaultSettings.candidatesPerPageRange.upperBound
+        for value in ["\(upper + 1)", "1e30"] {
+            settings.current = initial
+            let limited = await Self.run(["settings", "set", "listCandidatesPerPage", value], service: service)
+            #expect(limited.exitCode == .failure && limited.errors == ["範囲の外の値なので，\(upper) にしました．"], "\(value)")
+            #expect(settings.current.listCandidatesPerPage == upper)
+        }
+    }
+
+    @Test("R-17: コマンドと設定の画面で設定を変えても，学習の一時停止は続く")
+    @MainActor
+    func keepsPause() async {
+        let settings = FakeSettings(DefaultSettings.settings)
+        let service = Self.makeService(settings)
+        settings.current.learningPaused = true
+        #expect(await Self.run(["settings", "set", "liveConversion", "\(!settings.current.liveConversion)"], service: service) == ControlResult())
+        #expect(settings.current.learningPaused)
+        let window = service.connect(isSettingsApp: true, hasGreeted: true)
+        _ = service.handle(WireRequest(id: 1, body: .writeSettingsFields(values: #"{"candidateFontSize":20}"#)), from: window)
+        #expect(settings.current.candidateFontSize == 20 && settings.current.learningPaused)
+    }
+
     @Test("R-40: ユーザー辞書を，1 通に入る数ずつに分けてすべて読み，足し，消す")
     @MainActor
     func dictionary() async {
