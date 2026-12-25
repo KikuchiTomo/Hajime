@@ -1,7 +1,10 @@
 # Hajime IME の Arch Linux 向けのパッケージ．作り終えた中身(GitHub のリリースの tar)を取ってきて入れる．
 # このファイルと同じフォルダで makepkg -si を動かす
 pkgname=hajime-ime-bin
-pkgver=@VERSION@
+# pkgver はリリース候補なら 0.5.0rc1(pacman で 0.5.0 より前になり，ハイフンを使えないため)．
+# タグと配布物の名前のバージョンは _version(0.5.0-rc1)．正式版はどちらも 0.5.0(tools/linux/package.sh)
+pkgver=@PKGVER@
+_version=@VERSION@
 pkgrel=1
 pkgdesc="Japanese input method Hajime IME (Fcitx 5 and IBus)"
 arch=('x86_64')
@@ -24,7 +27,7 @@ conflicts=('hajime-ime')
 # 作り終えた実行ファイルをそのまま入れる
 options=('!strip' '!debug')
 backup=('etc/xdg/autostart/hajime-ime-engine.desktop' 'etc/xdg/autostart/hajime-ime-setup.desktop')
-source=("hajime-ime-${pkgver}-linux-x86_64.tar.zst::https://github.com/KikuchiTomo/Hajime/releases/download/v${pkgver}/hajime-ime-${pkgver}-linux-x86_64.tar.zst")
+source=("hajime-ime-${_version}-linux-x86_64.tar.zst::https://github.com/KikuchiTomo/Hajime/releases/download/v${_version}/hajime-ime-${_version}-linux-x86_64.tar.zst")
 sha256sums=('@SHA256@')
 
 package() {

@@ -2,7 +2,7 @@
 # 配布物(.pkg)を作る．Zenzai モデルを入れた本番のアプリを /Library/Input Methods に入れる .pkg になる．
 #
 # 使い方: tools/macos/package.sh
-# 出力:   apps/macos/build/dist/Hajime-IME-<バージョン>.pkg
+# 出力:   apps/macos/build/dist/Hajime-IME-<バージョン>.pkg(リリース候補は Hajime-IME-0.5.0-rc1.pkg)
 #
 # 署名と公証は，使える証明書と設定があるときだけ行う．
 #   HAJIME_APP_IDENTITY        アプリの署名(名前か SHA-1)．無ければ，公証するときは Developer ID Application，
@@ -94,7 +94,13 @@ xcodebuild -project Hajime.xcodeproj -scheme Hajime -configuration "$configurati
 # 拡張属性(._ のファイル)を配布物に入れない
 ditto --norsrc --noextattr "build/Build/Products/$configuration/$app_name.app" "$work/root/$app_name.app"
 app="$work/root/$app_name.app"
+# CFBundleShortVersionString は数字だけ(0.5.0)．リリース候補の印(rc1)は HajimeVersionLabel にある(apps/macos/project.yml の HAJIME_VERSION_LABEL)
 version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")
+label=$(/usr/libexec/PlistBuddy -c "Print :HajimeVersionLabel" "$app/Contents/Info.plist")
+if [ "$version${label:+-$label}" != "$("$root/tools/release/version.sh" macos)" ]; then
+  echo "アプリのバージョン($version${label:+-$label})が apps/macos/project.yml と違います" >&2
+  exit 1
+fi
 
 entitlements=$(find build/Build/Intermediates.noindex -path "*$configuration*" -name "$app_name.app.xcent" | head -1)
 # 中の部品(Frameworks の dylib とフレームワーク，Helpers の補助のアプリ)から順に署名し，最後にアプリを権限つきで署名する
@@ -165,12 +171,14 @@ fi
 # 入れる場所を動かさない(OS は入力メソッドを決まった場所からしか読まない)
 pkgbuild --analyze --root "$work/root" "$work/component.plist" >/dev/null
 plutil -replace 0.BundleIsRelocatable -bool NO "$work/component.plist"
+# .pkg の --version と distribution.xml の版は数字だけにする(リリース候補と正式版は同じ 0.5.0 になる)．
+# 同じ版を入れても Installer は中身を置き直すので，候補の上から正式版を入れられる．アプリは CFBundleVersion(ビルド番号)が上がる．
 # 中身は新しい圧縮(latest)で詰める(今の形より約 120 MB 小さい．作る時間は 80 秒 → 300 秒ほど)．入れられる版の下限は distribution.xml と同じにする
 COPYFILE_DISABLE=1 pkgbuild --root "$work/root" --component-plist "$work/component.plist" --scripts "$work/scripts" \
   --compression latest --min-os-version 14.0 \
   --identifier "$bundle_id" --version "$version" --install-location "$destination" "$work/component.pkg"
 sed -e "s/@VERSION@/$version/g" -e "s/@BUNDLE_ID@/$bundle_id/g" "$root/tools/macos/pkg/distribution.xml" > "$work/distribution.xml"
-output="build/dist/Hajime-IME-$version.pkg"
+output="build/dist/Hajime-IME-$version${label:+-$label}.pkg"
 rm -f "$output"
 if [ -n "$installer_identity" ]; then
   productbuild --distribution "$work/distribution.xml" --package-path "$work" --sign "$installer_identity" "$output"

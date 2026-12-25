@@ -11,8 +11,8 @@ import UserNotifications
 enum UpdaterIdentity {
     static let subsystem = Bundle.main.bundleIdentifier ?? "men.haji.inputmethod.Hajime.Updater"
     static let displayName = Bundle.main.infoDictionary?["CFBundleDisplayName"] as? String ?? "Hajime IME Updater"
-    /// 本体と同じバージョン(apps/macos/project.yml の MARKETING_VERSION を共有する)
-    static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    /// 本体と同じバージョン(apps/macos/project.yml の MARKETING_VERSION と HAJIME_VERSION_LABEL を共有する)．リリース候補なら 0.5.0-rc1
+    static let version = ReleaseVersion(bundleInfo: Bundle.main.infoDictionary)
 }
 
 @MainActor
@@ -79,8 +79,8 @@ MainActor.assumeIsolated {
     application.setActivationPolicy(.accessory)
     // 管理者の権限で配布物を入れるために，自分自身から起動された(PackageInstaller)
     if let status = InstallCommand.run(CommandLine.arguments) { exit(status.rawValue) }
-    let installedVersion = ReleaseVersion(UpdaterIdentity.version)
-    let client = UpdateClient(version: UpdaterIdentity.version)
+    let installedVersion = UpdaterIdentity.version
+    let client = UpdateClient(version: installedVersion?.description ?? "")
     let delegate = UpdaterDelegate { request in
         switch request {
         case .autoCheck:

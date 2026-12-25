@@ -112,12 +112,15 @@ jobs:
         shell: pwsh
         run: |
           $version = (cargo metadata --format-version 1 --no-deps --manifest-path apps/windows/Cargo.toml | ConvertFrom-Json).packages[0].version
-          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "バージョンが読めません: $version" }
+          # 0.5.0 か，リリース候補の 0.5.0-rc1．MSI の Version には数字しか書けないので，数字(0.5.0)を Version に，
+          # 全体(0.5.0-rc1)を ReleaseVersion(版ごとのフォルダの名前)とインストーラーの名前に使う(apps/windows/installer/hajime.wxs)
+          if ($version -notmatch '^(\d+\.\d+\.\d+)(-rc[1-9]\d*)?$') { throw "バージョンが読めません: $version" }
+          $number = $Matches[1]
           New-Item -ItemType Directory -Force apps/windows/target/dist | Out-Null
           # 相対の場所は .wxs のフォルダから探されるので，集めたフォルダは絶対の場所で渡す．
           # ファイルを拾えないなどの警告はエラーにする(-wx)．中身の無いインストーラーを作らない
           $stage = (Resolve-Path apps/windows/target/stage).Path
-          wix build apps/windows/installer/hajime.wxs -arch x64 -wx -d Version=$version -d "StageDir=$stage" -o "apps/windows/target/dist/Hajime-IME-$version.msi"
+          wix build apps/windows/installer/hajime.wxs -arch x64 -wx -d Version=$number -d ReleaseVersion=$version -d "StageDir=$stage" -o "apps/windows/target/dist/Hajime-IME-$version.msi"
           if ($LASTEXITCODE -ne 0) { throw "インストーラーを作れませんでした" }
       - if: inputs.sign != 'none'
         name: インストーラーに署名する

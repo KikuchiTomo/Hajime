@@ -8,6 +8,8 @@
 // R2 には tools/release/upload_downloads.sh が置く．最新のバージョンは latest.json に書く:
 //   { "version": "0.1.13", "files": { "macos": "v0.1.13/Hajime-0.1.13.pkg", "windows": "v0.1.13/Hajime-0.1.13.msi" },
 //     "sha256": { "macos": "…", "windows": "…" }, "releases": [{ "version": "0.1.13", "date": "2026-10-31", "notes": "…" }] }
+// リリース候補(0.5.0-rc1)も数字のフォルダに置き，名前に印を入れる(v0.5.0/Hajime-IME-0.5.0-rc1.msi)．latest.json の version は数字だけで，
+// 印は label に書く(配布済みのアプリが読めるように．tools/release/upload_downloads.sh)．なので VERSIONED は数字のフォルダだけでよい
 
 const PREFIX = "/download/";
 const LATEST = "latest.json";

@@ -140,7 +140,7 @@ final class OnboardingModel: ObservableObject {
     /// 舞台を使う．ウィンドウを作るときに 1 度だけ呼ぶ
     func useStage() -> OnboardingStageRenderer? {
         guard !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast else { return nil }
-        stage = OnboardingStageRenderer(isCalm: reducesMotion, isSheer: !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency) { [weak self] status in
+        stage = OnboardingStageRenderer(isCalm: reducesMotion) { [weak self] status in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.showStage(status) } }
         }
         startStage()
