@@ -267,6 +267,13 @@ public struct Settings: Sendable, Equatable {
     public var jinenModel = JinenModelChoice.automatic
     /// AI のモデルをいつ使うか
     public var aiUsage = AIUsage.automatic
+    /// Zenzai モデルを使うか(使い方は zenzaiModel)．使わないとき，nihongoKit を使う設定なら，nihongoKit を Zenzai の位置で使う
+    public var zenzaiEnabled = false
+    /// Jinen モデルを合議に使うか(大きさは jinenModel．jinenModel が off なら使わない)．
+    /// 使わないとき，Zenzai と nihongoKit をどちらも使う設定なら，nihongoKit を合議に使う
+    public var jinenEnabled = false
+    /// 自前のモデル nihongoKit を使うか．Zenzai を使わないときは Zenzai の位置で，使うときは合議に使う(モデルが無ければ何もしない)
+    public var nihongoKitEnabled = true
 
     // MARK: 辞書と学習
     /// 確定した候補から学ぶか
@@ -544,7 +551,7 @@ extension Settings: Codable {
         case typoCorrection, candidatePresentation, initialFocus, suggestionDisplay, predictionDisplay, predictionDelay, predictionKeepsComposing, segmentEditEnterKeepsConverting, suggestionSkipCount, predictionPrefersHistory, predictionFromCorrection, hiddenPredictions, showsVariantRow, showsKeyHints, showsReadingWindow, alwaysShowsBranchHints, showsFewerItems, branchSegmentsPerGroup, branchWindowWidth, branchStartsOnTrunk, numberKeySelection, dateConversion, homophoneNotes, meaningPlacement, meaningSenseLimit, showsPartOfSpeech, showsUsageExamples, showsHomophones, misuseNotes, proofreading, symbolConversion, emojiConversion, emojiWordConversion, emojiCandidatePosition, emojiCandidateCount, showsEmojiNames, latexConversion
         case valueConversion, numberFormConversion, numberFormGrouped, numberFormCircled, numberFormParenthesized, numberFormKanji, numberFormRoman
         case association, associationLimit, showsAssociationHint, zenzaiModel, contextualSegmentCandidates, listSegmentAlternatives, candidateReranking,
-             jinenModel, aiUsage
+             jinenModel, aiUsage, zenzaiEnabled, jinenEnabled, nihongoKitEnabled
         case learning, contextLearning, userDictionary, importedDictionaries, associationDictionaries, termDictionary, termFields, recordsUsage, checksForUpdates
         case theme, candidateFontSize, showsModeIndicator
         case escapeSwitchesToDirect, restrainsLiveConversionInCode, autoDirectModeInGames, returnsToDirectInGames, profileRules
@@ -692,6 +699,9 @@ extension Settings: Codable {
         read(.candidateReranking, into: \.candidateReranking)
         read(.jinenModel, into: \.jinenModel)
         read(.aiUsage, into: \.aiUsage)
+        read(.zenzaiEnabled, into: \.zenzaiEnabled)
+        read(.jinenEnabled, into: \.jinenEnabled)
+        read(.nihongoKitEnabled, into: \.nihongoKitEnabled)
         read(.learning, into: \.learning)
         read(.contextLearning, into: \.contextLearning)
         readList(.userDictionary, into: \.userDictionary)
@@ -867,6 +877,9 @@ extension Settings: Codable {
         try container.encode(candidateReranking, forKey: .candidateReranking)
         try container.encode(jinenModel, forKey: .jinenModel)
         try container.encode(aiUsage, forKey: .aiUsage)
+        try container.encode(zenzaiEnabled, forKey: .zenzaiEnabled)
+        try container.encode(jinenEnabled, forKey: .jinenEnabled)
+        try container.encode(nihongoKitEnabled, forKey: .nihongoKitEnabled)
         try container.encode(learning, forKey: .learning)
         try container.encode(contextLearning, forKey: .contextLearning)
         try container.encode(userDictionary, forKey: .userDictionary)

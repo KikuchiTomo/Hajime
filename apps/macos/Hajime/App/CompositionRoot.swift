@@ -142,6 +142,7 @@ final class CompositionRoot {
         let zenzai = resources.zenzai
         let engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: AppIdentity.versionString, zenzai: zenzai,
                                                 fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
+                                                nihongoKit: resources.nihongoKit,
                                                 dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel,
                                                 searchModel: nil, readingIndexFile: resources.dictionary?.readingIndexURL,
                                                 readingShares: resources.dictionary?.readingShares)
@@ -160,8 +161,8 @@ final class CompositionRoot {
                 dictionaryLog.notice("同梱の辞書を確かめ直しました: \(String(describing: result), privacy: .public)")
             }
         }
-        // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(Zenzai があるときだけ)
-        let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: AppIdentity.versionString) }
+        // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(nihongoKit か Zenzai があるときだけ．nihongoKit を先に使う)
+        let typoService = (resources.nihongoKit ?? zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: AppIdentity.versionString) }
         engine.apply(settings.current)
         settings.observe { [weak engine] in engine?.apply($0) }
         // 最初の変換はモデルの準備で時間がかかるので，打ち始める前に一度変換しておく
@@ -224,7 +225,7 @@ final class CompositionRoot {
     /// 無いか，ハッシュが合わないものは使わずに動く(small が無ければ Zenzai なし，jinen が無ければ合議なし，辞書が無ければ azooKey に同梱の辞書，言語モデルが無ければ並べ直しなし)．
     /// 前回確かめて合ったファイルが，アプリのバージョンも含めて変わっていなければ，ハッシュを求め直さない(ADR 0017)
     private static func loadStartupResources(records: any VerificationRecordStoring, vocabulary: ExtraVocabularyStore)
-        -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
+        -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, nihongoKit: ZenzaiModel?, dictionary: BundledDictionary?,
             dictionaryFailure: BundledDictionary.VerificationError?, languageModel: CharacterNGramModel?, extraVocabulary: StartupResources.ExtraVocabularyOutcome) {
         let resources = Bundle.main.resourceURL.map { url in
             StartupResources.verified(
@@ -232,6 +233,7 @@ final class CompositionRoot {
                 fastZenzai: url.appendingPathComponent("Zenzai", isDirectory: true).appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
                 jinen: url.appendingPathComponent("Jinen", isDirectory: true).appendingPathComponent(JinenModel.Variant.small.fileName),
                 fastJinen: url.appendingPathComponent("Jinen", isDirectory: true).appendingPathComponent(JinenModel.Variant.xsmall.fileName),
+                nihongoKit: url.appendingPathComponent(ZenzaiModel.NihongoKit.directoryName, isDirectory: true).appendingPathComponent(ZenzaiModel.NihongoKit.fileName),
                 dictionary: url.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
                 languageModel: url.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true).appendingPathComponent(LanguageModelFile.fileName),
                 extraVocabulary: vocabulary, records: records, appVersion: recordVersion)
@@ -242,6 +244,7 @@ final class CompositionRoot {
                 accepted(resources?.fastZenzai, log: zenzaiLog, name: "Zenzai(xsmall)"),
                 accepted(resources?.jinen, log: zenzaiLog, name: "jinen(small)"),
                 accepted(resources?.fastJinen, log: zenzaiLog, name: "jinen(xsmall)"),
+                accepted(resources?.nihongoKit, log: zenzaiLog, name: "nihongoKit"),
                 accepted(resources?.dictionary, log: dictionaryLog, name: "同梱の辞書"), resources?.dictionaryFailure,
                 accepted(resources?.languageModel, log: dictionaryLog, name: "言語モデル"),
                 resources?.extraVocabulary ?? .notInstalled)

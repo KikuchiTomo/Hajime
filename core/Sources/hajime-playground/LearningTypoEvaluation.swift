@@ -19,7 +19,7 @@ enum LearningTypoEvaluation {
     static func run(file: String, engine: AzooKeyConverterEngine, emoji: any EmojiLooking, commits: Int) throws {
         engine.waitsForModels = true
         engine.waitForReadingIndex()
-        let settings = DefaultSettings.settings
+        let settings = DefaultSettings.settings.usingPassedModels()
         engine.apply(settings)
         let corrections = FileCorrectionLedgerStore(
             fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("hajime-learning-typos-\(UUID().uuidString)"), settings: StaticSettings(settings))

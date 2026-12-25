@@ -68,7 +68,7 @@ enum LearningEvaluation {
     /// 文脈学習だけを測るときは，変換エンジンの学習を読むだけ(空のまま)にする
     private static func prepare(_ engine: AzooKeyConverterEngine, for condition: Condition) {
         guard condition == .contextAlone else { return }
-        var settings = DefaultSettings.settings
+        var settings = DefaultSettings.settings.usingPassedModels()
         settings.learning = .readOnly
         engine.apply(settings)
     }

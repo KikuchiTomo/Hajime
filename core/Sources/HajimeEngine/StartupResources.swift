@@ -14,6 +14,8 @@ public struct StartupResources: Sendable {
     /// 合議(ADR 0016 の案 2)に使う jinen の small と xsmall
     public private(set) var jinen: Result<JinenModel, ZenzaiModel.VerificationError>?
     public private(set) var fastJinen: Result<JinenModel, ZenzaiModel.VerificationError>?
+    /// 自前のモデル nihongoKit(Zenzai と同じ形で読む)
+    public private(set) var nihongoKit: Result<ZenzaiModel, ZenzaiModel.VerificationError>?
     /// 変換に使う辞書．追加の語彙があって確かめに合えばそれ，無いか合わなければ同梱の辞書
     public private(set) var dictionary: Result<BundledDictionary, BundledDictionary.VerificationError>?
     /// 追加の語彙を確かめた結果
@@ -37,13 +39,13 @@ public struct StartupResources: Sendable {
 
     /// 場所を渡さなかったものは確かめずに nil にする．
     /// records を渡すと，前回の記録(appVersion が同じものだけ)と同じファイルはハッシュを求めずに使い，確かめて合ったものを記録し直す
-    public static func verified(zenzai: URL?, fastZenzai: URL?, jinen: URL? = nil, fastJinen: URL? = nil, dictionary: URL?,
+    public static func verified(zenzai: URL?, fastZenzai: URL?, jinen: URL? = nil, fastJinen: URL? = nil, nihongoKit: URL? = nil, dictionary: URL?,
                                 languageModel: URL? = nil, searchTables: URL? = nil, extraVocabulary: ExtraVocabularyStore? = nil,
                                 records: (any VerificationRecordStoring)? = nil, appVersion: String = "") -> StartupResources {
         let loaded = records?.load()
         let previous = loaded?.entries(for: appVersion) ?? [:]
         let recording = records != nil && !appVersion.isEmpty
-        let jobs = [zenzai.map(Job.zenzai), fastZenzai.map(Job.fastZenzai), jinen.map(Job.jinen), fastJinen.map(Job.fastJinen),
+        let jobs = [zenzai.map(Job.zenzai), fastZenzai.map(Job.fastZenzai), jinen.map(Job.jinen), fastJinen.map(Job.fastJinen), nihongoKit.map(Job.nihongoKit),
                     dictionary.map { Job.dictionary($0, extraVocabulary) }, languageModel.map(Job.languageModel),
                     searchTables.map(Job.searchTables)].compactMap { $0 }
         var resources = StartupResources()
@@ -55,6 +57,7 @@ public struct StartupResources: Sendable {
             case .fastZenzai(let result): resources.fastZenzai = result
             case .jinen(let result): resources.jinen = result
             case .fastJinen(let result): resources.fastJinen = result
+            case .nihongoKit(let result): resources.nihongoKit = result
             case .dictionary(let result, let extra, let extraRecord):
                 resources.dictionary = result
                 resources.extraVocabulary = extra
@@ -120,6 +123,7 @@ public struct StartupResources: Sendable {
         case fastZenzai(URL)
         case jinen(URL)
         case fastJinen(URL)
+        case nihongoKit(URL)
         case dictionary(URL, ExtraVocabularyStore?)
         case languageModel(URL)
         case searchTables(URL)
@@ -131,6 +135,7 @@ public struct StartupResources: Sendable {
             case .fastZenzai: "zenzai.xsmall"
             case .jinen: "jinen.small"
             case .fastJinen: "jinen.xsmall"
+            case .nihongoKit: "nihongoKit"
             case .dictionary: "dictionary"
             case .languageModel: "languageModel"
             case .searchTables: StartupResources.searchTablesKey
@@ -153,6 +158,9 @@ public struct StartupResources: Sendable {
             case .fastJinen(let url):
                 let result = Result { () throws(ZenzaiModel.VerificationError) in try JinenModel.verified(at: url, variant: .xsmall, previous: previous) }
                 return (.fastJinen(result.map(\.model)), recording ? (try? result.get())?.record : nil)
+            case .nihongoKit(let url):
+                let result = Result { () throws(ZenzaiModel.VerificationError) in try ZenzaiModel.NihongoKit.verified(at: url, previous: previous) }
+                return (.nihongoKit(result.map(\.model)), recording ? (try? result.get())?.record : nil)
             case .dictionary(let url, let extra):
                 var outcome = ExtraVocabularyOutcome.notInstalled
                 if let extra, let directory = extra.startupDirectory() {
@@ -183,6 +191,7 @@ public struct StartupResources: Sendable {
         case fastZenzai(Result<ZenzaiModel, ZenzaiModel.VerificationError>)
         case jinen(Result<JinenModel, ZenzaiModel.VerificationError>)
         case fastJinen(Result<JinenModel, ZenzaiModel.VerificationError>)
+        case nihongoKit(Result<ZenzaiModel, ZenzaiModel.VerificationError>)
         case dictionary(Result<BundledDictionary, BundledDictionary.VerificationError>, ExtraVocabularyOutcome, VerificationRecord.Entry?)
         case languageModel(Result<CharacterNGramModel, LanguageModelFile.LoadError>)
         case searchTables(Result<SearchTables, SearchTables.LoadError>)

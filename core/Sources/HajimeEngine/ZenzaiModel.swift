@@ -42,6 +42,27 @@ public struct ZenzaiModel: Sendable, Equatable {
         }
     }
 
+    /// 自前のモデル nihongoKit(Hajime IME のために一から学習した，文字ごとのかな漢字変換のモデル．CC BY-SA 4.0)のファイル．
+    /// Zenzai と同じ形のプロンプトで読めるので，Zenzai の位置でも合議の位置でも，このファイルをそのまま使う
+    public enum NihongoKit {
+        /// 置く場所の名前(インストール先の Zenzai・Jinen と並べる)
+        public static let directoryName = "NihongoKit"
+        public static let fileName = "nihongoKit-take.gguf"
+        public static let expectedSHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
+        public static let expectedSize = 0
+
+        /// ファイルを確かめてから作る．大きさとハッシュのどちらかが違えば使わない
+        public static func verified(at url: URL) throws(VerificationError) -> ZenzaiModel {
+            try ZenzaiModel.verified(at: url, expectedSize: expectedSize, expectedSHA256: expectedSHA256)
+        }
+
+        /// 前回の記録(ADR 0017)と同じファイルなら，ハッシュを求めずに使う(StartupResources)
+        static func verified(at url: URL, previous: VerificationRecord.Entry?) throws(VerificationError) -> (model: ZenzaiModel, record: VerificationRecord.Entry?) {
+            let record = try check(url, expectedSize: expectedSize, expectedSHA256: expectedSHA256, previous: previous)
+            return (ZenzaiModel(url: url), record)
+        }
+    }
+
     public static let expectedSHA256 = Variant.small.expectedSHA256
     public static let expectedSize = Variant.small.expectedSize
     public static let fileName = Variant.small.fileName

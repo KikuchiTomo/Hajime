@@ -112,6 +112,11 @@ struct PlaygroundEngine {
         }
         // --jinen-fast <ファイル>: 小さい Jinen モデルも渡し，アプリの既定と同じく大きさを「自動」で決める
         let fastJinen = try fastJinenPath.map { try JinenModel.verified(at: URL(fileURLWithPath: $0), variant: .xsmall) }
+        // --nihongokit <ファイル>: 自前のモデル nihongoKit．--nihongokit-sha256 <ハッシュ> で，学習中の重みをそのハッシュで確かめて試す
+        let nihongoKit = try Arguments().value(of: "--nihongokit").map { path in
+            try Arguments().value(of: "--nihongokit-sha256").map { try ZenzaiModel.verified(at: URL(fileURLWithPath: path), experimentalSHA256: $0) }
+                ?? ZenzaiModel.NihongoKit.verified(at: URL(fileURLWithPath: path))
+        }
         hasJinen = jinen != nil
         // --ngram <ファイル>: 文字 n-gram の言語モデル(tools/language-model/build.py で作る)
         let languageModelPath = Arguments().value(of: "--ngram")
@@ -139,26 +144,24 @@ struct PlaygroundEngine {
             BundledDictionary.readingShares(at: URL(fileURLWithPath: $0, isDirectory: true).appendingPathComponent(DefaultSettings.readingSharesFileName))
         }
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: "hajime-playground", zenzai: zenzai, fastZenzai: fastZenzai,
-                                            jinen: jinen?.variant == .small ? jinen : nil, fastJinen: jinen?.variant == .xsmall ? jinen : fastJinen,
+                                            jinen: jinen?.variant == .small ? jinen : nil, fastJinen: jinen?.variant == .xsmall ? jinen : fastJinen, nihongoKit: nihongoKit,
                                             dictionaryDirectory: dictionaryPath.map { URL(fileURLWithPath: $0, isDirectory: true) },
                                             languageModel: try languageModelPath.map { try LanguageModelFile.load(at: URL(fileURLWithPath: $0)) },
                                             searchModel: searchModel, readingIndexFile: readingIndexFile, buildsReadingIndex: !CommandLine.arguments.contains("--no-prediction-index"),
                                             readingShares: readingShares)
-        // 渡したものだけを既定の設定に入れてエンジンに渡す(jinen は渡した大きさを使い，「自動」の測定をしない)
-        let registered = Arguments().registeredWords
-        if zenzaiChoice != nil || jinen != nil || !registered.isEmpty {
-            var settings = DefaultSettings.settings
-            settings.userDictionary = registered
-            if let zenzaiChoice { settings.zenzaiModel = zenzaiChoice }
-            if let jinen { settings.jinenModel = fastJinen != nil ? .automatic : jinen.variant == .small ? .small : .xsmall }
-            engine.apply(settings)
-        }
+        // 渡したものだけを既定の設定に入れてエンジンに渡す(jinen は渡した大きさを使い，「自動」の測定をしない)．使うモデルは渡したものだけ
+        var settings = DefaultSettings.settings.usingPassedModels()
+        settings.userDictionary = Arguments().registeredWords
+        if let zenzaiChoice { settings.zenzaiModel = zenzaiChoice }
+        if let jinen { settings.jinenModel = fastJinen != nil ? .automatic : jinen.variant == .small ? .small : .xsmall }
+        engine.apply(settings)
         terms = dictionaryPath.flatMap { path in
             let url = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent(DefaultSettings.termDictionaryFileName)
             return usesTerms && FileManager.default.fileExists(atPath: url.path) ? TermDictionaryStore(url: url) : nil
         }
         let directory = memory
-        typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: directory, versionString: "hajime-playground") }
+        // 打ち間違いの訂正は，アプリと同じく nihongoKit があればそれ，無ければ Zenzai で求める
+        typoService = (nihongoKit ?? zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: directory, versionString: "hajime-playground") }
     }
 
     func removeMemory() {
@@ -187,6 +190,19 @@ struct Arguments {
             let word = parts[1].split(separator: ":", maxSplits: 1).map(String.init)
             return UserDictionaryEntry(reading: parts[0], word: word[0], wordClass: word.count == 2 ? WordClass(rawValue: word[1]) ?? .noun : DefaultSettings.userWordClass)
         }
+    }
+}
+
+extension Settings {
+    /// playground では，渡したモデルだけを使う(--zenzai で Zenzai，--jinen で合議，--nihongokit で nihongoKit)．
+    /// アプリの既定(nihongoKit だけ)のままだと，--zenzai を渡しても使わないので，評価で比べられない
+    func usingPassedModels() -> Settings {
+        var settings = self
+        let arguments = Arguments()
+        settings.zenzaiEnabled = arguments.value(of: "--zenzai") != nil
+        settings.jinenEnabled = arguments.value(of: "--jinen") != nil
+        settings.nihongoKitEnabled = arguments.value(of: "--nihongokit") != nil
+        return settings
     }
 }
 

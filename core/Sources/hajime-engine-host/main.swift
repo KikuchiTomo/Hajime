@@ -53,7 +53,7 @@ final class UnavailableEnglishLexicon: EnglishLexicon {
 /// 無いか，大きさとハッシュが合わないものは使わずに動く(モデルが無ければ Zenzai なし・合議なし，辞書が無ければ azooKey に同梱の辞書，言語モデルが無ければ並べ直しなし)
 @MainActor
 func loadStartupResources()
-    -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, dictionary: BundledDictionary?,
+    -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, nihongoKit: ZenzaiModel?, dictionary: BundledDictionary?,
         dictionaryFailure: BundledDictionary.VerificationError?,
         languageModel: CharacterNGramModel?, searchTables: (directory: URL, records: (any VerificationRecordStoring)?, appVersion: String),
         extraVocabulary: ExtraVocabulary) {
@@ -83,6 +83,7 @@ func loadStartupResources()
         fastZenzai: models.appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
         jinen: jinen.appendingPathComponent(JinenModel.Variant.small.fileName),
         fastJinen: jinen.appendingPathComponent(JinenModel.Variant.xsmall.fileName),
+        nihongoKit: HostPaths.layout.data(ZenzaiModel.NihongoKit.directoryName).appendingPathComponent(ZenzaiModel.NihongoKit.fileName),
         dictionary: HostPaths.layout.data(BundledDictionary.directoryName),
         languageModel: HostPaths.layout.data(LanguageModelFile.directoryName)
             .appendingPathComponent(LanguageModelFile.fileName),
@@ -91,6 +92,7 @@ func loadStartupResources()
         appVersion: version ?? "")
     return (accepted(resources.zenzai, name: "Zenzai(small)"), accepted(resources.fastZenzai, name: "Zenzai(xsmall)"),
             accepted(resources.jinen, name: "jinen(small)"), accepted(resources.fastJinen, name: "jinen(xsmall)"),
+            accepted(resources.nihongoKit, name: "nihongoKit"),
             accepted(resources.dictionary, name: "同梱の辞書"), resources.dictionaryFailure,
             accepted(resources.languageModel, name: "言語モデル"),
             // 探索のデータは合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかる．起動を待たせないよう，ここでは確かめず，
@@ -262,6 +264,7 @@ private func verifyInstallation() -> Int32 {
         fastZenzai: models.appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
         jinen: jinen.appendingPathComponent(JinenModel.Variant.small.fileName),
         fastJinen: jinen.appendingPathComponent(JinenModel.Variant.xsmall.fileName),
+        nihongoKit: HostPaths.layout.data(ZenzaiModel.NihongoKit.directoryName).appendingPathComponent(ZenzaiModel.NihongoKit.fileName),
         dictionary: HostPaths.layout.data(BundledDictionary.directoryName),
         languageModel: HostPaths.layout.data(LanguageModelFile.directoryName)
             .appendingPathComponent(LanguageModelFile.fileName),
@@ -376,6 +379,7 @@ func run() -> Int32 {
     do {
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: HostPaths.versionString, zenzai: zenzai,
                                             fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
+                                            nihongoKit: resources.nihongoKit,
                                             dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel,
                                             searchModel: nil, readingIndexFile: resources.dictionary?.readingIndexURL,
                                             readingShares: resources.dictionary?.readingShares)
@@ -447,8 +451,8 @@ func run() -> Int32 {
     let englishWords = EnglishWordFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledEnglishWordFileName))
     let englishFrequencies = EnglishWordFrequencyFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledEnglishWordFrequencyFileName))
     let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: englishWords, frequencies: englishFrequencies), terms: englishTerms)
-    // 打ち間違いの訂正は時間がかかるので，別の変換器で裏で求める(Zenzai があるときだけ．macOS の CompositionRoot と同じ)
-    let typoService = zenzai.map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: HostPaths.versionString) }
+    // 打ち間違いの訂正は時間がかかるので，別の変換器で裏で求める(nihongoKit か Zenzai があるときだけ．nihongoKit を先に使う．macOS の CompositionRoot と同じ)
+    let typoService = (resources.nihongoKit ?? zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: HostPaths.versionString) }
     // 直した変換の記録(文脈学習．R-33)．学習データと同じフォルダに置く
     let corrections = FileCorrectionLedgerStore(fileURL: memory.appendingPathComponent(DefaultSettings.correctionLedgerFileName), settings: settings)
     // 候補の指示は候補ウィンドウ(hajime-candidate-ui)が受け取る．Linux では，候補のウィンドウを入力位置に置けない入力欄(Wayland)の

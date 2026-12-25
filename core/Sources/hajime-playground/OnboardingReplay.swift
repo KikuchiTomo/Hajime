@@ -197,7 +197,7 @@ enum OnboardingReplay {
             if !imports.isEmpty {
                 settings.importedDictionaries = [ImportedDictionary(id: UUID().uuidString, name: run.id, wordCount: imports.count)]
             }
-            engine.apply(settings)
+            engine.apply(settings.usingPassedModels())
             let importedWords = ImportedWords(imports)
             let store = StaticSettings(settings)
             let englishTerms = EnglishTerms(bundled: EnglishTermFile(url: EnglishTermCheck.bundledURL), settings: store)

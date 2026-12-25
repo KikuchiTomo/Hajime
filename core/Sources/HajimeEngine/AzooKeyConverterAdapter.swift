@@ -31,8 +31,14 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 精度を優先するモデル(small)と，速さを優先するモデル(xsmall)．どちらも確かめ済み．無ければ nil
     private let accurateZenzai: ZenzaiModel?
     private let fastZenzai: ZenzaiModel?
+    /// 自前のモデル nihongoKit．Zenzai と同じ形で読めるので，Zenzai を使わないときは Zenzai の位置で使う．無ければ nil
+    private let nihongoKit: ZenzaiModel?
     /// 設定で選んだモデルの使い方(apply(_:) で入れ替える)
     private var zenzaiChoice = ZenzaiModelChoice.accurate
+    /// どのモデルを使うか(apply(_:) で入れ替える)．既定は nihongoKit だけ
+    private var zenzaiEnabled = DefaultSettings.settings.zenzaiEnabled
+    private var jinenEnabled = DefaultSettings.settings.jinenEnabled
+    private var nihongoKitEnabled = DefaultSettings.settings.nihongoKitEnabled
     /// AI のモデルをいつ使うか．使わないなら，モデルが無いときと同じに変換する
     private var aiUsage = AIUsage.automatic
     /// 変換に効く設定(学習・日付・絵文字)．apply(_:) で入れ替える
@@ -51,7 +57,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private var auxiliaryWords: [AuxiliaryWord] = []
     /// Zenzai を使った変換にかかった時間の移動平均(秒)．まだ測っていなければ nil
     private var zenzaiCost: Double?
-    /// 合議に使う別のモデル(jinen の small と xsmall)．どちらのファイルも無ければ合議しない
+    /// 合議に使う別のモデル(jinen の small と xsmall と，Zenzai を使うときの nihongoKit)．どのファイルも無ければ合議しない
     let otherModelSlot: ConversionModelSlot
     /// 設定で選んだ Jinen モデル(apply(_:) で入れ替える)
     private var jinenChoice = JinenModelChoice.automatic
@@ -76,6 +82,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     ///   - dictionaryDirectory: かな漢字変換の辞書(dictionary.pack か louds/・cb/・p/ と，mm.binary を持つディレクトリ)．nil なら azooKey に同梱の辞書を使う
     ///   - jinen: 確かめ済みの Jinen モデル(small)．jinen と fastJinen の両方が nil なら合議しない(ADR 0016 の案 2)
     ///   - fastJinen: 確かめ済みの Jinen モデル(xsmall)
+    ///   - nihongoKit: 確かめ済みの自前のモデル nihongoKit．Zenzai を使わない設定では Zenzai の位置で，使う設定では合議に使う
     ///   - readingIndexFile: 辞書と一緒に作った索引(ReadingIndex)のファイル．nil か，形が合わなければ，起動のあとで裏で辞書の本文から作る
     ///   - buildsReadingIndex: 辞書の語の読みの前方一致の索引(ReadingIndex)を，起動のあとで裏で作るか．辞書のディレクトリを渡したときだけ作る．作らなければ予測は履歴とエンジンのものだけ
     /// 文字 n-gram の言語モデル．あれば，Zenzai を使わない変換の文全体の候補を，辞書のコストにこの点数を足して並べ直す
@@ -114,7 +121,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// - Parameter readingShares: 語をその読みで読む割合．候補を選ぶ段で足す
     public init(memoryDirectory: URL, versionString: String, zenzai: ZenzaiModel? = nil, fastZenzai: ZenzaiModel? = nil,
-                jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, dictionaryDirectory: URL? = nil,
+                jinen: JinenModel? = nil, fastJinen: JinenModel? = nil, nihongoKit: ZenzaiModel? = nil, dictionaryDirectory: URL? = nil,
                 languageModel: CharacterNGramModel? = nil, searchModel: SearchLanguageModel? = nil, readingIndexFile: URL? = nil, buildsReadingIndex: Bool = true,
                 readingShares: ReadingShares? = nil,
                 loadOtherModel: @escaping @Sendable (URL) throws -> any ConversionModel = { try JinenConversionModel(url: $0) },
@@ -134,8 +141,10 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         self.versionString = versionString
         self.accurateZenzai = zenzai
         self.fastZenzai = fastZenzai
-        self.otherModelSlot = ConversionModelSlot(label: "jinen", files: [jinen, fastJinen].compactMap { $0 }.map { .init(name: $0.variant.rawValue, url: $0.url) },
-                                                  order: Self.jinenOrder(.automatic, aiUsage: .automatic), now: now, load: loadOtherModel)
+        self.nihongoKit = nihongoKit
+        let files = [jinen, fastJinen].compactMap { $0 }.map { ConversionModelSlot.File(name: $0.variant.rawValue, url: $0.url) }
+            + (nihongoKit.map { [ConversionModelSlot.File(name: Self.nihongoKitSlotName, url: $0.url)] } ?? [])
+        self.otherModelSlot = ConversionModelSlot(label: "jinen", files: files, order: [], now: now, load: loadOtherModel)
         self.gate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
         self.lightGate = ConverterGate(dictionaryDirectory.map { KanaKanjiConverter(dicdataStore: DicdataStore(dictionaryURL: $0)) } ?? KanaKanjiConverter.withDefaultDictionary())
         self.sentenceEndConnections = dictionaryDirectory.map(SentenceEndConnections.init(dictionaryDirectory:))
@@ -146,6 +155,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             box.beginBuilding()
             DispatchQueue.global(qos: .utility).async { box.finishBuilding(ReadingIndex.load(file: readingIndexFile, dictionaryDirectory: dictionaryDirectory)) }
         }
+        // 設定を受け取る前は，既定の設定のモデルの使い方にする
+        otherModelSlot.choose(otherModelOrder)
     }
 
     /// 読みに合う絵文字(EmojiLooking)．肌の色などを変えた形は除く．パレットのデータを持たない作り(Linux)で使う．
@@ -271,14 +282,21 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     }
 
     /// 使う jinen の大きさの順．設定で選んだもの(「自動」なら small)が先で，使えなければもう一方．使わない設定なら空
-    private static func jinenOrder(_ choice: JinenModelChoice, aiUsage: AIUsage) -> [String] {
+    /// 合議の位置で使う nihongoKit のファイルの名前(ConversionModelSlot.File)
+    static let nihongoKitSlotName = "nihongoKit"
+
+    /// 合議に使うファイルの順．Jinen を使う設定ならその大きさの順．使わないとき，Zenzai の位置で nihongoKit を使っていなければ nihongoKit
+    private var otherModelOrder: [String] {
         guard aiUsage != .never else { return [] }
-        let order: [JinenModel.Variant] = switch choice {
-        case .off: []
-        case .small, .automatic: [.small, .xsmall]
-        case .xsmall: [.xsmall, .small]
+        if jinenEnabled {
+            let order: [JinenModel.Variant] = switch jinenChoice {
+            case .off: []
+            case .small, .automatic: [.small, .xsmall]
+            case .xsmall: [.xsmall, .small]
+            }
+            if !order.isEmpty { return order.map(\.rawValue) }
         }
-        return order.map(\.rawValue)
+        return nihongoKitEnabled && zenzai.map({ $0 != nihongoKit }) ?? false ? [Self.nihongoKitSlotName] : []
     }
 
     /// 合議に使う jinen の大きさ．使わない設定のときと，どちらのモデルも使えないときは nil
@@ -297,7 +315,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     public var modelStatuses: LanguageModelStatuses {
         let main: LanguageModelStatus = aiUsage == .never ? .unused : zenzai.map { gate.hasFailedToLoad($0.url) ? .failed : .available } ?? .missing
         let second: LanguageModelStatus
-        if jinenChoice == .off || aiUsage == .never {
+        if otherModelSlot.order.isEmpty {
             second = .unused
         } else if otherModelSlot.isEmpty {
             second = .missing
@@ -564,14 +582,16 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         case .readOnly: .onlyOutput
         case .disabled: .nothing
         }
-        if settings.jinenModel != jinenChoice || settings.aiUsage != aiUsage {
-            jinenChoice = settings.jinenModel
-            aiUsage = settings.aiUsage
-            // 使わなくなったモデルとコンテキストを解放する(使わない設定にしたときと，大きさを替えたとき)．替えた大きさは次の合議で読む
-            otherModelSlot.choose(Self.jinenOrder(jinenChoice, aiUsage: aiUsage))
-        }
-        if settings.zenzaiModel != zenzaiChoice {
-            zenzaiChoice = settings.zenzaiModel
+        let mainBefore = zenzai
+        jinenChoice = settings.jinenModel
+        aiUsage = settings.aiUsage
+        zenzaiEnabled = settings.zenzaiEnabled
+        jinenEnabled = settings.jinenEnabled
+        nihongoKitEnabled = settings.nihongoKitEnabled
+        zenzaiChoice = settings.zenzaiModel
+        // 使わなくなったモデルとコンテキストを解放する(使わない設定にしたときと，大きさを替えたとき)．替えた大きさは次の合議で読む
+        if otherModelOrder != otherModelSlot.order { otherModelSlot.choose(otherModelOrder) }
+        if zenzai != mainBefore {
             // 測った時間は前のモデルのものなので，選び直したモデルで測り直す
             zenzaiCost = nil
             scoringCallCost = nil
@@ -673,18 +693,22 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     public var usesZenzai: Bool { zenzai != nil }
 
-    /// 打鍵が止まったときと変換(Space)に使うモデル．速さを優先するときだけ xsmall
+    /// 打鍵が止まったときと変換(Space)に使う，Zenzai の位置のモデル．Zenzai を使うなら選んだ大きさ(速さを優先するときだけ xsmall)，
+    /// 使わないか Zenzai のファイルが無ければ，nihongoKit を使う設定なら nihongoKit
     var zenzai: ZenzaiModel? {
         guard aiUsage != .never else { return nil }
-        return switch zenzaiChoice {
+        let own = nihongoKitEnabled ? nihongoKit : nil
+        guard zenzaiEnabled else { return own }
+        let chosen = switch zenzaiChoice {
         case .fast: fastZenzai ?? accurateZenzai
         case .accurate, .combined: accurateZenzai ?? fastZenzai
         }
+        return chosen ?? own
     }
 
-    /// 打っている間の表示に別に使うモデル．併用のときの xsmall．nil なら打っている間も zenzai を使う
+    /// 打っている間の表示に別に使うモデル．Zenzai の併用のときの xsmall．nil なら打っている間も zenzai を使う
     var typingZenzai: ZenzaiModel? {
-        guard aiUsage != .never, zenzaiChoice == .combined, accurateZenzai != nil else { return nil }
+        guard aiUsage != .never, zenzaiEnabled, zenzaiChoice == .combined, accurateZenzai != nil else { return nil }
         return fastZenzai
     }
 
