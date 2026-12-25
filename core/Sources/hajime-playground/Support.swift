@@ -104,7 +104,12 @@ struct PlaygroundEngine {
                 ?? ZenzaiModel.verified(at: URL(fileURLWithPath: path), variant: zenzaiVariant)
         }
         let fastZenzai = try fastZenzaiPath.map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0), variant: .xsmall) }
-        let jinen = try jinenPath.map { try JinenModel.verified(at: URL(fileURLWithPath: $0), variant: jinenVariant) }
+        // --jinen-sha256 <ハッシュ>: 新しく学習したモデルを合議の位置で試すとき，リポジトリに書いた値の代わりにこの SHA-256 で確かめる
+        let jinenSHA256 = Arguments().value(of: "--jinen-sha256")
+        let jinen = try jinenPath.map { path in
+            try jinenSHA256.map { try JinenModel.verified(at: URL(fileURLWithPath: path), variant: jinenVariant, experimentalSHA256: $0) }
+                ?? JinenModel.verified(at: URL(fileURLWithPath: path), variant: jinenVariant)
+        }
         // --jinen-fast <ファイル>: 小さい Jinen モデルも渡し，アプリの既定と同じく大きさを「自動」で決める
         let fastJinen = try fastJinenPath.map { try JinenModel.verified(at: URL(fileURLWithPath: $0), variant: .xsmall) }
         hasJinen = jinen != nil
