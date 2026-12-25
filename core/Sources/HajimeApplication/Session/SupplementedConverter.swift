@@ -318,7 +318,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
         if !dictionaryIndex.words.isEmpty {
             for start in reading.indices {
                 for end in (start + 1)...reading.count where dictionaryIndex.words[String(reading[start..<end])] != nil {
-                    found[start..<end] = Double(DefaultSettings.userDictionaryWordCost)
+                    found[start..<end] = DefaultSettings.registeredReadingPlausibility
                 }
             }
         }
@@ -417,9 +417,10 @@ public final class SupplementedConverter: KanaKanjiConverting {
             let values = templateValues()
             userWords = userWords.map { (TextTemplate.expand($0.word, values: values), $0.comment) }
         }
-        // 登録した語を必ず 1 番目にするのは，変換したときの候補(一覧と分岐図の文節)だけ．打っているあいだの表示はエンジンの順のままにする
-        // (文の打ち始めの「きょう」で，登録した語が一瞬見えるちらつきを増やさない)
-        if forList { place(userWords.map(\.word), in: &result, at: 0, reading: reading) }
+        // 登録した語を必ず 1 番目にするのは，変換したときの候補(一覧と分岐図の文節)と，ライブ変換しない読みの打っているあいだの候補(候補のウィンドウ)．
+        // ライブ変換する読みの打っているあいだの表示はエンジンの順のままにする(文の打ち始めの「きょう」で，登録した語が一瞬見えるちらつきを増やさない)．
+        // エンジンに渡す文の中の語の点数(userDictionaryWordCost)は辞書のふつうの語と同じくらいなので，読み全体の一致で先に出すのはここが受け持つ
+        if forList || !current.liveConverts(readingLength: reading.count) { place(userWords.map(\.word), in: &result, at: 0, reading: reading) }
         insert(userWords.map(\.word), into: &result, at: 0, reading: reading, origin: .userDictionary)
         attachComments(userWords, to: &result, reading: reading)
         // 読み全体と一致する取り込んだ辞書の語は，エンジンの候補の順に関わらず前の方に出るようにここで足す．

@@ -67,7 +67,7 @@ struct ImportedDictionaryConverterTests {
         lookup.words["e"] = ["ほげり": [DictionaryWord(reading: "ほげり", word: "Hogeri")]]
         let linked = FakeLinkedDictionary([UserDictionaryEntry(reading: "ふがる", word: "FUGAL")])
         let converter = SupplementedConverter(base, settings: FakeSettings(settings), calendar: FakeCalendar(), dictionaries: lookup, linkedDictionaries: linked)
-        let word = Double(DefaultSettings.userDictionaryWordCost)
+        let word = DefaultSettings.registeredReadingPlausibility
         #expect(converter.plausibility(of: "にっぽう") == word)
         #expect(converter.plausibility(of: "きょうのにっぽうをかく") == word - 7)
         #expect(converter.plausibility(of: "ふがる") == word)
