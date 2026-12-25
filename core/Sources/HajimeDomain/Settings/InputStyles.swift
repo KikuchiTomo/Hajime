@@ -336,7 +336,7 @@ extension UserDictionaryEntry: CustomStringConvertible, CustomDebugStringConvert
 
 /// ユーザー辞書を編集する規則．macOS と Windows の設定の画面が共通に使う
 public enum UserDictionaryEditing {
-    public enum AddResult: Equatable {
+    public enum AddResult: Sendable, Equatable {
         case added
         case alreadyRegistered
         case invalid

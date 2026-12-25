@@ -53,6 +53,11 @@ public protocol WordLinesSource {
     func readWords() throws(ControlFailure) -> (words: [UserDictionaryEntry], skipped: Int)
 }
 
+/// コマンド 1 回分を，動いている Hajime IME に渡して答えを待つ
+public protocol ControlRequestSending {
+    func send(_ request: ControlRequest) throws(ControlFailure) -> ControlResult
+}
+
 /// 設定の画面と初期設定を開く
 public protocol ControlScreenOpener {
     func open(_ screen: ControlScreen) throws(ControlFailure)

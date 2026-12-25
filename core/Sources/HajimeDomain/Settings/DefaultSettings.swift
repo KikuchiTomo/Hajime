@@ -1082,6 +1082,13 @@ public enum DefaultSettings {
     public static let controlModePollInterval = 0.01
     /// コマンドが 1 度に受け渡しするユーザー辞書の語の数．どの語も長さの上限いっぱいでも，1 通の大きさの上限(256 KB)に収まる数
     public static let controlDictionaryPage = 200
+    /// macOS のアプリの実行ファイルを，コマンドの頼みを動いているアプリに渡す役で動かす引数と，頼みを置くフォルダの名前(Application Support の中)
+    public static let controlRelayArgument = "--relay-command"
+    public static let controlRequestDirectoryName = "control"
+    /// そのフォルダに答えが置かれたかを確かめる間隔(秒)と，頼み・答え 1 つの大きさの上限．
+    /// 上限は，標準入力の行(maximumUserDictionaryFileBytes)と，上限いっぱいのユーザー辞書を JSON にした大きさが収まる値
+    public static let controlReplyPollInterval = 0.01
+    public static let maximumControlRequestBytes = 4 * maximumUserDictionaryFileBytes
     /// コマンドが画面を開いたあと，すぐに失敗して終わらないかを見ている時間(秒)
     public static let controlOpenWatch = 0.3
     /// 自動の確認の間隔の下限(秒)．前に確かめようとしてから，成功でも失敗でもこれだけ経つまでは確かめない(1 日)

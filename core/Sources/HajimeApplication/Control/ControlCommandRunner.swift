@@ -22,6 +22,31 @@ public struct ControlCommandRunner {
             self.lines = lines
             self.screens = screens
         }
+
+        /// 入力モードとバージョンだけの伝え先．ほかは，ControlCommand.needsHost で分けて別のプログラムに任せる
+        public init(mode: any InputModeControl, version: any RunningVersionSource) {
+            self.init(mode: mode, version: version, settings: Unhandled(), dictionary: Unhandled(), lines: Unhandled(), screens: Unhandled())
+        }
+
+        /// 設定・ユーザー辞書・画面の伝え先．入力モードとバージョンは扱わない
+        public init(settings: any SettingsFieldAccess, dictionary: any UserDictionaryAccess, lines: any WordLinesSource, screens: any ControlScreenOpener) {
+            self.init(mode: Unhandled(), version: Unhandled(), settings: settings, dictionary: dictionary, lines: lines, screens: screens)
+        }
+    }
+
+    /// このプログラムでは扱わない頼み
+    private struct Unhandled: InputModeControl, RunningVersionSource, SettingsFieldAccess, UserDictionaryAccess, WordLinesSource, ControlScreenOpener {
+        func currentMode() throws(ControlFailure) -> InputMode { throw .unsupported }
+        func setMode(_ mode: InputMode) throws(ControlFailure) { throw .unsupported }
+        func runningVersion() throws(ControlFailure) -> String? { throw .unsupported }
+        func fields(_ names: [String]) throws(ControlFailure) -> [String: JSONValue] { throw .unsupported }
+        func write(_ value: JSONValue, to name: String) throws(ControlFailure) -> JSONValue { throw .unsupported }
+        func words() throws(ControlFailure) -> [UserDictionaryEntry] { throw .unsupported }
+        func add(_ word: UserDictionaryEntry) throws(ControlFailure) { throw .unsupported }
+        func merge(_ words: [UserDictionaryEntry]) throws(ControlFailure) -> Int { throw .unsupported }
+        func remove(_ word: UserDictionaryEntry) throws(ControlFailure) { throw .unsupported }
+        func readWords() throws(ControlFailure) -> (words: [UserDictionaryEntry], skipped: Int) { throw .unsupported }
+        func open(_ screen: ControlScreen) throws(ControlFailure) { throw .unsupported }
     }
 
     private let ports: Ports
@@ -44,7 +69,7 @@ public struct ControlCommandRunner {
         do {
             return try perform(command)
         } catch {
-            return .failure(ControlMessages.text(for: error), error.exitCode)
+            return ControlResult(failure: error)
         }
     }
 

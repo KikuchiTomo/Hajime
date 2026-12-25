@@ -14,6 +14,18 @@ public enum ControlCommand: Sendable, Equatable {
     case addWords(ControlWords)
     case removeWords(ControlWords)
     case open(ControlScreen)
+
+    /// 設定・ユーザー辞書・画面を持つプログラム(エンジンか macOS のアプリ)でなければできないか．
+    /// できるものは，入力ソースとバージョンだけで答えられる
+    public var needsHost: Bool {
+        switch self {
+        case .help, .version, .status, .readMode, .setMode, .toggleMode: false
+        case .listSettings, .readSetting, .writeSetting, .listWords, .addWords, .removeWords, .open: true
+        }
+    }
+
+    /// 標準入力の行を読むか
+    public var readsStandardInput: Bool { self == .addWords(.standardInput) || self == .removeWords(.standardInput) }
 }
 
 /// 結果の書き方
@@ -39,7 +51,7 @@ public enum ControlScreen: String, Sendable, Equatable, CaseIterable {
 }
 
 /// コマンドの終了コード．外のプログラムが見分けるので，番号を変えない
-public enum ControlExitCode: Int32, Sendable, Equatable, CaseIterable {
+public enum ControlExitCode: Int32, Sendable, Equatable, CaseIterable, Codable {
     case success = 0
     case failure = 1
     /// 使い方の誤り(知らないコマンド・引数の過不足・使えない値)
