@@ -16,6 +16,7 @@ struct ReportedExamplesTests {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-reported-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "reported", zenzai: try ZenzaiModel.verified(at: URL(fileURLWithPath: path)))
+        engine.apply(.zenzaiAndJinen)
         let session = InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(words: ["python"]), settings: FakeSettings())
         var committed = ""
         let context = InputContext(precedingText: precedingText)
@@ -46,6 +47,7 @@ struct ReportedExamplesTests {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-reported-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "reported", zenzai: try ZenzaiModel.verified(at: URL(fileURLWithPath: path)))
+        engine.apply(.zenzaiAndJinen)
         var settings = DefaultSettings.settings
         settings.typoCorrection = .off
         let session = InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(), settings: FakeSettings(settings))
@@ -72,6 +74,7 @@ struct ReportedExamplesTests {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-reported-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "reported", zenzai: try ZenzaiModel.verified(at: URL(fileURLWithPath: path)))
+        engine.apply(.zenzaiAndJinen)
         func session() -> InputSession {
             InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(words: ["met"]), settings: FakeSettings())
         }
@@ -110,6 +113,7 @@ struct ReportedExamplesTests {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-reported-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "reported", zenzai: try ZenzaiModel.verified(at: URL(fileURLWithPath: path)))
+        engine.apply(.zenzaiAndJinen)
         let session = InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(), settings: FakeSettings())
         var shown = ""
         for key in "kuraudohureadetottadomeinn" {

@@ -120,8 +120,10 @@ struct BundledDictionaryQualityTests {
         let model = zenzai ? environment["HAJIME_ZENZAI_MODEL"].flatMap { try? ZenzaiModel.verified(at: URL(fileURLWithPath: $0)) } : nil
         if zenzai, model == nil { return nil }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-dictionary-quality-\(UUID().uuidString)")
-        return try? AzooKeyConverterEngine(memoryDirectory: directory, versionString: "dictionary-quality", zenzai: model,
-                                           dictionaryDirectory: URL(fileURLWithPath: path, isDirectory: true))
+        let engine = try? AzooKeyConverterEngine(memoryDirectory: directory, versionString: "dictionary-quality", zenzai: model,
+                                                 dictionaryDirectory: URL(fileURLWithPath: path, isDirectory: true))
+        if model != nil { engine?.apply(.zenzaiAndJinen) }
+        return engine
     }
 
     /// 読みを打って Space を押し，打鍵の合間に求める候補も求めたあとの，分岐図の文節の文字・文節ごとの候補・一覧の候補を返す．

@@ -33,7 +33,7 @@ struct SettingsExampleTests {
         let zenzai = try zenzaiPath.map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0)) }
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "Hajime tests", zenzai: zenzai,
                                                 dictionaryDirectory: bundledDictionaryPath.map { URL(fileURLWithPath: $0) })
-        var current = DefaultSettings.settings
+        var current = Settings.zenzaiAndJinen
         change(&current)
         engine.apply(current)
         let settings = FakeSettings(current)

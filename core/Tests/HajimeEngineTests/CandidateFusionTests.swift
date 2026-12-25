@@ -30,7 +30,7 @@ struct CandidateFusionTests {
             models.contains(variant) ? JinenModel(url: directory.appendingPathComponent(variant.fileName), variant: variant) : nil
         }
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "jinen", jinen: model(.small), fastJinen: model(.xsmall))
-        var settings = DefaultSettings.settings
+        var settings = Settings.zenzaiAndJinen
         settings.jinenModel = choice
         engine.apply(settings)
         return engine
@@ -42,7 +42,7 @@ struct CandidateFusionTests {
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "usage",
                                                 zenzai: ZenzaiModel(url: directory.appendingPathComponent("zenz.gguf")),
                                                 jinen: JinenModel(url: directory.appendingPathComponent("jinen.gguf"), variant: .small))
-        var settings = DefaultSettings.settings
+        var settings = Settings.zenzaiAndJinen
         #expect(settings.aiUsage == .automatic)
         for (usage, isUsed) in [(AIUsage.automatic, true), (.never, false), (.always, true)] {
             settings.aiUsage = usage
@@ -72,7 +72,7 @@ struct CandidateFusionTests {
         let dictionary = URL(fileURLWithPath: try #require(environment["HAJIME_BUNDLED_DICTIONARY"]), isDirectory: true)
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "fusion", zenzai: zenzai, jinen: jinen, dictionaryDirectory: dictionary)
         // 合議の動きを確かめるので，大きさを決めておく(「自動」だと，GPU の無い CI では使わないに決まる)
-        var settings = DefaultSettings.settings
+        var settings = Settings.zenzaiAndJinen
         settings.jinenModel = .small
         engine.apply(settings)
         return engine
@@ -185,7 +185,7 @@ struct CandidateFusionTests {
         _ = session.advanceFusion(for: reading)
         weak var loaded = engine.otherModel
         #expect(engine.otherModelSlot.loadedName == "small")
-        var settings = DefaultSettings.settings
+        var settings = Settings.zenzaiAndJinen
         settings.jinenModel = .off
         engine.apply(settings)
         #expect(engine.otherModelSlot.loadedName == nil)

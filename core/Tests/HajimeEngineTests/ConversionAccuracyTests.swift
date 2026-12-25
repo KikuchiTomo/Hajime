@@ -50,6 +50,7 @@ struct ConversionAccuracyTests {
         let dictionary = URL(fileURLWithPath: try #require(environment["HAJIME_BUNDLED_DICTIONARY"]), isDirectory: true)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-accuracy-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "accuracy", zenzai: model, dictionaryDirectory: dictionary)
+        engine.apply(.zenzaiAndJinen)
         let termFile = dictionary.appendingPathComponent(DefaultSettings.termDictionaryFileName)
         let terms = FileManager.default.fileExists(atPath: termFile.path) ? TermDictionaryStore(url: termFile) : nil
         let items = try cases(name)
@@ -78,7 +79,7 @@ struct ConversionAccuracyTests {
         let dictionary = URL(fileURLWithPath: try #require(environment["HAJIME_BUNDLED_DICTIONARY"]), isDirectory: true)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-spellings-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "spellings", zenzai: model, dictionaryDirectory: dictionary)
-        var current = DefaultSettings.settings
+        var current = Settings.zenzaiAndJinen
         current.userDictionary = [UserDictionaryEntry(reading: "ほげふれあ", word: "Hogeflare")]
         engine.apply(current)
         let settings = FakeSettings(current)

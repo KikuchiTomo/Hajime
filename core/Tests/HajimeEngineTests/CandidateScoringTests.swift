@@ -12,7 +12,9 @@ struct CandidateScoringTests {
     private func makeEngine(zenzai: Bool) throws -> AzooKeyConverterEngine {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-scoring-\(UUID().uuidString)")
         let model = try zenzai ? ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"].map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0)) } : nil
-        return try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "scoring", zenzai: model)
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "scoring", zenzai: model)
+        if model != nil { engine.apply(.zenzaiAndJinen) }
+        return engine
     }
 
     @Test("採点が遅くても，評価するトークンの数は減らさない(遅い PC でも候補の順を変えない)")

@@ -41,6 +41,8 @@ struct ModelLoadFailureTests {
                                                     return try load(url)
                                                 },
                                                 now: { probe.time })
+        // 既定では Zenzai と jinen を使わないので，渡したモデルを使う設定にする
+        engine.apply(.zenzaiAndJinen)
         engine.onModelLoadFailure = { model, _ in probe.failures.append(model) }
         return engine
     }
@@ -71,7 +73,9 @@ struct ModelLoadFailureTests {
         let probe = Probe()
         let engine = try engine(in: temporaryDirectory(), probe: probe) { _ in throw OutOfMemory() }
         _ = engine.otherModel
-        var settings = DefaultSettings.settings
+        var settings = Settings.zenzaiAndJinen
+        // nihongoKit を使う設定のままだと，jinen を使わなくても合議の位置で nihongoKit を使う
+        settings.nihongoKitEnabled = false
         settings.jinenModel = .off
         engine.apply(settings)
         #expect(engine.modelStatuses.second == .unused)
@@ -132,7 +136,9 @@ struct ModelLoadFailureTests {
         let probe = Probe()
         let engine = try engine(in: temporaryDirectory(), probe: probe) { _ in try JinenConversionModel(url: source) }
         guard case .loading(let load) = engine.readyOtherModel() else { Issue.record("裏で読んでいない"); return }
-        var settings = DefaultSettings.settings
+        var settings = Settings.zenzaiAndJinen
+        // nihongoKit を使う設定のままだと，jinen を使わなくても合議の位置で nihongoKit を使う
+        settings.nihongoKitEnabled = false
         settings.jinenModel = .off
         engine.apply(settings)
         load.run()
@@ -155,7 +161,18 @@ struct ModelLoadFailureTests {
     func missingModels() throws {
         let directory = try temporaryDirectory()
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "failure")
+        engine.apply(.zenzaiAndJinen)
         #expect(engine.modelStatuses == LanguageModelStatuses(main: .missing, second: .missing))
+    }
+
+    @Test("既定の設定(nihongoKit だけを使う)で，モデルのファイルが無ければ，1 つ目だけ無いと出し，2 つ目は使わないと出す")
+    func missingModelsByDefault() throws {
+        let directory = try temporaryDirectory()
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "failure")
+        engine.apply(DefaultSettings.settings)
+        // 1 つ目: aiUsage が .never ではなく，Zenzai の位置のモデル(nihongoKit)も無いので .missing
+        // 2 つ目: Jinen を使わず，Zenzai の位置のモデルも無いので合議の順が空になり .unused
+        #expect(engine.modelStatuses == LanguageModelStatuses(main: .missing, second: .unused))
     }
 
     @Test("変換器が持つ読み込みの結果から，読めなかったことを見分ける")

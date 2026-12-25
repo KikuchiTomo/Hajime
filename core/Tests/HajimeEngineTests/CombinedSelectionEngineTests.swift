@@ -37,7 +37,7 @@ struct CombinedSelectionEngineTests {
                                                 dictionaryDirectory: dictionary, languageModel: tables ? flatLanguageModel() : nil,
                                                 searchModel: tables ? searchModel() : nil)
         // 合議の動きを確かめるので，大きさを決めておく(「自動」だと，GPU の無い CI では使わないに決まる)
-        var settings = DefaultSettings.settings
+        var settings = Settings.zenzaiAndJinen
         settings.jinenModel = .small
         engine.apply(settings)
         // 採点の時間で結果を変えない(遅い環境では点数を足して選ばず，採点するトークンの数も減るので，評価の道具と同じく時間による切り替えをやめる)

@@ -46,6 +46,7 @@ struct ZenzaiContextTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let model = try ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"].map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0)) }
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "context", zenzai: model)
+        engine.apply(.zenzaiAndJinen)
         let session = engine.makeSession()
         // 前に求めた読みの続きではない長い読みを求める(読みと候補のトークン列をまるごと評価する)
         let reading = String(repeating: "あ", count: length)

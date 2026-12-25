@@ -24,6 +24,7 @@ struct LatencyProbeTests {
         // 環境変数 HAJIME_ZENZAI_MODEL にモデルの場所があれば，Zenzai ありで測る
         let zenzai = try ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"].map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0)) }
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "latency", zenzai: zenzai)
+        engine.apply(.zenzaiAndJinen)
         engine.warmUp()
         // アプリと同じく，エンジンのセッションに候補を文脈で並べ替える採点(検証木)も受け持たせる
         let engineSession = engine.makeSession()
@@ -76,7 +77,7 @@ struct LatencyProbeTests {
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "latency", zenzai: zenzai,
                                                 jinen: variant == .small ? jinen : nil, fastJinen: variant == .xsmall ? jinen : nil,
                                                 dictionaryDirectory: dictionary)
-        var settings = DefaultSettings.settings
+        var settings = Settings.zenzaiAndJinen
         settings.jinenModel = jinen == nil ? .off : (variant == .small ? .small : .xsmall)
         engine.apply(settings)
         engine.warmUp()
@@ -135,6 +136,7 @@ struct LatencyProbeTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-latency-\(UUID().uuidString)")
         let zenzai = try ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"].map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0)) }
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "latency", zenzai: zenzai)
+        engine.apply(.zenzaiAndJinen)
         engine.warmUp()
         // アプリと同じく，記号・日付・送り仮名などの候補を足す変換器(SupplementedConverter)を通して測る
         let settings = FakeSettings()
@@ -200,6 +202,7 @@ struct LatencyProbeTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-latency-\(UUID().uuidString)")
         let zenzai = try ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"].map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0)) }
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "latency", zenzai: zenzai)
+        engine.apply(.zenzaiAndJinen)
         engine.warmUp()
         var initial = Settings()
         initial.candidatePresentation = .list
@@ -235,6 +238,7 @@ struct LatencyProbeTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-latency-\(UUID().uuidString)")
         let zenzai = try ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"].map { try ZenzaiModel.verified(at: URL(fileURLWithPath: $0)) }
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "latency", zenzai: zenzai)
+        engine.apply(.zenzaiAndJinen)
         engine.warmUp()
         // アプリでは打ち間違いの訂正を裏で求めるので，Space の時間に入らない．ここでも訂正を切って，分岐図を出す時間だけを測る
         var initial = Settings()

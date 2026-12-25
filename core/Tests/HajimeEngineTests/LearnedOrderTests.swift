@@ -14,7 +14,9 @@ struct LearnedOrderTests {
 
     private func makeEngine(_ directory: URL, usesModel: Bool) throws -> AzooKeyConverterEngine {
         let model = usesModel ? try ZenzaiModel.verified(at: URL(fileURLWithPath: try #require(Self.modelPath))) : nil
-        return try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "learned-order", zenzai: model)
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "learned-order", zenzai: model)
+        if model != nil { engine.apply(.zenzaiAndJinen) }
+        return engine
     }
 
     private func texts(_ reading: String, in engine: AzooKeyConverterEngine, after text: String? = nil) -> [String] {

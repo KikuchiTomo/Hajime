@@ -65,6 +65,7 @@ struct ReadingCorrectionTests {
         let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+        engine.apply(.zenzaiAndJinen)
         let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
         var settings = DefaultSettings.settings
         settings.handShiftCorrection = true
@@ -100,8 +101,9 @@ struct ReadingCorrectionTests {
         for source in ["ユーザー辞書", "リンク", "取り込み", "登録なし"] {
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
             let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+            engine.apply(.zenzaiAndJinen)
             let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
-            var settings = DefaultSettings.settings
+            var settings = Settings.zenzaiAndJinen
             let entry = UserDictionaryEntry(reading: reading, word: word)
             if source == "ユーザー辞書" { settings.userDictionary = [entry] }
             if source == "取り込み" { settings.importedDictionaries = [ImportedDictionary(id: "e", name: "社内", wordCount: 1)] }
@@ -136,6 +138,7 @@ struct ReadingCorrectionTests {
         let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+        engine.apply(.zenzaiAndJinen)
         let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
         let store = FakeSettings(DefaultSettings.settings)
         let session = InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(), settings: store, typoService: service,
@@ -164,6 +167,7 @@ struct ReadingCorrectionTests {
         let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+        engine.apply(.zenzaiAndJinen)
         let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
         var settings = DefaultSettings.settings
         settings.correctionSensitivity = .aggressive
@@ -277,6 +281,7 @@ struct ReadingCorrectionTests {
         let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+        engine.apply(.zenzaiAndJinen)
         let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
         let session = InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(), settings: FakeSettings(), typoService: service)
         _ = live(session, keys)
@@ -303,6 +308,7 @@ struct ReadingCorrectionTests {
         let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+        engine.apply(.zenzaiAndJinen)
         let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
         let session = InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(), settings: FakeSettings(), typoService: service)
         _ = live(session, keys)
@@ -332,6 +338,7 @@ struct ReadingCorrectionTests {
         let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+        engine.apply(.zenzaiAndJinen)
         let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
         var settings = DefaultSettings.settings
         settings.initialFocus = .automatic
@@ -359,6 +366,7 @@ struct ReadingCorrectionTests {
         let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+        engine.apply(.zenzaiAndJinen)
         let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
         // macOS の綴りの候補と同じく，英単語の一部(jvascri の scri)にも候補を返す
         var suggestions = Self.macSuggestions
@@ -386,6 +394,7 @@ struct ReadingCorrectionTests {
         let path = try #require(ProcessInfo.processInfo.environment["HAJIME_ZENZAI_MODEL"])
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: try ZenzaiModel.verified(at: URL(fileURLWithPath: path)))
+        engine.apply(.zenzaiAndJinen)
         return InputSession(converter: engine.makeSession(), lexicon: lexicon, settings: FakeSettings())
     }
 
@@ -405,6 +414,7 @@ struct ReadingCorrectionTests {
         let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+        engine.apply(.zenzaiAndJinen)
         let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
         // macOS の綴りの候補のように，読めない並びのどの部分にも 1 字違いの英単語を返す(tkito → bkito)
         let tails = (1...keys.count).map { String(keys.suffix($0)) } + (1...keys.count).map { String(keys.prefix($0)) }
@@ -428,6 +438,7 @@ struct ReadingCorrectionTests {
         let model = try ZenzaiModel.verified(at: URL(fileURLWithPath: path))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-typo-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "typo", zenzai: model)
+        engine.apply(.zenzaiAndJinen)
         let service = ZenzaiTypoService(zenzai: model, memoryDirectory: directory, versionString: "typo")
         let context = InputContext(precedingText: "昨日は雨でした\n今日は遺伝機ですね\n")
         let session = InputSession(converter: engine.makeSession(), lexicon: FakeLexicon(), settings: FakeSettings(), typoService: service)

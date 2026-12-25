@@ -14,7 +14,7 @@ struct ZenzaiChoiceTests {
     private func makeEngine(zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, choice: ZenzaiModelChoice) throws -> AzooKeyConverterEngine {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-choice-\(UUID().uuidString)")
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "choice", zenzai: zenzai, fastZenzai: fastZenzai)
-        var settings = Settings()
+        var settings = Settings.zenzaiAndJinen
         settings.zenzaiModel = choice
         engine.apply(settings)
         return engine

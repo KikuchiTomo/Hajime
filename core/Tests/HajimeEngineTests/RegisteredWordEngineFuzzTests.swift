@@ -36,7 +36,7 @@ struct RegisteredWordEngineFuzzTests {
         let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "order", zenzai: model)
         let words = [("だいに", "第二会議室", "daini"), ("めあど", "taro@example.com", "meado"), ("おつ", "お疲れさまでした", "otu"), ("こうの", "河野太郎", "kouno"),
                      ("ばんけん", "番犬クラブ", "bankenn"), ("きょう", "京都支社", "kyou")]
-        var settings = DefaultSettings.settings
+        var settings = Settings.zenzaiAndJinen
         settings.userDictionary = words.map { UserDictionaryEntry(reading: $0.0, word: $0.1, wordClass: wordClass) }
         for presentation in [settings.candidatePresentation, .list] {
             settings.candidatePresentation = presentation
@@ -70,7 +70,7 @@ struct RegisteredWordEngineFuzzTests {
             defer { try? FileManager.default.removeItem(at: directory) }
             let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "fuzz", zenzai: model)
             let entries = Self.words.map { UserDictionaryEntry(reading: $0.0, word: $0.1, wordClass: wordClass) }
-            var settings = DefaultSettings.settings
+            var settings = Settings.zenzaiAndJinen
             if origin == .registered { settings.userDictionary = entries }
             if origin == .imported { settings.importedDictionaries = [ImportedDictionary(id: "e", name: "社内", wordCount: entries.count)] }
             engine.apply(settings)
