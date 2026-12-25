@@ -16,10 +16,10 @@ pub mod word;
 
 use self::field::{Blob, Flood, Light, Palette, Ripple, Shape, CENTER};
 use self::glyph::Faces;
-use self::motion::{Agenda, Chance, Spring};
+use self::motion::{eased, Agenda, Chance, Spring};
 use self::real::{List, Tree};
 use self::ribbon::Ribbon;
-use self::soft::Sheet;
+use self::soft::{Sheet, FAINTEST};
 use self::word::{Place, Word};
 use crate::app::paint::{Affine, Canvas, Picture};
 use crate::app::theme::Color;
@@ -37,6 +37,8 @@ pub const WINDOW: Rect = Rect {
     height: 600.0,
 };
 const PAPER: Color = Color::token(sky::PAPER, 1.0);
+/// 舞台の全体に広げた光の面を求める，ます目の大きさ
+const SKY_CELL: f32 = 24.0;
 
 /// 終わりの場面で「あ」が飛ぶ時間(秒)
 mod ending {
@@ -60,6 +62,8 @@ mod ending {
     pub const SMALL: f32 = 0.52;
     /// ぼけながら字が替わる長さ(秒)
     pub const MELT: f32 = 0.34;
+    /// 「あ」の通った所を，いくつ前まで光らせるか
+    pub const TRAIL: usize = 26;
 }
 
 /// 終わりに出す案内の時刻(秒)
@@ -374,12 +378,6 @@ enum Cue {
     Swirl,
     Letter,
     Launch,
-}
-
-/// 0 から 1 までを，出だしと終わりをゆるめて進める
-fn eased(t: f32) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// 終わりに飛ぶ「あ」
@@ -1111,8 +1109,8 @@ impl Theatre {
     fn arrive(&mut self) {
         self.agenda.clear();
         // 字の中に見えていた光の面が，画面いっぱいになったところから続ける
-        self.day.set(0.3);
-        self.day.tune(0.3, 9.0, 5.4);
+        self.day.set(Scene::Hero.day());
+        self.day.tune(Scene::Hero.day(), 9.0, 5.4);
         self.ribbon = None;
         self.sway = 96.0;
         self.energy = 1.1;
@@ -1589,7 +1587,7 @@ impl Theatre {
         letter.blur = 0.05 * eased((along - 0.5) / 0.5);
         self.sway = 8.0 * (1.0 - along) + 1.0;
         self.trail.insert(0, (letter.x, letter.y));
-        self.trail.truncate(26);
+        self.trail.truncate(ending::TRAIL);
     }
 
     /// 着いた「あ」が，入力モードの表示の所で「A」に切り替わり，「あ」に戻ってから，吸い込まれる．age は着いてからの秒
@@ -1783,7 +1781,7 @@ impl Theatre {
             let covered = field::paint_sky(
                 &mut self.sky,
                 area,
-                24.0,
+                SKY_CELL,
                 &light,
                 &self.ripples,
                 &self.colors,
@@ -1884,107 +1882,110 @@ impl Theatre {
             self.word.paint(canvas, &self.faces, self.time);
             canvas.set_opacity(1.0);
         }
-        if let Some(ribbon) = &self.ribbon {
-            paint_glows(&mut self.glow, canvas, area, &ribbon.glows(), &self.colors);
-            let world = (ribbon.lit() > 0.0).then(|| {
-                field::paint_sky(
-                    &mut self.world,
-                    area,
-                    24.0,
-                    &Light {
-                        day: 0.3,
-                        flash: 0.0,
-                        veil: 1.0,
-                        ..light
-                    },
-                    &[],
-                    &self.colors,
-                    None,
-                )
-            });
-            let reach = [
-                (area.x, area.y),
-                (area.max_x(), area.y),
-                (area.x, area.max_y()),
-                (area.max_x(), area.max_y()),
-            ]
-            .iter()
-            .map(|corner| (corner.0 - 600.0).hypot(corner.1 - 430.0))
-            .fold(0.0, f32::max);
-            ribbon.paint(
-                canvas,
+        self.paint_ribbon(canvas, area, &light);
+        self.paint_letter(canvas, area);
+    }
+
+    /// 始まりの帯と，字の中に見える光の面．light は奥の光の面の，今の色の置き方
+    fn paint_ribbon(&mut self, canvas: &mut dyn Canvas, area: Rect, light: &Light) {
+        let Some(ribbon) = &self.ribbon else {
+            return;
+        };
+        paint_glows(&mut self.glow, canvas, area, &ribbon.glows(), &self.colors);
+        let world = (ribbon.lit() > 0.0).then(|| {
+            field::paint_sky(
+                &mut self.world,
+                area,
+                SKY_CELL,
+                &Light {
+                    day: Scene::Hero.day(),
+                    flash: 0.0,
+                    veil: 1.0,
+                    ..*light
+                },
+                &[],
                 &self.colors,
-                world.map(|covered| (&self.world, covered)),
-                reach,
-            );
+                None,
+            )
+        });
+        ribbon.paint(
+            canvas,
+            &self.colors,
+            world.map(|covered| (&self.world, covered)),
+            area,
+        );
+    }
+
+    /// 終わりの「あ」と，通った所に残る光
+    fn paint_letter(&mut self, canvas: &mut dyn Canvas, area: Rect) {
+        let Some(mut letter) = self.letter else {
+            return;
+        };
+        // 弧を描いて飛び始めるまでは，しずくの真ん中に載せる
+        if letter
+            .flight
+            .is_none_or(|time| time < ending::BACK + ending::HOLD)
+        {
+            let count = self.blobs.len() as f32;
+            letter.x = self.blobs.iter().map(|blob| blob.x).sum::<f32>() / count;
+            letter.y = self.blobs.iter().map(|blob| blob.y).sum::<f32>() / count;
         }
-        if let Some(mut letter) = self.letter {
-            // 弧を描いて飛び始めるまでは，しずくの真ん中に載せる
-            if letter
-                .flight
-                .is_none_or(|time| time < ending::BACK + ending::HOLD)
-            {
-                let count = self.blobs.len() as f32;
-                letter.x = self.blobs.iter().map(|blob| blob.x).sum::<f32>() / count;
-                letter.y = self.blobs.iter().map(|blob| blob.y).sum::<f32>() / count;
+        let glows: Vec<_> = self
+            .trail
+            .iter()
+            .enumerate()
+            .step_by(2)
+            .map(|(index, at)| {
+                let order = index as f32 / ending::TRAIL as f32;
+                ribbon::Glow {
+                    x: at.0,
+                    y: at.1,
+                    wide: 58.0 * (1.0 - 0.5 * order),
+                    tall: 58.0 * (1.0 - 0.5 * order),
+                    strength: 0.4 * (1.0 - order).powi(2),
+                    hue: order * 2.0,
+                }
+            })
+            .collect();
+        paint_glows(&mut self.glow, canvas, area, &glows, &self.colors);
+        let size = 66.0 * letter.scale.value;
+        let (wide, tall) = (size * letter.wide, size * letter.tall);
+        let mut soft = Vec::new();
+        for (character, share) in [('あ', 1.0 - letter.latin), ('A', letter.latin)] {
+            if share <= FAINTEST {
+                continue;
             }
-            let glows: Vec<_> = self
-                .trail
-                .iter()
-                .enumerate()
-                .step_by(2)
-                .map(|(index, at)| {
-                    let order = index as f32 / 26.0;
-                    ribbon::Glow {
-                        x: at.0,
-                        y: at.1,
-                        wide: 58.0 * (1.0 - 0.5 * order),
-                        tall: 58.0 * (1.0 - 0.5 * order),
-                        strength: 0.4 * (1.0 - order).powi(2),
-                        hue: order * 2.0,
-                    }
-                })
-                .collect();
-            paint_glows(&mut self.glow, canvas, area, &glows, &self.colors);
-            let size = 66.0 * letter.scale.value;
-            let white = |alpha: f32| Color {
+            let white = Color {
                 red: 1.0,
                 green: 1.0,
                 blue: 1.0,
-                alpha: letter.alpha * alpha,
+                alpha: letter.alpha * share,
             };
-            let mut soft = Vec::new();
-            for (character, share) in [('あ', 1.0 - letter.latin), ('A', letter.latin)] {
-                if share <= 0.004 {
-                    continue;
-                }
-                let (wide, tall) = (size * letter.wide, size * letter.tall);
-                if letter.blur > 0.012 {
-                    self.sheet.put(
-                        &mut soft,
-                        character,
-                        letter.x,
-                        letter.y + 0.03 * tall,
-                        (wide, tall),
-                        0.0,
-                        letter.blur,
-                        white(share),
-                    );
-                } else if let Some(glyph) = self.faces.heavy.glyph(character) {
-                    canvas.fill_outline(
-                        &glyph.outline,
-                        Affine::stretched(
-                            letter.x - glyph.advance / 2.0 * wide,
-                            letter.y + (self.faces.heavy.middle() + 0.03) * tall,
-                            wide,
-                            tall,
-                        ),
-                        white(share),
-                    );
-                }
+            if letter.blur > 0.012 {
+                self.sheet.put(
+                    &mut soft,
+                    character,
+                    letter.x,
+                    letter.y + 0.03 * tall,
+                    (wide, tall),
+                    0.0,
+                    letter.blur,
+                    white,
+                );
+            } else if let Some(glyph) = self.faces.heavy.glyph(character) {
+                canvas.fill_outline(
+                    &glyph.outline,
+                    Affine::stretched(
+                        letter.x - glyph.advance / 2.0 * wide,
+                        letter.y + (self.faces.heavy.middle() + 0.03) * tall,
+                        wide,
+                        tall,
+                    ),
+                    white,
+                );
             }
-            canvas.draw_sprites(&self.sheet.sprites, &soft);
         }
+        canvas.draw_sprites(&self.sheet.sprites, &soft);
     }
 }
 
@@ -1999,7 +2000,7 @@ fn paint_glows(
     const CELL: f32 = 24.0;
     let glows: Vec<_> = glows
         .iter()
-        .filter(|glow| glow.strength > 0.004)
+        .filter(|glow| glow.strength > FAINTEST)
         .map(|glow| (glow, ribbon::tint(colors, glow.hue, 0.08)))
         .collect();
     if glows.is_empty() {
