@@ -175,6 +175,29 @@ struct ModelLoadFailureTests {
         #expect(engine.modelStatuses == LanguageModelStatuses(main: .missing, second: .unused))
     }
 
+    @Test("合議に nihongoKit を使う設定で，そのファイルが無ければ，jinen のファイルがあっても 2 つ目は無いと出す")
+    func missingNihongoKitBesideJinen() throws {
+        let directory = try temporaryDirectory()
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "failure",
+                                                zenzai: ZenzaiModel(url: directory.appendingPathComponent("zenz.gguf")),
+                                                jinen: JinenModel(url: directory.appendingPathComponent(JinenModel.Variant.small.fileName), variant: .small))
+        var settings = Settings.zenzaiAndJinen
+        settings.jinenEnabled = false
+        engine.apply(settings)
+        #expect(engine.modelStatuses == LanguageModelStatuses(main: .available, second: .missing))
+        #expect(engine.otherModel == nil)
+    }
+
+    @Test("jinen のファイルが無ければ，nihongoKit のファイルがあっても，jinen の「自動」の大きさは使わないと出す")
+    func automaticJinenWithoutJinenFiles() throws {
+        let directory = try temporaryDirectory()
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "failure",
+                                                zenzai: ZenzaiModel(url: directory.appendingPathComponent("zenz.gguf")),
+                                                nihongoKit: ZenzaiModel(url: directory.appendingPathComponent(ZenzaiModel.NihongoKit.fileName)))
+        engine.apply(.zenzaiAndJinen)
+        #expect(engine.automaticJinenModel == .off)
+    }
+
     @Test("変換器が持つ読み込みの結果から，読めなかったことを見分ける")
     func parsesLoadResult() {
         #expect(ConverterGate.loadResult("") == nil)

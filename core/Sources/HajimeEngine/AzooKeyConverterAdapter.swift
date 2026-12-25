@@ -277,7 +277,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// Jinen モデルを「自動」にしたときに使う大きさ．設定の画面に出す．速さでは変えない(遅い PC でも同じ変換になるように)
     public var automaticJinenModel: JinenModelChoice? {
-        guard usesZenzai, !otherModelSlot.isEmpty else { return .off }
+        // 入れ物には nihongoKit も入るので，jinen のファイルがあるかを大きさごとに見る
+        guard usesZenzai, JinenModel.Variant.allCases.contains(where: { otherModelSlot.has($0.rawValue) }) else { return .off }
         return otherModelSlot.has(JinenModel.Variant.small.rawValue) ? .small : .xsmall
     }
 
@@ -317,7 +318,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         let second: LanguageModelStatus
         if otherModelSlot.order.isEmpty {
             second = .unused
-        } else if otherModelSlot.isEmpty {
+        } else if !otherModelSlot.order.contains(where: otherModelSlot.has) {
+            // 使う順のどのファイルも無い(入れ物にほかのモデルのファイルがあっても，使う設定のものが無ければ無いと出す)
             second = .missing
         } else {
             // 選んだ大きさが読めず，もう一方で動いているときも，読めなかったことを知らせる
