@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: main0422 }
+          - { name: sheer0422 }
     env:
       MODELS_DIR: ${{ github.workspace }}/../models
     steps:
@@ -39,7 +39,7 @@ jobs:
           cd apps/macos
           xcodegen generate --quiet
           xcodebuild -project Hajime.xcodeproj -scheme Hajime -configuration Debug -destination "platform=macOS" -derivedDataPath build SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule GCC_OPTIMIZATION_LEVEL=s build -quiet
-      - run: PROBE=$PWD/probe/tools/probe bash probe/tools/probe/run.sh
+      - run: PROBE=$PWD/probe/tools/probe bash probe/tools/probe/run-sheer.sh
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

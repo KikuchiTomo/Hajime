@@ -85,6 +85,42 @@ enum Evaluation {
         var scoreMilliseconds: Double?
     }
 
+    /// 古典エンジンの候補の 1 つ(表記・語の区切り(表記と読みの字数の組)・エンジンの点数)
+    private struct RankedCandidate: Encodable {
+        var text: String
+        var words: [[String]]
+        var score: Double
+    }
+
+    private struct ClassicalRecord: Encodable {
+        var id: Int
+        var reading: String
+        var context: String
+        var candidates: [RankedCandidate]
+        var milliseconds: Double
+    }
+
+    /// 文ごとに，読み全体の候補を上位 count 個まで，語の区切りとエンジンの点数つきで JSON Lines に出す(--dump-ranked)．
+    /// 候補を選び直すモデルを，エンジンが実際に出す候補で学ばせるため．AI のモデルを渡さずに動かせば，古典エンジンの候補になる．
+    /// 語の区切りは，語の表記と，その語に当たる読みの字数(words の 1 つが [表記, 字数])
+    static func dumpRanked(cases: [EvaluationCase], engine: AzooKeyConverterEngine, count: Int) {
+        let clock = ContinuousClock()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        for (index, item) in cases.enumerated() {
+            let session = newSession(engine.makeEvaluationSession(), context: item.leftContext)
+            var found: [Candidate] = []
+            let duration = clock.measure { found = session.candidates(for: item.reading) }
+            var seen = Set<String>()
+            let ranked = found.filter { $0.readingCount == item.reading.count && seen.insert($0.text).inserted }.prefix(count).map { candidate in
+                RankedCandidate(text: candidate.text, words: candidate.words.map { [$0.text, String($0.readingCount)] }, score: candidate.score)
+            }
+            let record = ClassicalRecord(id: index, reading: item.reading, context: item.leftContext ?? "", candidates: Array(ranked), milliseconds: milliseconds(duration))
+            guard let line = try? encoder.encode(record) else { continue }
+            print(String(decoding: line, as: UTF8.self))
+        }
+    }
+
     /// 評価用の文ごとに，読み全体の候補(上位 dumpCount 個)と 1 回の変換の時間を JSON Lines で出す．
     /// エンジンどうしの相補性(どれかが正解した割合・割れる率)を tools/evaluation/complementarity.py で測るため．
     /// scores なら，Zenzai の候補と Zenzai を使わない変換の候補(分岐図の文節の候補と同じ求め方)を合わせ，検証木で採点した点数も出す

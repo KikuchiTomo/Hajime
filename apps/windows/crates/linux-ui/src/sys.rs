@@ -546,6 +546,9 @@ extern "C" {
     pub fn gtk_widget_get_screen(widget: *mut GtkWidget) -> *mut GdkScreen;
     pub fn gtk_widget_add_events(widget: *mut GtkWidget, events: c_int);
     pub fn gtk_widget_realize(widget: *mut GtkWidget);
+    pub fn gtk_widget_unrealize(widget: *mut GtkWidget);
+    pub fn gtk_widget_get_realized(widget: *mut GtkWidget) -> gboolean;
+    pub fn gtk_widget_get_mapped(widget: *mut GtkWidget) -> gboolean;
     pub fn gtk_widget_show(widget: *mut GtkWidget);
     pub fn gtk_widget_hide(widget: *mut GtkWidget);
     pub fn gtk_widget_queue_draw(widget: *mut GtkWidget);

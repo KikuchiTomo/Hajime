@@ -11,6 +11,7 @@ import HajimeEngine
 //   hajime-playground --pack-dictionary <辞書のディレクトリ> [--output <ファイル>] 辞書の本文(louds/・cb/・p/)を 1 つのファイルにまとめる(tools/dictionary/pack.sh が使う)
 //   hajime-playground --evaluate <TSV> [--zenzai <モデル>]        評価用の文の正解の割合と変換の時間
 //   hajime-playground --dump-candidates <TSV> [--zenzai <モデル>] [--score]
+//   hajime-playground --dump-ranked <TSV> [--count <数>]   読み全体の候補を，語の区切り([表記, 読みの字数])とエンジンの点数つきで JSON Lines に出す(選び直しのモデルの学習用)
 //                                                                文ごとの候補(上位 20)と時間を JSON Lines で出す(tools/evaluation/complementarity.py が読む)．
 //                                                                --score を付けると，Zenzai を使わない変換の候補も合わせて検証木で採点した点数も出す
 //   hajime-playground --bench-scoring <TSV> --zenzai <モデル> [--repeat 5] 検証木の採点 1 回の時間(文ごとに繰り返した最小と中央値)
@@ -94,7 +95,8 @@ import HajimeEngine
 //                                                                [--language-model <同梱の言語モデル>] [--search-tables <探索のデータの組のディレクトリ>] [--verification-record <ファイル>]
 //                                                                起動(モデルと辞書の確認・エンジン・warmUp)から最初の変換までの時間
 //
-// --zenzai に追加学習したモデルを渡すときは --zenzai-sha256 <ハッシュ> を付ける(リポジトリに書いた値の代わりに，そのハッシュで確かめる)
+// --zenzai に追加学習したモデルを渡すときは --zenzai-sha256 <ハッシュ> を付ける(リポジトリに書いた値の代わりに，そのハッシュで確かめる)．
+// --jinen に新しく学習したモデルを渡すときも同じく --jinen-sha256 <ハッシュ> を付ける
 // どの使い方でも --ngram <言語モデル> に加えて --search-table <文字の並びのデータ> [--pair-table <組のデータ> --run-table <まとまりのデータ> [--ranking-table <選び直しの重み>]] [--reading-table <読みの文脈のデータ>] [--search-end always] を付けると，
 // Zenzai を使わない文の変換で，言語モデルの点を探索の中で足す(試作．付けなければ今までと同じ)
 // どの使い方でも --dictionary <ディレクトリ> を付けると，azooKey に同梱の辞書の代わりにその辞書で変換する(辞書を作り直して比べるため)
@@ -380,6 +382,9 @@ MainActor.assumeIsolated {
         } else if let file = arguments.value(of: "--bench-scoring") {
             Evaluation.benchScoring(cases: try EvaluationCase.load(from: file), engine: playground.engine,
                                     repeats: arguments.value(of: "--repeat").flatMap(Int.init) ?? 5)
+        } else if let file = arguments.value(of: "--dump-ranked") {
+            Evaluation.dumpRanked(cases: try EvaluationCase.load(from: file), engine: playground.engine,
+                                  count: arguments.value(of: "--count").flatMap(Int.init) ?? DefaultSettings.candidateTreeCandidateLimit)
         } else if let file = arguments.value(of: "--dump-candidates") {
             Evaluation.dump(cases: try EvaluationCase.load(from: file), engine: playground.engine, scores: CommandLine.arguments.contains("--score"))
         } else if let file = arguments.value(of: "--evaluate-live") {

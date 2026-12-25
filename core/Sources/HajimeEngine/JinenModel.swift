@@ -42,6 +42,14 @@ public struct JinenModel: Sendable, Equatable {
         try verified(at: url, variant: variant, previous: nil).model
     }
 
+    /// 新しく学習したモデルを評価するために，リポジトリに書いていないファイルを読む(hajime-playground --jinen-sha256)．
+    /// 確かめずには読まない．呼ぶ側が渡した SHA-256 と一致したものだけを使う(大きさは今のファイルの大きさ)．アプリは variant の値で確かめる形だけを使う
+    public static func verified(at url: URL, variant: Variant, experimentalSHA256: String) throws(ZenzaiModel.VerificationError) -> JinenModel {
+        guard let stamp = FileDigest.stamp(at: url) else { throw .fileNotFound }
+        _ = try ZenzaiModel.check(url, expectedSize: Int(stamp.size), expectedSHA256: experimentalSHA256.lowercased(), previous: nil)
+        return JinenModel(url: url, variant: variant)
+    }
+
     /// 前回の記録(ADR 0017)と同じファイルなら，ハッシュを求めずに使う(StartupResources)
     static func verified(at url: URL, variant: Variant, previous: VerificationRecord.Entry?)
         throws(ZenzaiModel.VerificationError) -> (model: JinenModel, record: VerificationRecord.Entry?) {
