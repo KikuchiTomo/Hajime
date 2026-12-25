@@ -385,6 +385,10 @@ MainActor.assumeIsolated {
                                     repeats: arguments.value(of: "--repeat").flatMap(Int.init) ?? 5)
         } else if let file = arguments.value(of: "--score-texts") {
             try Evaluation.scoreTexts(file: file, engine: playground.engine)
+        } else if let file = arguments.value(of: "--dump-swaps") {
+            Evaluation.dumpSwaps(cases: try EvaluationCase.load(from: file), engine: playground.engine,
+                                 count: arguments.value(of: "--count").flatMap(Int.init) ?? DefaultSettings.candidateTreeCandidateLimit,
+                                 alternatives: arguments.value(of: "--alternatives").flatMap(Int.init) ?? 8)
         } else if let file = arguments.value(of: "--dump-ranked") {
             Evaluation.dumpRanked(cases: try EvaluationCase.load(from: file), engine: playground.engine,
                                   count: arguments.value(of: "--count").flatMap(Int.init) ?? DefaultSettings.candidateTreeCandidateLimit)

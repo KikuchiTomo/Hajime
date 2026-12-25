@@ -129,6 +129,63 @@ enum Evaluation {
         var milliseconds: Double
     }
 
+    private struct ExpandedCandidate: Encodable {
+        var text: String
+        var words: [[String]]
+        /// エンジンが並べたときの点数(古典の候補だけ．差し替えた文は nil)
+        var score: Double?
+        /// 辞書で表記を読みにそろえたときの点数(すべての候補で同じ物差し．そろえられなければ nil)
+        var aligned: Double?
+        /// 古典エンジンが出していない，語を 1 つ差し替えて作った文か
+        var added: Bool
+    }
+
+    private struct ExpandedRecord: Encodable {
+        var id: Int
+        var reading: String
+        var context: String
+        var candidates: [ExpandedCandidate]
+    }
+
+    /// 文ごとに，読み全体の候補(上位 count 個)と，1 位の文の語を 1 つずつ同じ読みの別の候補(文節の候補．上位 alternatives 個)に差し替えた文を，
+    /// --dump-ranked と同じ形の JSON Lines に出す(--dump-swaps)．差し替えた文には added を付け，すべての候補に辞書でそろえたときの点数(aligned)を付ける．
+    /// 候補を広げたときに，正解が候補に入る割合と，選び直しのモデルの値を決め直すため
+    static func dumpSwaps(cases: [EvaluationCase], engine: AzooKeyConverterEngine, count: Int, alternatives: Int) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        for (index, item) in cases.enumerated() {
+            let base = engine.makeEvaluationSession()
+            let session = newSession(base, context: item.leftContext)
+            var seen = Set<String>()
+            let ranked = session.candidates(for: item.reading).filter { $0.readingCount == item.reading.count && seen.insert($0.text).inserted }
+            guard let top = ranked.first else { continue }
+            let words = { (list: [Candidate.Word]) in list.map { [$0.text, String($0.readingCount)] } }
+            var candidates = ranked.prefix(count).map { candidate in
+                ExpandedCandidate(text: candidate.text, words: words(candidate.words), score: candidate.score,
+                                  aligned: base.alignedScore(of: candidate.text, reading: item.reading), added: false)
+            }
+            let characters = Array(item.reading)
+            var start = 0
+            for (at, word) in top.words.enumerated() {
+                defer { start += word.readingCount }
+                guard start + word.readingCount <= characters.count else { break }
+                let reading = String(characters[start..<(start + word.readingCount)])
+                let others = base.segmentCandidates(for: reading).filter { $0.readingCount == word.readingCount && $0.text != word.text }
+                for other in others.prefix(alternatives) {
+                    var texts = top.words.map(\.text)
+                    texts[at] = other.text
+                    let text = texts.joined()
+                    guard seen.insert(text).inserted else { continue }
+                    candidates.append(ExpandedCandidate(text: text, words: words(base.alignedWords(of: text, reading: item.reading) ?? []), score: nil,
+                                                        aligned: base.alignedScore(of: text, reading: item.reading), added: true))
+                }
+            }
+            let record = ExpandedRecord(id: index, reading: item.reading, context: item.leftContext ?? "", candidates: candidates)
+            guard let line = try? encoder.encode(record) else { continue }
+            print(String(decoding: line, as: UTF8.self))
+        }
+    }
+
     /// 文ごとに，読み全体の候補を上位 count 個まで，語の区切りとエンジンの点数つきで JSON Lines に出す(--dump-ranked)．
     /// 候補を選び直すモデルを，エンジンが実際に出す候補で学ばせるため．AI のモデルを渡さずに動かせば，古典エンジンの候補になる．
     /// 語の区切りは，語の表記と，その語に当たる読みの字数(words の 1 つが [表記, 字数])
