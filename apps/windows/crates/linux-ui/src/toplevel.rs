@@ -845,13 +845,23 @@ impl Window {
     }
 
     /// 枠とタイトルバーを外し，パネルを除いた画面いっぱいに広げる(初期設定の舞台)．
-    /// 透けるウィンドウにするので，画面に出す前(GDK のウィンドウを作る前)に呼ぶ
+    /// 透けるウィンドウにするので，画面に出す前に呼ぶ
     pub fn fill_screen(&self) {
         // SAFETY: widget はこのウィンドウ．layout はその子
         unsafe {
             let visual = sys::gdk_screen_get_rgba_visual(sys::gtk_widget_get_screen(self.widget));
-            if !visual.is_null() {
+            if !visual.is_null() && sys::gtk_widget_get_visual(self.widget) != visual {
+                // 見え方(アルファを持つか)は GDK のウィンドウを作るときに決まり，あとから替えても効かない．
+                // new で GDK のウィンドウまで作ってあるので，画面に出す前なら作り直して替える(出したあとは替えない)
+                let rebuilt = sys::gtk_widget_get_realized(self.widget) != 0
+                    && sys::gtk_widget_get_mapped(self.widget) == 0;
+                if rebuilt {
+                    sys::gtk_widget_unrealize(self.widget);
+                }
                 sys::gtk_widget_set_visual(self.widget, visual);
+                if rebuilt {
+                    sys::gtk_widget_realize(self.widget);
+                }
             }
             // テーマの背景を塗らせない(中身は，全部を自分で描く)
             sys::gtk_widget_set_app_paintable(self.widget, 1);
