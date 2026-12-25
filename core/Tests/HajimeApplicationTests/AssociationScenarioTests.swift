@@ -287,7 +287,7 @@ struct AssociationScenarioTests {
         #expect(harness.lattice?.columns.firstIndex(where: \.isFocused) == 8)
     }
 
-    @Test("矢印で木をたどる: 文字種は横に並ぶので，幹の上の ↑ で入り，← → で移り，↓ で幹の上へ戻る．端では動かない")
+    @Test("矢印で木をたどる: 文字種は横に並ぶので，幹の上の ↑ で入り，← → で移り，↓ で幹の上へ戻る．↑ を続けても次の文字種へ進む．端では動かない")
     func variantsByHorizontalArrows() throws {
         let two = FakeConverter(["きょうはいい": [("今日はいい", nil)], "きょうは": [("今日は", nil)], "いい": [("良い", nil), ("いい", nil)]])
         two.words["きょうはいい"] = [
@@ -303,10 +303,17 @@ struct AssociationScenarioTests {
         // 幹の上の ↑ で，文字種の先頭(ひらがな)に入る
         harness.press(.up)
         #expect(harness.lattice?.trunkFocused == false && harness.lattice?.columns.first?.selectedVariant == 0)
-        // 先頭の ← と，上へは動かない
+        // 先頭の ← では動かない
         harness.press(.left)
-        harness.press(.up)
         #expect(harness.lattice?.columns.first?.selectedVariant == 0 && harness.lattice?.columns.firstIndex(where: \.isFocused) == 0)
+        // ↑ を続けると，前の候補へ移るキー(Ctrl+P)と同じく次の文字種へ進み，最後の文字種では動かない
+        let count = try #require(harness.lattice?.columns.first?.variants.count)
+        harness.press(.up)
+        #expect(harness.lattice?.columns.first?.selectedVariant == 1)
+        for _ in 0..<count { harness.press(.up) }
+        #expect(harness.lattice?.columns.first?.selectedVariant == count - 1 && harness.lattice?.columns.firstIndex(where: \.isFocused) == 0)
+        harness.press(.down)
+        harness.press(.up)
         // → で次の文字種(カタカナ)へ．文節は移らない
         harness.press(.right)
         #expect(harness.lattice?.columns.first?.selectedVariant == 1 && harness.lattice?.columns.firstIndex(where: \.isFocused) == 0)

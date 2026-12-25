@@ -5353,7 +5353,7 @@ public final class InputSession {
     /// | 今いる場所 | ↑ | ↓ | 枝のある側 | 反対の側 |
     /// |---|---|---|---|---|
     /// | 幹の上 | 文字種へ | 候補へ | (← → で前・次の文節) | |
-    /// | 文字種 | ― | 幹の上へ | (← → で前・次の文字種．並びは反転しない) | |
+    /// | 文字種 | 次の文字種(前の候補へ移るキーと同じ．端では動かない) | 幹の上へ | (← → で前・次の文字種．並びは反転しない) | |
     /// | 候補 | 前の候補(先頭なら幹の上) | 次の候補 | 先の枝の最初の丸(無ければその向きの文節) | 選んだ候補のまま幹の上へ |
     /// | 丸 | 候補へ | 中身へ | 次の丸 | 前の丸(最初の丸なら候補へ) |
     /// | 丸の中身 | 前の項目(先頭なら丸へ) | 次の項目 | 次のまとまり | 前のまとまり(最初なら，選んでいる語を採って幹の上へ) |
@@ -5395,7 +5395,10 @@ public final class InputSession {
                 trunkLevel = true
                 return done()
             case .up:
-                return stay
+                // 前の候補へ移るキー(Ctrl+P など)を続けて押したときと同じく，上の枝の先へ進む
+                guard lattice.selectVariant(at: index + 1) else { return stay }
+                phase = .lattice(lattice)
+                return done()
             }
         case .candidate:
             guard case .lattice(let lattice) = phase else { return nil }
