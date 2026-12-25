@@ -440,10 +440,10 @@ pub fn set_mica(window: HWND, on: bool) -> bool {
 }
 
 /// 透明に描いた所に，後ろの画面がそのまま見えるウィンドウにする(初期設定の舞台)．
-/// 「透明効果」を切っているときと，使えないときは偽を返す(不透明に描く)
+/// 「透明効果」を切っていても透かす(暗い所の濃さは舞台が決める)．高コントラストのときと，使えないときは偽を返す(不透明に描く)
 pub fn see_through(window: HWND) -> bool {
     use windows::Win32::Graphics::Dwm::{DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND};
-    let on = !high_contrast() && registry_dword(w!("EnableTransparency")) != Some(0);
+    let on = !high_contrast();
     // SAFETY: 空の範囲を渡すと，ぼかさずに，描いたアルファのとおりに後ろと重なる．範囲は呼び出しのあとに消す
     unsafe {
         let region = CreateRectRgn(0, 0, -1, -1);
