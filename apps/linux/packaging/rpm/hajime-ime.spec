@@ -1,4 +1,4 @@
-# Hajime IME の .rpm．tools/linux/package.sh が，作り終えた中身(hajime_root)とバージョン(hajime_version)を渡す．
+# Hajime IME の .rpm．tools/linux/package.sh が，作り終えた中身(hajime_root)とバージョン(hajime_version．リリース候補は 0.5.0~rc1 の形で，正式版 0.5.0 より前になる)を渡す．
 # ここではビルドせず，中身をそのまま入れる(.deb・Arch のパッケージと同じ実行ファイルを入れるため)
 Name:           hajime-ime
 Version:        %{hajime_version}
