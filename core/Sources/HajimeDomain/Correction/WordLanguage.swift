@@ -148,6 +148,10 @@ public struct WordLanguageJudge: Sendable {
         public var isOffensive: Bool
         /// 読みが，日本語の書き方としてありえないか(「file」→ ふぃぇ)
         public var hasImpossibleReading = false
+        /// 英語の辞書の語を，英単語とみなしたときのもっともらしさが，ローマ字として読んだ日本語を上回る差(対数尤度．英単語を含む文の点と同じ物差し)．
+        /// 前の英字の語から新しく始まる語として読んだときと，前の語に付く語として読んだときの，英単語に近いほう．
+        /// ローマ字入力で前が英語のときだけ求める．英語の辞書にない語と，比べられないときは nil
+        public var englishAdvantage: Double?
 
         public init(keys: String, isEnglishWord: Bool, reading: String?, plausibilityPerCharacter: Double?, isOffensive: Bool) {
             self.keys = keys
@@ -192,7 +196,8 @@ public struct WordLanguageJudge: Sendable {
     /// 3a. 読みが短い語(設定の英単語にしない文字数以下．「make」→ まけ)は，前が英語でなければ日本語．
     ///     ローマ字入力では，2 文字以下の語と，英字の語のあとによく続く日本語の語(「から」「まで」)は前が英語でも日本語
     /// 4. 英語の辞書にない語は，英字入力(自動)では日本語らしければ日本語(読みのもっともらしさ)，ローマ字入力では日本語
-    /// 5. 英語にも日本語にも読める語(「make」「shine」)は，前の語で見分ける(設定)．前が英語なら英語，前が日本語なら日本語
+    /// 5. 英語にも日本語にも読める語(「make」「shine」)は，前の語で見分ける(設定)．前が英語なら英語，前が日本語なら日本語．
+    ///    ローマ字入力では，前が英語でも，英単語より日本語として読んだほうがはっきりもっともらしい語(「hello kana」→ かな)は日本語
     /// 6. 手がかりが無ければ，不適切な語(「しね」)は英語にし，ほかは入力方式の主な言語にする
     public func decide(_ evidence: Evidence, context: WordLanguageContext) -> WordLanguage {
         let word = evidence.keys.lowercased()
@@ -227,7 +232,13 @@ public struct WordLanguageJudge: Sendable {
         }
         if settings.usesContext {
             switch context {
-            case .afterEnglish: return .english
+            case .afterEnglish:
+                // ローマ字入力でも，前が英語なら，どちらとも取れる語(「Let's make」の make)は英語にする．ただし日本語を打つのが主なので，
+                // 日本語として読んだほうがはっきりもっともらしい語(「hello kana」の かな)は日本語にする．はっきりした差は，前後に何も無い語を
+                // 英単語にするときの差(DefaultSettings.wholeEnglishWordMargin)と同じ大きさにし，向きだけを逆にする．
+                // 日本語の文では英字の語の前後に空白を入れることも多く(「Mac かな」)，前が英語であることは英語の弱い手がかりにとどまる
+                if mode == .japaneseFirst, let advantage = evidence.englishAdvantage, advantage < -DefaultSettings.wholeEnglishWordMargin { return .japanese }
+                return .english
             case .afterJapanese: return .japanese
             case .sentenceStart: break
             }

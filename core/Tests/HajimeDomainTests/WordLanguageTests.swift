@@ -61,6 +61,28 @@ struct WordLanguageTests {
         #expect(WordLanguageJudge(settings: WordLanguageSettings(), mode: .englishFirst).decide(evidence("made", english: true, reading: "まで"), context: .afterEnglish) == .english)
     }
 
+    @Test("R-02: ローマ字入力では，前が英語でも，英単語より日本語として読んだほうがもっともらしい語は日本語にする")
+    func japaneseAfterEnglish() {
+        let judge = WordLanguageJudge(settings: WordLanguageSettings(), mode: .japaneseFirst)
+        func word(_ keys: String, _ reading: String, advantage: Double?) -> WordLanguageJudge.Evidence {
+            var value = evidence(keys, english: true, reading: reading)
+            value.englishAdvantage = advantage
+            return value
+        }
+        // 日本語として読んだほうがはっきりもっともらしい語(「hello kana」の かな)は日本語
+        #expect(judge.decide(word("kana", "かな", advantage: -4.3), context: .afterEnglish) == .japanese)
+        // どちらとも取れる語(「Let's make」の make)，差がちょうど境目の語，比べられなかった語は今までどおり英語
+        #expect(judge.decide(word("make", "まけ", advantage: -0.6), context: .afterEnglish) == .english)
+        #expect(judge.decide(word("make", "まけ", advantage: -DefaultSettings.wholeEnglishWordMargin), context: .afterEnglish) == .english)
+        #expect(judge.decide(word("make", "まけ", advantage: nil), context: .afterEnglish) == .english)
+        // 差は前が英語のときだけ使う．英字入力(自動)と利用者の決まりは今までどおり
+        #expect(judge.decide(word("make", "まけ", advantage: -0.6), context: .afterJapanese) == .japanese)
+        #expect(WordLanguageJudge(settings: WordLanguageSettings(), mode: .englishFirst).decide(word("kana", "かな", advantage: -4.3), context: .afterEnglish) == .english)
+        var settings = WordLanguageSettings()
+        settings.rules = [WordLanguageRule(word: "kana", context: .afterEnglish, language: .english)]
+        #expect(WordLanguageJudge(settings: settings, mode: .japaneseFirst).decide(word("kana", "かな", advantage: -4.3), context: .afterEnglish) == .english)
+    }
+
     @Test("R-02: 読みが英単語にしない文字数以下の語は，前が英語でなければ日本語にする")
     func shortReading() {
         let judge = WordLanguageJudge(settings: WordLanguageSettings(), mode: .englishFirst, japaneseReadingLength: 2)

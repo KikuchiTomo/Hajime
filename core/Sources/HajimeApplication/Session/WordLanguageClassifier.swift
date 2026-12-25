@@ -11,6 +11,8 @@ final class WordLanguageClassifier {
     private var cache: [String: WordLanguageJudge.Evidence] = [:]
     /// 英語の辞書にあるかを調べた結果．英語と日本語に分けるとき(MixedWordSplit)に，同じ並びを打鍵ごとに何度も調べない
     private var wordCache: [String: Bool] = [:]
+    /// 英単語と日本語の点の差を求めた結果(englishAdvantage)
+    private var advantageCache: [String: Double] = [:]
 
     init(lexicon: any EnglishLexicon, converter: any KanaKanjiConverting, settings: any SettingsReading) {
         self.lexicon = lexicon
@@ -23,7 +25,31 @@ final class WordLanguageClassifier {
         var judge = WordLanguageJudge(settings: settings.current.wordLanguage, mode: mode, japaneseReadingLength: settings.current.englishSkipLength)
         judge.isWholeInput = isWholeInput
         if let light = evidenceWithoutConversion(for: keys, mode: mode) { return judge.decide(light, context: context) }
-        return judge.decide(evidence(for: keys), context: context)
+        var evidence = evidence(for: keys)
+        // 英単語と日本語の点の差を見るのは，ローマ字入力で前が英語のときだけ(WordLanguageJudge.decide の 5)．変換が増えるので，そのときだけ求める
+        if mode == .japaneseFirst, context == .afterEnglish { evidence.englishAdvantage = englishAdvantage(of: evidence) }
+        return judge.decide(evidence, context: context)
+    }
+
+    /// 英語の辞書の語を，英単語とみなしたときのもっともらしさが，ローマ字として読んだ日本語を上回る差(WordLanguageJudge.Evidence.englishAdvantage)．
+    /// 前の英字の語のあとの日本語は，そこから新しく始まる語(「hello」+「漢字」)とも，前の語に付く語(「Mac」+「かな」)とも読めるので，両方の読み方で比べて，
+    /// 英単語に近いほうの差にする．前の英字の語は，英単語を含む文の点と同じく名詞(DefaultSettings.englishWordPlaceholder)に置き換える．
+    /// 1 つの読み方だけでは，日本語に倒れる英単語がある(「make」→ まけ は語だけでは -4.5，名詞に続けると -0.6．「you」→ よう は語だけで -1.6，
+    /// 名詞に続けると データ用 で -8.4)．言語モデルで確かめないので外来語の記録は使わない
+    private func englishAdvantage(of evidence: WordLanguageJudge.Evidence) -> Double? {
+        guard evidence.isEnglishWord, let reading = evidence.reading else { return nil }
+        if let cached = advantageCache[evidence.keys] { return cached }
+        let noun = DefaultSettings.englishWordPlaceholder
+        let alone = EnglishSentence(converter: converter, lexicon: lexicon, japanese: reading, usesLanguageModel: false, loanwords: LoanwordMemo())
+            .advantage(before: "", word: evidence.keys, after: "", above: -.infinity)
+        let attached = EnglishSentence(converter: converter, lexicon: lexicon, japanese: noun + reading, usesLanguageModel: false, loanwords: LoanwordMemo())
+            .advantage(before: noun, word: evidence.keys, after: "", above: -.infinity)
+        // どちらかが比べられなければ(もっともらしさがまだ分からないときも)，比べられないものとして覚えない(今までどおり英語にする)
+        guard let alone, let attached else { return nil }
+        let value = max(alone, attached)
+        if advantageCache.count >= DefaultSettings.maximumWordLanguageCache { advantageCache = [:] }
+        advantageCache[evidence.keys] = value
+        return value
     }
 
     /// 語を見分ける(language)ときに変換して調べる読み．変換を求めずに決まる語，前に調べた語，ローマ字として読めない語では nil．
