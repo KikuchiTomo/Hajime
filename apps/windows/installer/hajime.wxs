@@ -1,4 +1,9 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Version は MSI の版で，数字だけ(0.5.0)．ReleaseVersion はバージョンの全体で，リリース候補なら 0.5.0-rc1(apps/windows/Cargo.toml の
+       workspace.package.version)．版ごとのフォルダ(tsf\<版>\・app\<版>\)と版の記録の名前に使う．正式版では Version と同じなので，渡さなくてよい -->
+  <?ifndef ReleaseVersion?>
+  <?define ReleaseVersion = $(Version)?>
+  <?endif?>
   <Package Name="Hajime IME" Manufacturer="haji.men" Version="$(Version)" UpgradeCode="08481E5D-EF2E-4129-9B02-0DB3228DF9D5" Scope="perMachine" Language="1041" Codepage="932">
     <!-- 同じ版でも上書きできるようにする(試しに入れた版の上から入れ直すとき) -->
     <!-- 上書き(アップデート)の順．入れているあいだも古い版のエンジンで入力でき，止まるのは切り替えの数秒だけになる
@@ -10,7 +15,10 @@
          消そうとし，ほぼすべてのアプリが読み込んでいるので「アプリを終了する必要があります」のウィンドウが出る．それを避けるため，新しい版を入れた直後
          (古い版を消す前)に RetireOldVersions が古い版の DLL を tsf\.aside へ移す(読み込まれていても移せる．失敗したら元に戻す)．
          古い版を消す Windows Installer はそのファイルを見つけないのでウィンドウを出さない．
-         この順では，同じ版の番号のファイル(exe・DLL の版は apps/windows/Cargo.toml の版)は上書きされない．リリースでは版を上げる -->
+         この順では，同じ版の番号のファイル(exe・DLL の版は apps/windows/Cargo.toml の版と，4 つ目の数のビルド番号)は上書きされない．リリースでは版を上げる．
+         リリース候補(0.5.0-rc1)と正式版(0.5.0)は MSI の Version が同じ 0.5.0 になるが，AllowSameVersionUpgrades で候補の上から正式版を入れられる
+         (同じ版では MajorUpgrade が前の版を見つけず，2 つ並んで入ってしまうので，これを外さない)．版ごとのフォルダは ReleaseVersion の名前で重ならず，
+         インストール先の直下のファイル(hajime-settings.exe)は，ビルド番号(bump_version.sh が候補でも上げる)でファイルの版が上がるので上書きされる -->
     <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallExecuteAgain" DowngradeErrorMessage="新しいバージョンの Hajime IME がインストール済みです。" />
     <MediaTemplate EmbedCab="yes" />
     <!-- 上書きのときに，TSF の DLL を読み込んでいるアプリ(ほぼすべてのアプリ)を閉じさせない．
@@ -29,7 +37,7 @@
              読み込んでいても場所が重ならないので，置き換えを待たずに新しい DLL を登録でき，上書きで再起動が要らない．
              インストール先を DLL の場所から求める処理は apps/windows/crates/tsf/src/install.rs -->
         <Directory Id="TSFFOLDER" Name="tsf">
-          <Directory Id="TSFVERSIONFOLDER" Name="$(Version)">
+          <Directory Id="TSFVERSIONFOLDER" Name="$(ReleaseVersion)">
             <Directory Id="TSFX86FOLDER" Name="x86" />
           </Directory>
         </Directory>
@@ -37,7 +45,7 @@
              名前に付けたフォルダ(data\<種類>-<ハッシュ>\)に置く．どちらも古い版が使っているファイルと場所が重ならない．中身の変わらない
              モデルと辞書は次の版でも同じ場所・同じ部品なので，書き直されず，最後に使う版を消すまで残る(tools/windows/stage.ps1) -->
         <Directory Id="APPFOLDER" Name="app">
-          <Directory Id="APPVERSIONFOLDER" Name="$(Version)" />
+          <Directory Id="APPVERSIONFOLDER" Name="$(ReleaseVersion)" />
         </Directory>
       </Directory>
     </StandardDirectory>
@@ -101,7 +109,7 @@
     <!-- モデルと辞書を確かめた記録(VerifyInstallation がエンジンの隣に書く)を，その版を消すときに消す．部品は版ごとに別になる
          (KeyPath の値の名前が版)ので，次の版を入れて古い版を消すときにも消える -->
     <Component Id="VerificationRecord" Directory="APPVERSIONFOLDER">
-      <RegistryValue Root="HKLM" Key="Software\haji.men\IME\Versions" Name="$(Version)" Type="integer" Value="1" KeyPath="yes" />
+      <RegistryValue Root="HKLM" Key="Software\haji.men\IME\Versions" Name="$(ReleaseVersion)" Type="integer" Value="1" KeyPath="yes" />
       <RemoveFile Id="VerificationRecord" Name="verification-record.json" On="uninstall" />
     </Component>
     <!-- 置いたモデルと辞書(合わせて 1 GB を超える)のハッシュを，切り替える前に確かめて記録しておく．記録が無いと，切り替えたエンジンが

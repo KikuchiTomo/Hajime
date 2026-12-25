@@ -99,6 +99,9 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- リリース候補の印(rc1 など．正式版は空)．HajimeDomain の ReleaseVersion(bundleInfo:) が CFBundleShortVersionString と合わせて読む -->
+	<key>HajimeVersionLabel</key>
+	<string>$(HAJIME_VERSION_LABEL)</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSHumanReadableCopyright</key>

@@ -7,12 +7,21 @@
 # 使い方: tools/linux/package.sh <出力の場所>
 #   MODELS_DIR  Zenzai のモデルと辞書の置き場所(無ければ取得する．既定: リポジトリの 1 つ上の models/)
 #   WORK_DIR    ビルドの作業の場所(既定: build/linux-package)
+#
+# バージョン(tools/release/version.sh linux)がリリース候補(0.5.0-rc1)のときは，パッケージの道具が正式版 0.5.0 より前と比べる形にする:
+#   .deb・.rpm の Version  0.5.0~rc1(dpkg と rpm は「~」を何よりも前に並べる)
+#   Arch の pkgver         0.5.0rc1(pacman の vercmp は 0.5.0rc1 < 0.5.0．pkgver にハイフンは使えない)
+# ファイルの名前には「~」を使わず，0.5.0-rc1 にする(配る Worker が配れる文字だけ．tools/release/checksums.sh)．正式版はどれも 0.5.0
 set -eu
 output=${1:?"使い方: tools/linux/package.sh <出力の場所>"}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 work=${WORK_DIR:-"$root/build/linux-package"}
 models=${MODELS_DIR:-"$root/../models"}
 version=$("$root/tools/release/version.sh" linux)
+number=$("$root/tools/release/version.sh" linux number)
+label=$("$root/tools/release/version.sh" linux label)
+package_version=$number${label:+~$label}
+arch_version=$number$label
 packaging=$root/apps/linux/packaging
 # 入れる先．エンジン・候補ウィンドウ・llama.cpp のライブラリ・モデル・辞書をまとめて置く
 prefix=/usr/lib/hajime-ime
@@ -110,16 +119,18 @@ mkdir -p "$deb/DEBIAN"
 # /etc の下のファイルは，管理者が書き換えたものを更新で上書きしない
 (cd "$deb" && find etc -type f | sed 's|^|/|' | sort) > "$deb/DEBIAN/conffiles"
 size=$(du -sk "$deb" | cut -f1)
-sed -e "s/@VERSION@/$version/" -e "s/@ARCH@/$deb_arch/" -e "s/@SIZE@/$size/" "$packaging/deb/control" > "$deb/DEBIAN/control"
+sed -e "s/@VERSION@/$package_version/" -e "s/@ARCH@/$deb_arch/" -e "s/@SIZE@/$size/" "$packaging/deb/control" > "$deb/DEBIAN/control"
 install -m 755 "$packaging/deb/postinst" "$packaging/deb/prerm" "$packaging/deb/postrm" "$deb/DEBIAN/"
 dpkg-deb --root-owner-group --build "$deb" "$output/hajime-ime_${version}_${deb_arch}.deb" >/dev/null
 
 # 6. .rpm(作った中身をそのまま入れる)
 rpm=$work/rpm
 layout "$rpm/root" /usr/lib64/fcitx5 /usr/share/licenses/hajime-ime
-rpmbuild -bb --quiet --define "_topdir $rpm/build" --define "hajime_version $version" --define "hajime_root $rpm/root" \
+rm -rf "$rpm/out"
+rpmbuild -bb --quiet --define "_topdir $rpm/build" --define "hajime_version $package_version" --define "hajime_root $rpm/root" \
   --define "_rpmdir $rpm/out" --target "$rpm_arch" "$packaging/rpm/hajime-ime.spec"
-cp "$rpm/out/$rpm_arch"/hajime-ime-*.rpm "$output/"
+# rpmbuild の付ける名前(hajime-ime-0.5.0~rc1-1.x86_64.rpm)の「~」を外す
+cp "$rpm/out/$rpm_arch/hajime-ime-$package_version-1.$rpm_arch.rpm" "$output/hajime-ime-$version-1.$rpm_arch.rpm"
 
 # 7. Arch 向けの中身(tar)．PKGBUILD(apps/linux/packaging/arch)がこれを取ってきてパッケージにする
 arch=$work/arch
@@ -127,7 +138,7 @@ layout "$arch" /usr/lib/fcitx5 /usr/share/licenses/hajime-ime
 install -D -m 644 -t "$arch/usr/share/libalpm/hooks" "$packaging/arch/hajime-ime-verify.hook" "$packaging/arch/hajime-ime-forget.hook" "$packaging/arch/hajime-ime-login.hook"
 tar --zstd --owner=0 --group=0 --numeric-owner -C "$arch" -cf "$output/hajime-ime-${version}-linux-x86_64.tar.zst" usr etc
 sum=$(sha256sum "$output/hajime-ime-${version}-linux-x86_64.tar.zst" | cut -d' ' -f1)
-sed -e "s/@VERSION@/$version/" -e "s/@SHA256@/$sum/" "$packaging/arch/PKGBUILD.in" > "$output/PKGBUILD"
+sed -e "s/@PKGVER@/$arch_version/" -e "s/@VERSION@/$version/" -e "s/@SHA256@/$sum/" "$packaging/arch/PKGBUILD.in" > "$output/PKGBUILD"
 
 echo "作りました: $output"
 ls -l "$output"

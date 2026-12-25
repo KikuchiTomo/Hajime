@@ -1,12 +1,17 @@
 """CHANGELOG.md を読み書きする．
 
-節は「## 未リリース」と「## vX.Y.Z (YYYY-MM-DD)」．新しいバージョンほど上に書く．
+節は「## 未リリース」と「## vX.Y.Z (YYYY-MM-DD)」．リリース候補は「## vX.Y.Z-rcN (YYYY-MM-DD)」(N は 1 から)．
+新しいバージョンほど上に書く．正式版 vX.Y.Z は同じ X.Y.Z のリリース候補より新しい(v0.5.0-rc1 < v0.5.0-rc2 < v0.5.0)．
+バージョンの引数も同じ形(0.5.0 か 0.5.0-rc1)．
 
 使い方:
   python3 -I tools/release/changelog.py check                       形を確かめる(make check)
   python3 -I tools/release/changelog.py section <バージョン>          その節の中身を出す(リリースノート)
   python3 -I tools/release/changelog.py release <バージョン> <日付>   「未リリース」の中身を新しいバージョンの節に移す(bump_version.sh)
-  python3 -I tools/release/changelog.py recent <バージョン> <数>      そのバージョンまでの新しい節を JSON で出す(latest.json の notes)
+  python3 -I tools/release/changelog.py recent <バージョン> <数>      そのバージョンまでの新しい節を JSON で出す(latest.json の releases)
+
+recent の各節の "version" はいつも X.Y.Z の数字だけにし，リリース候補は "label"(rc1 など)を足す．
+配布済みの 0.4.x のアプリは "version" を数字だけで読み，読めない節は見せないので，リリース候補の節も v0.5.0 として見せる
 """
 
 import json
@@ -16,8 +21,13 @@ from pathlib import Path
 
 PATH = Path(__file__).resolve().parents[2] / "CHANGELOG.md"
 UNRELEASED = "## 未リリース"
-VERSION_HEADING = re.compile(r"^## v(\d+)\.(\d+)\.(\d+) \((\d{4}-\d{2}-\d{2})\)$")
-VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+NUMBER = r"(0|[1-9][0-9]*)"
+VERSION_TEXT = rf"{NUMBER}\.{NUMBER}\.{NUMBER}(?:-rc([1-9][0-9]*))?"
+VERSION_HEADING = re.compile(rf"^## v{VERSION_TEXT} \((\d{{4}}-\d{{2}}-\d{{2}})\)$")
+VERSION = re.compile(rf"^{VERSION_TEXT}$")
+# 正式版を，同じ X.Y.Z のリリース候補より後ろに並べるための値．バージョンは (X, Y, Z, 正式版なら 1・候補なら 0, 候補の番号) の組で比べる
+FINAL = 1
+CANDIDATE = 0
 
 
 class ChangelogError(Exception):
@@ -40,12 +50,12 @@ def parse(text):
         section["text"] = "\n".join(section.pop("body")).strip()
         match = VERSION_HEADING.match(section["heading"])
         if match:
-            section["version"] = tuple(int(part) for part in match.group(1, 2, 3))
-            section["date"] = match.group(4)
+            section["version"] = to_version(match)
+            section["date"] = match.group(5)
         elif section["heading"] == UNRELEASED:
             section["version"] = None
         else:
-            raise ChangelogError(f"見出しの形が違います(「{UNRELEASED}」か「## vX.Y.Z (YYYY-MM-DD)」): {section['heading']}")
+            raise ChangelogError(f"見出しの形が違います(「{UNRELEASED}」か「## vX.Y.Z (YYYY-MM-DD)」か「## vX.Y.Z-rcN (YYYY-MM-DD)」): {section['heading']}")
     return "\n".join(preamble), sections
 
 
@@ -63,15 +73,41 @@ def check(sections):
             raise ChangelogError(f"中身がありません: {section['heading']}")
 
 
+def to_version(match):
+    major, minor, patch, candidate = match.group(1, 2, 3, 4)
+    if candidate is None:
+        return (int(major), int(minor), int(patch), FINAL, 0)
+    return (int(major), int(minor), int(patch), CANDIDATE, int(candidate))
+
+
 def parse_version(value):
     match = VERSION.match(value)
     if not match:
-        raise ChangelogError(f"バージョンは X.Y.Z で書いてください: {value}")
-    return tuple(int(part) for part in match.groups())
+        raise ChangelogError(f"バージョンは X.Y.Z か X.Y.Z-rcN で書いてください: {value}")
+    return to_version(match)
+
+
+def format_number(version):
+    return ".".join(str(part) for part in version[:3])
+
+
+def label(version):
+    """リリース候補の印(rc1 など)．正式版は None"""
+    return None if version[3] == FINAL else f"rc{version[4]}"
 
 
 def format_version(version):
-    return ".".join(str(part) for part in version)
+    mark = label(version)
+    return format_number(version) + (f"-{mark}" if mark else "")
+
+
+def recent_entry(section):
+    """latest.json の releases の 1 つ．正式版の形は前と同じ(version・date・notes)にし，リリース候補だけ label を足す"""
+    entry = {"version": format_number(section["version"]), "date": section["date"], "notes": section["text"]}
+    mark = label(section["version"])
+    if mark:
+        entry["label"] = mark
+    return entry
 
 
 def render(preamble, sections):
@@ -113,8 +149,7 @@ def main(arguments):
         latest = parse_version(arguments[1])
         limit = int(arguments[2])
         released = [section for section in sections[1:] if section["version"] <= latest][:limit]
-        print(json.dumps([{"version": format_version(section["version"]), "date": section["date"], "notes": section["text"]}
-                          for section in released], ensure_ascii=False))
+        print(json.dumps([recent_entry(section) for section in released], ensure_ascii=False))
     else:
         print(__doc__.strip(), file=sys.stderr)
         return 2

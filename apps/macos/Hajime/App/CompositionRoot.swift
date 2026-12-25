@@ -444,8 +444,12 @@ enum AppIdentity {
     /// Contents/Helpers に入れた，入力ソースの登録を直す補助のアプリの名前(apps/macos/project.yml の HajimeInputSourceHelper の PRODUCT_NAME)
     static let inputSourceHelperName = "Hajime IME Input Source Helper"
 
-    static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-    static var versionString: String { "Hajime (\(version ?? "unknown"))" }
+    /// リリース候補の印まで含むバージョン(0.5.0-rc1)
+    static let version = ReleaseVersion(bundleInfo: Bundle.main.infoDictionary)?.description
+    static var versionString: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
+        return "Hajime (\(version))"
+    }
 
     /// 設定と学習のデータを置くフォルダ(コンテナの中の Application Support)
     static func supportDirectory() throws -> URL {

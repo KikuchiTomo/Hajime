@@ -569,7 +569,10 @@ final class SettingsModel: ObservableObject {
     }
 
     var versionString: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).map(UIStrings.More.versionValue) ?? "-"
+        // リリース候補は印まで出す(0.5.0-rc1)．CFBundleShortVersionString は数字だけ
+        let info = Bundle.main.infoDictionary
+        let version = ReleaseVersion(bundleInfo: info)?.description ?? info?["CFBundleShortVersionString"] as? String
+        return version.map(UIStrings.More.versionValue) ?? "-"
     }
 
     /// アプリに入れた利用表記(THIRD_PARTY_NOTICES.md)を項目に分けたもの．無ければ nil．

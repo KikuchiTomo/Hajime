@@ -15,7 +15,7 @@ struct InstalledApp: RunningVersionSource {
         guard app.pathExtension == "app", let bundle = Bundle(url: app), let identifier = bundle.bundleIdentifier, let program = bundle.executableURL else { return nil }
         self.identifier = identifier
         self.program = program
-        version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String
+        version = ReleaseVersion(bundleInfo: bundle.infoDictionary)?.description
     }
 
     var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty }

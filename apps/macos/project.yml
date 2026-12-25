@@ -19,6 +19,8 @@ settings:
     DEAD_CODE_STRIPPING: YES
     # IME の本体と補助のアプリ(更新・入力ソースの登録)で同じバージョンにする(tools/release/bump_version.sh が書き換える)
     MARKETING_VERSION: "0.4.22"
+    # リリース候補の印(rc1 など．正式版は空)．CFBundleShortVersionString は数字しか書けないので，Info.plist の HajimeVersionLabel に分けて入れる
+    HAJIME_VERSION_LABEL: ""
     CURRENT_PROJECT_VERSION: "37"
 packages:
   HajimeCore:
