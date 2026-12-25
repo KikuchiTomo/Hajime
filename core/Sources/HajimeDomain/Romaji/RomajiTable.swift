@@ -33,7 +33,7 @@ public struct RomajiTable: Sendable {
     }
 
     /// 設定で選んだ表．標準(standard)は，標準の表に利用者が足した綴り(additions)を重ねる．
-    /// AZIK(azik)と月配列(tsuki)は，それぞれの表に additions を重ねる．
+    /// ほかの同梱の表(AZIK・月配列など)は，それぞれの表に additions を重ねる．
     /// カスタム(custom)は rows だけで作り，additions は使わない．使える行が 1 つも無ければ標準の表にする(何も打てなくなるため)
     public static func selected(_ choice: RomajiTableChoice, rows: [RomajiRule], additions: [RomajiRule]) -> RomajiTable {
         switch choice {
@@ -43,6 +43,14 @@ public struct RomajiTable: Sendable {
             return azik(adding: additions)
         case .tsuki:
             return tsuki(adding: additions)
+        case .act:
+            return act(adding: additions)
+        case .dvorakJP:
+            return dvorakJP(adding: additions)
+        case .gACT10:
+            return gACT10(adding: additions)
+        case .sky:
+            return sky(adding: additions)
         case .custom:
             let table = RomajiTable(rows: rows)
             return table.entries.isEmpty ? standard(adding: additions) : table
@@ -202,10 +210,26 @@ public enum RomajiTableChoice: String, Sendable, Equatable, Codable, CaseIterabl
     case standard
     /// 拡張ローマ字入力「AZIK」の表(RomajiTable.azik)に，利用者が足した綴りを重ねる
     case azik
+    /// Dvorak の上の AZIK「ACT」の表(RomajiTable.act)に，利用者が足した綴りを重ねる
+    case act
+    /// Dvorak の上の拡張ローマ字「DvorakJP」の表(RomajiTable.dvorakJP)に，利用者が足した綴りを重ねる
+    case dvorakJP
+    /// ACT を QWERTY で使えるようにした「gACT10」の表(RomajiTable.gACT10)に，利用者が足した綴りを重ねる
+    case gACT10
+    /// 「SKY 配列」の表(RomajiTable.sky)に，利用者が足した綴りを重ねる
+    case sky
     /// かなの配列「月配列 2-263 式」の表(RomajiTable.tsuki)に，利用者が足した綴りを重ねる
     case tsuki
     /// 利用者が取り込んだ表(Settings.romajiTableRows)だけを使う
     case custom
+
+    /// この表が前提にする英字のキー配列．キー配列を「システムの設定」のままにしているときに使う(Settings.typingLayout)
+    public var assumedLayout: KeyboardLayout? {
+        switch self {
+        case .act, .dvorakJP: .dvorak
+        case .standard, .azik, .gACT10, .sky, .tsuki, .custom: nil
+        }
+    }
 }
 
 /// ローマ字の表の 1 行．利用者が足したローマ字の綴り(「wyi」→「ゐ」など)と，取り込んだ表の行に使う．

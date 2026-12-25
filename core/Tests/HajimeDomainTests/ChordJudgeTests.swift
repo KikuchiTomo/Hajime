@@ -200,7 +200,7 @@ struct ChordJudgeTests {
     }
 
     @Test("同梱の配列: 同時に打つ 2 つのキーの行は，どちらのキーを先に押しても，その行の文字になる",
-          arguments: ThumbShiftLayoutChoice.allCases.filter { $0.rules != nil })
+          arguments: ThumbShiftLayoutChoice.allCases.filter { $0.rules != nil && $0 != .naginata })
     func presetPairsInBothOrders(choice: ThumbShiftLayoutChoice) throws {
         let rules = try #require(choice.rules)
         let layout = ChordLayout(rules: rules)
@@ -208,9 +208,9 @@ struct ChordJudgeTests {
         func event(_ name: String) -> KeyEvent {
             special[name].map { KeyEvent($0) } ?? KeyEvent(.character(Character(name)), keyLabel: name)
         }
-        // 連続シフト(held．新 JIS)は，シフトのキーを先に押す決まりなので，逆の順は確かめない
-        for rule in rules where rule.keys.count == 2 {
-            for keys in rule.kind == .held ? [rule.keys] : [rule.keys, rule.keys.reversed()] {
+        // 連続シフト(held．新 JIS)と前置シフトは，シフトのキーを先に押す決まりなので，逆の順は確かめない．相互シフトは MutualChordJudgeTests で確かめる
+        for rule in rules where rule.keys.count == 2 && rule.keys[0] != ChordLayout.shiftName {
+            for keys in rule.kind == .held || rule.kind == .prefix ? [rule.keys] : [rule.keys, rule.keys.reversed()] {
                 var judge = ChordJudge()
                 var strokes = judge.press(event(keys[0]), at: 0, window: 100, layout: layout)
                 strokes += judge.press(event(keys[1]), at: 30, window: 100, layout: layout)

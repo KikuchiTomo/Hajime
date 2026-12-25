@@ -325,19 +325,21 @@ public struct WireFieldContext: Sendable, Equatable, Codable {
     public var caret: WireRect?
     public var canReplacePrecedingText: Bool?
     public var canShowMenu: Bool?
+    public var canSendKeys: Bool?
     public var canRequestWordRegistration: Bool?
     public var target: WireTargetInfo?
     public var isPrivate: Bool?
     public var appDrawsCandidates: Bool?
     public var windowId: String?
 
-    public init(applicationId: String? = nil, isSecure: Bool, precedingText: String? = nil, caret: WireRect? = nil, canReplacePrecedingText: Bool? = nil, canShowMenu: Bool? = nil, canRequestWordRegistration: Bool? = nil, target: WireTargetInfo? = nil, isPrivate: Bool? = nil, appDrawsCandidates: Bool? = nil, windowId: String? = nil) {
+    public init(applicationId: String? = nil, isSecure: Bool, precedingText: String? = nil, caret: WireRect? = nil, canReplacePrecedingText: Bool? = nil, canShowMenu: Bool? = nil, canSendKeys: Bool? = nil, canRequestWordRegistration: Bool? = nil, target: WireTargetInfo? = nil, isPrivate: Bool? = nil, appDrawsCandidates: Bool? = nil, windowId: String? = nil) {
         self.applicationId = applicationId
         self.isSecure = isSecure
         self.precedingText = precedingText
         self.caret = caret
         self.canReplacePrecedingText = canReplacePrecedingText
         self.canShowMenu = canShowMenu
+        self.canSendKeys = canSendKeys
         self.canRequestWordRegistration = canRequestWordRegistration
         self.target = target
         self.isPrivate = isPrivate
@@ -447,9 +449,10 @@ public enum WireEditOperation: Sendable, Equatable, Codable {
     case requestReconversion(maximumLength: UInt32)
     case requestWordRegistration(maximumLength: UInt32)
     case showMenu
+    case sendKey(key: WireKey, modifiers: WireModifiers)
 
     private enum CodingKeys: String, CodingKey {
-        case type, text, segments, caret, panelAnchor, replacedLength, mode, maximumLength
+        case type, text, segments, caret, panelAnchor, replacedLength, mode, maximumLength, key, modifiers
     }
 
     public init(from decoder: any Decoder) throws {
@@ -468,6 +471,8 @@ public enum WireEditOperation: Sendable, Equatable, Codable {
             self = try .requestWordRegistration(maximumLength: container.decode(UInt32.self, forKey: .maximumLength))
         case "showMenu":
             self = .showMenu
+        case "sendKey":
+            self = try .sendKey(key: container.decode(WireKey.self, forKey: .key), modifiers: container.decode(WireModifiers.self, forKey: .modifiers))
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "知らない種類")
         }
@@ -496,6 +501,10 @@ public enum WireEditOperation: Sendable, Equatable, Codable {
             try container.encode(maximumLength, forKey: .maximumLength)
         case .showMenu:
             try container.encode("showMenu", forKey: .type)
+        case .sendKey(let key, let modifiers):
+            try container.encode("sendKey", forKey: .type)
+            try container.encode(key, forKey: .key)
+            try container.encode(modifiers, forKey: .modifiers)
         }
     }
 }
@@ -509,6 +518,7 @@ extension WireEditOperation: CustomStringConvertible, CustomDebugStringConvertib
         case .requestReconversion: "WireEditOperation.requestReconversion"
         case .requestWordRegistration: "WireEditOperation.requestWordRegistration"
         case .showMenu: "WireEditOperation.showMenu"
+        case .sendKey: "WireEditOperation.sendKey"
         }
     }
     public var debugDescription: String { description }

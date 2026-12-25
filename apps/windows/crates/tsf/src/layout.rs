@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! 設定の「キー配列」(ABC・US・Dvorak・Colemak・大西配列・Colemak-DH・Workman)で英字を打つための表．
+//! 設定の「キー配列」(ABC・US・Dvorak・Colemak・大西配列・Colemak-DH・Workman・Tomisuke 配列)で英字を打つための表．
 //! macOS は OS の配列を入力先に対して切り替える(overrideKeyboard)が，Windows で配列を読み込むと利用者の配列の一覧が変わるので，
 //! キーの位置(スキャンコード．US 配列の位置)から文字を引く表を持つ
 
@@ -78,6 +78,19 @@ const WORKMAN: Layout = Layout {
     ],
 };
 
+/// Tomisuke 配列．作者の JIS キーボードの配列図による．「/」は ろ のキー(0x73)に置き，
+/// ろ のキーが無い US 配列のキーボードでは「`」のキーでも打てる
+const TOMISUKE: Layout = Layout {
+    rows: &[
+        row(0x02, "@234567890]^", "`\"#$%&'()0}~"),
+        row(0x10, "1,.-;lrdyp[\\", "!<>=+LRDYP{_"),
+        row(0x1E, "aoeiugntskf/", "AOEIUGNTSKF?"),
+        row(0x2B, ":xcvwqjhmbz", "*XCVWQJHMBZ"),
+        row(0x73, "/", "?"),
+        row(0x7D, "\\", "|"),
+    ],
+};
+
 /// 設定の値(KeyboardLayout の rawValue)の表．知らない値なら None(OS の配列のまま)
 fn layout(name: &str) -> Option<&'static Layout> {
     match name {
@@ -87,6 +100,7 @@ fn layout(name: &str) -> Option<&'static Layout> {
         "onishi" => Some(&ONISHI),
         "colemakDH" => Some(&COLEMAK_DH),
         "workman" => Some(&WORKMAN),
+        "tomisuke" => Some(&TOMISUKE),
         _ => None,
     }
 }
@@ -159,6 +173,23 @@ mod tests {
     }
 
     #[test]
+    fn tomisuke_配列の文字をキーの位置から引く() {
+        let typed = |scans: std::ops::Range<u16>, shift| -> String {
+            scans
+                .filter_map(|scan| character("tomisuke", scan, shift, false))
+                .collect()
+        };
+        assert_eq!(typed(Q..Q + 10, false), "1,.-;lrdyp");
+        assert_eq!(typed(A..A + 11, false), "aoeiugntskf");
+        assert_eq!(typed(Z..Z + 10, false), "xcvwqjhmbz");
+        assert_eq!(typed(Q..Q + 5, true), "!<>=+");
+        assert_eq!(character("tomisuke", 0x02, false, false), Some('@'));
+        // 「/」は ろ のキーと，US 配列の「`」のキー
+        assert_eq!(character("tomisuke", 0x73, false, false), Some('/'));
+        assert_eq!(character("tomisuke", 0x29, true, false), Some('?'));
+    }
+
+    #[test]
     fn 三つの配列も_caps_lock_は英字にだけ効く() {
         assert_eq!(character("onishi", A + 4, false, true), Some('-'));
         assert_eq!(character("onishi", Q + 3, false, true), Some(','));
@@ -167,8 +198,8 @@ mod tests {
     }
 
     #[test]
-    fn 三つの配列の上段・中段・下段は十キーずつで同じ文字が二度出ない() {
-        for table in [&ONISHI, &COLEMAK_DH, &WORKMAN] {
+    fn 作者の配列の上段・中段・下段は十キーずつで同じ文字が二度出ない() {
+        for table in [&ONISHI, &COLEMAK_DH, &WORKMAN, &TOMISUKE] {
             let mut seen = std::collections::HashSet::new();
             for (index, first) in [0x10u16, 0x1E, 0x2C].into_iter().enumerate() {
                 for scan in first..first + 10 {
@@ -205,7 +236,15 @@ mod tests {
 
     #[test]
     fn 表の行は_shift_なしとありで同じ数() {
-        for table in [&US, &DVORAK, &COLEMAK, &ONISHI, &COLEMAK_DH, &WORKMAN] {
+        for table in [
+            &US,
+            &DVORAK,
+            &COLEMAK,
+            &ONISHI,
+            &COLEMAK_DH,
+            &WORKMAN,
+            &TOMISUKE,
+        ] {
             for row in table.rows {
                 assert_eq!(row.plain.chars().count(), row.shifted.chars().count());
             }

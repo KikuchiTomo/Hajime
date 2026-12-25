@@ -135,10 +135,4 @@ public struct OnboardingValues: Sendable, Equatable {
         return KeymapPreset.allCases.first { ModeSwitchStyle.recommended.applied(to: $0.keymap) == wanted }
     }
 
-    /// 選択肢の中で，macOS で選べるもの．macOS が持たないキー配列は，選んでいるときだけ残す(設定の画面と同じ)
-    public static func options(of name: String, setting: OnboardingGuide.Setting, current: JSONValue?) -> [OnboardingGuide.Setting.Option] {
-        let options = setting.options ?? []
-        guard name == "keyboardLayout" else { return options }
-        return options.filter { KeyboardLayout(rawValue: $0.value)?.isProvidedByMacOS == true || current == .string($0.value) }
-    }
 }

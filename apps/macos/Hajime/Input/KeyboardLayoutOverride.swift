@@ -16,8 +16,8 @@ enum KeyboardLayoutOverride {
     /// macOS の配列の ID(TISInputSourceID)
     private static func identifier(for layout: KeyboardLayout) -> String? {
         switch layout {
-        // OS に入っていない配列(大西配列・Colemak-DH・Workman)は，OS で最後に使った英字の配列と同じに扱う
-        case .system, .onishi, .colemakDH, .workman: currentASCIICapableLayout()
+        // OS に入っていない配列は，OS で最後に使った英字の配列のまま受け取り，キーの位置から文字を決め直す(NSEventKeyTranslator)
+        case .system, .onishi, .colemakDH, .workman, .tomisuke: currentASCIICapableLayout()
         case .abc: "com.apple.keylayout.ABC"
         case .us: "com.apple.keylayout.US"
         case .dvorak: "com.apple.keylayout.Dvorak"

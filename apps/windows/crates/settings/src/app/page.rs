@@ -1749,8 +1749,10 @@ impl RowState {
     /// ドロップダウンの一覧の組(見出しと区切りの線)．組に分けない一覧は空．
     /// 選択肢を絞っているとき(キー設定のコマンド)は番号がずれるので分けない
     fn dropdown_groups(&self, part: Part) -> &'static [options::ChoiceGroup] {
-        let Part::Field(index) = part else {
-            return &[];
+        let index = match (part, &self.row.control) {
+            (Part::Field(index), _) => index,
+            (Part::Dropdown, Control::Choice(choices)) => return options::groups_of(choices),
+            _ => return &[],
         };
         self.row
             .control

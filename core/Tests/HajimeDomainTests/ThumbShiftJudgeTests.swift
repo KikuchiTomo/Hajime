@@ -194,18 +194,18 @@ struct ThumbShiftLayoutTests {
         ("yuiop" + "hjkl" + "nm,.", .left, "ぱぢぐづぴばどぎぽぷぞぺぼ"),
     ])
     func matchesSpecification(keys: String, thumb: ThumbShiftLayout.Thumb?, expected: String) {
-        #expect(keys.compactMap { ThumbShiftLayout.kana(forKey: String($0), thumb: thumb) }.joined() == expected)
+        #expect(keys.compactMap { ThumbShiftLayout.nicola.output(forKey: String($0), thumb: thumb) }.joined() == expected)
     }
 
     @Test("すべてのかなを打てる．同じかなを 2 つのキーに割り当てない")
     func coversAllKana() {
         var typed: [String] = []
         for key in Self.letters + ["["] {
-            let plain = ThumbShiftLayout.kana(forKey: key, thumb: nil)
+            let plain = ThumbShiftLayout.nicola.output(forKey: key, thumb: nil)
             typed += [plain].compactMap(\.self)
             for thumb in ThumbShiftLayout.Thumb.allCases {
                 // 割り当ての無い組み合わせは，単独の文字になる
-                if let kana = ThumbShiftLayout.kana(forKey: key, thumb: thumb), kana != plain { typed.append(kana) }
+                if let kana = ThumbShiftLayout.nicola.output(forKey: key, thumb: thumb), kana != plain { typed.append(kana) }
             }
         }
         let wanted = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん"
@@ -215,17 +215,11 @@ struct ThumbShiftLayoutTests {
         #expect(counts.values.allSatisfy { $0 == 1 })
     }
 
-    @Test("句読点と中黒は設定の文字にし，「，」「．」のキーはそのまま入れる．表に無いキーは nil")
-    func settingsText() {
-        var settings = Settings()
-        settings.punctuation = .commaPeriod
-        settings.slash = .slash
-        #expect(ThumbShiftLayout.text(forKey: "@", thumb: nil, settings: settings) == "，")
-        #expect(ThumbShiftLayout.text(forKey: "q", thumb: nil, settings: settings) == "．")
-        #expect(ThumbShiftLayout.text(forKey: "/", thumb: nil, settings: settings) == "／")
-        #expect(ThumbShiftLayout.text(forKey: "p", thumb: nil, settings: Settings()) == "，")
-        #expect(ThumbShiftLayout.kana(forKey: "1", thumb: nil) == nil)
-        #expect(ThumbShiftLayout.kana(forKey: "`", thumb: .left) == nil)
+    @Test("表に無いキーは nil")
+    func unusedKeys() {
+        #expect(ThumbShiftLayout.nicola.output(forKey: "1", thumb: nil) == nil)
+        #expect(ThumbShiftLayout.nicola.output(forKey: "`", thumb: .left) == nil)
+        #expect(!ThumbShiftLayout.nicola.uses("1"))
     }
 
     @Test("親指キーの組", arguments: [

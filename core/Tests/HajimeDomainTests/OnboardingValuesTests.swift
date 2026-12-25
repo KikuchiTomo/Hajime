@@ -106,20 +106,14 @@ struct OnboardingValuesTests {
         #expect(!values.isAssumed(on: page, in: defaults))
     }
 
-    @Test("日付の見本と，macOS に無いキー配列")
-    func datesAndLayouts() throws {
+    @Test("日付の見本")
+    func dates() throws {
         let values = makeValues()
         let page = guide.pages[0]
         #expect(values.shown("@os", on: page, in: defaults) == .string("mac"))
         #expect(values.shown("@dateSlash", on: page, in: defaults) == .string("2026/01/05"))
         #expect(values.shown("@dateHyphen", on: page, in: defaults) == .string("2026-01-05"))
         #expect(values.shown("@dateKanji", on: page, in: defaults) == .string("2026年1月5日"))
-        let layout = try #require(guide.settings["keyboardLayout"])
-        func names(_ current: String) -> [String] {
-            OnboardingValues.options(of: "keyboardLayout", setting: layout, current: .string(current)).map(\.value)
-        }
-        #expect(!names("system").contains("onishi"))
-        #expect(names("onishi").contains("onishi"))
     }
 
     @Test("macOS で働くページだけにしても，どの章にもページがあり，関連するページはすべてある")

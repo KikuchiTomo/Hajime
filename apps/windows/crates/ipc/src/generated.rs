@@ -254,6 +254,9 @@ pub struct FieldContext {
     #[serde(rename = "canShowMenu")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can_show_menu: Option<bool>,
+    #[serde(rename = "canSendKeys")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_send_keys: Option<bool>,
     #[serde(rename = "canRequestWordRegistration")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can_request_word_registration: Option<bool>,
@@ -279,6 +282,7 @@ impl fmt::Debug for FieldContext {
             .field("caret", &self.caret)
             .field("canReplacePrecedingText", &self.can_replace_preceding_text)
             .field("canShowMenu", &self.can_show_menu)
+            .field("canSendKeys", &self.can_send_keys)
             .field("canRequestWordRegistration", &self.can_request_word_registration)
             .field("target", &self.target)
             .field("isPrivate", &self.is_private)
@@ -421,6 +425,10 @@ pub enum EditOperation {
         maximum_length: u32,
     },
     ShowMenu,
+    SendKey {
+        key: Key,
+        modifiers: Modifiers,
+    },
 }
 
 impl fmt::Debug for EditOperation {
@@ -450,6 +458,11 @@ impl fmt::Debug for EditOperation {
                 .field("maximumLength", maximum_length)
                 .finish(),
             Self::ShowMenu => f.write_str("ShowMenu"),
+            Self::SendKey { key, modifiers, .. } => f
+                .debug_struct("SendKey")
+                .field("key", key)
+                .field("modifiers", modifiers)
+                .finish(),
         }
     }
 }

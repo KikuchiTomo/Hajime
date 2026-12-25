@@ -36,12 +36,12 @@ struct ThumbShiftScenarioTests {
         func type(_ text: String) {
             let keys = "qwertyuiop@[asdfghjkl;zxcvbnm,./".map(String.init)
             for kana in text.map(String.init) {
-                if let key = keys.first(where: { ThumbShiftLayout.kana(forKey: $0, thumb: nil) == kana }) {
+                if let key = keys.first(where: { ThumbShiftLayout.nicola.output(forKey: $0, thumb: nil) == kana }) {
                     press(.character(Character(key)), label: key)
-                } else if let key = keys.first(where: { ThumbShiftLayout.kana(forKey: $0, thumb: .left) == kana }) {
+                } else if let key = keys.first(where: { ThumbShiftLayout.nicola.output(forKey: $0, thumb: .left) == kana }) {
                     press(.character(Character(key)), label: key)
                     press(.muhenkan, after: 20)
-                } else if let key = keys.first(where: { ThumbShiftLayout.kana(forKey: $0, thumb: .right) == kana }) {
+                } else if let key = keys.first(where: { ThumbShiftLayout.nicola.output(forKey: $0, thumb: .right) == kana }) {
                     press(.character(Character(key)), label: key)
                     press(.henkan, after: 20)
                 }
@@ -84,6 +84,14 @@ struct ThumbShiftScenarioTests {
         #expect(editor.press(.enter))
         #expect(editor.committed == "がっこ")
         #expect(!editor.session.wantsAllKeys)
+    }
+
+    @Test("句読点と中黒は設定の文字にし，「，」のキーはそのまま入れる")
+    func punctuationFollowsSettings() {
+        let editor = Editor(settings { $0.punctuation = .commaPeriod; $0.slash = .slash })
+        for key in ["@", "q", "/", "p"] { editor.press(.character(Character(key)), label: key) }
+        editor.wait()
+        #expect(editor.marked == "，．／，")
     }
 
     @Test("打ってすぐ Enter や Space を押しても，決まっていない文字を落とさない")

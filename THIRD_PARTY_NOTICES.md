@@ -653,10 +653,82 @@ http://jisx6004.client.jp/tsuki.html
 
 親指シフト入力の同梱の配列の表(core/Sources/HajimeDomain/Romaji/ChordPreset.swift)は，配列の作者や公開元が文字で公開している表を読んで，このプロジェクトで書き起こしたものです．ほかの実装の表のファイルは含みません．
 
-- 新下駄配列: 作者 kouy．「新下駄配列を作りました」https://kouy.exblog.jp/13627994/ の【主要部】【拗音】【同手同時押し】【最上段の中指・薬指シフト】(利用条件の記載はありません)．かっこを入れてカーソルを動かす 2 つの行は含めていません
-- 飛鳥カナ配列: 作者 Ray．https://ameblo.jp/asuka-layout/ の 2010/07/13 の記事「（恐る恐る）飛鳥の最終版が出来た模様。。。」の配列テキストに，2011/10/18 の記事の変更(パ・ペ・プの位置)を当てました(利用条件の記載はありません)．機能キーと数字の段の記号は含めていません
-- TRON かな配列: 「μTRON キーボード 取扱説明書［Windows 用 TRON 配列ドライバ編］」https://www.personal-media.co.jp/utronkb/utronkb_win_manual.pdf の文字配列表と，別の文字の表で食い違わないセルだけを入れました(ゐ・ゑ・ヵ・ヶ・ゎ・「，」「．」・長音のキーの位置は食い違うので入れていません)
+- 新下駄配列: 作者 kouy．「新下駄配列を作りました」https://kouy.exblog.jp/13627994/ の【主要部】【拗音】【同手同時押し】【最上段の中指・薬指シフト】(利用条件の記載はありません)．かっこを入れてカーソルを間に動かす 2 つの行は，括弧の組を置く行にしました
+- 飛鳥カナ配列: 作者 Ray．https://ameblo.jp/asuka-layout/ の 2010/07/13 の記事「（恐る恐る）飛鳥の最終版が出来た模様。。。」の配列テキストに，2011/10/18 の記事の変更(パ・ペ・プの位置)を当てました(利用条件の記載はありません)．Enter・Delete・Esc の 3 つの機能キーは入れ，カーソルの操作と数字の段の記号(濁点と半濁点を除く)は含めていません
+- TRON かな配列: 「μTRON キーボード 取扱説明書［Windows 用 TRON 配列ドライバ編］」https://www.personal-media.co.jp/utronkb/utronkb_win_manual.pdf の文字配列表と，パーソナルメディアの「TRON配列」のページの図(数字の段の記号・ゐ・ゑ・ヵ・ヶ・ゎ・「，」「．」・長音のキーの位置はこの図による)
 - 新 JIS 配列(JIS X 6004): 規格の配列を文字で書いた http://jisx6004.client.jp/layout-kana.html と，百科事典の配列図の文字起こしで一致した並びです
+
+## 親指シフト入力の同梱の配列(紅皿の表と，作者の配列図・定義ファイルによるもの)
+
+親指シフト入力の配列の表(core/Sources/HajimeDomain/Romaji/ChordPreset+Sheets.swift)は，下の作者の配列図・定義ファイルと，キーボード配列ソフト「紅皿」の配列の表(MIT License．下に表示と許諾の全文)を突き合わせて，このプロジェクトの書式で書いたものです．配列の考案者は各配列の作者です．
+
+- NICOLA-F，NICOLA 配列・半濁音拡張，JIS かな配列・親指シフト拡張，ナラコード(奈良總一郎)，orz 配列(http://www.orz-layout.com/)，シン蜂蜜小梅配列(http://61degc.seesaa.net/)，ローマ字入力用 QWERTY 配列(https://tu3.jp/0846): 紅皿の表
+- 中指NICOLA: 作者のページ http://home.j00.itscom.net/cake-smd/wiki/NakayubiNicola.html の配列図
+- 飛鳥123(作者 Ray): 紅皿の表．かなは，やまぶき R 用に公開されている表 https://hiyokoya6.hateblo.jp/entry/2019/04/27/220801 とも一致
+- かえでレフティあすか: まとめ Wiki の定義ファイル https://w.atwiki.jp/kaede-asuka-layout/pages/42.html と紅皿の表
+- 蜂蜜小梅配列 2.5.6: 作者のやまぶき R 用の定義ファイル(http://8x3koume.na.coocan.jp/)
+- JIS かな改 6.7(作者 MadKod): 作者のページ https://www.asahi-net.or.jp/~dy5h-kdm/kkai.htm の配列図と紅皿の表
+- 新50音順配列(作者 南堂久史): 作者のページ http://hp.vector.co.jp/authors/VA011700/moji/keyboard.htm の配列図と紅皿の表
+- 月配列 U9 完成版(作者 U ジロー): 紅皿の表(http://yellow.ribbon.to/~ujiro/)
+- 花配列(作者 冨樫雅文．「中指シフト方式仮名文字配列「花」のすべての著作権は冨樫雅文に帰属します。」): 紅皿の表と，DvorakJ に付いている同じ配列の表
+- 下駄配列 1.11(作者 kouy): 作者のページ http://web1.nazca.co.jp/kouy/geta111.html の配列図と紅皿の表
+- 薙刀式 v18(作者 大岡俊彦): 作者の定義ファイル「薙刀式v18.txt」(https://oookaworks.seesaa.net/article/456099128.html)．作者の固有名詞の行は入れていません
+- よだか配列・かわせみ配列(作者 semialt): 作者の説明 https://github.com/semialt/yodaka ・ https://github.com/semialt/kawasemi と紅皿の表
+- TRON かな配列: パーソナルメディアの「TRON配列」のページ https://www.personal-media.co.jp/utronkb/tron-layout.html の図で，前の版で空けていた所を埋めました
+
+紅皿の表示と許諾(https://github.com/k-ayaki/benizara の LICENSE.txt):
+
+```
+紅皿のLicense
+Copyright (c) 2018 綾木健一郎
+
+以下に定める条件に従い、IME.ahkおよび PATH.ahkを除く本ソフトウェアおよび関連文書のファイル（以下「ソフトウェア」）の複製を取得するすべての人に対し、ソフトウェアを無制限に扱うことを無償で許可します。これには、ソフトウェアの複製を使用、複写、変更、結合、掲載、頒布、サブライセンス、および/または販売する権利、およびソフトウェアを提供する相手に同じことを許可する権利も無制限に含まれます。
+
+上記の著作権表示および本許諾表示を、ソフトウェアのすべての複製または重要な部分に記載するものとします。
+
+ソフトウェアは「現状のまま」で、明示であるか暗黙であるかを問わず、何らの保証もなく提供されます。ここでいう保証とは、商品性、特定の目的への適合性、および権利非侵害についての保証も含みますが、それに限定されるものではありません。 作者または著作権者は、契約行為、不法行為、またはそれ以外であろうと、ソフトウェアに起因または関連し、あるいはソフトウェアの使用またはその他の扱いによって生じる一切の請求、損害、その他の義務について何らの責任も負わないものとします。
+```
+
+## ACT・DvorakJP・gACT10・SKY 配列(ローマ字テーブルのプリセット)
+
+ローマ字テーブルの表(core/Sources/HajimeDomain/Romaji/RomajiTable+Extended.swift)の出典です．
+
+- ACT(考案 木村清): 行は shunti IME の表(MIT License．下に表示と許諾の全文)による．作者の「ACTリファレンス」http://www1.vecceed.ne.jp/~bemu/act/act_ref.html の変換テーブルと 1 行ずつ合うことを確かめ，「ACT総合解説書」の「しゅく」「じゅく」の打ち方を足しました
+- gACT10(考案 木村清): 作者が配布している Google 日本語入力用の表「gACT10.dat」(2010.12．http://www1.vecceed.ne.jp/~bemu/gact/gact10_doc.html)の行を，このプロジェクトの書式にしたもの
+- DvorakJP(考案 アキーズ): 作者のページ http://www7.plala.or.jp/dvorakjp/dvorakjp.htm の配列図と説明から起こし，shunti IME の表と突き合わせました
+- SKY 配列(考案 白鳥嘉勇・小橋史彦): DvorakJ に付いている表と shunti IME の表で一致する並び．「ー」などの拡張は木村泉「ワープロ徹底操縦法」(1991)によります
+
+shunti IME の表示と許諾(https://github.com/shuntilettuce/Japanese-IME-for-HarmonyOS-next の LICENSE):
+
+```
+MIT License
+
+Copyright (c) 2026 shuntilettuce
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Tomisuke 配列(英字のキー配列)
+
+考案: とみすけ
+https://tomisuke.com/tomisuke-keyboard-layout/
+英字のキー配列「Tomisuke 配列」の並び(apps/windows/crates/tsf/src/layout.rs と core/Sources/HajimeDomain/Settings/LetterLayout.swift)は，作者の JIS キーボードの配列図を読んで，このプロジェクトで書いたものです．作者の Karabiner-Elements 用の設定(https://github.com/totuus1157/tomisuke-layout．MIT License)とも合うことを確かめました
 
 ## NICOLA(親指シフト入力の配列)
 

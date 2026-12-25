@@ -985,6 +985,12 @@ public enum YenKeyPolicy: String, Sendable, Equatable, Codable, CaseIterable {
 }
 
 extension Settings {
+    /// 英字を打つキー配列．キー配列を「システムの設定」のままにしていて，ローマ字入力の表が別の配列を前提にしていれば(ACT は Dvorak)，その配列
+    public var typingLayout: KeyboardLayout {
+        guard keyboardLayout == .system, inputStyle == .romaji else { return keyboardLayout }
+        return romajiTable.assumedLayout ?? .system
+    }
+
     /// 同時打鍵の配列を使うか．親指シフト入力で，取り込んだ配列(ローマ字の表にカスタムを選んでいて，行があるとき)か，
     /// NICOLA 以外の同梱の配列を選んでいるとき．取り込みはローマ字の表の取り込みと同じ入り口なので，「標準に戻す」で選んだ配列に戻る
     public var usesChordLayout: Bool {

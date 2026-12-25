@@ -58,15 +58,8 @@ public enum KeyboardLayout: String, Sendable, Equatable, Codable, CaseIterable {
     case colemakDH
     /// Workman(作者 OJ Bucao)
     case workman
-
-    /// macOS の OS が持つ配列か．持たない配列は，macOS では OS の配列に切り替えられないので設定の画面に並べない
-    /// (Windows と Linux は，キーの位置から文字を決める自前の表で打つ)
-    public var isProvidedByMacOS: Bool {
-        switch self {
-        case .system, .abc, .us, .dvorak, .dvorakQwertyCommand, .colemak: true
-        case .onishi, .colemakDH, .workman: false
-        }
-    }
+    /// Tomisuke 配列(作者 とみすけ)
+    case tomisuke
 }
 
 /// Space で変換したときに最初に選ぶ文節

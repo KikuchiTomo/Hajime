@@ -272,6 +272,45 @@ pub fn translate(raw: &RawKey) -> Option<KeyInput> {
     })
 }
 
+/// アプリに送るキーの仮想キー(EditOperation::SendKey)．英小文字は Ctrl との組み合わせに使う．仮想キーで送れない文字は None
+pub fn sent_virtual_key(key: &Key) -> Option<u16> {
+    Some(match key {
+        Key::Enter => VK_RETURN,
+        Key::Backspace => VK_BACK,
+        Key::Delete => VK_DELETE,
+        Key::Escape => VK_ESCAPE,
+        Key::Up => VK_UP,
+        Key::Down => VK_DOWN,
+        Key::Left => VK_LEFT,
+        Key::Right => VK_RIGHT,
+        Key::Home => VK_HOME,
+        Key::End => VK_END,
+        Key::PageUp => VK_PRIOR,
+        Key::PageDown => VK_NEXT,
+        Key::Character { text } => match text.as_bytes() {
+            [letter @ b'a'..=b'z'] => u16::from(letter.to_ascii_uppercase()),
+            _ => return None,
+        },
+        _ => return None,
+    })
+}
+
+/// 送るときに拡張キーの印が要るキーか(矢印・Home・Delete など．印が無いと，テンキーのキーになる)
+pub fn is_extended_key(key: &Key) -> bool {
+    matches!(
+        key,
+        Key::Delete
+            | Key::Up
+            | Key::Down
+            | Key::Left
+            | Key::Right
+            | Key::Home
+            | Key::End
+            | Key::PageUp
+            | Key::PageDown
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -490,5 +529,17 @@ mod tests {
         assert!(!is_alt(VK_CONTROL));
         assert!(is_modifier_only(VK_RMENU));
         assert!(!is_modifier_only(VK_SPACE));
+    }
+
+    #[test]
+    fn アプリに送るキーの仮想キー() {
+        let character = |text: &str| Key::Character { text: text.into() };
+        assert_eq!(sent_virtual_key(&Key::Backspace), Some(VK_BACK));
+        assert_eq!(sent_virtual_key(&character("c")), Some(0x43));
+        // 仮想キーの無い文字は，文字として送る
+        assert_eq!(sent_virtual_key(&character("\u{3000}")), None);
+        assert_eq!(sent_virtual_key(&Key::Kana), None);
+        assert!(is_extended_key(&Key::Left));
+        assert!(!is_extended_key(&Key::Enter));
     }
 }

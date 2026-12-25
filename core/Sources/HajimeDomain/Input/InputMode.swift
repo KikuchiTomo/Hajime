@@ -67,6 +67,8 @@ public struct InputContext: Sendable, Equatable {
     public var canReplacePrecedingText: Bool
     /// 入力メニューを入力位置に出せるか(ClientAction.openMenu)．Windows の古い DLL は出せないので，DLL が知らせたときだけ true にする
     public var canOpenMenu: Bool
+    /// アプリにキーを送れるか(ClientAction.sendKey)．Windows の古い DLL は送れないので，DLL が知らせたときだけ true にする
+    public var canSendKeys: Bool
     /// 入力先で選んでいる文字を読んで単語の登録に渡せるか(ClientAction.openWordRegistration の word が nil)．
     /// Windows の古い DLL は読めないので，DLL が知らせたときだけ true にする
     public var canReadSelectionForRegistration: Bool
@@ -76,7 +78,7 @@ public struct InputContext: Sendable, Equatable {
 
     public init(profile: AppProfile = .standard, isSecure: Bool = false, precedingText: String? = nil, applicationID: String? = nil,
                 canReplacePrecedingText: Bool = true, canOpenMenu: Bool = true, canReadSelectionForRegistration: Bool = true, isPrivate: Bool = false,
-                windowID: String? = nil) {
+                windowID: String? = nil, canSendKeys: Bool = true) {
         self.profile = profile
         self.isSecure = isSecure
         self.isPrivate = isPrivate
@@ -84,6 +86,7 @@ public struct InputContext: Sendable, Equatable {
         self.applicationID = applicationID
         self.canReplacePrecedingText = canReplacePrecedingText
         self.canOpenMenu = canOpenMenu
+        self.canSendKeys = canSendKeys
         self.canReadSelectionForRegistration = canReadSelectionForRegistration
         self.windowID = windowID
     }

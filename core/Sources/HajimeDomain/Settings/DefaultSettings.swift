@@ -611,9 +611,15 @@ public enum DefaultSettings {
     public static let maximumRomajiRules = 500
     /// 利用者が取り込むローマ字の表(カスタムの表)の行の数の上限．よく使われる表は数百行で，記号の行を足しても収まる
     public static let maximumRomajiTableRows = 2000
-    /// 利用者が取り込む同時打鍵の配列(ChordRule)の行の数の上限と，1 行が出す文字列の長さの上限
+    /// 利用者が取り込む同時打鍵の配列(ChordRule)の行の数の上限と，1 行が出す文字列の長さの上限(操作の名前は数えない)
     public static let maximumChordRows = 2000
-    public static let maximumChordOutputLength = 8
+    public static let maximumChordOutputLength = 16
+    /// 相互シフトの配列で，キーを押し続けているとみなす時間の上限(ミリ秒)．離したことがアプリから届かなかったキーを，いつまでもシフトにしない
+    public static let maximumChordHold = 10_000
+    /// 入力位置の前の 1 文字を読むときの長さの上限(UTF-16)．家族の絵文字なども収まる
+    public static let maximumCharacterLength = 16
+    /// 配列の行の「{cancel}」で，Esc の操作をくり返す回数の上限
+    public static let maximumCancelSteps = 4
     /// キー設定の表の行の上限(R-17)．ひな形はどれも 150 行ほど
     public static let maximumKeymapEntries = 500
     /// 変換中に取り消せる，候補の選択(表記)と文節の区切りの変更の段の数(KeymapCommand.undoConversionEdit)．

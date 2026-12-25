@@ -160,6 +160,10 @@ int hajime_bridge_choose(HajimeBridge *bridge, size_t index);
 
 /* 直前の key・wake・activate・deactivate・set_mode・reconvert・open_* の結果 */
 const char *hajime_bridge_commit(HajimeBridge *bridge);
+/* 確定のあとに，アプリに送るキー(配列の行が出した Backspace や矢印など)の数 */
+size_t hajime_bridge_sent_key_count(HajimeBridge *bridge);
+/* 送るキーの X のキーシンボル．modifiers には X の修飾キーの印(Shift 1，Control 4)，code には evdev のキーコード(無ければ 0)を書く */
+uint32_t hajime_bridge_sent_key(HajimeBridge *bridge, size_t index, uint32_t *modifiers, uint32_t *code);
 /* 入力中の文字が変わっていれば 1(0 なら前のまま) */
 int hajime_bridge_has_preedit(HajimeBridge *bridge);
 size_t hajime_bridge_preedit_count(HajimeBridge *bridge);

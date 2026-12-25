@@ -14,37 +14,57 @@ struct ChordPresetTests {
         zip("かきくけこさしすせそたちつてとはひふへほ", "がぎぐげござじずぜぞだぢづでどばびぶべぼ"))
     private static let semiVoicedMarked: [Character: Character] = Dictionary(uniqueKeysWithValues: zip("はひふへほ", "ぱぴぷぺぽ"))
 
-    @Test("NICOLA は専用の判定を使うので行を持たない．ほかの配列は行を持つ", arguments: ThumbShiftLayoutChoice.allCases)
-    func rules(choice: ThumbShiftLayoutChoice) {
-        #expect((choice.rules == nil) == (choice == .nicola))
+    @Test("どの配列も，同時打鍵の行か親指シフトの表のどちらか片方を持つ", arguments: ThumbShiftLayoutChoice.allCases)
+    func hasOneForm(choice: ThumbShiftLayoutChoice) {
+        #expect((choice.rules == nil) != (choice.thumbShiftLayout == nil))
     }
 
     @Test("どの行も形が正しく，同じキーの組の行が重ならない", arguments: presets)
     func valid(choice: ThumbShiftLayoutChoice) throws {
         let rules = try #require(choice.rules)
-        let allValid = rules.allSatisfy { $0.isValid }
-        #expect(allValid)
+        for rule in rules where !rule.isValid { Issue.record("\(rule.keys) \(rule.output)") }
         let layout = ChordLayout(rules: rules)
         #expect(layout.rejectedCount == 0)
         #expect(layout.acceptedCount == rules.count)
     }
 
-    @Test("清音・濁音・半濁音・小さいかなが，直接か濁点・半濁点で，過不足なく 1 回ずつ打てる(作者の表に無いゎを除く)", arguments: presets)
-    func kanaOnce(choice: ThumbShiftLayoutChoice) throws {
-        let rules = try #require(choice.rules)
-        let outputs = rules.map(\.output)
-        var counts: [String: Int] = [:]
-        for output in outputs { counts[output, default: 0] += 1 }
-        // 同じ出力が 2 行にあるのは，作者の表が同じ記号を 2 つのキーに置いているもの(・ ！)だけ
-        let repeated = counts.filter { $0.value > 1 }.map(\.key).sorted()
-        let onlySymbols = repeated.allSatisfy { ["・", "！"].contains($0) }
-        #expect(onlySymbols)
-        let direct = Set(outputs.filter { $0.count == 1 }.map { $0.first! })
+    private static let keyNames = "1234567890-^¥qwertyuiop@[asdfghjkl;:]zxcvbnm,./_".map(String.init)
+
+    /// 配列が直接出す文字列
+    private static func outputs(of choice: ThumbShiftLayoutChoice) throws -> Set<String> {
+        if let rules = choice.rules { return Set(rules.map(\.output)) }
+        let layout = try #require(choice.thumbShiftLayout)
+        return Set(keyNames.flatMap { key in
+            [nil, .left, .right].compactMap { layout.output(forKey: key, thumb: $0) }
+                + [layout.shiftedOutput(for: KeyEvent(.character(key.first ?? " "), modifiers: .shift, keyLabel: key))].compactMap { $0 }
+        })
+    }
+
+    @Test("清音・濁音・半濁音・小さいかなが，直接か濁点・半濁点で，どれも打てる", arguments: ThumbShiftLayoutChoice.allCases)
+    func coversKana(choice: ThumbShiftLayoutChoice) throws {
+        let outputs = try Self.outputs(of: choice)
+        let direct = Set(outputs.filter { $0.count == 1 }.compactMap(\.first))
         var reachable = direct
         if direct.contains("゛") { reachable.formUnion(direct.compactMap { Self.voicedMarked[$0] }) }
         if direct.contains("゜") { reachable.formUnion(direct.compactMap { Self.semiVoicedMarked[$0] }) }
         let needed = Self.seion.union(Self.voiced).union(Self.semiVoiced).union(Self.small)
-        #expect(needed.subtracting(reachable).isEmpty)
+        // もとの配列に無いかな
+        let missing: [ThumbShiftLayoutChoice: Set<Character>] = [
+            // 「ゃ」は「しゃ」「きゃ」のように組で打つ
+            .nara: ["ゃ"],
+            // 母音・「ん」・「っ」などは，ローマ字の綴りで打つ
+            .romajiChord: ["あ", "い", "え", "お", "ん", "っ", "ゃ", "ゅ", "ょ"],
+        ]
+        #expect(needed.subtracting(reachable) == missing[choice, default: []])
+    }
+
+    @Test("このプロジェクトで書き起こした配列の表は，かなを過不足なく 1 回ずつ持つ", arguments: [ThumbShiftLayoutChoice.asuka, .tron, .shinGeta, .shinJIS])
+    func kanaOnce(choice: ThumbShiftLayoutChoice) throws {
+        var counts: [String: Int] = [:]
+        // ほかのキーとの組だけにあるキーの，元のはたらきの行(「{key}」)は数えない
+        for rule in try #require(choice.rules) where rule.output != "{key}" { counts[rule.output, default: 0] += 1 }
+        // 同じ出力が 2 行にあるのは，作者の表が同じ記号を 2 つのキーに置いているもの(・ ！)だけ
+        #expect(Set(counts.filter { $0.value > 1 }.keys).isSubset(of: ["・", "！"]))
     }
 
     @Test("新下駄: 拗音 33 種を直接の行で打てる")

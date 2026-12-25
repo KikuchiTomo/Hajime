@@ -130,6 +130,7 @@ public struct KeyboardGeometry: Sendable, Equatable {
     public static let onishi = KeyboardGeometry(rows: ["qlu,.fwryp", "eiao-ktnsh", "zxcv;gdmjb"])
     public static let colemakDH = KeyboardGeometry(rows: ["qwfpbjluy;", "arstgmneio", "xcdvzkh,./"])
     public static let workman = KeyboardGeometry(rows: ["qdrwbjfup;", "ashtgyneoi", "zxmcvkl,./"])
+    public static let tomisuke = KeyboardGeometry(rows: ["1,.-;lrdyp", "aoeiugntskf", "xcvwqjhmbz"])
 
     /// 設定の配列の文字の位置．OS に任せる配列(system)と，JIS・US の配列は QWERTY として扱う
     public static func of(_ layout: KeyboardLayout) -> KeyboardGeometry {
@@ -140,6 +141,7 @@ public struct KeyboardGeometry: Sendable, Equatable {
         case .onishi: .onishi
         case .colemakDH: .colemakDH
         case .workman: .workman
+        case .tomisuke: .tomisuke
         }
     }
 

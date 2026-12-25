@@ -155,6 +155,7 @@ unsafe fn context(context: *const HajimeContext) -> FieldContext {
         can_replace_preceding_text: Some(true),
         // 入力メニューは Fcitx 5 のものを使うので，エンジンには入力位置に出させない
         can_show_menu: Some(false),
+        can_send_keys: Some(true),
         can_request_word_registration: Some(true),
         target: None,
         // SAFETY: 呼ぶ側の約束どおり
@@ -613,6 +614,40 @@ pub unsafe extern "C" fn hajime_bridge_choose(bridge: *mut Bridge, index: usize)
 pub unsafe extern "C" fn hajime_bridge_commit(bridge: *mut Bridge) -> *const c_char {
     // SAFETY: 呼ぶ側の約束どおり
     unsafe { self::bridge(bridge) }.map_or(ptr::null(), |bridge| bridge.commit.as_ptr())
+}
+
+/// # Safety
+/// bridge は生きているブリッジ
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_sent_key_count(bridge: *mut Bridge) -> usize {
+    // SAFETY: 呼ぶ側の約束どおり
+    unsafe { self::bridge(bridge) }.map_or(0, |bridge| bridge.output.keys.len())
+}
+
+/// # Safety
+/// bridge は生きているブリッジ．modifiers と code は書き込めるところ
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_sent_key(
+    bridge: *mut Bridge,
+    index: usize,
+    modifiers: *mut u32,
+    code: *mut u32,
+) -> u32 {
+    // SAFETY: 呼ぶ側の約束どおり
+    let Some(key) =
+        unsafe { self::bridge(bridge) }.and_then(|bridge| bridge.output.keys.get(index).copied())
+    else {
+        return 0;
+    };
+    // SAFETY: 呼ぶ側の約束どおり．NULL なら書かない
+    if let Some(modifiers) = unsafe { modifiers.as_mut() } {
+        *modifiers = key.modifiers;
+    }
+    // SAFETY: 呼ぶ側の約束どおり．NULL なら書かない
+    if let Some(code) = unsafe { code.as_mut() } {
+        *code = key.code;
+    }
+    key.symbol
 }
 
 /// # Safety

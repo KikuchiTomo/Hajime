@@ -103,7 +103,7 @@ final class ReadingCorrector {
     private func handShiftVariants(of keys: String) -> [HandShift.Variant] {
         let current = settings.current
         guard current.handShiftCorrection, KeyEditSearch.reading(of: keys) == nil else { return [] }
-        return HandShift.variants(of: keys, layout: KeyboardGeometry.of(current.keyboardLayout))
+        return HandShift.variants(of: keys, layout: KeyboardGeometry.of(current.typingLayout))
     }
 
     /// 見直さない前の部分(英単語まで)の読み．訂正を別のところで求めるとき，左の文脈に足す
@@ -564,7 +564,7 @@ final class ReadingCorrector {
             candidates += found
         }
         // 手のずれを戻した並び．戻した並びにさらに残る打ち間違いも Zenzai が直すので，その候補も比べる
-        let layout = KeyboardGeometry.of(settings.current.keyboardLayout)
+        let layout = KeyboardGeometry.of(settings.current.typingLayout)
         for variant in handShiftVariants(of: keys) {
             guard let found = corrections(variant.keys) else { return nil }
             candidates += found.map { found in
