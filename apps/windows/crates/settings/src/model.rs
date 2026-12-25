@@ -35,6 +35,8 @@ pub struct SettingsModel<S: SettingsStore> {
     defaults: Fields,
     /// 大きすぎて読めなかった項目．画面では変えられないようにする
     unreadable: Vec<String>,
+    /// 既定の値が大きすぎて読めなかった項目(既定は変わらないので，はじめに 1 度だけ読む)
+    unreadable_defaults: Vec<String>,
 }
 
 impl<S: SettingsStore> SettingsModel<S> {
@@ -42,14 +44,13 @@ impl<S: SettingsStore> SettingsModel<S> {
         let names = catalog.fields.clone();
         let current = read_all(&store, &names, false)?;
         let defaults = read_all(&store, &names, true)?;
-        let mut unreadable = current.unreadable;
-        unreadable.extend(defaults.unreadable);
         Ok(Self {
             store,
             names,
             current: current.fields,
             defaults: defaults.fields,
-            unreadable,
+            unreadable: current.unreadable,
+            unreadable_defaults: defaults.unreadable,
         })
     }
 
@@ -57,6 +58,7 @@ impl<S: SettingsStore> SettingsModel<S> {
     pub fn reload(&mut self) -> Result<(), StoreError> {
         let result = read_all(&self.store, &self.names, false)?;
         self.current = result.fields;
+        self.unreadable = result.unreadable;
         Ok(())
     }
 
@@ -85,7 +87,10 @@ impl<S: SettingsStore> SettingsModel<S> {
     }
 
     pub fn is_readable(&self, path: &str) -> bool {
-        !self.unreadable.iter().any(|name| name == field_name(path))
+        self.unreadable
+            .iter()
+            .chain(&self.unreadable_defaults)
+            .all(|name| name != field_name(path))
     }
 
     /// 既定から変えたか．数は 15 と 15.0 を同じとみなす
@@ -170,7 +175,7 @@ impl<S: SettingsStore> SettingsModel<S> {
             .names
             .iter()
             .filter(|name| !KEPT_ON_RESTORE.contains(&name.as_str()))
-            .filter(|name| !self.unreadable.contains(name))
+            .filter(|name| self.is_readable(name))
             .collect();
         let defaults = |names: &[&String]| -> Fields {
             names
@@ -280,6 +285,21 @@ mod tests {
         let mut catalog = Catalog::load().unwrap();
         catalog.fields = fields.iter().map(|name| name.to_string()).collect();
         catalog
+    }
+
+    #[test]
+    fn 読み直すと変えられない項目も数え直す() {
+        let mut model = model();
+        assert!(model.is_readable("userDictionary"));
+        // 画面を開いているあいだに，応答に入らない大きさになった
+        *model.store.too_large.borrow_mut() = vec!["userDictionary".to_string()];
+        model.reload().unwrap();
+        assert!(!model.is_readable("userDictionary"));
+        assert!(model.is_readable("liveConversion"));
+        // 小さくなったら，また変えられる
+        model.store.too_large.borrow_mut().clear();
+        model.reload().unwrap();
+        assert!(model.is_readable("userDictionary"));
     }
 
     fn model() -> SettingsModel<FakeStore> {

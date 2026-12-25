@@ -83,7 +83,7 @@ pub(crate) mod fake {
     pub struct FakeStore {
         pub current: RefCell<Fields>,
         pub defaults: Fields,
-        pub too_large: Vec<String>,
+        pub too_large: RefCell<Vec<String>>,
         pub writes: RefCell<Vec<Fields>>,
         pub fails: bool,
     }
@@ -93,7 +93,10 @@ pub(crate) mod fake {
             if self.fails {
                 return Err(StoreError::Unavailable);
             }
-            if names.iter().any(|name| self.too_large.contains(name)) {
+            if names
+                .iter()
+                .any(|name| self.too_large.borrow().contains(name))
+            {
                 return Err(StoreError::TooLarge);
             }
             let source = if defaults {
@@ -143,7 +146,7 @@ mod tests {
                     .unwrap()
                     .clone(),
             ),
-            too_large: names(&["c"]),
+            too_large: RefCell::new(names(&["c"])),
             ..Default::default()
         };
         let result = read_all(&store, &names(&["a", "b", "c", "d"]), false).unwrap();

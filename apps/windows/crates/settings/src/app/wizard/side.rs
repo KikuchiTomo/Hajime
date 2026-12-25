@@ -128,7 +128,7 @@ impl Wizard {
     }
 
     /// 設定を並べる面の左の端と右の端
-    fn side_edges(&self) -> (f32, f32) {
+    pub(super) fn side_edges(&self) -> (f32, f32) {
         match self.layout_kind() {
             // 白い面は，窓の縁から 12 だけ内側にある
             Some(show::Layout::Left) => (12.0, 460.0),

@@ -1292,7 +1292,12 @@ impl RowState {
             .collect()
     }
 
-    /// rows の index の行を入力欄に出す．選ぶ欄は表に出した名前から選ぶ
+    /// 入れたときの結果の行を消す(入力欄を空にしたとき)
+    fn clear_result(&mut self) {
+        self.result_text.clear();
+        self.result_problems.clear();
+    }
+
     /// 行の書き換えをやめ，入力欄を空に戻す
     fn cancel_edit(&mut self) {
         let defaults: Vec<usize> = self
@@ -1315,6 +1320,7 @@ impl RowState {
         self.editing = None;
     }
 
+    /// 表の index の行を入力欄に出す．選ぶ欄は表に出した名前から選ぶ
     fn fill_inputs(&mut self, index: usize) {
         let Some(spec) = self.row.control.list_spec().copied() else {
             return;
@@ -3340,7 +3346,7 @@ impl PageView {
         }
         if part == Part::Top(1) && row.editing.is_some() {
             row.cancel_edit();
-            return None;
+            return self.refilled(element.row);
         }
         let (spec, limit) = row.list_spec().map(|(spec, limit)| (*spec, limit))?;
         let values = row.input_values();
@@ -3646,7 +3652,7 @@ impl PageView {
                 row.fill_inputs(index);
                 row.editing = Some(index);
                 self.show_footer_variants();
-                return None;
+                return self.refilled(row_index);
             }
         }
         if !changed {
@@ -3823,7 +3829,7 @@ impl PageView {
                 row.fill_inputs(selected);
                 row.editing = Some(selected);
                 self.show_footer_variants();
-                None
+                self.refilled(row_index)
             }
             RowMenuItem::Duplicate => self.activate(
                 Element {
@@ -3933,16 +3939,35 @@ impl PageView {
     /// 表で選んだ行が変わったあとの入力欄・ボタンの状態(macOS の RuleListEditor と同じ)
     fn selection_changed(&mut self, row_index: usize) -> Option<Event> {
         let row = self.rows.get_mut(row_index)?;
+        let mut cancelled = false;
         if row.has_add_remove() {
             // 書き換えている行から選びが外れたら，書き換えをやめる(入力欄はその行の値なので空にする)
             if let Some(editing) = row.editing {
                 if row.table.selected_rows().as_slice() != [editing] {
                     row.cancel_edit();
+                    cancelled = true;
                 }
             }
         }
         self.show_footer_variants();
-        None
+        cancelled.then(|| self.refilled(row_index)).flatten()
+    }
+
+    /// 入力欄の中身を画面の側で入れ替えたあとに，中身から求める結果(単語の「入れたときの結果」とマクロの見本)を求め直す頼み．
+    /// 画面の側で入れ替えたときは，打ったときの知らせ(EN_CHANGE)では求め直されない
+    pub fn refilled(&mut self, row_index: usize) -> Option<Event> {
+        let field = match &self.rows.get(row_index)?.row.control {
+            Control::Dictionary(spec) => spec
+                .fields
+                .iter()
+                .position(|field| field.name == Some("word"))?,
+            Control::List(spec, _) if spec.path == MACROS_PATH => 0,
+            _ => return None,
+        };
+        self.edited(Element {
+            row: row_index,
+            part: Part::Field(field),
+        })
     }
 
     /// 表の (x, y)(ページの中の座標)にある行の位置
@@ -4106,10 +4131,13 @@ impl PageView {
         })
     }
 
-    /// 足し終えた記号の一覧の入力欄を空にする
-    pub fn clear_symbol_inputs(&mut self) {
+    /// 変えた記号の一覧の入力欄を空にする．足したとき(saved)のほかは，行を書き換えている途中のときだけ空にし，
+    /// これから足す決まりの打ちかけは残す
+    pub fn clear_symbol_inputs(&mut self, kind: SymbolKind, saved: bool) {
         for row in &mut self.rows {
-            if let Control::Symbols(..) = row.row.control {
+            if matches!(row.row.control, Control::Symbols(shown, _) if shown == kind)
+                && (saved || row.editing.is_some())
+            {
                 for input in &row.inputs {
                     if let Input::Edit(window) = input {
                         ffi::set_text(*window, "");
@@ -4132,6 +4160,7 @@ impl PageView {
                 }
             }
             row.editing = None;
+            row.clear_result();
         }
     }
 
@@ -4182,6 +4211,13 @@ impl PageView {
             .iter()
             .find(|row| row.row.path == path)
             .and_then(|row| row.dragging)
+    }
+
+    /// スライダーを動かすのをやめる．値は書かない
+    pub fn cancel_slider(&mut self) {
+        for row in &mut self.rows {
+            row.dragging = None;
+        }
     }
 
     /// スライダーから手を離した．値が変わっていれば書く

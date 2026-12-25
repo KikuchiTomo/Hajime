@@ -89,9 +89,9 @@ const FUNCTION_KEYS: std::ops::RangeInclusive<u32> = 1..=24;
 /// 「ctrl alt space」「Ctrl+Alt+Space」のような書き方を「Ctrl Option Space」に整える．読めなければ None
 pub fn canonical(text: &str) -> Option<String> {
     let text = text.trim();
-    // 画面の書き方(「+」でつなぐ)も読む．「Ctrl++」は「+」のキー
+    // 画面の書き方(「+」でつなぐ)も読む．「Ctrl++」と，整えた書き方の「Ctrl +」は「+」のキー
     let parts: Vec<&str> = if text.contains('+') && text != "+" {
-        let (body, plus) = match text.strip_suffix("++") {
+        let (body, plus) = match text.strip_suffix("++").or_else(|| text.strip_suffix(" +")) {
             Some(body) => (body, true),
             None => (text, false),
         };
@@ -774,6 +774,29 @@ mod tests {
         assert_eq!(canonical("f12").as_deref(), Some("F12"));
         assert_eq!(canonical("Shift /").as_deref(), Some("/"));
         assert_eq!(canonical("kanji").as_deref(), Some("Hankaku/Zenkaku"));
+    }
+
+    #[test]
+    fn 整えた書き方をもう一度整えても変わらない() {
+        // 設定には整えた書き方で書くので，読み直したときに読めなければならない(「+」のキーは区切りの「+」と紛れやすい)
+        for text in [
+            "Ctrl +",
+            "Ctrl++",
+            "Ctrl Option +",
+            "Ctrl+Alt++",
+            "+",
+            "Ctrl -",
+            "Ctrl Shift k",
+        ] {
+            let notation = canonical(text).unwrap();
+            assert_eq!(
+                canonical(&notation).as_deref(),
+                Some(notation.as_str()),
+                "{text}"
+            );
+        }
+        assert_eq!(canonical("Ctrl +").as_deref(), Some("Ctrl +"));
+        assert_eq!(canonical("Ctrl+Alt++").as_deref(), Some("Ctrl Option +"));
     }
 
     #[test]

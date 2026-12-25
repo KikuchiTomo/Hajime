@@ -32,9 +32,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TR
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, GetCursorPos, KillTimer, LoadCursorW, RegisterClassExW,
     SetTimer, SetWindowPos, ShowWindow, HWND_TOPMOST, IDC_ARROW, MA_NOACTIVATE, SWP_NOACTIVATE,
-    SWP_SHOWWINDOW, SW_HIDE, WHEEL_DELTA, WM_LBUTTONDOWN, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_PAINT, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP,
+    SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, WHEEL_DELTA, WM_LBUTTONDOWN, WM_MOUSEACTIVATE,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows_core::{w, Result, BSTR, PCWSTR};
 
@@ -198,6 +198,12 @@ impl Window {
         }
         let scale = self.scale();
         (point.x as f32 / scale, point.y as f32 / scale)
+    }
+
+    /// 出す前に，置く先の画面の拡大率に合わせるため，見せずにそこへ動かす
+    pub fn move_to(&self, x: i32, y: i32) {
+        // SAFETY: 自分のウィンドウを動かすだけ．見せない・前面のアプリは変えない
+        let _ = unsafe { SetWindowPos(self.hwnd, None, x, y, 1, 1, SWP_NOACTIVATE | SWP_NOZORDER) };
     }
 
     /// ウィンドウを (x, y)(画面のピクセル)に width × height で出す．前面のアプリは変えない

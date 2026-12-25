@@ -469,6 +469,16 @@ impl App {
         Some(failed())
     }
 
+    /// いくつかの語のうち一部だけを変えられた．変えられた分を画面に出してから知らせる
+    fn partial_failure(&mut self, error: StoreError) -> Option<After> {
+        let after = self.failure(error);
+        if self.model.is_some() {
+            self.read_extras();
+            self.refresh();
+        }
+        after
+    }
+
     pub(super) fn handle(&mut self, event: Event) -> Option<After> {
         if let Event::ListAdd {
             spec,
@@ -719,7 +729,8 @@ impl App {
                 let result = model.store().add_user_dictionary_entry(entry);
                 if let (Ok(DictionaryAddResult::Added), Some(old)) = (&result, old) {
                     if let Err(error) = model.store().remove_user_dictionary_entry(old) {
-                        return self.failure(error);
+                        // 新しい単語は登録できているので，一覧を読み直してから知らせる
+                        return self.partial_failure(error);
                     }
                 }
                 let result = match result {
@@ -769,7 +780,7 @@ impl App {
                     .filter_map(|entry| model.store().remove_user_dictionary_entry(entry).err())
                     .last();
                 if let Some(error) = error {
-                    return self.failure(error);
+                    return self.partial_failure(error);
                 }
                 self.read_extras();
                 self.refresh();
@@ -991,6 +1002,8 @@ impl App {
         if self.extras.importing_dictionary {
             return None;
         }
+        // つながっていなければ始めない(始めたことにすると，知らせが届かず輪が止まらない)
+        self.model.as_ref()?;
         let inbox = Arc::clone(&self.dictionary_import);
         let window = self.window.0 as isize;
         self.extras.importing_dictionary = true;
@@ -1018,6 +1031,7 @@ impl App {
         if self.extras.importing_dictionary {
             return None;
         }
+        self.model.as_ref()?;
         let inbox = Arc::clone(&self.import_preview);
         let window = self.window.0 as isize;
         let kind = action.kind();
@@ -1041,7 +1055,7 @@ impl App {
     pub(super) fn finish_preview(&mut self) -> Option<After> {
         let (action, path, outcome) = self.import_preview.lock().ok()?.take()?;
         self.extras.importing_dictionary = false;
-        self.refresh();
+        self.resume_reload();
         match outcome {
             Ok(preview) => {
                 self.open_import_sheet(super::import_sheet::PendingImport {
@@ -1089,8 +1103,17 @@ impl App {
         let (list, outcome) = self.dictionary_import.lock().ok()?.take()?;
         self.extras.importing_dictionary = false;
         let after = self.finish_dictionary(list, outcome, true);
-        self.refresh();
+        self.resume_reload();
         after
+    }
+
+    /// 応答を待っているあいだに後に回した設定の読み直し(ウィンドウが前面に来たとき)を行う．無ければ画面だけを直す
+    fn resume_reload(&mut self) {
+        if std::mem::take(&mut self.reload_deferred) && self.model.is_some() {
+            self.reload();
+        } else {
+            self.refresh();
+        }
     }
 
     /// 取り込み・削除の結果を知らせ，設定を読み直す
@@ -1380,12 +1403,7 @@ impl App {
             }
             outcome => self.show_linked_outcome(outcome),
         };
-        // 待っているあいだに後に回した設定の読み直し(ウィンドウが前面に来たとき)を行う
-        if std::mem::take(&mut self.reload_deferred) && self.model.is_some() {
-            self.reload();
-        } else {
-            self.refresh();
-        }
+        self.resume_reload();
         after
     }
 
@@ -1527,6 +1545,12 @@ impl App {
             },
             _ => return None,
         };
+        let edited = match &event {
+            Event::SymbolSave { kind, .. }
+            | Event::SymbolRemove { kind, .. }
+            | Event::SymbolToggle { kind, .. } => *kind,
+            _ => return None,
+        };
         let selected = |indices: &[usize]| -> Vec<SymbolItem> {
             indices
                 .iter()
@@ -1534,6 +1558,7 @@ impl App {
                 .collect()
         };
         let mut notice = None;
+        let saved = matches!(event, Event::SymbolSave { .. });
         let result = match event {
             Event::SymbolSave {
                 kind,
@@ -1585,7 +1610,7 @@ impl App {
             return self.failure(error);
         }
         if notice.is_none() {
-            self.view.clear_symbol_inputs();
+            self.view.clear_symbol_inputs(edited, saved);
         }
         self.read_extras();
         self.refresh();
@@ -1840,7 +1865,8 @@ impl App {
         item: &Item,
         replacing: Option<usize>,
     ) -> Option<After> {
-        if !spec.is_valid(item) {
+        // ほかの OS のアプリの除外設定は，この OS の表に出ない．書いてから知らせると，見えない行だけが残る
+        if !spec.is_valid(item) || spec.is_hidden(item) {
             return Some(After::Message {
                 text: spec.invalid.resolve(&self.catalog.limits),
                 warning: true,

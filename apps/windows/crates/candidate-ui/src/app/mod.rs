@@ -563,6 +563,12 @@ impl App {
         if !matches!(self.content, Content::BranchMap(_)) {
             self.steady.reset();
         }
+        // モード表示を消している途中にほかの中身が来たら，その濃さを引き継がない(薄いまま出て，消し終えたときに中身ごと消えるため)
+        if !matches!(self.content, Content::Mode(_)) && matches!(self.fade, Fade::ModeOut(_)) {
+            self.opacity = 1.0;
+            self.fade = Fade::None;
+            self.window().stop_timer(Timer::Fade);
+        }
         let is_list = matches!(self.content, Content::Candidates(_) | Content::BranchMap(_));
         // 分岐図は出した瞬間から濃く出す(キーで起きる変化はその瞬間に終える．macOS #566 と同じ)
         if is_list && !was_list && !matches!(self.content, Content::BranchMap(_)) {
@@ -1119,6 +1125,9 @@ impl App {
         let mut style = Look::new(&theme, font_size);
         style.rest_opacity = self.rest_opacity;
         (style.held, style.hint_opacity) = self.hint_hold.shown(Instant::now());
+        if let Some(anchor) = &self.anchor {
+            self.window().approach(anchor);
+        }
         style.pixel_scale = self.window().scale();
         // 分岐図で同じ文節を選んでいるあいだは，ウィンドウの幅を広げるだけで狭めない
         style.min_width = self.steady.min_width();

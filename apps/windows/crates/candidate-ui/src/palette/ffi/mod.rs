@@ -141,25 +141,26 @@ impl Controller {
             Surround::Shadow,
         );
         self.window.set_zoom(zoom(&panel));
+        let caret = anchor.map_or_else(Window::cursor, |anchor| Bounds {
+            left: anchor.x,
+            top: anchor.y,
+            right: anchor.x + anchor.width.max(1),
+            bottom: anchor.y + anchor.height.max(1),
+        });
+        if self.origin.is_none() {
+            self.window.move_to(caret.left, caret.bottom);
+        }
         let scale = self.window.scale();
         let pixels = |value: f32| (value * scale).round() as i32;
         let (left, top) = match self.origin {
             Some(placed) => placed,
-            None => {
-                let caret = anchor.map_or_else(Window::cursor, |anchor| Bounds {
-                    left: anchor.x,
-                    top: anchor.y,
-                    right: anchor.x + anchor.width.max(1),
-                    bottom: anchor.y + anchor.height.max(1),
-                });
-                origin(
-                    caret,
-                    Window::work_area(caret),
-                    pixels(layout.width),
-                    pixels(layout.height),
-                    gap,
-                )
-            }
+            None => origin(
+                caret,
+                Window::work_area(caret),
+                pixels(layout.width),
+                pixels(layout.height),
+                gap,
+            ),
         };
         let opening = self.origin.is_none();
         self.origin = Some((left, top));

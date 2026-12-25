@@ -279,6 +279,11 @@ impl ListSpec {
                 .is_some_and(|name| belongs_to_other_os(name, on_linux))
     }
 
+    /// 足しても表に出ない行か(ほかの OS のアプリの除外設定)
+    pub fn is_hidden(&self, item: &Item) -> bool {
+        self.is_other_os_application(&self.element(item))
+    }
+
     /// 入力欄の値から行を作る．打つ欄は前後の空白を除く
     pub fn make(&self, values: &[String]) -> Item {
         self.fields
@@ -922,6 +927,16 @@ mod tests {
         // ほかの一覧は点を含む語も出す
         let words = json!(["node.js"]);
         assert_eq!(WORDS.items(Some(&words)), vec![texts(&["node.js"])]);
+    }
+
+    #[test]
+    fn 表に出ない行は足す前に分かる() {
+        // テストでは Windows の分け方で確かめる
+        assert!(APPS.is_hidden(&texts(&["com.apple.terminal", "terminal"])));
+        assert!(APPS.is_hidden(&texts(&["konsole", "terminal"])));
+        assert!(!APPS.is_hidden(&texts(&["wt.exe", "terminal"])));
+        // ほかの一覧は，点を含む語も表に出る
+        assert!(!WORDS.is_hidden(&texts(&["node.js"])));
     }
 
     #[test]

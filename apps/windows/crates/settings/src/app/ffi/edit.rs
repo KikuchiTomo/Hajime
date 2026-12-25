@@ -12,8 +12,8 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::Controls::{EM_GETSEL, EM_REPLACESEL, EM_SETSEL};
 use windows::Win32::UI::Input::Ime::{ImmAssociateContextEx, HIMC, IACE_CHILDREN, IACE_DEFAULT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, MapVirtualKeyW, MAPVK_VK_TO_CHAR, VK_CONTROL, VK_ESCAPE, VK_MENU, VK_RETURN,
-    VK_SHIFT, VK_TAB,
+    GetKeyState, MapVirtualKeyW, ToUnicode, MAPVK_VK_TO_CHAR, VK_CONTROL, VK_ESCAPE, VK_MENU,
+    VK_RETURN, VK_SHIFT, VK_TAB,
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -39,6 +39,10 @@ pub const WM_FIELD_ESCAPE: u32 = WM_APP + 5;
 pub const WM_FIELD_RECORDING: u32 = WM_APP + 6;
 
 const SUBCLASS: usize = 0x5391;
+/// キーの状態の配列で，押していることを表す値(最上位のビット)
+const KEY_DOWN: u8 = 0x80;
+/// ToUnicode の，キーボードの状態を変えない印
+const KEEP_KEYBOARD_STATE: u32 = 1 << 2;
 
 thread_local! {
     /// 案内の文字の色(テーマが変わったら親が変える)
@@ -308,6 +312,36 @@ extern "system" fn procedure(
     }
 }
 
+/// Ctrl と Alt を除いてそのキーで打てる文字(記号のキーの文字を書くため)．
+/// 記号の Shift は打つ文字に含めて書くので，Shift を押していればその文字(「;」のキーなら「+」)にする．
+/// 単独では文字にならないキー(アクセント記号など)は，Shift を除いた文字にする
+fn character(vk: u16, scan: u16, shift: bool) -> Option<char> {
+    let mut state = [0u8; 256];
+    if shift {
+        state[usize::from(VK_SHIFT.0)] = KEY_DOWN;
+    }
+    let mut buffer = [0u16; 4];
+    // SAFETY: state と buffer は呼び出しのあいだ有効．KEEP_KEYBOARD_STATE で，打ちかけのアクセント記号を変えない
+    let count = unsafe {
+        ToUnicode(
+            u32::from(vk),
+            u32::from(scan),
+            Some(&state),
+            &mut buffer,
+            KEEP_KEYBOARD_STATE,
+        )
+    };
+    let typed = (count == 1)
+        .then(|| char::from_u32(u32::from(buffer[0])))
+        .flatten();
+    typed
+        .or_else(|| {
+            // SAFETY: キーの番号を渡して文字を引くだけ
+            char::from_u32(unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_CHAR) } & 0xffff)
+        })
+        .filter(|character| *character != '\0')
+}
+
 fn handle(
     window: HWND,
     message: u32,
@@ -321,11 +355,7 @@ fn handle(
         WM_KEYDOWN | WM_SYSKEYDOWN if field.recording.is_some() => {
             let vk = (wparam.0 & 0xffff) as u16;
             let scan = ((lparam.0 >> 16) & 0xff) as u16;
-            // 修飾キーを除いたそのキーの文字(記号のキーの文字を書くため)
-            // SAFETY: キーの番号を渡して文字を引くだけ
-            let character =
-                char::from_u32(unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_CHAR) } & 0xffff)
-                    .filter(|character| *character != '\0');
+            let character = character(vk, scan, pressed(VK_SHIFT.0));
             if let Some(notation) = crate::keys::from_key(
                 vk,
                 scan,

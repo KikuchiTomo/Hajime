@@ -112,6 +112,9 @@ impl Window {
         (x as f32 / scale, y as f32 / scale)
     }
 
+    /// Windows では置く先の画面の拡大率に合わせるために先に動かす．Linux の倍率は画面によらないので，何もしない
+    pub fn move_to(&self, _x: i32, _y: i32) {}
+
     pub fn show_at(&self, x: i32, y: i32, width: i32, height: i32) {
         self.popup.show_at(ScreenRect {
             x,

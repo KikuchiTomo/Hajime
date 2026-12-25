@@ -38,7 +38,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     LoadCursorW, PostMessageW, RegisterClassExW, SetTimer, SetWindowLongPtrW, SetWindowPos,
     ShowWindow, TranslateMessage, CS_DROPSHADOW, GWLP_USERDATA, HTTRANSPARENT, HWND_TOPMOST,
     IDC_ARROW, MA_NOACTIVATE, MSG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE,
-    SWP_SHOWWINDOW, SW_HIDE, WM_APP, WM_DWMCOLORIZATIONCOLORCHANGED, WM_LBUTTONDOWN,
+    SWP_NOZORDER, SWP_SHOWWINDOW, SW_HIDE, WM_APP, WM_DWMCOLORIZATIONCOLORCHANGED, WM_LBUTTONDOWN,
     WM_MOUSEACTIVATE, WM_NCHITTEST, WM_PAINT, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_THEMECHANGED,
     WM_TIMER, WNDCLASSEXW, WNDCLASS_STYLES, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_POPUP,
@@ -291,6 +291,26 @@ impl Window {
         }
     }
 
+    /// 出す前に，置く先(anchor のある画面)の拡大率に合わせるため，見せずにそこへ動かす．
+    /// ウィンドウの拡大率は今ある画面のものなので，動かさずに尋ねると，前に出した画面の拡大率で大きさを決めてしまう
+    pub fn approach(&self, anchor: &Rect) {
+        if self.shown.get().is_some() {
+            return;
+        }
+        // SAFETY: 自分のウィンドウを動かすだけ．見せない・大きさと重なりの順は変えない・前面のアプリは変えない
+        let _ = unsafe {
+            SetWindowPos(
+                self.hwnd,
+                None,
+                anchor.x,
+                anchor.y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+        };
+    }
+
     /// 背景をすりガラス(Windows 11 の DWM の背景)にできるか確かめる
     pub fn supports_backdrop(&self) -> bool {
         let supported = set_attribute(
@@ -372,6 +392,7 @@ impl Window {
         candidates_above: bool,
         candidate_gap: i32,
     ) {
+        self.approach(anchor);
         let scale = self.scale();
         let anchor_rect = Edges::of_anchor(anchor);
         let work = work_area(&anchor_rect);
@@ -407,6 +428,7 @@ impl Window {
     /// gap は行やほかのウィンドウとのあいだ(論理ピクセル)．occupied は出しているほかのウィンドウの本体(画面のピクセル)で，それらと行には重ねない．
     /// 上がふさがっていれば下など，空いている所に置く(clear_of)．どこにも置けなければウィンドウを隠して false を返す
     pub fn place_clear(&self, line: &Rect, scene: &Scene, gap: f32, occupied: &[Edges]) -> bool {
+        self.approach(line);
         let scale = self.scale();
         let line_rect = Edges::of_anchor(line);
         let work = work_area(&line_rect);
@@ -446,6 +468,7 @@ impl Window {
     /// holds なら，前も選んでいたときに置いたウィンドウから候補が並び始める辺(上と左)を動かさない(position)．
     /// ウィンドウを置き直した(一番手前に出し直した)なら true
     pub fn place(&self, anchor: &Rect, scene: &Scene, gap: i32, holds: bool) -> bool {
+        self.approach(anchor);
         let scale = self.scale();
         let anchor_rect = Edges::of_anchor(anchor);
         let work = work_area(&anchor_rect);

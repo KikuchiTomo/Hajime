@@ -1320,11 +1320,14 @@ impl Wizard {
                     Target::Choice(_, index) | Target::Theme(_, index) => index,
                     _ => 0,
                 };
-                let count = self
-                    .guide
-                    .settings
-                    .get(&name)
-                    .map_or(0, |setting| setting.options.len());
+                let count = self.guide.settings.get(&name).map_or(0, |setting| {
+                    // 選択肢の無いスイッチは，オン・オフの 2 つを並べている(choose と同じ)
+                    if setting.kind == SettingKind::Toggle && setting.options.is_empty() {
+                        2
+                    } else {
+                        setting.options.len()
+                    }
+                });
                 let next = if forward {
                     current + steps
                 } else {
@@ -1610,7 +1613,10 @@ impl Wizard {
         let screen_x = (lparam.0 & 0xffff) as i16 as i32;
         let screen_y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
         let (client_x, _) = ffi::to_client(self.window, screen_x, screen_y);
-        if self.theme.dip(client_x) < board::STAGE_WIDTH {
+        // 舞台では窓が画面の中ほどにあり，設定の面は左に来ることもあるので，面の左右の端で確かめる
+        let x = self.theme.dip(client_x) - self.window_origin().0;
+        let (left, right) = self.side_edges();
+        if x < left || x >= right {
             return;
         }
         let now = self.now();

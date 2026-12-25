@@ -643,7 +643,10 @@ impl App {
         self.field_brush = edit::Brush::new(self.theme.palette.control);
         if let Some(font) = &self.field_font {
             ffi::set_font(self.search, font);
-            for window in self.view.windows() {
+            // ページの欄のほかに，使い回しのために取ってある欄と，出しているシートの欄も変える
+            let shown = self.sheet.as_ref().map(|sheet| sheet.fields);
+            let fields = shown.iter().flatten().chain(&self.pool).copied();
+            for window in self.view.windows().into_iter().chain(fields) {
                 ffi::set_font(window, font);
             }
         }
@@ -760,6 +763,8 @@ impl App {
             return;
         };
         self.set_focus(Focus::Page(element));
+        let event = self.view.refilled(element.row);
+        self.dispatch(event);
     }
 
     pub(super) fn availability(&self) -> Availability {
@@ -788,12 +793,13 @@ impl App {
 
     /// エンジンが設定を変えたかもしれないので読み直す．つながっていなければつなぎ直す
     pub(super) fn reload(&mut self) {
-        // リンクしたファイルの頼みの応答を待っているあいだは読み直さない．エンジンは要求を順に受けるので，
-        // ここで読むとファイルを読み終えるまで画面が止まる．応答が届いたら読み直す(finish_linked)．
+        // リンクしたファイルの頼みや，辞書の取り込みの応答を待っているあいだは読み直さない．エンジンは要求を順に受けるので，
+        // ここで読むとファイルを読み終えるまで画面が止まる．応答が届いたら読み直す(finish_linked・finish_import)．
         // つながっていないときは待たずにつなぎ直す
         if self.model.is_some()
             && (self.linked_activity == crate::linked::Activity::Reading
-                || self.vocabulary == crate::vocabulary::Activity::Installing)
+                || self.vocabulary == crate::vocabulary::Activity::Installing
+                || self.extras.importing_dictionary)
         {
             self.reload_deferred = true;
             return;
@@ -1073,6 +1079,7 @@ impl App {
         let nav_top = self.nav_top();
         self.nav_scroll
             .set_extent(self.nav.height, height - nav_top);
+        self.extend_import_sheet();
         self.place_search();
         self.place_fields();
         ffi::invalidate(self.window);
@@ -1817,6 +1824,10 @@ impl App {
 
     /// 右クリック．表の行ならその行を選んでメニューを出す．カスタムテーマの行なら編集・複製・削除のメニューを出す
     fn right_click(&mut self, lparam: LPARAM) {
+        // シートを出しているあいだは，後ろのページを動かさない
+        if self.modal_open() {
+            return;
+        }
         let (x, y) = self.point(lparam);
         let now = self.now();
         self.close_flyout();
@@ -1835,7 +1846,11 @@ impl App {
         let Some(position) = self.view.table_position(element.row, page_y, now) else {
             return;
         };
-        if self.view.table_menu(element.row, position) {
+        let opens = self.view.table_menu(element.row, position);
+        // ほかの行を選んで書き換えをやめたら，入れたときの結果も消す
+        let event = self.view.refilled(element.row);
+        self.dispatch(event);
+        if opens {
             self.open_row_menu(element.row, x, y);
         }
         ffi::invalidate(self.window);
@@ -1928,6 +1943,8 @@ impl App {
                     let page_x = x - nav_width(width);
                     // 見出しを押したらその列で並べ替える(macOS の表と同じ)
                     if self.view.table_header_click(element.row, page_x, page_y) {
+                        let event = self.view.refilled(element.row);
+                        self.dispatch(event);
                         ffi::invalidate(self.window);
                         return;
                     }
@@ -1951,6 +1968,13 @@ impl App {
             }
             None => {}
         }
+        ffi::invalidate(self.window);
+    }
+
+    /// 押しているのをやめる(別のウィンドウに移ったときなど)．動かしていたスライダーは，前の値に戻す
+    fn cancel_press(&mut self) {
+        self.pressed = None;
+        self.view.cancel_slider();
         ffi::invalidate(self.window);
     }
 
@@ -2086,14 +2110,22 @@ impl App {
         }
         // 見えるところまで送る
         if let Focus::Page(element) = focus {
-            if let Some(rect) = self.view.rect(element) {
-                let now = self.now();
-                let margin = size::SECTION_GAP;
-                self.scroll
-                    .reveal(rect.y - margin, rect.max_y() + margin, now);
-            }
+            self.reveal(element);
         }
         ffi::invalidate(self.window);
+    }
+
+    /// 部品が見えるところまでページを送る．ページの上には見出しの帯が重なるので，帯の下に出す
+    fn reveal(&mut self, element: Element) {
+        let Some(rect) = self.view.rect(element) else {
+            return;
+        };
+        let now = self.now();
+        let frame = self.page_frame();
+        let band = frame.top - frame.shift;
+        let margin = size::SECTION_GAP;
+        self.scroll
+            .reveal(rect.y - band - margin, rect.max_y() + margin, now);
     }
 
     /// Tab で次(back なら前)へ動かす
@@ -2727,7 +2759,10 @@ impl App {
         let (screen_left, screen_top) = ffi::to_screen(self.window, client_left, client_top);
         let (_, client_above) = self.client_px(0.0, top - padding - flyout_height);
         let (_, above_top) = ffi::to_screen(self.window, 0, client_above);
-        let (_, work_top, _, work_bottom) = ffi::work_area(self.window);
+        let (work_left, work_top, work_right, work_bottom) = ffi::work_area(self.window);
+        let pixel_width = self.theme.px(flyout_width);
+        // 画面の右端で切れないように寄せる
+        let x = screen_left.min(work_right - pixel_width).max(work_left);
         let pixel_height = self.theme.px(flyout_height);
         let y = if screen_top + pixel_height > work_bottom && above_top >= work_top {
             above_top
@@ -2739,7 +2774,7 @@ impl App {
             FLYOUT_CLASS,
             "",
             WS_POPUP,
-            (screen_left, y, self.theme.px(flyout_width), pixel_height),
+            (x, y, pixel_width, pixel_height),
             Some(self.window),
             0,
         ) else {
@@ -3003,14 +3038,7 @@ impl App {
                 self.focus = Focus::Search;
             } else if let Some(element) = self.view.element_of(window) {
                 self.focus = Focus::Page(element);
-                if let Some(rect) = self.view.rect(element) {
-                    let now = self.now();
-                    self.scroll.reveal(
-                        rect.y - size::SECTION_GAP,
-                        rect.max_y() + size::SECTION_GAP,
-                        now,
-                    );
-                }
+                self.reveal(element);
             }
         } else if self.focused_edit == Some(window) {
             self.focused_edit = None;
@@ -3457,18 +3485,24 @@ impl App {
         self.tooltip = None;
         self.view.set_hover(None, self.now());
         self.view.set_table_hover(None);
-        let mut sheet = ImportSheet::new(pending);
-        let viewport = self
-            .import_layout_for(&sheet)
-            .map_or(0.0, |layout| layout.body.height);
-        sheet
-            .scroll
-            .set_extent(ImportLayout::content_height(&sheet), viewport);
-        self.import_sheet = Some(sheet);
+        self.import_sheet = Some(ImportSheet::new(pending));
+        self.extend_import_sheet();
         self.place_search();
         self.place_fields();
         ffi::focus(self.window);
         ffi::invalidate(self.window);
+    }
+
+    /// シートの表の送りの幅を，今の中身とウィンドウの大きさに合わせる
+    fn extend_import_sheet(&mut self) {
+        let Some(layout) = self.import_sheet_layout() else {
+            return;
+        };
+        if let Some(sheet) = self.import_sheet.as_mut() {
+            sheet
+                .scroll
+                .set_extent(ImportLayout::content_height(sheet), layout.body.height);
+        }
     }
 
     /// 取り込む前の中身のシートを閉じる(何も登録しない)．閉じたシートを返す
@@ -3480,12 +3514,9 @@ impl App {
         Some(sheet)
     }
 
-    fn import_layout_for(&self, sheet: &ImportSheet) -> Option<ImportLayout> {
-        Some(ImportLayout::new(self.size(), sheet, &self.graphics))
-    }
-
     fn import_sheet_layout(&self) -> Option<ImportLayout> {
-        self.import_layout_for(self.import_sheet.as_ref()?)
+        let sheet = self.import_sheet.as_ref()?;
+        Some(ImportLayout::new(self.size(), sheet, &self.graphics))
     }
 
     /// シートの部品を押した(クリック・Space・Enter)
@@ -3499,14 +3530,7 @@ impl App {
         match part {
             ImportPart::Filter(index) => {
                 sheet.set_filter(index);
-                let viewport = self
-                    .import_sheet_layout()
-                    .map_or(0.0, |layout| layout.body.height);
-                if let Some(sheet) = self.import_sheet.as_mut() {
-                    sheet
-                        .scroll
-                        .set_extent(ImportLayout::content_height(sheet), viewport);
-                }
+                self.extend_import_sheet();
             }
             ImportPart::Table => {}
             ImportPart::Cancel => {
@@ -4732,8 +4756,7 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
         WM_CAPTURECHANGED | WM_CANCELMODE => {
             with_app(|app| {
                 if app.pressed.is_some() {
-                    app.pressed = None;
-                    ffi::invalidate(app.window);
+                    app.cancel_press();
                 }
             });
             None
@@ -4758,10 +4781,7 @@ fn main_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> O
             }
         }
         WM_KILLFOCUS => {
-            with_app(|app| {
-                app.pressed = None;
-                ffi::invalidate(app.window);
-            });
+            with_app(App::cancel_press);
             None
         }
         WM_COMMAND => {

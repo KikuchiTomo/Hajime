@@ -251,7 +251,9 @@ unsafe fn key(event: *const sys::GdkEvent) -> Key {
         sys::gdk_event_get_keycode(event, &mut keycode);
         sys::gdk_event_get_state(event, &mut state);
     }
-    // Shift などを押していないときにそのキーで打てる文字(Shift+1 でも「1」)．キーの書き方は修飾キーとキーを分けて書くため
+    // Ctrl と Alt を除いてそのキーで打てる文字．記号の Shift は打つ文字に含めて書くので，Shift を押していればその文字
+    // (「1」のキーなら「!」)にする
+    let shift = state & sys::GDK_SHIFT_MASK != 0;
     // SAFETY: init のあとに UI のスレッドで呼ぶ．引く鍵はこの関数の変数
     let base = unsafe {
         let display = sys::gdk_display_get_default();
@@ -263,7 +265,7 @@ unsafe fn key(event: *const sys::GdkEvent) -> Key {
                 &sys::GdkKeymapKey {
                     keycode: u32::from(keycode),
                     group: 0,
-                    level: 0,
+                    level: i32::from(shift),
                 },
             )
         }
@@ -277,7 +279,7 @@ unsafe fn key(event: *const sys::GdkEvent) -> Key {
         keyval,
         keycode,
         character,
-        shift: state & sys::GDK_SHIFT_MASK != 0,
+        shift,
         control: state & sys::GDK_CONTROL_MASK != 0,
         alt: state & sys::GDK_MOD1_MASK != 0,
     }

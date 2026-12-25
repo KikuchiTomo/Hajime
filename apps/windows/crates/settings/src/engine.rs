@@ -162,6 +162,9 @@ impl<E: Engine> EngineStore<E> {
             }),
             Some(ResponseBody::KeymapFile { file }) => Ok(FileOutcome::KeymapFile(file)),
             Some(ResponseBody::FileFailed { reason }) => Ok(FileOutcome::Failed(reason)),
+            Some(ResponseBody::Error {
+                code: ErrorCode::TooLarge,
+            }) => Err(StoreError::TooLarge),
             Some(ResponseBody::Error { .. }) => Err(StoreError::Rejected),
             Some(_) => Err(StoreError::Malformed),
         }
@@ -380,6 +383,9 @@ impl<E: Engine> EngineStore<E> {
                     Some(ResponseBody::ImportPreview { preview }) => Ok(preview),
                     Some(ResponseBody::FileFailed { reason }) => Err(ImportFailure::File(reason)),
                     None => Err(ImportFailure::Store(StoreError::Unavailable)),
+                    Some(ResponseBody::Error {
+                        code: ErrorCode::TooLarge,
+                    }) => Err(ImportFailure::Store(StoreError::TooLarge)),
                     Some(_) => Err(ImportFailure::Store(StoreError::Malformed)),
                 })
             }),

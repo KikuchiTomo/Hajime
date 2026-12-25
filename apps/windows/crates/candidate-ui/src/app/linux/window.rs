@@ -204,6 +204,9 @@ impl Window {
         (self.popup.scale_factor() as f32).max(gtk::appearance().text_scale)
     }
 
+    /// Windows では置く先の画面の拡大率に合わせるために先に動かす．Linux の倍率は画面によらないので，何もしない
+    pub fn approach(&self, _anchor: &Rect) {}
+
     /// 背景をすりガラスにはできない(どのデスクトップでも使える API が無い)．glass は色で塗る
     pub fn supports_backdrop(&self) -> bool {
         false
