@@ -560,14 +560,21 @@ public final class EngineService {
             }
         case .writeSettingsFields(let values):
             return fields { () throws(SettingsFields.Failure) in
-                let merged = connection.isCommand ? try SettingsFields.mergeFromCommand(values, into: settings.current)
-                    : try SettingsFields.merge(values, into: settings.current)
+                // 重ねるのは update の中．起動したときに開けなかった設定のファイルは update が先に読むので，外で重ねると，そのファイルの設定を既定値で上書きする
+                var names: [String]?
                 do {
-                    try settings.update { $0 = merged.settings }
+                    try settings.update { current in
+                        let merged = connection.isCommand ? try? SettingsFields.mergeFromCommand(values, into: current)
+                            : try? SettingsFields.merge(values, into: current)
+                        guard let merged else { return }
+                        current = merged.settings
+                        names = merged.names
+                    }
                 } catch {
                     throw .malformed
                 }
-                return try SettingsFields.read(settings.current, names: merged.names)
+                guard let names else { throw .malformed }
+                return try SettingsFields.read(settings.current, names: names)
             }
         case .readKeymapPreset(let preset):
             return fields { () throws(SettingsFields.Failure) in try SettingsFields.keymapPreset(named: preset) }

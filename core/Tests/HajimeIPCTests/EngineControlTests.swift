@@ -121,6 +121,22 @@ struct EngineControlTests {
         }
     }
 
+    @Test("R-40: 起動したときに開けなかった設定のファイルを，コマンドと設定の画面からの変更で既定値に戻さない")
+    @MainActor
+    func lateSettingsFile() async {
+        var file = DefaultSettings.settings
+        file.userDictionary = [UserDictionaryEntry(reading: "はじめ", word: "一")]
+        let settings = FakeSettings(DefaultSettings.settings)
+        let service = Self.makeService(settings)
+        settings.lateFile = file
+        #expect(await Self.run(["settings", "set", "candidateFontSize", "20"], service: service) == ControlResult())
+        #expect(settings.current.candidateFontSize == 20 && settings.current.userDictionary == file.userDictionary)
+        settings.lateFile = file
+        let window = service.connect(isSettingsApp: true, hasGreeted: true)
+        _ = service.handle(WireRequest(id: 1, body: .writeSettingsFields(values: #"{"candidateFontSize":16}"#)), from: window)
+        #expect(settings.current.candidateFontSize == 16 && settings.current.userDictionary == file.userDictionary)
+    }
+
     @Test("R-17: コマンドと設定の画面で設定を変えても，学習の一時停止は続く")
     @MainActor
     func keepsPause() async {
