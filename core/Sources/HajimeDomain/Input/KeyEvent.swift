@@ -85,6 +85,11 @@ public struct KeyEvent: Sendable, Equatable {
         self.pressedAt = pressedAt
         self.isRepeat = isRepeat
     }
+
+    /// 2 つの時刻(pressedAt)の間(ミリ秒)．時刻は 32 ビットで一周するので，差を符号付きで読む．逆順に届いたら 0 とみなす
+    static func interval(from first: UInt32, to second: UInt32) -> Int {
+        max(Int(Int32(bitPattern: second &- first)), 0)
+    }
 }
 
 extension KeyEvent: CustomStringConvertible, CustomDebugStringConvertible {
