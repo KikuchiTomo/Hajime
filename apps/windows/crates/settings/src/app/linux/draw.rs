@@ -18,6 +18,7 @@ use linux_ui::cairo::{Cap, Context, ImageSurface, Join, Part};
 use linux_ui::pango::{Alignment, FontDescription, Layout, TextContext};
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::rc::Rc;
 use tokens::size::part;
 use tokens::size::settings_windows as size;
@@ -225,6 +226,63 @@ const SHEET_LIMIT: usize = 4;
 /// ぼかした字を粗く描く層(描き先のピクセルの何倍の大きさか，と，粗く描いてよいぼけの大きさ(描き先のピクセル))．
 /// ぼけ(標準偏差)が層の 1 ピクセルの 3 倍以上なら，引き伸ばしたずれは目に見えない(画素の平均で 1/255 未満)
 const SOFT_LAYERS: [(f64, f64); 2] = [(2.0, 6.0), (4.0, 12.0)];
+
+/// sheets の中の，sheet の描き先の画像．初めての絵なら作って覚える
+fn known_sheet<'a>(sheets: &'a mut Vec<Sheet>, sheet: &SpriteSheet) -> Option<&'a mut Sheet> {
+    let index = match sheets.iter().position(|known| known.id == sheet.id()) {
+        Some(index) => index,
+        None => {
+            let picture = sheet.picture();
+            // 使うのは濃さだけなので，1 画素 1 バイトの画像にする(塗るときに読む量が 4 分の 1 になる)
+            let surface = ImageSurface::alpha_from_pixels(
+                picture.width as u32,
+                picture.height as u32,
+                &picture.pixels,
+            )
+            .ok()?;
+            if sheets.len() >= SHEET_LIMIT {
+                sheets.remove(0);
+            }
+            sheets.push(Sheet {
+                id: sheet.id(),
+                surface,
+                parts: HashMap::new(),
+            });
+            sheets.len() - 1
+        }
+    };
+    sheets.get_mut(index)
+}
+
+/// sprites を，描く層(SOFT_LAYERS の倍率．1 ならそのまま描く)ごとに，描く順に分ける．device は描き先のピクセルへの移し方．
+/// 後ろ(手前に来る字)ほど大きくぼける．後ろから続けて十分にぼけている所だけを粗い層に分けるので，重ねる順は変わらない
+fn soft_layers(device: [f64; 6], sprites: &[Sprite]) -> Vec<(f64, Range<usize>)> {
+    let soft = |sprite: &Sprite| {
+        let place = sprite.place;
+        let length = |x: f32, y: f32| {
+            let (x, y) = (f64::from(x), f64::from(y));
+            (device[0] * x + device[2] * y).hypot(device[1] * x + device[3] * y)
+        };
+        f64::from(sprite.softness)
+            * (length(place.a, place.b) / f64::from(sprite.from[2]))
+                .min(length(place.c, place.d) / f64::from(sprite.from[3]))
+    };
+    let mut layers = Vec::new();
+    let mut end = sprites.len();
+    for (scale, least) in SOFT_LAYERS.iter().rev() {
+        let blurred = sprites[..end]
+            .iter()
+            .rev()
+            .take_while(|sprite| soft(sprite) >= *least)
+            .count();
+        layers.push((*scale, end - blurred..end));
+        end -= blurred;
+    }
+    layers.push((1.0, 0..end));
+    layers.retain(|(_, range)| !range.is_empty());
+    layers.reverse();
+    layers
+}
 
 /// sprites を context に順に塗る．塗りは parts に覚える
 fn paint_sprites(
@@ -643,68 +701,22 @@ impl Canvas for CairoCanvas<'_> {
             return;
         }
         let mut sheets = self.graphics.sheets.borrow_mut();
-        let index = match sheets.iter().position(|known| known.id == sheet.id()) {
-            Some(index) => index,
-            None => {
-                let picture = sheet.picture();
-                // 使うのは濃さだけなので，1 画素 1 バイトの画像にする(塗るときに読む量が 4 分の 1 になる)
-                let Ok(surface) = ImageSurface::alpha_from_pixels(
-                    picture.width as u32,
-                    picture.height as u32,
-                    &picture.pixels,
-                ) else {
-                    return;
-                };
-                if sheets.len() >= SHEET_LIMIT {
-                    sheets.remove(0);
-                }
-                sheets.push(Sheet {
-                    id: sheet.id(),
-                    surface,
-                    parts: HashMap::new(),
-                });
-                sheets.len() - 1
-            }
+        let Some(Sheet { surface, parts, .. }) = known_sheet(&mut sheets, sheet) else {
+            return;
         };
-        let Sheet { surface, parts, .. } = &mut sheets[index];
-        // 後ろ(手前に来る字)ほど大きくぼける．後ろから続けて十分にぼけている所は，粗い層に描いてから引き伸ばす
-        // (重ねる順は変えない．ぼけが SOFT_LAYERS の大きさ以上なら，粗く描いても見た目は変わらない)
-        let device = self.context.matrix();
-        let soft = |sprite: &Sprite| {
-            let place = sprite.place;
-            let length = |x: f32, y: f32| {
-                let (x, y) = (f64::from(x), f64::from(y));
-                (device[0] * x + device[2] * y).hypot(device[1] * x + device[3] * y)
-            };
-            f64::from(sprite.softness)
-                * (length(place.a, place.b) / f64::from(sprite.from[2]))
-                    .min(length(place.c, place.d) / f64::from(sprite.from[3]))
-        };
-        let mut start = sprites.len();
-        let mut groups = Vec::new();
-        for (scale, least) in SOFT_LAYERS.iter().rev() {
-            let mut first = start;
-            while first > 0 && soft(&sprites[first - 1]) >= *least {
-                first -= 1;
-            }
-            groups.push((*scale, first..start));
-            start = first;
-        }
-        groups.push((1.0, 0..start));
-        let (dx, dy, opacity) = (self.dx, self.dy, self.opacity);
-        for (scale, range) in groups.into_iter().rev() {
+        let (device, offset) = (self.context.matrix(), (self.dx, self.dy));
+        for (scale, range) in soft_layers(device, sprites) {
             let group = &sprites[range];
-            if group.is_empty() {
-                continue;
-            }
             if scale <= 1.0 {
-                paint_sprites(self.context, surface, parts, group, (dx, dy), opacity);
+                paint_sprites(self.context, surface, parts, group, offset, self.opacity);
                 continue;
             }
-            let Some(area) = sprite_box(device, group, (dx, dy), self.context.clip_box()) else {
+            // 粗い層に描いてから，引き伸ばす
+            let Some([left, top, right, bottom]) =
+                sprite_box(device, group, offset, self.context.clip_box())
+            else {
                 continue;
             };
-            let [left, top, right, bottom] = area;
             let (width, height) = (
                 ((right - left) / scale).ceil() as u32 + 1,
                 ((bottom - top) / scale).ceil() as u32 + 1,
@@ -723,7 +735,7 @@ impl Canvas for CairoCanvas<'_> {
                 (device[4] - left) / scale,
                 (device[5] - top) / scale,
             ]);
-            paint_sprites(&context, surface, parts, group, (dx, dy), opacity);
+            paint_sprites(&context, surface, parts, group, offset, self.opacity);
             drop(context);
             self.context.paint_enlarged(&layer, left, top, scale);
         }
@@ -1248,6 +1260,40 @@ mod tests {
         // 壊れたファイルは読まずに空にする
         assert!(icon_images(&APP_ICON[..10]).is_empty());
         assert!(icon_images(&[]).is_empty());
+    }
+
+    /// 大きさ size の四角に置いた，softness ピクセルぼけた絵
+    fn sprite(softness: f32, size: f32) -> Sprite {
+        Sprite {
+            from: [0.0, 0.0, 10.0, 10.0],
+            place: Affine::placed(0.0, 0.0, size),
+            color: Color::token(tokens::onboarding_sky::WHITE, 1.0),
+            softness,
+        }
+    }
+
+    #[test]
+    fn 後ろから続けて十分にぼけた絵だけを粗い層に分ける() {
+        const PLAIN: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        // 途中にくっきりした絵があれば，その前のぼけた絵は，順を守るためにそのまま描く
+        let sprites = [
+            sprite(20.0, 10.0),
+            sprite(1.0, 10.0),
+            sprite(6.0, 10.0),
+            sprite(8.0, 10.0),
+            sprite(12.0, 10.0),
+        ];
+        assert_eq!(
+            soft_layers(PLAIN, &sprites),
+            [(1.0, 0..2), (2.0, 2..4), (4.0, 4..5)]
+        );
+        // 画面の倍率が 2 倍なら，ぼけも 2 倍に見える
+        assert_eq!(
+            soft_layers([2.0, 0.0, 0.0, 2.0, 0.0, 0.0], &sprites),
+            [(1.0, 0..2), (4.0, 2..5)]
+        );
+        assert_eq!(soft_layers(PLAIN, &sprites[1..2]), [(1.0, 0..1)]);
+        assert!(soft_layers(PLAIN, &[]).is_empty());
     }
 
     #[test]

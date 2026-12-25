@@ -2,6 +2,12 @@
 
 //! 動きの部品: ばね・予定・決まった種から作る乱れ
 
+/// 0 から 1 までを，出だしと終わりをゆるめて進める
+pub fn eased(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 /// ばねで目標に寄る値．硬さと抵抗で，弾み方を決める
 #[derive(Debug, Clone, Copy)]
 pub struct Spring {
