@@ -492,14 +492,15 @@ struct PaletteScenarioTests {
     }
 
     @Test("R-26: 肌の色の帯を出しているあいだは，マウスが下のマスに乗っても選んでいる絵文字を変えない")
-    func hoverKeepsSkinTonePicker() {
+    func hoverKeepsSkinTonePicker() throws {
         let harness = harness()
         openEmoji(harness)
-        harness.type("ojigi")
+        // 人の種類の先頭(🙇)を選ぶ．右隣は 👍
+        harness.press(.tab)
         harness.press(.enter, .option)
         #expect(harness.palette?.skinTonePicker != nil)
-        let selection = harness.palette?.selection
-        for column in 0..<3 { harness.click(.hover(PalettePanel.Position(row: 0, column: column))) }
+        let selection = try #require(harness.palette?.selection)
+        harness.click(.hover(PalettePanel.Position(row: selection.row, column: selection.column + 1)))
         #expect(harness.palette?.selection == selection)
         harness.click(.skinTone(.dark))
         #expect(harness.committed == "🙇🏿")

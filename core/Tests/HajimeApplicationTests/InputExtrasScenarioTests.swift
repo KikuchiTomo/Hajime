@@ -106,9 +106,12 @@ struct InputExtrasScenarioTests {
         harness.press(.backspace, .shift)
         harness.type("kuro-do")
         harness.press(.tab)
-        let columns = try #require(harness.lattice?.columns)
-        #expect(columns.map(\.text) == ["今日", "クロード"])
-        #expect(columns.allSatisfy { column in !column.alternatives.contains(Self.claude.title) })
+        #expect(harness.lattice?.columns.map(\.text) == ["今日", "クロード"])
+        // 枝は選んでいる文節にだけ出るので，打ち直した文節を選んで確かめる
+        harness.press(.right)
+        let column = try #require(harness.lattice?.columns.last)
+        #expect(column.isFocused && column.alternatives.contains("クロード"))
+        #expect(!column.alternatives.contains(Self.claude.title))
     }
 
     @Test("R-22: 文節ごとの一覧でも，コマンドに種類とタグを付け，選んでいるあいだは確定のキーで動くことを出す")
