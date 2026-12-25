@@ -924,6 +924,10 @@ enum UIStrings {
             switch choice {
             case .standard: "標準"
             case .azik: "AZIK"
+            case .act: "ACT"
+            case .dvorakJP: "DvorakJP"
+            case .gACT10: "gACT10"
+            case .sky: "SKY 配列"
             case .tsuki: "月配列 2-263 式"
             case .custom: "カスタム"
             }
@@ -931,6 +935,8 @@ enum UIStrings {
         static let romajiNext = "次の入力"
         static let romajiTableAZIKNote = "「;」で「っ」、「q」で「ん」を入力でき、英単語の自動判別とタイプミスの修正は無効になります。"
         static let romajiTableTsukiNote = "「d」か「k」に続くキーでシフト側のかなを入力でき、英単語の自動判別とタイプミスの修正は無効になります。"
+        static let romajiTableDvorakNote = "「キー配列」を変えていなければ Dvorak で入力し、英単語の自動判別とタイプミスの修正は無効になります。"
+        static let romajiTableExtendedNote = "英単語の自動判別とタイプミスの修正は無効になります。"
         static let romajiTableCustomNote = "テーブルにある行のみが使用され、DvorakJ・やまぶき R の配列ファイルもインポートできます。"
         static let romajiTableEmpty = "テーブルが空のため、標準のテーブルを使用しています"
         static let romajiTableUseStandard = "標準に戻す"
@@ -1195,13 +1201,40 @@ enum UIStrings {
             }
         }
 
+        /// 配列の一覧の組．並びは ThumbShiftLayoutChoice の順
+        static let thumbShiftLayoutGroups: [(title: String, values: [ThumbShiftLayoutChoice])] = [
+            ("親指シフト", [.nicola, .nicolaF, .nicolaHandakuon, .orz, .nakayubiNicola, .asuka, .asuka123, .kaedeLefty, .hachimitsuKoume, .shinHachimitsuKoume, .tron]),
+            ("かな配列", [.jisKanaThumb, .kanaKai, .shinJIS, .gojuon, .nara]),
+            ("中指シフト", [.tsukiU9, .hana]),
+            ("同時打鍵", [.geta, .shinGeta, .naginata, .yodaka, .kawasemi, .romajiChord]),
+        ]
+
         static func label(for layout: ThumbShiftLayoutChoice) -> String {
             switch layout {
             case .nicola: "NICOLA"
+            case .nicolaF: "NICOLA-F"
+            case .nicolaHandakuon: "NICOLA (半濁音拡張)"
+            case .orz: "orz"
+            case .nakayubiNicola: "中指NICOLA"
             case .asuka: "飛鳥"
+            case .asuka123: "飛鳥123"
+            case .kaedeLefty: "かえでレフティあすか"
+            case .hachimitsuKoume: "蜂蜜小梅 2.5.6"
+            case .shinHachimitsuKoume: "シン蜂蜜小梅"
             case .tron: "TRON"
-            case .shinGeta: "新下駄"
+            case .jisKanaThumb: "JIS かな (親指シフト拡張)"
+            case .kanaKai: "JIS かな改 6.7"
             case .shinJIS: "新 JIS (JIS X 6004)"
+            case .gojuon: "新50音順"
+            case .nara: "ナラコード"
+            case .tsukiU9: "月 U9"
+            case .hana: "花"
+            case .geta: "下駄 1.11"
+            case .shinGeta: "新下駄"
+            case .naginata: "薙刀式 v18"
+            case .yodaka: "よだか"
+            case .kawasemi: "かわせみ"
+            case .romajiChord: "ローマ字入力用 QWERTY"
             }
         }
 
@@ -1216,6 +1249,7 @@ enum UIStrings {
             case .onishi: "大西配列"
             case .colemakDH: "Colemak-DH"
             case .workman: "Workman"
+            case .tomisuke: "Tomisuke 配列"
             }
         }
 

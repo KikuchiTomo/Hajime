@@ -227,6 +227,6 @@ struct RomajiTableAZIKTests {
         let unknown = try JSONDecoder().decode(Settings.self, from: Data(#"{"romajiTable":"azik2","customRomaji":[{"keys":"wyi","kana":"ゐ"}]}"#.utf8))
         #expect(unknown.romajiTable == .standard)
         #expect(unknown.customRomaji == [RomajiRule(keys: "wyi", kana: "ゐ")])
-        #expect(RomajiTableChoice.allCases == [.standard, .azik, .tsuki, .custom])
+        #expect(RomajiTableChoice.allCases == [.standard, .azik, .act, .dvorakJP, .gACT10, .sky, .tsuki, .custom])
     }
 }

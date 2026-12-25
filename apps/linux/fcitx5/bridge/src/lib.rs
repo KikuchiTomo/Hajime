@@ -6,6 +6,7 @@
 mod launch;
 pub mod popup;
 mod repeat;
+mod sent_key;
 pub mod session;
 pub mod ui;
 

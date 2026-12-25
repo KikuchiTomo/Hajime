@@ -3198,6 +3198,10 @@ pub const ROMAJI_TABLE: &str = "romajiTable";
 pub const ROMAJI_TABLE_STANDARD: &str = "standard";
 const ROMAJI_TABLE_AZIK: &str = "azik";
 const ROMAJI_TABLE_TSUKI: &str = "tsuki";
+const ROMAJI_TABLE_ACT: &str = "act";
+const ROMAJI_TABLE_DVORAK_JP: &str = "dvorakJP";
+const ROMAJI_TABLE_GACT10: &str = "gACT10";
+const ROMAJI_TABLE_SKY: &str = "sky";
 const ROMAJI_TABLE_CUSTOM: &str = "custom";
 const ROMAJI_TABLE_ROWS: &str = "romajiTableRows";
 
@@ -3232,6 +3236,14 @@ fn romaji() -> Vec<Section> {
         Section::untitled(vec![
             Row::choice(settings::ROMAJI_TABLE, ROMAJI_TABLE, options::ROMAJI_TABLES),
             Row::note(settings::ROMAJI_TABLE_AZIK_NOTE).visible_when(azik()),
+            Row::note(settings::ROMAJI_TABLE_DVORAK_NOTE)
+                .visible_when(Is(ROMAJI_TABLE, ROMAJI_TABLE_ACT)),
+            Row::note(settings::ROMAJI_TABLE_DVORAK_NOTE)
+                .visible_when(Is(ROMAJI_TABLE, ROMAJI_TABLE_DVORAK_JP)),
+            Row::note(settings::ROMAJI_TABLE_EXTENDED_NOTE)
+                .visible_when(Is(ROMAJI_TABLE, ROMAJI_TABLE_GACT10)),
+            Row::note(settings::ROMAJI_TABLE_EXTENDED_NOTE)
+                .visible_when(Is(ROMAJI_TABLE, ROMAJI_TABLE_SKY)),
             Row::note(settings::ROMAJI_TABLE_TSUKI_NOTE).visible_when(tsuki()),
             Row::note(settings::ROMAJI_TABLE_CUSTOM_NOTE).visible_when(custom()),
             // 注記は前の行の説明として出すので，カスタムの注意も選ぶ行に添える(ボタンの行には添えられない)

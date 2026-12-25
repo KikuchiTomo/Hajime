@@ -55,7 +55,8 @@ extension InputContext {
             canOpenMenu: wire.canShowMenu ?? false,
             canReadSelectionForRegistration: wire.canRequestWordRegistration ?? false,
             isPrivate: wire.isPrivate ?? false,
-            windowID: wire.windowId
+            windowID: wire.windowId,
+            canSendKeys: wire.canSendKeys ?? false
         )
     }
 }
@@ -157,6 +158,28 @@ extension WireInputMode {
         switch mode {
         case .japanese: self = .japanese
         case .direct: self = .direct
+        }
+    }
+}
+
+extension WireKey {
+    /// アプリに送るキー(ClientAction.sendKey)．送れるのは，文字・Enter・消すキー・Esc・矢印など
+    init?(sending key: KeyEvent.Key) {
+        switch key {
+        case .character(let character): self = .character(text: String(character))
+        case .enter: self = .enter
+        case .backspace: self = .backspace
+        case .delete: self = .delete
+        case .escape: self = .escape
+        case .up: self = .up
+        case .down: self = .down
+        case .left: self = .left
+        case .right: self = .right
+        case .home: self = .home
+        case .end: self = .end
+        case .pageUp: self = .pageUp
+        case .pageDown: self = .pageDown
+        default: return nil
         }
     }
 }
@@ -275,8 +298,8 @@ extension WireSessionState {
     /// DLL が英字を打つときに使う配列(設定の「キー配列」)．macOS と同じく，ローマ字入力と英字入力のときだけ使う．
     /// OS の配列のままなら nil
     public static func keyboardLayout(for settings: Settings) -> String? {
-        guard settings.keyboardLayout != .system, !settings.inputStyle.typesKana else { return nil }
-        return settings.keyboardLayout.rawValue
+        guard settings.typingLayout != .system, !settings.inputStyle.typesKana else { return nil }
+        return settings.typingLayout.rawValue
     }
 }
 
@@ -596,6 +619,9 @@ public struct RoutedActions: Sendable, Equatable {
                 host.append(.openUserDictionary)
             case .openMenu:
                 edits.append(.showMenu)
+            case .sendKey(let event):
+                guard let key = WireKey(sending: event.key) else { break }
+                edits.append(.sendKey(key: key, modifiers: WireModifiers(shift: event.modifiers.contains(.shift), control: event.modifiers.contains(.control), alt: false)))
             case .toggleLiveConversion:
                 host.append(.toggleLiveConversion)
             case .showHandwriting:

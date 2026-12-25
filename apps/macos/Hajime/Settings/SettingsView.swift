@@ -138,13 +138,21 @@ struct ChoicePicker<Value: Hashable & CaseIterable>: View where Value.AllCases: 
     let title: String
     let selection: Binding<Value>
     var values: [Value] = Array(Value.allCases)
+    /// 選択肢を見出しの付いた組に分ける．空なら分けずに values を並べる
+    var groups: [(title: String, values: [Value])] = []
     var example: (reading: String, candidate: String)?
     var titleWidth: CGFloat?
     let label: (Value) -> String
 
     var body: some View {
         Picker(selection: selection) {
-            ForEach(values, id: \.self) { Text(label($0)).tag($0) }
+            if groups.isEmpty {
+                ForEach(values, id: \.self) { Text(label($0)).tag($0) }
+            } else {
+                ForEach(groups.indices, id: \.self) { index in
+                    Section(groups[index].title) { ForEach(groups[index].values, id: \.self) { Text(label($0)).tag($0) } }
+                }
+            }
         } label: {
             if let example {
                 HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Size.Space.group) {
@@ -236,14 +244,12 @@ private struct InputStyleRows: View {
         }
         if style == .thumbShift {
             ResettablePicker(model: model, title: UIStrings.Choice.thumbShiftKeys, keyPath: \.thumbShiftKeys, label: UIStrings.Choice.label(for:))
-            ResettablePicker(model: model, title: UIStrings.Choice.thumbShiftLayout, keyPath: \.thumbShiftLayout, label: UIStrings.Choice.label(for:))
+            ResettablePicker(model: model, title: UIStrings.Choice.thumbShiftLayout, keyPath: \.thumbShiftLayout, groups: UIStrings.Choice.thumbShiftLayoutGroups,
+                             label: UIStrings.Choice.label(for:))
             ResettableStepper(model: model, title: UIStrings.Choice.thumbShiftWindow, keyPath: \.thumbShiftWindow, range: DefaultSettings.thumbShiftWindowRange,
                               step: DefaultSettings.thumbShiftWindowStep, value: UIStrings.Choice.milliseconds)
         }
-        // macOS は OS が持つ配列にしか切り替えられない．同期などで持たない配列になっていれば，その値だけ残して表示する
-        ResettablePicker(model: model, title: UIStrings.Choice.keyboardLayout, keyPath: \.keyboardLayout,
-                         values: KeyboardLayout.allCases.filter { $0.isProvidedByMacOS || $0 == model.settings.keyboardLayout },
-                         label: UIStrings.Choice.label(for:))
+        ResettablePicker(model: model, title: UIStrings.Choice.keyboardLayout, keyPath: \.keyboardLayout, label: UIStrings.Choice.label(for:))
     }
 }
 

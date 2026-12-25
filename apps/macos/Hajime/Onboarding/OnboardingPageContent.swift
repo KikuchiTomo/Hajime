@@ -341,7 +341,7 @@ private struct OnboardingSettingRow: View {
 
     private func picker(_ setting: OnboardingGuide.Setting) -> some View {
         Picker(setting.label, selection: Binding(get: { model.value(name).map(OnboardingPlayer.keyText) ?? "" }, set: { model.choose($0, of: name) })) {
-            ForEach(OnboardingValues.options(of: name, setting: setting, current: model.value(name)), id: \.value) { option in
+            ForEach(setting.options ?? [], id: \.value) { option in
                 let isRecommended = isPlain && OnboardingValues.defaultValue(name).map(OnboardingPlayer.keyText) == option.value
                 Text(option.label.macOS + (isRecommended ? " (\(model.guide.text("recommended")))" : "")).tag(option.value)
             }

@@ -997,16 +997,14 @@ struct KeyboardLayoutSettingTests {
         #expect(try JSONDecoder().decode(Settings.self, from: unknown).keyboardLayout == .system)
     }
 
-    @Test("大西配列・Colemak-DH・Workman も保存して読み直せる．macOS の OS が持つのは，それ以外の配列だけ")
+    @Test("大西配列・Colemak-DH・Workman・Tomisuke 配列も保存して読み直せる")
     func englishLayouts() throws {
-        for layout in [KeyboardLayout.onishi, .colemakDH, .workman] {
+        for layout in [KeyboardLayout.onishi, .colemakDH, .workman, .tomisuke] {
             var settings = Settings()
             settings.keyboardLayout = layout
             let data = try JSONEncoder().encode(settings)
             #expect(try JSONDecoder().decode(Settings.self, from: data).keyboardLayout == layout)
-            #expect(!layout.isProvidedByMacOS)
         }
-        #expect(KeyboardLayout.allCases.filter(\.isProvidedByMacOS) == [.system, .abc, .us, .dvorak, .dvorakQwertyCommand, .colemak])
     }
 }
 

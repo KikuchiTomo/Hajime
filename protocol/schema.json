@@ -280,6 +280,10 @@
           "type": "bool?"
         },
         {
+          "name": "canSendKeys",
+          "type": "bool?"
+        },
+        {
           "name": "canRequestWordRegistration",
           "type": "bool?"
         },
@@ -469,6 +473,19 @@
         },
         {
           "name": "showMenu"
+        },
+        {
+          "name": "sendKey",
+          "fields": [
+            {
+              "name": "key",
+              "type": "Key"
+            },
+            {
+              "name": "modifiers",
+              "type": "Modifiers"
+            }
+          ]
         }
       ]
     },

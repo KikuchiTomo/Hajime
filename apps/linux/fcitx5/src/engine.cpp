@@ -588,6 +588,17 @@ bool Engine::apply(fcitx::InputContext *inputContext, uint32_t display) {
     if (commit != nullptr && commit[0] != '\0') {
         inputContext->commitString(commit);
     }
+    // 配列の行が出したキー(Backspace や矢印など)を，確定のあとにアプリに送る
+    const size_t sent = hajime_bridge_sent_key_count(bridge_);
+    for (size_t index = 0; index < sent; ++index) {
+        uint32_t modifiers = 0;
+        uint32_t code = 0;
+        const uint32_t symbol = hajime_bridge_sent_key(bridge_, index, &modifiers, &code);
+        // X のキーコードは，evdev のキーコードに 8 を足したもの
+        const fcitx::Key key(static_cast<fcitx::KeySym>(symbol), fcitx::KeyStates(modifiers), code == 0 ? 0 : static_cast<int>(code + 8));
+        inputContext->forwardKey(key, false);
+        inputContext->forwardKey(key, true);
+    }
     if (hajime_bridge_has_preedit(bridge_) != 0) {
         fcitx::Text preedit;
         const size_t count = hajime_bridge_preedit_count(bridge_);

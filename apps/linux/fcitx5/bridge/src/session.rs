@@ -1,6 +1,7 @@
 //! エンジンの 1 つのセッションにキーを送り，返ってきた編集の操作を Fcitx 5 に渡せる形にまとめる(Windows の TSF の DLL の text_service と同じ役)
 
 use crate::launch::Launcher;
+use crate::sent_key::SentKey;
 use ipc::client::{EngineClient, Outcome, Pending};
 use ipc::timing::{CONVERSION_RESPONSE_MILLISECONDS, KEY_RESPONSE_MILLISECONDS, MAXIMUM_LATE_KEYS};
 use ipc::{
@@ -119,6 +120,8 @@ pub struct Output {
     pub reconversion: Option<u32>,
     /// 選んでいる文字の単語の登録を頼まれた(読める字数の上限)
     pub registration: Option<u32>,
+    /// 確定のあとに，アプリに送るキー(配列の行が出したキー)
+    pub keys: Vec<SentKey>,
 }
 
 pub struct Session {
@@ -989,6 +992,7 @@ fn merge_outputs(before: Output, after: Output) -> Output {
         wake_after: after.wake_after,
         reconversion: after.reconversion.or(before.reconversion),
         registration: after.registration.or(before.registration),
+        keys: [before.keys, after.keys].concat(),
     }
 }
 
@@ -1021,6 +1025,9 @@ fn merge(operations: Vec<EditOperation>, output: &mut Output) {
             }
             // モードは状態(SessionState の mode)で受け取る．入力メニューは Fcitx 5 のものを使うので，エンジンには出せないと知らせてある
             EditOperation::SelectMode { .. } | EditOperation::ShowMenu => {}
+            EditOperation::SendKey { key, modifiers } => {
+                output.keys.extend(SentKey::new(&key, &modifiers));
+            }
         }
     }
 }
@@ -1198,6 +1205,7 @@ mod tests {
             caret: None,
             can_replace_preceding_text: None,
             can_show_menu: None,
+            can_send_keys: None,
             can_request_word_registration: None,
             target: None,
             is_private: None,

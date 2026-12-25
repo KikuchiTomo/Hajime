@@ -1,11 +1,11 @@
-use crate::key::{RawKey, VK_CONTROL, VK_MENU, VK_SHIFT};
-use ipc::Modifiers;
+use crate::key::{is_extended_key, sent_virtual_key, RawKey, VK_CONTROL, VK_MENU, VK_SHIFT};
+use ipc::{Key, Modifiers};
 use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, GetKeyboardLayout, GetKeyboardState, SendInput, ToUnicodeEx,
     HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, VIRTUAL_KEY,
+    KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetMessageExtraInfo, GetMessageTime};
 
@@ -124,6 +124,71 @@ pub fn toggle_caps_lock() {
     let inputs = [key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)];
     // SAFETY: 渡すのは，このスレッドで作った入力の配列と，その 1 つの大きさ
     unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+}
+
+/// 配列の行が出したキーを，順にアプリに送る(押して離す)．
+/// 権限の低いアプリの中などでは送れないことがある．送れなくても，することは無い
+pub fn press(keys: &[(Key, Modifiers)]) {
+    let inputs: Vec<INPUT> = keys
+        .iter()
+        .flat_map(|(key, modifiers)| strokes(key, modifiers))
+        .collect();
+    if !inputs.is_empty() {
+        // SAFETY: 渡すのは，この関数で作った入力の配列と，その 1 つの大きさ
+        unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    }
+}
+
+/// 1 つのキーを押して離す入力
+fn strokes(key: &Key, modifiers: &Modifiers) -> Vec<INPUT> {
+    let input = |vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(vk),
+                wScan: scan,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let Some(vk) = sent_virtual_key(key) else {
+        // 仮想キーの無い文字(全角の空白など)は，文字として送る
+        let Key::Character { text } = key else {
+            return Vec::new();
+        };
+        return text
+            .encode_utf16()
+            .flat_map(|unit| {
+                [
+                    input(0, unit, KEYEVENTF_UNICODE),
+                    input(0, unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP),
+                ]
+            })
+            .collect();
+    };
+    let held: Vec<u16> = [
+        (modifiers.control, VK_CONTROL),
+        (modifiers.shift, VK_SHIFT),
+        (modifiers.alt, VK_MENU),
+    ]
+    .into_iter()
+    .filter_map(|(wanted, vk)| wanted.then_some(vk))
+    .collect();
+    let extended = if is_extended_key(key) {
+        KEYEVENTF_EXTENDEDKEY
+    } else {
+        KEYBD_EVENT_FLAGS(0)
+    };
+    let mut inputs: Vec<INPUT> = held
+        .iter()
+        .map(|vk| input(*vk, 0, KEYBD_EVENT_FLAGS(0)))
+        .collect();
+    inputs.push(input(vk, 0, extended));
+    inputs.push(input(vk, 0, extended | KEYEVENTF_KEYUP));
+    inputs.extend(held.iter().rev().map(|vk| input(*vk, 0, KEYEVENTF_KEYUP)));
+    inputs
 }
 
 /// 打鍵をアプリに送り直す(押して離す)．押した時の修飾キーをもう離していたら，一緒に押したことにする．

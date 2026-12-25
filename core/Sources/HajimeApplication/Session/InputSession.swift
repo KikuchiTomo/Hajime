@@ -277,6 +277,8 @@ public final class InputSession {
     /// 開き括弧を打ったときに置いた，まだ確定していない閉じ括弧(R-28)．内側の括弧のものが先頭．
     /// 読みには入れず，組み立て中の文字の入力位置の右に見せ，確定するときに後ろへ付ける
     private var pendingClosers = ""
+    /// いま足している開き括弧の後ろに，設定によらず置く閉じ括弧(配列の行が括弧の組を出すとき)
+    private var placedCloser: Character?
     /// 入力位置の前にある文字列の終わり(打ち始めに受け取ったものに，そのあと確定した文字を足したもの)．
     /// 確定する文字とのあいだに空白を入れるか(AlphanumericSpacing)を決めるのに使う
     private var textBeforeCommit = ""
@@ -579,13 +581,21 @@ public final class InputSession {
     /// 親指シフト入力の文字のキーか親指キーなら，同時打鍵を判定し，決まった打鍵を処理する．判定しないキーなら nil
     private func judgeThumbShift(_ event: KeyEvent, context: InputContext) -> KeyResult? {
         // 英数のモード・IME を使わないアプリ・英字を打っている文節の打ち直しでは判定しない
-        guard mode == .japanese, context.profile != .direct, inlineEdit?.direct != true,
-              event.modifiers.isEmpty, !event.isKeypad else { return nil }
+        guard mode == .japanese, context.profile != .direct, inlineEdit?.direct != true, !event.isKeypad else { return nil }
         let current = settings.current
-        if let layout = chordLayout { return judgeChord(event, layout: layout, context: context) }
+        let chords = chordLayout
+        let layout = current.thumbShiftLayout.thumbShiftLayout ?? .nicola
+        // Shift の面に行のあるキー．待たずに決める
+        if let output = chords.map({ $0.shiftedOutput(for: event) }) ?? layout.shiftedOutput(for: event) {
+            let decided = resolveThumbShift()
+            thumbShiftContext = context
+            return KeyResult(handled: true, actions: decided + perform(output: output, for: event))
+        }
+        guard event.modifiers.isEmpty else { return nil }
+        if let chords { return judgeChord(event, layout: chords, context: context) }
         let thumb = current.thumbShiftKeys.thumb(for: event.key)
         if thumb == nil {
-            guard case .character = event.key, let label = event.keyLabel, ThumbShiftLayout.kana(forKey: label, thumb: nil) != nil else { return nil }
+            guard let label = ThumbShiftLayout.key(of: event), layout.uses(label) else { return nil }
         }
         // 打ち始めのときだけ届く入力位置の前の文字列を，決まるまで持っておく
         let strokesContext = thumbShift.isIdle ? context : thumbShiftContext
@@ -600,7 +610,7 @@ public final class InputSession {
 
     /// 取り込んだ同時打鍵の配列で，配列にあるキーなら判定して，決まった打鍵を処理する．配列にないキーなら nil
     private func judgeChord(_ event: KeyEvent, layout: ChordLayout, context: InputContext) -> KeyResult? {
-        guard let name = ChordLayout.keyName(for: event), layout.uses(name) else { return nil }
+        guard layout.name(of: event) != nil else { return nil }
         let strokesContext = chordJudge.isIdle ? context : thumbShiftContext
         thumbShiftContext = strokesContext
         let window = settings.current.thumbShiftWindow
@@ -610,48 +620,95 @@ public final class InputSession {
         return KeyResult(handled: true, actions: perform(strokes))
     }
 
-    /// 決まった打鍵を順に処理する．配列の行で決まった文字列は，文字のキーの打鍵として渡す
+    /// 決まった打鍵を順に処理する
     private func perform(_ strokes: [ChordJudge.Stroke]) -> [ClientAction] {
-        let current = settings.current
-        return perform(events: strokes.map { stroke in
+        strokes.flatMap { stroke in
             switch stroke {
-            case .text(let text, var event):
-                if case .character = event.key {} else { event = KeyEvent(.character(text.first ?? " "), pressedAt: event.pressedAt) }
-                event.chordText = switch text {
-                case "、": current.punctuation.comma
-                case "。": current.punctuation.period
-                case "・": current.slash.text
-                default: text
-                }
-                return event
-            case .plain(let event):
-                return event
+            case .text(let output, let event): perform(output: output, for: event)
+            case .plain(let event): performKey(event)
             }
-        })
+        }
     }
 
-    /// 決まった打鍵を順に処理する．キーはもうアプリに渡せないので，アプリに渡すはずの文字と空白は確定して入れる
+    /// 決まった打鍵を順に処理する
     private func perform(_ strokes: [ThumbShiftJudge.Stroke]) -> [ClientAction] {
-        perform(events: strokes.map { stroke in
+        let layout = settings.current.thumbShiftLayout.thumbShiftLayout ?? .nicola
+        return strokes.flatMap { stroke in
             switch stroke {
-            case .character(var character, let thumb):
-                character.chordText = character.keyLabel.flatMap { ThumbShiftLayout.text(forKey: $0, thumb: thumb, settings: settings.current) }
-                return character
-            case .thumb(let thumb):
-                return thumb
+            case .character(let event, let thumb):
+                ThumbShiftLayout.key(of: event).flatMap { layout.output(forKey: $0, thumb: thumb) }.map { perform(output: $0, for: event) } ?? performKey(event)
+            case .thumb(let event):
+                performKey(event)
             }
-        })
+        }
     }
 
-    private func perform(events: [KeyEvent]) -> [ClientAction] {
-        events.flatMap { event -> [ClientAction] in
-            let result = handleDecided(event, context: thumbShiftContext)
-            guard !result.handled else { return result.actions }
-            switch event.key {
-            case .character(let character): return result.actions + [.commit(String(character))]
-            case .space: return result.actions + [.commit(" ")]
-            default: return result.actions
+    /// 配列の行の出力(ChordOutput)を順に処理する．文字は，打ったキー(event)で入ったものとして読みに足す
+    private func perform(output: String, for event: KeyEvent) -> [ClientAction] {
+        guard let output = ChordOutput(output) else { return [] }
+        func character(_ text: String) -> KeyEvent {
+            var event = event
+            event.modifiers = []
+            if case .character = event.key {} else { event = KeyEvent(.character(text.first ?? " "), pressedAt: event.pressedAt) }
+            event.chordText = chordText(text)
+            return event
+        }
+        let actions = output.steps.flatMap { step -> [ClientAction] in
+            switch step {
+            case .text(let text): return performKey(character(text))
+            case .pair(let open, let close):
+                placedCloser = close.first
+                defer { placedCloser = nil }
+                return performKey(character(open))
+            case .key(.character(let sent), []): return thumbShiftContext.canSendKeys ? [.sendKey(KeyEvent(.character(sent)))] : [.commit(String(sent))]
+            case .key(let key, let modifiers): return performKey(KeyEvent(key, modifiers: modifiers, pressedAt: event.pressedAt))
+            case .ownKey: return performKey(event)
+            case .type(let typed): return performKey(KeyEvent(.character(typed), pressedAt: event.pressedAt))
+            case .commit: return isComposing ? performKey(KeyEvent(.enter, pressedAt: event.pressedAt)) : []
+            case .cancel:
+                var actions: [ClientAction] = []
+                // 候補から読みへ，読みから取り消しへと戻るので，組み立てが終わるまでくり返す
+                for _ in 0..<DefaultSettings.maximumCancelSteps where isComposing { actions += performKey(KeyEvent(.escape, pressedAt: event.pressedAt)) }
+                return actions
+            case .mode(let mode):
+                modeKeyCommand = mode == .japanese ? .japaneseMode : .directMode
+                defer { modeKeyCommand = nil }
+                return handleDecided(KeyEvent(mode == .japanese ? .kana : .eisu), context: thumbShiftContext).actions
             }
+        }
+        // 送ったキーは，あとの確定より遅れてアプリに届く．あとに確定が続く改行は，順が入れ替わらないよう文字として入れる
+        let lastCommit = actions.lastIndex { if case .commit = $0 { true } else { false } } ?? 0
+        return actions.enumerated().map { index, action in
+            index < lastCommit && action == .sendKey(KeyEvent(.enter)) ? .commit("\n") : action
+        }
+    }
+
+    /// 句読点と「・」は，ローマ字入力・かな入力と同じく設定の文字にする
+    private func chordText(_ text: String) -> String {
+        let current = settings.current
+        return switch text {
+        case "、": current.punctuation.comma
+        case "。": current.punctuation.period
+        case "・": current.slash.text
+        default: text
+        }
+    }
+
+    /// 決まった打鍵の 1 つを処理する．打ったキーはもうアプリに渡せないので，アプリに渡すはずの文字と空白は確定して入れ，
+    /// 配列の行が出した操作(Backspace・矢印など)は，アプリにそのキーを送る
+    private func performKey(_ event: KeyEvent) -> [ClientAction] {
+        let result = handleDecided(event, context: thumbShiftContext)
+        guard !result.handled else { return result.actions }
+        return result.actions + [passed(event)].compactMap { $0 }
+    }
+
+    private func passed(_ event: KeyEvent) -> ClientAction? {
+        switch event.key {
+        case .character(let character) where event.modifiers.isEmpty: .commit(String(character))
+        case .space where event.modifiers.isEmpty: .commit(" ")
+        case .character, .backspace, .delete, .enter, .escape, .left, .right, .up, .down, .home, .end, .pageUp, .pageDown:
+            !thumbShiftContext.canSendKeys ? nil : .sendKey(KeyEvent(event.key, modifiers: event.modifiers))
+        default: nil
         }
     }
 
@@ -893,6 +950,8 @@ public final class InputSession {
             commitsByLeaving = true
             defer { commitsByLeaving = false }
             let actions = resolveThumbShift() + closePalette() + commitAll()
+            // 押したままのキーを離したことは，もう届かない
+            chordJudge = ChordJudge()
             // 入力欄を離れて確定したものは取り消さない(戻ったときに入力位置の前が同じとは限らない)
             undoableCommit = nil
             terminal.didLeave(committing: actions)
@@ -2452,6 +2511,9 @@ public final class InputSession {
         if let placed = pendingClosers.firstIndex(of: last) {
             // 内側の括弧を閉じる前に打った外側の閉じ括弧も，置いてあるものの代わりにする(自分で閉じ括弧を打つ打ち方で，確定する文字を変えない)
             pendingClosers.remove(at: placed)
+        } else if let closer = placedCloser {
+            // 配列の行が括弧の組を出したときは，設定によらず置く
+            pendingClosers.insert(closer, at: pendingClosers.startIndex)
         } else if settings.current.autoClosingBrackets, !profile.prefersHalfwidthSymbols, let closer = SymbolTable.closingBracket(for: last) {
             pendingClosers.insert(closer, at: pendingClosers.startIndex)
         }

@@ -538,6 +538,15 @@ bool apply(HajimeEngine *self, uint32_t display) {
     if (commit != nullptr && commit[0] != '\0') {
         ibus_engine_commit_text(engine, ibus_text_new_from_string(commit));
     }
+    // 配列の行が出したキー(Backspace や矢印など)を，確定のあとにアプリに送る
+    const size_t sent = hajime_bridge_sent_key_count(bridge);
+    for (size_t index = 0; index < sent; ++index) {
+        uint32_t modifiers = 0;
+        uint32_t code = 0;
+        const uint32_t symbol = hajime_bridge_sent_key(bridge, index, &modifiers, &code);
+        ibus_engine_forward_key_event(engine, symbol, code, modifiers);
+        ibus_engine_forward_key_event(engine, symbol, code, modifiers | IBUS_RELEASE_MASK);
+    }
     if (hajime_bridge_has_preedit(bridge) != 0) {
         std::string whole;
         struct Span {

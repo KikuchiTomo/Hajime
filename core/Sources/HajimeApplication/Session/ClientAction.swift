@@ -51,6 +51,8 @@ public enum ClientAction: Sendable, Equatable {
     case awaitCorrections
     /// 再変換のキーを押した．入力先で選んでいる文字を読んで InputSession.reconvert に渡す(入力先を読めるのはアプリ側)
     case requestReconversion
+    /// アプリにキーを送る．配列の行(ChordOutput)が，打ったキーとは別のキー(Backspace・矢印・Ctrl+C など)を出し，IME の側ですることが無いとき
+    case sendKey(KeyEvent)
     /// コマンドの候補を選んで確定した．アプリ側(macOS は入力メソッドのプロセス，Windows はエンジンのプロセス)がコマンドを動かす．
     /// 入力先のアプリ(Windows の DLL)には渡さない
     case runCommand(LauncherCommand)

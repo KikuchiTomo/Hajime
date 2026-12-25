@@ -40,7 +40,8 @@ enum NSEventKeyTranslator {
 
     /// 押したキーと離したキー(keyUp)を変える．離したキーの時刻は，離した時刻になる
     /// ignoringCapsLock: CapsLock を切り替えのキーに割り当てているとき true．OS が大文字のロックをかけたままでも，Shift を押していない英字は小文字のまま扱う
-    static func translate(_ event: NSEvent, ignoringCapsLock: Bool = false) -> KeyEvent? {
+    /// letters: OS が持たない英字の配列(KeyboardLayout.letterLayout)．あれば，文字はキーの位置から決める
+    static func translate(_ event: NSEvent, ignoringCapsLock: Bool = false, letters: LetterLayout? = nil) -> KeyEvent? {
         guard event.type == .keyDown || event.type == .keyUp else { return nil }
         let modifiers = translateModifiers(event.modifierFlags)
         let shifted = shiftedCharacters(of: event)
@@ -64,13 +65,20 @@ enum NSEventKeyTranslator {
         // キー配列が ¥ を入れるときだけ，¥ キーの設定で決める．Shift+¥ の | など，ほかの文字はキー配列の文字のまま使う
         case _ where YenKeyPolicy.isChoosable(shifted ?? ""): .yen
         case let code where KeyCode.functionKeys[code] != nil: KeyCode.functionKeys[code].map(KeyEvent.Key.function)
-        default: character(from: event, shifted: shifted, modifiers: modifiers, ignoringCapsLock: ignoringCapsLock)
+        default: (letter(from: event, in: letters, modifiers: modifiers, ignoringCapsLock: ignoringCapsLock)
+            ?? character(from: event, shifted: shifted, modifiers: modifiers, ignoringCapsLock: ignoringCapsLock))
             .map(KeyEvent.Key.character)
         }
         // テンキーの Enter もテンキーのキーとして渡す(テンキーの Enter で計算する設定)
         let isKeypad = KeyCode.keypad.contains(event.keyCode) || event.keyCode == KeyCode.keypadEnter
         return key.map { KeyEvent($0, modifiers: modifiers, keyLabel: jisLabels[event.keyCode], isKeypad: isKeypad,
                                        pressedAt: pressedAt(event), isRepeat: event.isARepeat) }
+    }
+
+    /// OS が持たない英字の配列での文字．修飾キー(Shift のほか)と一緒に押したキーと，表に無いキーは nil(ショートカットは OS の配列のまま)
+    private static func letter(from event: NSEvent, in letters: LetterLayout?, modifiers: KeyEvent.Modifiers, ignoringCapsLock: Bool) -> Character? {
+        guard let letters, modifiers.subtracting(.shift).isEmpty, let label = jisLabels[event.keyCode] else { return nil }
+        return letters.character(forKey: label, shift: modifiers.contains(.shift), capsLock: event.modifierFlags.contains(.capsLock) && !ignoringCapsLock)
     }
 
     /// 修飾キーの押し方が変わった(flagsChanged)ときの，左右の ⌥ ⌘ とその押下か離上か．ほかの修飾キーなら nil．

@@ -1739,6 +1739,7 @@ impl TextService_Impl {
                 caret: inner.caret.clone().or(fallback),
                 can_replace_preceding_text: Some(true),
                 can_show_menu: Some(true),
+                can_send_keys: Some(true),
                 can_request_word_registration: Some(true),
                 target: Some(info),
                 is_private: Some(privacy == Privacy::Private),
@@ -1887,6 +1888,7 @@ impl TextService_Impl {
             can_replace_preceding_text: Some(true),
             // 入力メニューを入力位置に出せる(ShowMenu)．選んでいる文字を読んで単語の登録に渡せる(RequestWordRegistration)
             can_show_menu: Some(true),
+            can_send_keys: Some(true),
             can_request_word_registration: Some(true),
             target: None,
             is_private: Some(field.privacy == Privacy::Private),
@@ -2009,6 +2011,7 @@ impl TextService_Impl {
         let mut reconversion = None;
         let mut registration = None;
         let mut shows_menu = false;
+        let mut keys = Vec::new();
         for operation in operations {
             match operation {
                 EditOperation::SelectMode { mode } => self.select_mode(mode),
@@ -2019,6 +2022,7 @@ impl TextService_Impl {
                     registration = Some(maximum_length)
                 }
                 EditOperation::ShowMenu => shows_menu = true,
+                EditOperation::SendKey { key, modifiers } => keys.push((key, modifiers)),
                 other => edits.push(other),
             }
         }
@@ -2032,6 +2036,7 @@ impl TextService_Impl {
             timer::defer(Deferred::Menu, on_menu);
         }
         if edits.is_empty() {
+            keyboard::press(&keys);
             return reconverted;
         }
         let client_id = self.inner.borrow().client_id;
@@ -2099,7 +2104,8 @@ impl TextService_Impl {
                     EditOperation::SelectMode { .. }
                     | EditOperation::RequestReconversion { .. }
                     | EditOperation::RequestWordRegistration { .. }
-                    | EditOperation::ShowMenu => Ok(()),
+                    | EditOperation::ShowMenu
+                    | EditOperation::SendKey { .. } => Ok(()),
                 };
                 if result.is_err() {
                     break;
@@ -2179,6 +2185,8 @@ impl TextService_Impl {
         if refusal::is_refused(starts, requested.is_err(), has_composition) {
             self.inner.borrow_mut().refusal.refused();
         }
+        // 確定した文字を入れたあとに，アプリにキーを送る(送ったキーは，このキーの処理が終わってから届く)
+        keyboard::press(&keys);
         reconverted
     }
 

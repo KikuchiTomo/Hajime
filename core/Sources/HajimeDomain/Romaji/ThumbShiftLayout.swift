@@ -3,8 +3,9 @@
 ///
 /// 文字のキー 1 つに 3 つまでの文字を割り当て，左右の親指キーと同時に打って選ぶ．
 /// 文字のキーは，かな入力(KanaLayout)と同じくキーの位置(JIS キーボードの刻印)で引くので，OS のキーボードの配列によらない．
-/// 表に無いキー(数字・ほかの記号・テンキー)は，ローマ字入力と同じに扱う
-public enum ThumbShiftLayout {
+/// 表に無いキー(数字・ほかの記号・テンキー)は，ローマ字入力と同じに扱う．
+/// NICOLA をもとにした配列(ChordPreset の表のうち，単打・左右の親指・Shift の面だけのもの)も，この形にして同じ判定で使う
+public struct ThumbShiftLayout: Sendable {
     /// 左右の親指キー
     public enum Thumb: Sendable, Equatable, CaseIterable {
         case left
@@ -12,13 +13,37 @@ public enum ThumbShiftLayout {
     }
 
     private struct Entry {
-        let plain: String
-        let left: String?
-        let right: String?
+        var plain: String?
+        var left: String?
+        var right: String?
+    }
+
+    private let entries: [String: Entry]
+    /// Shift を押しながら打つキーの文字
+    private let shifted: [String: String]
+
+    private init(entries: [String: Entry], shifted: [String: String] = [:]) {
+        self.entries = entries
+        self.shifted = shifted
+    }
+
+    /// 配列の表から作る．単打・左右の親指・Shift の面のほかの行は使わない
+    init(_ sheet: LayoutSheet) {
+        var entries: [String: Entry] = [:]
+        var shifted: [String: String] = [:]
+        for rule in sheet.rules {
+            switch (rule.kind, rule.keys.count, rule.keys.last) {
+            case (.held, _, let key?): shifted[key] = rule.output
+            case (_, 2, ChordLayout.leftThumbName): entries[rule.keys[0], default: Entry()].left = rule.output
+            case (_, 2, ChordLayout.rightThumbName): entries[rule.keys[0], default: Entry()].right = rule.output
+            default: entries[rule.keys[0], default: Entry()].plain = rule.output
+            }
+        }
+        self.init(entries: entries, shifted: shifted)
     }
 
     /// 規格書が割り当てを決めていない組み合わせは nil．親指キーと同時に打っても単独の文字にする
-    private static let nicola: [String: Entry] = {
+    public static let nicola: ThumbShiftLayout = {
         let rows: [(key: String, plain: String, left: String?, right: String?)] = [
             // D 段
             ("q", "。", "ぁ", nil), ("w", "か", "え", "が"), ("e", "た", "り", "だ"), ("r", "こ", "ゃ", "ご"), ("t", "さ", "れ", "ざ"),
@@ -31,29 +56,31 @@ public enum ThumbShiftLayout {
             ("z", "．", "ぅ", nil), ("x", "ひ", "ー", "び"), ("c", "す", "ろ", "ず"), ("v", "ふ", "や", "ぶ"), ("b", "へ", "ぃ", "べ"),
             ("n", "め", "ぷ", "ぬ"), ("m", "そ", "ぞ", "ゆ"), (",", "ね", "ぺ", "む"), (".", "ほ", "ぼ", "わ"), ("/", "・", nil, "ぉ"),
         ]
-        return Dictionary(uniqueKeysWithValues: rows.map { ($0.key, Entry(plain: $0.plain, left: $0.left, right: $0.right)) })
+        return ThumbShiftLayout(entries: Dictionary(uniqueKeysWithValues: rows.map { ($0.key, Entry(plain: $0.plain, left: $0.left, right: $0.right)) }))
     }()
 
-    /// キーの刻印と，同時に打った親指キー(単独なら nil)の文字．表に無いキーは nil
-    public static func kana(forKey key: String, thumb: Thumb?) -> String? {
-        guard let entry = nicola[key] else { return nil }
-        switch thumb {
-        case nil: return entry.plain
-        case .left: return entry.left ?? entry.plain
-        case .right: return entry.right ?? entry.plain
+    /// 表にあるキーか(キーの刻印で)
+    public func uses(_ key: String) -> Bool { entries[key] != nil }
+
+    /// キーの刻印と，同時に打った親指キー(単独なら nil)の出力．表に無いキーは nil
+    public func output(forKey key: String, thumb: Thumb?) -> String? {
+        guard let entry = entries[key] else { return nil }
+        return switch thumb {
+        case nil: entry.plain
+        case .left: entry.left ?? entry.plain
+        case .right: entry.right ?? entry.plain
         }
     }
 
-    /// 設定に合わせた文字．「、」と「。」，「・」は，ローマ字入力・かな入力と同じく設定の文字にする．
-    /// 規格書の「，」と「．」のキーは，設定の句読点に無いほうを打てるよう，そのまま「，」「．」を入れる
-    public static func text(forKey key: String, thumb: Thumb?, settings: Settings) -> String? {
-        guard let kana = kana(forKey: key, thumb: thumb) else { return nil }
-        switch kana {
-        case "、": return settings.punctuation.comma
-        case "。": return settings.punctuation.period
-        case "・": return settings.slash.text
-        default: return kana
-        }
+    /// Shift を押しながら打ったキーの出力．行が無ければ nil
+    public func shiftedOutput(for event: KeyEvent) -> String? {
+        guard event.modifiers == .shift, let key = Self.key(of: event) else { return nil }
+        return shifted[key]
+    }
+
+    /// 打ったキーの刻印
+    public static func key(of event: KeyEvent) -> String? {
+        event.keyLabel ?? (event.key == .yen ? "¥" : nil)
     }
 }
 

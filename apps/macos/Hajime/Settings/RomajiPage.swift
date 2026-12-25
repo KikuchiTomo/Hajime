@@ -12,6 +12,8 @@ struct RomajiPage: View {
         switch model.settings.romajiTable {
         case .standard: nil
         case .azik: UIStrings.Settings.romajiTableAZIKNote
+        case .act, .dvorakJP: UIStrings.Settings.romajiTableDvorakNote
+        case .gACT10, .sky: UIStrings.Settings.romajiTableExtendedNote
         case .tsuki: UIStrings.Settings.romajiTableTsukiNote
         case .custom: UIStrings.Settings.romajiTableCustomNote
         }

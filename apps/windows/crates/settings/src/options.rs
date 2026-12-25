@@ -62,6 +62,10 @@ pub const WORD_CLASS_GROUPS: &[ChoiceGroup] = &[
 pub const ROMAJI_TABLES: &[Choice] = &[
     ("standard", "標準"),
     ("azik", "AZIK"),
+    ("act", "ACT"),
+    ("dvorakJP", "DvorakJP"),
+    ("gACT10", "gACT10"),
+    ("sky", "SKY 配列"),
     ("tsuki", "月配列 2-263 式"),
     ("custom", "カスタム"),
 ];
@@ -84,11 +88,59 @@ pub const THUMB_SHIFT_KEYS: &[Choice] = &[
 /// 親指シフト入力で使う配列(ThumbShiftLayoutChoice)
 pub const THUMB_SHIFT_LAYOUTS: &[Choice] = &[
     ("nicola", "NICOLA"),
+    ("nicolaF", "NICOLA-F"),
+    ("nicolaHandakuon", "NICOLA (半濁音拡張)"),
+    ("orz", "orz"),
+    ("nakayubiNicola", "中指NICOLA"),
     ("asuka", "飛鳥"),
+    ("asuka123", "飛鳥123"),
+    ("kaedeLefty", "かえでレフティあすか"),
+    ("hachimitsuKoume", "蜂蜜小梅 2.5.6"),
+    ("shinHachimitsuKoume", "シン蜂蜜小梅"),
     ("tron", "TRON"),
-    ("shinGeta", "新下駄"),
+    ("jisKanaThumb", "JIS かな (親指シフト拡張)"),
+    ("kanaKai", "JIS かな改 6.7"),
     ("shinJIS", "新 JIS (JIS X 6004)"),
+    ("gojuon", "新50音順"),
+    ("nara", "ナラコード"),
+    ("tsukiU9", "月 U9"),
+    ("hana", "花"),
+    ("geta", "下駄 1.11"),
+    ("shinGeta", "新下駄"),
+    ("naginata", "薙刀式 v18"),
+    ("yodaka", "よだか"),
+    ("kawasemi", "かわせみ"),
+    ("romajiChord", "ローマ字入力用 QWERTY"),
 ];
+
+/// 配列の一覧の組(macOS の UIStrings.Choice の thumbShiftLayoutGroups)
+pub const THUMB_SHIFT_LAYOUT_GROUPS: &[ChoiceGroup] = &[
+    ChoiceGroup {
+        title: Some("親指シフト"),
+        count: 11,
+    },
+    ChoiceGroup {
+        title: Some("かな配列"),
+        count: 5,
+    },
+    ChoiceGroup {
+        title: Some("中指シフト"),
+        count: 2,
+    },
+    ChoiceGroup {
+        title: Some("同時打鍵"),
+        count: 6,
+    },
+];
+
+/// 選択肢の一覧の組．組に分けない一覧は空
+pub fn groups_of(options: &[Choice]) -> &'static [ChoiceGroup] {
+    if options == THUMB_SHIFT_LAYOUTS {
+        THUMB_SHIFT_LAYOUT_GROUPS
+    } else {
+        &[]
+    }
+}
 
 /// macOS の「Dvorak - QWERTY ⌘」は，Windows では Command の代わりに Ctrl のショートカットを QWERTY にする
 pub const KEYBOARD_LAYOUTS: &[Choice] = &[
@@ -101,6 +153,7 @@ pub const KEYBOARD_LAYOUTS: &[Choice] = &[
     ("onishi", "大西配列"),
     ("colemakDH", "Colemak-DH"),
     ("workman", "Workman"),
+    ("tomisuke", "Tomisuke 配列"),
 ];
 
 pub const PUNCTUATION: &[Choice] = &[
@@ -336,6 +389,27 @@ mod tests {
         assert_eq!(firsts, ["noun", "surname", "place", "properNoun"]);
         let titles: Vec<Option<&str>> = WORD_CLASS_GROUPS.iter().map(|group| group.title).collect();
         assert_eq!(titles, [None, Some("人名"), None, Some("その他")]);
+    }
+
+    #[test]
+    fn 配列の組は選択肢をすべて一度ずつ分ける() {
+        let counts: Vec<usize> = groups_of(THUMB_SHIFT_LAYOUTS)
+            .iter()
+            .map(|group| group.count)
+            .collect();
+        assert_eq!(counts.iter().sum::<usize>(), THUMB_SHIFT_LAYOUTS.len());
+        // 組の先頭の値(macOS の thumbShiftLayoutGroups と同じ分け方)
+        let mut start = 0;
+        let firsts: Vec<&str> = counts
+            .iter()
+            .map(|count| {
+                let first = THUMB_SHIFT_LAYOUTS[start].0;
+                start += count;
+                first
+            })
+            .collect();
+        assert_eq!(firsts, ["nicola", "jisKanaThumb", "tsukiU9", "geta"]);
+        assert!(groups_of(KEYBOARD_LAYOUTS).is_empty());
     }
 
     #[test]

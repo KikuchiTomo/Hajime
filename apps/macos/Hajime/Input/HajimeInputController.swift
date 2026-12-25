@@ -105,14 +105,25 @@ final class HajimeInputController: IMKInputController {
         soloTap.interrupt()
         guard let event, let client = sender as? any IMKTextInput,
             let key = keyEvent(from: event) else { return false }
-        return process(key, client: client)
+        if process(key, client: client) { return true }
+        // OS が持たない英字の配列では，使わなかったキーをアプリに渡すと，OS の配列の文字が入る．配列の文字を入れる
+        guard letterLayout != nil, key.modifiers.subtracting(.shift).isEmpty, !key.isKeypad, case .character(let character) = key.key else { return false }
+        client.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
+        return true
+    }
+
+    /// OS が持たない英字の配列を選んでいるときの表．かなを直接打つ入力方式では使わない
+    @MainActor
+    private var letterLayout: LetterLayout? {
+        let settings = root.settings.current
+        return settings.inputStyle.typesKana ? nil : settings.typingLayout.letterLayout
     }
 
     /// 押したキーを変える．CapsLock を割り当てているときは，大文字のロックが残っていても英字を小文字のまま扱う(R-09)
     @MainActor
     private func keyEvent(from event: NSEvent) -> KeyEvent? {
         let ignoresCapsLock = event.modifierFlags.contains(.capsLock) && root.settings.current.keymap.assignsCapsLock
-        return NSEventKeyTranslator.translate(event, ignoringCapsLock: ignoresCapsLock)
+        return NSEventKeyTranslator.translate(event, ignoringCapsLock: ignoresCapsLock, letters: letterLayout)
     }
 
     /// CapsLock を押したら，割り当てたキーとして処理する(R-09)．押したことは，CapsLock の flagsChanged で分かる．
@@ -499,7 +510,7 @@ final class HajimeInputController: IMKInputController {
         presenter.claimWindows()
         root.inputSourceRegistration.repairIfNeeded()
         if let client = sender as? any IMKTextInput {
-            KeyboardLayoutOverride.apply(root.settings.current.keyboardLayout, to: client)
+            KeyboardLayoutOverride.apply(root.settings.current.typingLayout, to: client)
             // 除外設定でアプリに入力先を移したときのモードを決めていれば，そのモードにする
             let application = client.bundleIdentifier()
             let profile = root.settings.current.modeProfile(forApplication: application)
@@ -541,7 +552,7 @@ final class HajimeInputController: IMKInputController {
         if let modeKey = value as? String, let client = sender as? any IMKTextInput {
             let mode: InputMode = modeKey == AppIdentity.directModeKey ? .direct : .japanese
             // モードを切り替えると OS が配列を戻すことがあるので，切り替えるたびに合わせ直す
-            KeyboardLayoutOverride.apply(root.settings.current.keyboardLayout, to: client)
+            KeyboardLayoutOverride.apply(root.settings.current.typingLayout, to: client)
             presenter.apply(session.setMode(mode), to: client)
         }
         super.setValue(value, forTag: tag, client: sender)

@@ -356,6 +356,9 @@ pub mod settings {
     pub const ROMAJI_NEXT: &str = "次の入力";
     pub const ROMAJI_TABLE_AZIK_NOTE: &str = "「;」で「っ」、「q」で「ん」を入力でき、英単語の自動判別とタイプミスの修正は無効になります。";
     pub const ROMAJI_TABLE_TSUKI_NOTE: &str = "「d」か「k」に続くキーでシフト側のかなを入力でき、英単語の自動判別とタイプミスの修正は無効になります。";
+    pub const ROMAJI_TABLE_DVORAK_NOTE: &str = "「キー配列」を変えていなければ Dvorak で入力し、英単語の自動判別とタイプミスの修正は無効になります。";
+    pub const ROMAJI_TABLE_EXTENDED_NOTE: &str =
+        "英単語の自動判別とタイプミスの修正は無効になります。";
     pub const ROMAJI_TABLE_CUSTOM_NOTE: &str =
         "テーブルにある行のみが使用され、DvorakJ・やまぶき R の配列ファイルもインポートできます。";
     pub const ROMAJI_TABLE_EMPTY: &str = "テーブルが空のため、標準のテーブルを使用しています";

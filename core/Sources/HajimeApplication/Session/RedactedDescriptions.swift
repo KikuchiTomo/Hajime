@@ -30,6 +30,7 @@ extension ClientAction: CustomStringConvertible, CustomDebugStringConvertible {
         case .awaitCorrections: "awaitCorrections"
         case .requestReconversion: "requestReconversion"
         case .runCommand(let command): "runCommand(\(command))"
+        case .sendKey(let event): "sendKey(\(event))"
         }
     }
 

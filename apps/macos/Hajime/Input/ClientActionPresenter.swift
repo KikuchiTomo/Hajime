@@ -27,6 +27,7 @@ final class ClientActionPresenter {
     private let settings: any SettingsStoring
     /// コマンドの候補を選んで確定したときに動かす(R-22)
     private let runCommand: (LauncherCommand) -> Void
+    private let keySender = AppKeySender()
     private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "settings")
 
     init(session: InputSession, candidatePanel: CandidatePanelController, modeIndicator: ModeIndicatorController, note: NoteController,
@@ -139,6 +140,8 @@ final class ClientActionPresenter {
             case .openMenu:
                 // 入力コントローラが入力位置に入力メニューを出す(HajimeInputController.handle)
                 break
+            case .sendKey(let event):
+                keySender.send(event, to: client)
             case .runCommand(let command):
                 // 確定したときの設定にまだあり，使う設定のときだけ動かす(Windows の EngineService と同じ)
                 guard settings.current.launcherCommands, settings.current.commands.contains(command) else { break }

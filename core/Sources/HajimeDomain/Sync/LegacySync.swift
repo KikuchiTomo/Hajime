@@ -46,7 +46,8 @@ enum LegacySync {
 
     private static let unreadableValues: [String: Set<String>] = [
         "inputStyle": [InputStyle.thumbShift.rawValue],
-        "keyboardLayout": [KeyboardLayout.onishi.rawValue, KeyboardLayout.colemakDH.rawValue, KeyboardLayout.workman.rawValue],
+        "keyboardLayout": [KeyboardLayout.onishi.rawValue, KeyboardLayout.colemakDH.rawValue, KeyboardLayout.workman.rawValue,
+                           KeyboardLayout.tomisuke.rawValue],
     ]
 
     /// 今の既定値

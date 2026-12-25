@@ -402,7 +402,8 @@
         { "value": "colemak", "label": "Colemak" },
         { "value": "onishi", "label": "大西配列" },
         { "value": "colemakDH", "label": "Colemak-DH" },
-        { "value": "workman", "label": "Workman" }
+        { "value": "workman", "label": "Workman" },
+        { "value": "tomisuke", "label": "Tomisuke 配列" }
       ]
     },
     "romajiTable": {
@@ -411,6 +412,10 @@
       "options": [
         { "value": "standard", "label": "標準" },
         { "value": "azik", "label": "AZIK" },
+        { "value": "act", "label": "ACT" },
+        { "value": "dvorakJP", "label": "DvorakJP" },
+        { "value": "gACT10", "label": "gACT10" },
+        { "value": "sky", "label": "SKY 配列" },
         { "value": "tsuki", "label": "月配列 2-263 式" },
         { "value": "custom", "label": "カスタム" }
       ]
@@ -421,10 +426,29 @@
       "label": "親指シフトの配列",
       "options": [
         { "value": "nicola", "label": "NICOLA" },
+        { "value": "nicolaF", "label": "NICOLA-F" },
+        { "value": "nicolaHandakuon", "label": "NICOLA (半濁音拡張)" },
+        { "value": "orz", "label": "orz" },
+        { "value": "nakayubiNicola", "label": "中指NICOLA" },
         { "value": "asuka", "label": "飛鳥" },
+        { "value": "asuka123", "label": "飛鳥123" },
+        { "value": "kaedeLefty", "label": "かえでレフティあすか" },
+        { "value": "hachimitsuKoume", "label": "蜂蜜小梅 2.5.6" },
+        { "value": "shinHachimitsuKoume", "label": "シン蜂蜜小梅" },
         { "value": "tron", "label": "TRON" },
+        { "value": "jisKanaThumb", "label": "JIS かな (親指シフト拡張)" },
+        { "value": "kanaKai", "label": "JIS かな改 6.7" },
+        { "value": "shinJIS", "label": "新 JIS (JIS X 6004)" },
+        { "value": "gojuon", "label": "新50音順" },
+        { "value": "nara", "label": "ナラコード" },
+        { "value": "tsukiU9", "label": "月 U9" },
+        { "value": "hana", "label": "花" },
+        { "value": "geta", "label": "下駄 1.11" },
         { "value": "shinGeta", "label": "新下駄" },
-        { "value": "shinJIS", "label": "新 JIS (JIS X 6004)" }
+        { "value": "naginata", "label": "薙刀式 v18" },
+        { "value": "yodaka", "label": "よだか" },
+        { "value": "kawasemi", "label": "かわせみ" },
+        { "value": "romajiChord", "label": "ローマ字入力用 QWERTY" }
       ]
     },
     "thumbShiftKeys": {
@@ -647,7 +671,7 @@
     {
       "id": "updates",
       "chapter": "start",
-      "title": "自動でアップデートを確認",
+      "title": "更新を自動で確認",
       "body": "新しいバージョンの有無が、haji.men に接続して確認されます。入力した文字は送信されません。",
       "set": ["checksForUpdates"],
       "show": { "checksForUpdates": true },
@@ -2321,7 +2345,6 @@
       "title": "キー配列",
       "body": "キー配列は、英字キーの並びを変更します。",
       "set": ["keyboardLayout"],
-      "os": { "mac": "大西配列・Colemak-DH・Workman は、入力ソースで追加できます。追加した配列は、「システムの設定に従う」で使用できます。" },
       "see": ["romaji"],
       "vars": {
         "rows": {
@@ -2335,7 +2358,8 @@
             "colemak": ["qwfpgjluy;", "arstdhneio", "zxcvbkm,./"],
             "onishi": ["qlu,.fwryp", "eiao-ktnsh", "zxcv;gdmjb"],
             "colemakDH": ["qwfpbjluy;", "arstgmneio", "xcdvzkh,./"],
-            "workman": ["qdrwbjfup;", "ashtgyneoi", "zxmcvkl,./"]
+            "workman": ["qdrwbjfup;", "ashtgyneoi", "zxmcvkl,./"],
+            "tomisuke": ["1,.-;lrdyp", "aoeiugntsk", "xcvwqjhmbz"]
           }
         }
       },

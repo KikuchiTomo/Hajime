@@ -189,7 +189,7 @@ final class Harness {
             case .openWordRegistration(let word, let reading): registrations.append((word, reading))
             case .openMenu: openedMenus += 1
             case .showModeIndicator, .selectMode, .selectInputStyle, .openSettings, .openUserDictionary, .toggleLiveConversion, .showHandwriting,
-                 .awaitCorrections, .requestReconversion: break
+                 .awaitCorrections, .requestReconversion, .sendKey: break
             }
         }
     }
