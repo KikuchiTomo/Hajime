@@ -299,6 +299,11 @@ public final class StageTheatre {
 
     // MARK: - 場面
 
+    /// 始まりと終わりの場面で使う重い用意(ぼかした字の一覧)を先に済ませる．描画用のスレッドで，最初のコマより前に呼ぶ
+    public func prepare() {
+        _ = sheet
+    }
+
     /// 動きを減らす設定が変わった
     public func setCalm(_ calm: Bool) {
         guard isCalm != calm else { return }
