@@ -69,6 +69,8 @@ final class OnboardingStageRenderer: NSObject, CAMetalDisplayLinkDelegate, @unch
                 return report(status)
             }
             self.metal = metal
+            // ぼかした字の一覧も，最初のコマを描く前に作っておく(始まりの場面の途中で止まらないように)
+            theatre.prepare()
             let link = CAMetalDisplayLink(metalLayer: layer)
             link.delegate = self
             // 動きに合わせて，画面が出せるだけの速さで描く
