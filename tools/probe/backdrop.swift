@@ -2,7 +2,7 @@
 import AppKit
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-print("透明度を下げる:", NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency)
+print("透明度を下げる:", NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency); fflush(stdout)
 let frame = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1024, height: 768)
 let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
 window.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0.6, alpha: 1)
