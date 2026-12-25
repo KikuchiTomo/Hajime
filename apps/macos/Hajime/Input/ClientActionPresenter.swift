@@ -50,14 +50,14 @@ final class ClientActionPresenter {
         self.settings = settings
     }
 
-    /// この入力先が候補・予測・案内のウィンドウを使う(キーを受けたとき・入力先になったとき)．
-    /// ほかの入力先が出したままのウィンドウがあれば消す(その入力先は離れたことを知らされていないか，知らせが遅れている)
     /// 学習の一時停止を切り替えた直後に，入力位置の近くに出す(Windows と Linux のエンジンが出すものと同じ文言)．打った内容は扱わない
     func showLearningPause(_ paused: Bool, to client: any IMKTextInput) {
         modeIndicator.show(note: paused ? IndicatorLabels.learningPausedNote : IndicatorLabels.learningResumedNote, caret: caretRect(of: client),
                            theme: ThemeChoice(settings.current), duration: settings.current.modeIndicatorDuration)
     }
 
+    /// この入力先が候補・予測・案内のウィンドウを使う(キーを受けたとき・入力先になったとき)．
+    /// ほかの入力先が出したままのウィンドウがあれば消す(その入力先は離れたことを知らされていないか，知らせが遅れている)
     func claimWindows() {
         guard windows.claim(self) else { return }
         shownCandidates = nil
@@ -75,10 +75,15 @@ final class ClientActionPresenter {
     var replacement: NSRange?
 
     func apply(_ actions: [ClientAction], to client: any IMKTextInput) {
-        // 候補をマウスで押したら，キーで選んだのと同じに処理して入力先に反映する
-        candidatePanel.onChoose = { [weak self, weak client = client as AnyObject] target in
-            guard let self, let client = client as? any IMKTextInput else { return }
-            self.apply(self.session.choose(target, context: self.context), to: client)
+        // ほかの入力先がウィンドウを使っているあいだ(この入力先の遅れた処理)は，ウィンドウを出すことも消すこともしない．
+        // 文字の確定や組み立て中の文字はそのまま反映する
+        let ownsWindows = windows.isOwned(by: self)
+        if ownsWindows {
+            // 候補をマウスで押したら，キーで選んだのと同じに処理して入力先に反映する
+            candidatePanel.onChoose = { [weak self, weak client = client as AnyObject] target in
+                guard let self, let client = client as? any IMKTextInput else { return }
+                self.apply(self.session.choose(target, context: self.context), to: client)
+            }
         }
         // 同じ操作の列の中で，消したあとに出し直すウィンドウ(InputSession は案内を消すときなどに hideCandidates を前に足す)．
         // 置く場所はキーを返したあとに決めるので，ここで消すと 1 フレーム消えてから出る．出し直すなら消さずに中身を変える
@@ -91,10 +96,8 @@ final class ClientActionPresenter {
         let showsReadingLater = actions.indices.map { index in
             actions[(index + 1)...].contains { if case .showReading(let shown) = $0 { shown != nil } else { false } }
         }
-        // ほかの入力先がウィンドウを使っているあいだ(この入力先の遅れた処理)は，ウィンドウを出さない．文字の確定や組み立て中の文字はそのまま反映する
-        let ownsWindows = windows.isOwned(by: self)
         for (index, action) in actions.enumerated() {
-            if !ownsWindows, Self.showsSharedWindow(action) { continue }
+            if !ownsWindows, Self.changesSharedWindow(action) { continue }
             switch action {
             case .commit(let text):
                 client.insertText(text, replacementRange: takeReplacement())
@@ -210,12 +213,10 @@ final class ClientActionPresenter {
         }
     }
 
-    /// 候補・予測・読み・案内のウィンドウ(入力先のあいだで共有するウィンドウ)を出す操作か
-    private static func showsSharedWindow(_ action: ClientAction) -> Bool {
+    /// 候補・予測・読み・案内のウィンドウ(入力先のあいだで共有するウィンドウ)を出すか消す操作か
+    private static func changesSharedWindow(_ action: ClientAction) -> Bool {
         switch action {
-        case .showCandidates, .showLattice, .showNote: true
-        case .showPrediction(let shown): shown != nil
-        case .showReading(let shown): shown != nil
+        case .showCandidates, .showLattice, .hideCandidates, .showNote, .showPrediction, .showReading: true
         default: false
         }
     }

@@ -322,13 +322,22 @@ final class OnboardingModel: ObservableObject {
 
     // MARK: - キー
 
+    /// ⌘W．ウィンドウの「閉じる」と同じに終える(舞台では右上の × と同じく，選んだ値を保存してから)
+    private func closeByKey() {
+        if stage != nil {
+            finish()
+        } else if !guidesInput() {
+            onEnd()
+        }
+    }
+
     /// 入力メソッドはメニューバーを持たないので，よく使うキーをここで受ける．受け取ったら true
     func handle(_ event: NSEvent) -> Bool {
         guard event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command else { return hurryStage() }
         switch event.charactersIgnoringModifiers {
         case "]": advance()
         case "[": back()
-        case "w": onEnd()
+        case "w": closeByKey()
         default: return false
         }
         return true

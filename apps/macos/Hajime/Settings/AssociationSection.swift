@@ -64,11 +64,14 @@ private struct AssociationDictionaryRow: View {
         if expanded {
             TextField(UIStrings.Dictionaries.name, text: Binding(get: { dictionary.name },
                                                                  set: { value in model.updateAssociationDictionary(dictionary.id) { $0.name = value } }))
-            HStack {
-                Button(UIStrings.Dictionaries.reimport) { model.importAssociationFile(replacing: dictionary) }
-                    .disabled(model.isImportingDictionary)
-                Spacer()
-                Button(UIStrings.Settings.remove, role: .destructive) { model.removeAssociationDictionary(dictionary) }
+            // 同梱の辞書は取り込み直しも削除もできない(使わないときはオフにする)
+            if !dictionary.isBundled {
+                HStack {
+                    Button(UIStrings.Dictionaries.reimport) { model.importAssociationFile(replacing: dictionary) }
+                        .disabled(model.isImportingDictionary)
+                    Spacer()
+                    Button(UIStrings.Settings.remove, role: .destructive) { model.removeAssociationDictionary(dictionary) }
+                }
             }
         }
     }

@@ -177,15 +177,7 @@ struct CommandsPage: View {
     }
 
     private func saveMacro(pattern: String, replacing id: String?) -> Bool {
-        let macro = ConversionMacro(id: id ?? UUID().uuidString, pattern: pattern)
-        guard macro.isValid else { return false }
-        return model.update { settings in
-            if let id, let index = settings.macros.firstIndex(where: { $0.id == id }) {
-                settings.macros[index].pattern = pattern
-            } else if settings.macros.count < DefaultSettings.maximumMacros {
-                settings.macros.append(macro)
-            }
-        }
+        model.editRules(failure: UIStrings.RuleList.full) { $0.macros.save(pattern: pattern, replacing: id) }
     }
 }
 
@@ -218,6 +210,8 @@ private struct CommandEditor: View {
     let save: (LauncherCommand) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var chosenFile: URL?
+    /// 選んだファイルを開く許可(ブックマーク)を保存できなかった
+    @State private var storeFailed = false
 
     init(draft: CommandDraft, bookmarks: CommandBookmarks?, save: @escaping (LauncherCommand) -> Void) {
         _draft = State(initialValue: draft)
@@ -232,6 +226,11 @@ private struct CommandEditor: View {
             Picker(UIStrings.Extras.commandKind, selection: $draft.kind) {
                 ForEach(LauncherCommand.Kind.allCases, id: \.self) { Text(UIStrings.Extras.label(for: $0)).tag($0) }
             }
+            .onChange(of: draft.kind) {
+                // 対象の書き方は動作ごとに違うので，前の動作の対象を残さない
+                draft.target = ""
+                chosenFile = nil
+            }
             HStack {
                 TextField(UIStrings.Extras.commandTarget, text: $draft.target, prompt: Text(prompt))
                     .disabled(draft.kind == .openFile)
@@ -239,7 +238,9 @@ private struct CommandEditor: View {
                     Button(draft.kind == .openApplication ? UIStrings.Extras.chooseApplication : UIStrings.Extras.chooseFile) { choose() }
                 }
             }
-            if !isValid, !draft.reading.isEmpty || !draft.title.isEmpty || !draft.target.isEmpty {
+            if storeFailed {
+                Label(UIStrings.Settings.saveFailed, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
+            } else if !isValid, !draft.reading.isEmpty || !draft.title.isEmpty || !draft.target.isEmpty {
                 Label(UIStrings.Extras.invalidCommand, systemImage: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
             }
         }
@@ -249,7 +250,14 @@ private struct CommandEditor: View {
             ToolbarItem(placement: .cancellationAction) { Button(UIStrings.Extras.cancel) { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button(UIStrings.Extras.save) {
-                    if draft.kind == .openFile, let chosenFile { try? bookmarks?.store(chosenFile, id: draft.id) }
+                    if draft.kind == .openFile, let chosenFile, let bookmarks {
+                        do {
+                            try bookmarks.store(chosenFile, id: draft.id)
+                        } catch {
+                            storeFailed = true
+                            return
+                        }
+                    }
                     save(draft.command)
                     dismiss()
                 }
@@ -258,7 +266,10 @@ private struct CommandEditor: View {
         }
     }
 
-    private var isValid: Bool { draft.command.isValid }
+    /// ファイルは，選んだときのブックマークが無ければ開けない(CommandLauncher)ので，選んでいなければ保存させない
+    private var isValid: Bool {
+        draft.command.isValid && (draft.kind != .openFile || chosenFile != nil || bookmarks == nil || bookmarks?.resolve(id: draft.id) != nil)
+    }
 
     private var prompt: String {
         switch draft.kind {
@@ -280,6 +291,7 @@ private struct CommandEditor: View {
         FilePanel.chooseOne(panel) { url in
             draft.target = url.path
             if draft.kind == .openFile { chosenFile = url }
+            storeFailed = false
             if draft.title.isEmpty { draft.title = url.deletingPathExtension().lastPathComponent }
         }
     }

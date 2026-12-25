@@ -111,9 +111,8 @@ struct ExclusionsPage: View {
     }
 
     private func change(_ rule: ProfileRule, to profile: AppProfile) {
-        model.update { current in
-            guard let index = current.profileRules.firstIndex(of: rule) else { return }
-            current.profileRules[index].profile = profile
-        }
+        guard model.update({ $0.profileRules.change(rule, to: profile) }) else { return }
+        // 決まりの値が表の行の ID なので，選んでいた行は新しい値で選び直す
+        if selection.remove(rule) != nil { selection.insert(ProfileRule(applicationPrefix: rule.applicationPrefix, profile: profile)) }
     }
 }

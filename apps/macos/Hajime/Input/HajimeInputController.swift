@@ -172,11 +172,12 @@ final class HajimeInputController: IMKInputController {
         }
         presenter.context = context
         signposter.withIntervalSignpost("present") { presenter.apply(result.actions, to: client) }
-        runFollowUps(client: client, context: context)
         // 再変換できなかった(選んでいる文字が無い・読めない)ときは，キーをアプリに渡す(Ctrl+Shift+R などをアプリで使えるように)
         if result.actions.contains(.requestReconversion), !reconvert(client: client, context: context) {
             return false
         }
+        // 再変換で出した変換の続きも求めるので，再変換のあとに行う
+        runFollowUps(client: client, context: context)
         // 入力メニューのキー．入力位置の下に入力メニューと同じ項目を出す
         if result.actions.contains(.openMenu) {
             var line = NSRect.zero

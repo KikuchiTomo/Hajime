@@ -10,6 +10,8 @@ final class ModeIndicatorController {
     private let backdrop = GlassBackdrop()
     private let window: NSPanel
     private var hideTask: Task<Void, Never>?
+    /// 出すたびに変える番号．消している途中に出し直したら，前の消す処理で隠さない
+    private var generation = 0
 
     init() {
         window = FloatingPanel.make(contentView: view)
@@ -41,6 +43,12 @@ final class ModeIndicatorController {
         _ = FloatingPanel.attach(view, to: window, backdrop: view.theme.isRounded ? backdrop : nil)
         window.setFrame(NSRect(origin: FloatingPanel.indicatorOrigin(for: size, caret: caret), size: size), display: true)
         if view.theme.isRounded { window.invalidateShadow() }
+        generation &+= 1
+        // 消している途中なら，その動きを止めて(長さ 0 の動きで置き換えて)から出す
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            window.animator().alphaValue = 1
+        }
         window.alphaValue = 1
         window.orderFrontRegardless()
         hideTask?.cancel()
@@ -56,12 +64,16 @@ final class ModeIndicatorController {
             window.orderOut(nil)
             return
         }
+        let hiding = generation
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = DesignTokens.Motion.ModeIndicator.fade / 1000
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             window.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
-            MainActor.assumeIsolated { self?.window.orderOut(nil) }
+            MainActor.assumeIsolated {
+                guard let self, self.generation == hiding else { return }
+                self.window.orderOut(nil)
+            }
         })
     }
 }

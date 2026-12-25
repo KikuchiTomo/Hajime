@@ -274,7 +274,7 @@ struct KeymapPage: View {
             Button(Keys.duplicate) { duplicate(ids) }.disabled(ids.isEmpty)
             Button(Keys.remove, role: .destructive) { remove(ids) }.disabled(ids.isEmpty)
         }
-        .onDeleteCommand { remove(selection) }
+        .onDeleteCommand { remove(selection.intersection(rows.map(\.id))) }
         .overlay {
             if rows.isEmpty {
                 Text(Keys.noMatches).foregroundStyle(.secondary)
@@ -404,10 +404,12 @@ struct KeymapPage: View {
     // MARK: 下の操作
 
     private func footer(_ rows: [Row]) -> some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Size.Space.stack) {
+        // 絞り込みで隠れた行は選んだままになるので，見えている行だけを消す
+        let selected = selection.intersection(rows.map(\.id))
+        return VStack(alignment: .leading, spacing: DesignTokens.Size.Space.stack) {
             HStack {
-                Button(Keys.remove) { remove(selection) }
-                    .disabled(selection.isEmpty)
+                Button(Keys.remove) { remove(selected) }
+                    .disabled(selected.isEmpty)
                 Text(Keys.rowCount(rows.count, keymap.entries.count)).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button(Keys.restore) { confirmsRestore = true }

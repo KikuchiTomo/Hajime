@@ -557,7 +557,7 @@ struct RuleListEditor: View {
                 } primaryAction: { ids in
                     if !isReadOnly, ids.count == 1, let item = items.first(where: { ids.contains($0.id) }) { edit(item) }
                 }
-                .onDeleteCommand { removeItems(items.filter { selection.contains($0.id) }) }
+                .onDeleteCommand { removeItems(selectedItems) }
                 .overlay { emptyState }
         }
         .frame(height: tableHeight)
@@ -586,7 +586,8 @@ struct RuleListEditor: View {
         }
     }
 
-    private var selectedItems: [RuleItem] { items.filter { selection.contains($0.id) } }
+    /// 選んでいる行．検索で隠れた行は選んだままになるので，見えている行だけにする
+    private var selectedItems: [RuleItem] { shownItems.filter { selection.contains($0.id) } }
 
     /// 既定に戻すだけの行なら「既定に戻す」，それ以外は「削除」
     private func removeTitle(for picked: [RuleItem]) -> String {
