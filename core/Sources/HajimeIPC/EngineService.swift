@@ -426,7 +426,8 @@ public final class EngineService {
             if !wire.isSecure { actions += retargetHandwriting(to: session, current: current) }
             return edit(actions, handled: true, session: session, anchor: wire.caret ?? lastAnchor)
         case .deactivate(let session, let leaves):
-            defer { if leaves != false { noteLeft(session) } }
+            // 同じアプリの別の欄に移っただけなら，activate は来ない．入力欄でない所から戻ったときも，ここで入力先に戻す
+            defer { if leaves != false { noteLeft(session) } else if owned(session, by: id) != nil { activeSession = session } }
             return leave(session, by: id) { $0.deactivate() }
         case .abandon(let session, let shown, let leaves):
             defer { if leaves == true { noteLeft(session) } }

@@ -78,7 +78,8 @@ struct EngineControlRequestTests {
     }
 
     /// 前のバージョンの Fcitx 5 の GTK の部品は，Hajime IME が使わなかったキー(Return や Esc)のたびに reset を送る．アドオンはそれを deactivate で知らせる
-    @Test("R-40: 同じ入力欄のまま組み立てをやめた deactivate では，今の入力先のまま")
+    /// Windows の DLL は，同じアプリの別の欄に移ったときも，activate を送り直さずに deactivate だけを送る
+    @Test("R-40: まだ入力先のまま組み立てをやめた deactivate では，今の入力先のまま．外れたあとに戻ったときも入力先になる")
     func resettingKeepsTheFocusedSession() throws {
         let command = service.connect(isCommand: true, hasGreeted: true)
         let input = try openSession()
@@ -87,6 +88,8 @@ struct EngineControlRequestTests {
         #expect(ask(.readControlStatus, from: command) == .controlStatus(version: "1.2.3", mode: .japanese))
         _ = ask(.deactivate(session: input.session, leaves: true), from: input.id)
         #expect(ask(.readControlStatus, from: command) == .controlStatus(version: "1.2.3", mode: nil))
+        _ = ask(.deactivate(session: input.session, leaves: false), from: input.id)
+        #expect(ask(.readControlStatus, from: command) == .controlStatus(version: "1.2.3", mode: .japanese))
     }
 
     @Test("R-40: 入力欄の側のプロセスが終わったら，今の入力先は無い")
