@@ -62,6 +62,8 @@ struct StageLight: Sendable {
     var height: Double
     /// 全体を明るくする割合
     var flash: Double
+    /// 光の当たっていない所の濃さ(1 より小さいと，後ろのデスクトップが透ける)
+    var veil = 1.0
 
     /// 1 枚の画像のあいだ変わらない値を，先に求めておく
     func tones() -> StageTones { StageTones(self) }
@@ -93,7 +95,8 @@ struct StageTones: Sendable {
         fifth = Lamp(x: 0.05 + 0.3 * sine(time * 0.13), y: 0.16 - 0.3 * u, sharp: 1.9, strength: 0.55)
     }
 
-    func color(_ at: StagePoint, _ ripples: [StageRipple], _ palette: StagePalette) -> (Double, Double, Double) {
+    /// 光の面の色と，光の当たっている割合
+    func color(_ at: StagePoint, _ ripples: [StageRipple], _ palette: StagePalette) -> (Double, Double, Double, shown: Double) {
         let moved = ripples.isEmpty ? at : rippled(ripples, at, 46), time = light.time, seed = light.seed
         var x = clamped((moved.x - light.centerX) / max(light.width, 250), -1.25, 1.25)
         var y = clamped((moved.y - StageTheatre.center.y) / max(light.height, 200), -1.25, 1.25)
@@ -112,7 +115,7 @@ struct StageTones: Sendable {
             return dark + (color - dark) * shown
         }
         let (a, b, c, d) = (palette[0], palette[1], palette[2], palette[3])
-        return (mix(a.red, b.red, c.red, d.red, 0.004), mix(a.green, b.green, c.green, d.green, 0.005), mix(a.blue, b.blue, c.blue, d.blue, 0.02))
+        return (mix(a.red, b.red, c.red, d.red, 0.004), mix(a.green, b.green, c.green, d.green, 0.005), mix(a.blue, b.blue, c.blue, d.blue, 0.02), shown)
     }
 }
 
@@ -145,7 +148,7 @@ extension StagePicture {
                 }
             }
             let bright = 1 + light.flash * 0.22 * exponential(-length(at.x - light.centerX, at.y - StageTheatre.center.y) * 0.003)
-            return StageColor(color.0 * bright, color.1 * bright, color.2 * bright)
+            return StageColor(color.0 * bright, color.1 * bright, color.2 * bright, light.veil + (1 - light.veil) * color.shown)
         }
         return StageRect(left, top, Double(columns) * cell, Double(rows) * cell)
     }

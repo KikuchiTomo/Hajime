@@ -11,6 +11,7 @@ pub mod lettering;
 pub mod motion;
 pub mod real;
 pub mod ribbon;
+pub mod soft;
 pub mod word;
 
 use self::field::{Blob, Flood, Light, Palette, Ripple, Shape, CENTER};
@@ -18,6 +19,7 @@ use self::glyph::Faces;
 use self::motion::{Agenda, Chance, Spring};
 use self::real::{List, Tree};
 use self::ribbon::Ribbon;
+use self::soft::Sheet;
 use self::word::{Place, Word};
 use crate::app::paint::{Affine, Canvas, Picture};
 use crate::app::theme::Color;
@@ -50,12 +52,14 @@ mod ending {
     pub const SINK: f32 = 1.62;
     pub const LANDING: f32 = 1.92;
     /// 着いた所から，画面の中へ戻って止まる所までの長さ
-    pub const REST: f32 = 58.0;
+    pub const REST: f32 = 62.0;
     pub const ARRIVAL: f32 = BACK + HOLD + FLIGHT;
     /// 引き終えてから，暗い舞台が消えるまで
     pub const CLEARING: f32 = 0.9;
     /// 着いたときの「あ」の大きさ
-    pub const SMALL: f32 = 0.5;
+    pub const SMALL: f32 = 0.52;
+    /// ぼけながら字が替わる長さ(秒)
+    pub const MELT: f32 = 0.34;
 }
 
 /// 終わりに出す案内の時刻(秒)
@@ -339,9 +343,8 @@ pub enum Phase {
 enum Cue {
     CaretOn,
     CaretSweep,
-    CaretOff,
-    Swell,
     Arrive,
+    Dive,
     Slow,
     Quick,
     Scatter,
@@ -388,8 +391,9 @@ struct Letter {
     wide: f32,
     tall: f32,
     alpha: f32,
-    /// 「A」を見せているか
-    latin: bool,
+    /// 「A」に替わっている割合と，ぼけ
+    latin: f32,
+    blur: f32,
     flight: Option<f32>,
 }
 
@@ -426,6 +430,8 @@ pub struct Theatre {
     word: Word,
     ribbon: Option<Ribbon>,
     letter: Option<Letter>,
+    /// 「あ」の通った所(新しい順)
+    trail: Vec<(f32, f32)>,
     target: (f32, f32),
     /// 機能の紹介を終えてからの秒
     farewell: Option<f32>,
@@ -434,6 +440,11 @@ pub struct Theatre {
     sheer: bool,
     visible: bool,
     sky: Picture,
+    /// 始まりの字の中に見える光の面と，帯の引く光
+    world: Picture,
+    glow: Picture,
+    /// ぼかした字の一覧
+    sheet: Rc<Sheet>,
     halo: Picture,
     landing: Picture,
     /// ページを見せ始めた時と，隠し始めた時
@@ -456,8 +467,10 @@ pub struct Theatre {
 impl Theatre {
     pub fn new(seed: u64, calm: bool) -> Option<Self> {
         let mut chance = Chance::new(seed);
+        let faces = Rc::new(Faces::load()?);
         Some(Self {
-            faces: Rc::new(Faces::load()?),
+            sheet: Rc::new(ribbon::sheet(&faces)),
+            faces,
             phase: Phase::Open,
             scene: Scene::Hero,
             next_scene: Scene::Hero,
@@ -499,12 +512,15 @@ impl Theatre {
             word: Word::new(),
             ribbon: None,
             letter: None,
+            trail: Vec::new(),
             target: (1048.0, 17.0),
             farewell: None,
             hint: None,
             sheer: false,
             visible: true,
             sky: Picture::default(),
+            world: Picture::default(),
+            glow: Picture::default(),
             halo: Picture::default(),
             landing: Picture::default(),
             entered: 0.0,
@@ -535,7 +551,8 @@ impl Theatre {
     pub fn backdrop(&self) -> Color {
         // 閉じる前の 1 枚と，案内だけを出しているあいだは，デスクトップをそのまま見せる
         let bare = self.phase == Phase::Closed || self.shows_hint_only();
-        let opacity = if self.sheer && bare {
+        let opacity = if self.sheer && (bare || self.night.value > 0.5) {
+            // 始まりは，光の面が自分で透ける
             0.0
         } else if self.sheer {
             let cleared = self
@@ -580,12 +597,15 @@ impl Theatre {
         self.day.tune(-0.2, 5.0, 4.4);
         self.sway = 26.0;
         self.word.set(&self.faces, "", Place::Hero);
-        self.ribbon = Some(Ribbon::new(&self.faces, &mut self.chance));
-        self.after(3150.0, Cue::CaretOn);
-        self.after(4000.0, Cue::CaretSweep);
-        self.after(5000.0, Cue::CaretOff);
-        self.after(6000.0, Cue::Swell);
-        self.after(6300.0, Cue::Arrive);
+        self.ribbon = Some(Ribbon::new(
+            &self.faces,
+            Rc::clone(&self.sheet),
+            &mut self.chance,
+        ));
+        self.after(3500.0, Cue::CaretOn);
+        self.after(4150.0, Cue::CaretSweep);
+        self.after(5950.0, Cue::Dive);
+        self.after(5950.0 + f64::from(ribbon::DIVING) * 1000.0, Cue::Arrive);
     }
 
     /// 始まりか終わりの場面を飛ばす(押したとき)
@@ -1090,10 +1110,10 @@ impl Theatre {
     /// 空がちぎれ，ひと呼吸だけゆっくりになってから，窓に集まる
     fn arrive(&mut self) {
         self.agenda.clear();
-        self.day.tune(0.3, 14.0, 6.4);
-        if let Some(ribbon) = &mut self.ribbon {
-            ribbon.finish();
-        }
+        // 字の中に見えていた光の面が，画面いっぱいになったところから続ける
+        self.day.set(0.3);
+        self.day.tune(0.3, 9.0, 5.4);
+        self.ribbon = None;
         self.sway = 96.0;
         self.energy = 1.1;
         self.flash = 0.75;
@@ -1144,15 +1164,13 @@ impl Theatre {
                 if let Some(ribbon) = &mut self.ribbon {
                     ribbon.sweep();
                 }
-                self.day.goal = 0.02;
+                self.day.goal = -0.12;
             }
-            Cue::CaretOff => {
+            Cue::Dive => {
                 if let Some(ribbon) = &mut self.ribbon {
-                    ribbon.caret_shown = false;
+                    ribbon.dive();
                 }
-                self.day.tune(0.3, 7.0, 4.2);
             }
-            Cue::Swell => self.zoom.goal = 1.07,
             Cue::Arrive => self.arrive(),
             Cue::Slow => self.pace_goal = 0.17,
             Cue::Quick => self.pace_goal = 1.15,
@@ -1309,7 +1327,8 @@ impl Theatre {
                     wide: 1.0,
                     tall: 1.0,
                     alpha: 0.0,
-                    latin: false,
+                    latin: 0.0,
+                    blur: 0.0,
                     flight: None,
                 });
             }
@@ -1553,9 +1572,11 @@ impl Theatre {
         for (index, blob) in self.blobs.iter_mut().enumerate() {
             let order = index as f32 / 9.0;
             let at = curve((along - order * 0.24 * (1.0 - along * 0.45)).max(0.0));
-            let radius = ((44.0 * (1.0 - order).powf(1.35) + 3.0)
-                * (0.42 + 0.58 * (1.0 - along).powf(0.6)))
-            .max(2.0);
+            // 着く前に，しずくは光に溶ける
+            let left = 1.0 - eased((along - 0.42) / 0.5);
+            let radius = (44.0 * (1.0 - order).powf(1.35) + 3.0)
+                * (0.42 + 0.58 * (1.0 - along).powf(0.6))
+                * left;
             *blob = Blob {
                 x: at.0,
                 y: at.1,
@@ -1565,7 +1586,10 @@ impl Theatre {
                 ..Blob::default()
             };
         }
+        letter.blur = 0.05 * eased((along - 0.5) / 0.5);
         self.sway = 8.0 * (1.0 - along) + 1.0;
+        self.trail.insert(0, (letter.x, letter.y));
+        self.trail.truncate(26);
     }
 
     /// 着いた「あ」が，入力モードの表示の所で「A」に切り替わり，「あ」に戻ってから，吸い込まれる．age は着いてからの秒
@@ -1574,37 +1598,24 @@ impl Theatre {
             return;
         };
         let inside = if up { 1.0 } else { -1.0 };
-        // はずんで画面の中へ少し戻り，そこに止まる
-        let risen = 1.0 - (-age * 9.0).exp() * (age * 11.0).cos();
+        // 画面の中へ少し戻り，やわらかく止まる
+        let risen = 1.0 - (-age * 8.0).exp() * (age * 6.5).cos();
         let sunk = eased((age - ending::SINK) / (ending::LANDING - ending::SINK));
         letter.x = self.target.0;
-        letter.y = self.target.1 + inside * (ending::REST * risen * (1.0 - sunk) - 12.0 * sunk);
-        let size = (ending::SMALL + 0.26 * eased(age / 0.3)) * (1.0 - 0.9 * sunk);
-        letter.scale.set(size);
-        let squash = (1.0 - age / 0.12).max(0.0);
-        // 切り替わるときは，縦の軸で半回転する
-        let turn = ending::FLIPS
-            .iter()
-            .map(|at| ((age - at) / 0.13).abs().min(1.0))
-            .fold(1.0, f32::min);
-        (letter.wide, letter.tall) = ((1.0 + 0.3 * squash) * turn.max(0.04), 1.0 - 0.26 * squash);
-        letter.latin = (ending::FLIPS[0]..ending::FLIPS[1]).contains(&age);
-        letter.alpha = 1.0 - sunk;
-        for (index, blob) in self.blobs.iter_mut().enumerate() {
-            let radius = if index == 0 { 62.0 * size } else { 0.0 };
-            *blob = Blob {
-                x: letter.x,
-                y: letter.y,
-                radius,
-                target_radius: radius,
-                goal: (letter.x, letter.y),
-                ..Blob::default()
-            };
-        }
-        // 着いた勢いで，丸の縁が波打つ
-        self.sway = 1.0 + 14.0 * (-age * 4.5).exp();
-        self.energy = self.energy.max(0.7 * (1.0 - sunk));
-        self.visible = sunk < 1.0;
+        letter.y = self.target.1 + inside * ending::REST * risen * (1.0 - sunk);
+        letter
+            .scale
+            .set((ending::SMALL + 0.42 * eased(age / 0.4)) * (1.0 - 0.55 * sunk));
+        (letter.wide, letter.tall) = (1.0, 1.0);
+        // 字は，ぼけながら溶けて替わる
+        let [first, second] =
+            ending::FLIPS.map(|at| eased((age - at + ending::MELT / 2.0) / ending::MELT));
+        letter.latin = first - second;
+        let melting = 4.0 * (first * (1.0 - first) + second * (1.0 - second));
+        letter.blur = 0.05 * (-age * 6.0).exp() + 0.17 * melting + 0.34 * sunk;
+        letter.alpha = 1.0 - sunk * sunk;
+        self.trail.pop();
+        self.visible = false;
     }
 
     /// 着いた所の光．閃光・広がる波・画面の端に沿って走る光・「あ」のまわりの明かりを，小さい画像で重ね，引き伸ばしてぼかす
@@ -1625,25 +1636,16 @@ impl Theatre {
             (((target.0 + REACH).min(area.max_x()) - left) / CELL).ceil() as usize + 1,
             (((target.1 + REACH).min(area.max_y()) - top) / CELL).ceil() as usize + 1,
         );
-        let [first, second] = ending::FLIPS;
         let sunk = eased((age - ending::SINK) / (ending::LANDING - ending::SINK));
-        // 始まる時・届く広さ・強さ
-        let waves = [
-            (0.0, 420.0, 0.9),
-            (0.13, 330.0, 0.55),
-            (0.27, 240.0, 0.38),
-            (first, 210.0, 0.5),
-            (second, 270.0, 0.62),
-            (second + 0.12, 180.0, 0.35),
-        ];
         let flash = (-age * 5.0).exp();
-        let bloom = 56.0 + 150.0 * (1.0 - (-age * 6.0).exp());
+        let bloom = 70.0 + 210.0 * (1.0 - (-age * 4.0).exp());
         let streak = 0.9 * (-age * 2.8).exp();
         let run = 90.0 + 420.0 * (1.0 - (-age * 3.4).exp());
         let pulse = ending::FLIPS
             .iter()
-            .map(|at| (-((age - at) / 0.2).powi(2)).exp())
+            .map(|at| (-((age - at) / 0.24).powi(2)).exp())
             .sum::<f32>();
+        let risen = eased(age / 0.35);
         let colors = self.colors;
         self.landing.resize(columns, rows);
         for row in 0..rows {
@@ -1675,25 +1677,9 @@ impl Theatre {
                             + (colors[to][part] - colors[from][part]) * share.clamp(0.0, 1.0)
                     })
                 };
-                for (start, reach, strength) in waves {
-                    let t = (age - start) / 0.95;
-                    if !(0.0..1.0).contains(&t) {
-                        continue;
-                    }
-                    let front = 24.0 + reach * (1.0 - (1.0 - t).powi(3));
-                    let behind = front - distance;
-                    // 外側は細く明るく，内側は尾を引いて，色が移る
-                    let width = if behind < 0.0 {
-                        9.0 + 20.0 * t
-                    } else {
-                        18.0 + 74.0 * t
-                    };
-                    let light = (-(behind / width).powi(2)).exp() * strength * (1.0 - t).powf(1.5);
-                    add(light, mixed(3, 1, 0.5 + behind / (width * 1.6)));
-                }
                 let near = (letter.x - at.0).hypot(letter.y - at.1);
                 add(
-                    flash * (-(distance / bloom).powi(2)).exp(),
+                    0.9 * flash * (-(distance / bloom).powi(2)).exp(),
                     mixed(3, 2, distance / bloom),
                 );
                 add(
@@ -1701,8 +1687,12 @@ impl Theatre {
                     mixed(3, 2, dx.abs() / run),
                 );
                 add(
-                    (0.4 + 0.3 * pulse) * (1.0 - sunk) * (-(near / 92.0).powi(2)).exp(),
-                    mixed(2, 1, near / 92.0),
+                    (0.82 + 0.12 * pulse) * risen * (1.0 - sunk) * (-(near / 74.0).powi(2)).exp(),
+                    mixed(1, 0, near / 110.0),
+                );
+                add(
+                    (0.3 + 0.16 * pulse) * risen * (1.0 - sunk) * (-(near / 190.0).powi(2)).exp(),
+                    mixed(2, 1, near / 190.0),
                 );
                 let weight = weight.max(1e-4);
                 self.landing
@@ -1775,6 +1765,11 @@ impl Theatre {
             width: self.light_width.value * wide,
             height: 330.0 * tall,
             flash: self.flash,
+            veil: if self.sheer && self.phase == Phase::Intro {
+                sky::BACKDROP_OPACITY
+            } else {
+                1.0
+            },
         };
         let flood = self.flood.map(|(x, y, age, to)| Flood {
             x,
@@ -1794,7 +1789,14 @@ impl Theatre {
                 &self.colors,
                 flood.as_ref(),
             );
-            canvas.set_opacity(presence);
+            let dusk = self.ribbon.as_ref().map_or(1.0, |ribbon| {
+                if self.sheer {
+                    eased(ribbon.time / 0.7)
+                } else {
+                    1.0
+                }
+            });
+            canvas.set_opacity(presence * dusk);
             canvas.fill_picture(&self.sky, covered, None);
             canvas.set_opacity(1.0);
         } else if self.visible {
@@ -1883,7 +1885,38 @@ impl Theatre {
             canvas.set_opacity(1.0);
         }
         if let Some(ribbon) = &self.ribbon {
-            ribbon.paint(canvas);
+            paint_glows(&mut self.glow, canvas, area, &ribbon.glows(), &self.colors);
+            let world = (ribbon.lit() > 0.0).then(|| {
+                field::paint_sky(
+                    &mut self.world,
+                    area,
+                    24.0,
+                    &Light {
+                        day: 0.3,
+                        flash: 0.0,
+                        veil: 1.0,
+                        ..light
+                    },
+                    &[],
+                    &self.colors,
+                    None,
+                )
+            });
+            let reach = [
+                (area.x, area.y),
+                (area.max_x(), area.y),
+                (area.x, area.max_y()),
+                (area.max_x(), area.max_y()),
+            ]
+            .iter()
+            .map(|corner| (corner.0 - 600.0).hypot(corner.1 - 430.0))
+            .fold(0.0, f32::max);
+            ribbon.paint(
+                canvas,
+                &self.colors,
+                world.map(|covered| (&self.world, covered)),
+                reach,
+            );
         }
         if let Some(mut letter) = self.letter {
             // 弧を描いて飛び始めるまでは，しずくの真ん中に載せる
@@ -1895,29 +1928,113 @@ impl Theatre {
                 letter.x = self.blobs.iter().map(|blob| blob.x).sum::<f32>() / count;
                 letter.y = self.blobs.iter().map(|blob| blob.y).sum::<f32>() / count;
             }
-            let character = if letter.latin { 'A' } else { 'あ' };
-            if let Some(glyph) = self.faces.heavy.glyph(character) {
-                let size = 66.0 * letter.scale.value;
+            let glows: Vec<_> = self
+                .trail
+                .iter()
+                .enumerate()
+                .step_by(2)
+                .map(|(index, at)| {
+                    let order = index as f32 / 26.0;
+                    ribbon::Glow {
+                        x: at.0,
+                        y: at.1,
+                        wide: 58.0 * (1.0 - 0.5 * order),
+                        tall: 58.0 * (1.0 - 0.5 * order),
+                        strength: 0.4 * (1.0 - order).powi(2),
+                        hue: order * 2.0,
+                    }
+                })
+                .collect();
+            paint_glows(&mut self.glow, canvas, area, &glows, &self.colors);
+            let size = 66.0 * letter.scale.value;
+            let white = |alpha: f32| Color {
+                red: 1.0,
+                green: 1.0,
+                blue: 1.0,
+                alpha: letter.alpha * alpha,
+            };
+            let mut soft = Vec::new();
+            for (character, share) in [('あ', 1.0 - letter.latin), ('A', letter.latin)] {
+                if share <= 0.004 {
+                    continue;
+                }
                 let (wide, tall) = (size * letter.wide, size * letter.tall);
-                let white = Color {
-                    red: 1.0,
-                    green: 1.0,
-                    blue: 1.0,
-                    alpha: letter.alpha,
-                };
-                canvas.fill_outline(
-                    &glyph.outline,
-                    Affine::stretched(
-                        letter.x - glyph.advance / 2.0 * wide,
-                        letter.y + (self.faces.heavy.middle() + 0.03) * tall,
-                        wide,
-                        tall,
-                    ),
-                    white,
-                );
+                if letter.blur > 0.012 {
+                    self.sheet.put(
+                        &mut soft,
+                        character,
+                        letter.x,
+                        letter.y + 0.03 * tall,
+                        (wide, tall),
+                        0.0,
+                        letter.blur,
+                        white(share),
+                    );
+                } else if let Some(glyph) = self.faces.heavy.glyph(character) {
+                    canvas.fill_outline(
+                        &glyph.outline,
+                        Affine::stretched(
+                            letter.x - glyph.advance / 2.0 * wide,
+                            letter.y + (self.faces.heavy.middle() + 0.03) * tall,
+                            wide,
+                            tall,
+                        ),
+                        white(share),
+                    );
+                }
             }
+            canvas.draw_sprites(&self.sheet.sprites, &soft);
         }
     }
+}
+
+/// 帯や字から出る光を，小さい画像で重ね，引き伸ばしてぼかす
+fn paint_glows(
+    picture: &mut Picture,
+    canvas: &mut dyn Canvas,
+    area: Rect,
+    glows: &[ribbon::Glow],
+    colors: &Palette,
+) {
+    const CELL: f32 = 24.0;
+    let glows: Vec<_> = glows
+        .iter()
+        .filter(|glow| glow.strength > 0.004)
+        .map(|glow| (glow, ribbon::tint(colors, glow.hue, 0.08)))
+        .collect();
+    if glows.is_empty() {
+        return;
+    }
+    let (columns, rows) = (
+        (area.width / CELL).ceil() as usize + 1,
+        (area.height / CELL).ceil() as usize + 1,
+    );
+    picture.resize(columns, rows);
+    for row in 0..rows {
+        for column in 0..columns {
+            let at = (
+                area.x + (column as f32 + 0.5) * CELL,
+                area.y + (row as f32 + 0.5) * CELL,
+            );
+            let (mut dark, mut weight, mut sum) = (1.0, 1e-4, [0.0_f32; 3]);
+            for (glow, color) in &glows {
+                let far =
+                    ((at.0 - glow.x) / glow.wide).powi(2) + ((at.1 - glow.y) / glow.tall).powi(2);
+                let light = glow.strength * (-far).exp();
+                dark *= 1.0 - light.min(1.0);
+                weight += light;
+                for (total, part) in sum.iter_mut().zip(color) {
+                    *total += part * light;
+                }
+            }
+            picture.set(column, row, sum.map(|part| part / weight), 1.0 - dark);
+        }
+    }
+    canvas.fill_picture(
+        picture,
+        Rect::new(area.x, area.y, columns as f32 * CELL, rows as f32 * CELL),
+        None,
+    );
 }
 
 /// 窓のまわりににじむ光

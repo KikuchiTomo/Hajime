@@ -154,7 +154,7 @@ public final class StageTheatre {
 
     /// 時が来たら起こすこと
     private enum Cue {
-        case caretOn, caretSweep, caretOff, swell, arrive, slow, quick, scatter, gather(Int, StagePoint), form, land, enter
+        case caretOn, caretSweep, arrive, dive, slow, quick, scatter, gather(Int, StagePoint), form, land, enter
         case say(String, StageWord.Place), pop(Double, Double), flip, press(Int, String), release, retype
         case utter(String, Bool), become(Int), calm, hush, tell(Int), candidates, scripts, tour(Int), roll(Int), fresh, arrived, notify
         case melt, swirl, letter, launch
@@ -170,11 +170,13 @@ public final class StageTheatre {
         /// 着いてから，吸い込まれ始める時と，消えるまで
         static let sink = 1.62, landing = 1.92
         /// 着いた所から，画面の中へ戻って止まる所までの長さ
-        static let rest = 58.0
+        static let rest = 62.0
         /// 引き終えてから，暗い舞台が消えるまで
         static let clearing = 0.9
         /// 着いたときの「あ」の大きさ
-        static let small = 0.5
+        static let small = 0.52
+        /// ぼけながら字が替わる長さ(秒)
+        static let melt = 0.34
     }
 
     /// 終わりに出す案内の時刻(秒)
@@ -205,8 +207,9 @@ public final class StageTheatre {
         var wide = 1.0
         var tall = 1.0
         var alpha = 0.0
-        /// 「A」を見せているか
-        var isLatin = false
+        /// 「A」に替わっている割合と，ぼけ
+        var latin = 0.0
+        var blur = 0.0
         var flight: Double?
     }
 
@@ -245,6 +248,13 @@ public final class StageTheatre {
     private var word = StageWord()
     private var ribbon: StageRibbon?
     private var letter: Letter?
+    /// 「あ」の通った所(新しい順)
+    private var trail: [StagePoint] = []
+    /// ぼかした字の一覧．作るのに時間がかかるので，使うとき(描画用のスレッド)に作る
+    private lazy var sheet = StageSoftSheet(faces.heavy, StageRibbon.softCharacters)
+    /// 始まりの字の中に見える光の面と，帯の引く光
+    private var world = StagePicture()
+    private var glow = StagePicture()
     private var target = StagePoint(1048, 17)
     /// 機能の紹介を終えてからの秒
     private var farewellAge: Double?
@@ -306,12 +316,11 @@ public final class StageTheatre {
         day.tune(-0.2, 5, 4.4)
         sway = 26
         word.set(faces, "", .hero)
-        ribbon = StageRibbon(faces, &chance)
-        after(3150, .caretOn)
-        after(4000, .caretSweep)
-        after(5000, .caretOff)
-        after(6000, .swell)
-        after(6300, .arrive)
+        ribbon = StageRibbon(faces, sheet, &chance)
+        after(3500, .caretOn)
+        after(4150, .caretSweep)
+        after(5950, .dive)
+        after(5950 + StageRibbon.diving * 1000, .arrive)
     }
 
     /// 始まりか終わりの場面を飛ばす(押したとき)
@@ -663,8 +672,10 @@ public final class StageTheatre {
     /// 空がちぎれ，ひと呼吸だけゆっくりになってから，窓に集まる
     private func arrive() {
         agenda.clear()
-        day.tune(0.3, 14, 6.4)
-        ribbon?.finish()
+        // 字の中に見えていた光の面が，画面いっぱいになったところから続ける
+        day.set(0.3)
+        day.tune(0.3, 9, 5.4)
+        ribbon = nil
         sway = 96
         energy = 1.1
         flash = 0.75
@@ -701,11 +712,8 @@ public final class StageTheatre {
         case .caretOn: ribbon?.showsCaret = true
         case .caretSweep:
             ribbon?.sweep()
-            day.goal = 0.02
-        case .caretOff:
-            ribbon?.showsCaret = false
-            day.tune(0.3, 7, 4.2)
-        case .swell: zoom.goal = 1.07
+            day.goal = -0.12
+        case .dive: ribbon?.dive()
         case .arrive: arrive()
         case .slow: paceGoal = 0.17
         case .quick: paceGoal = 1.15
@@ -980,10 +988,15 @@ public final class StageTheatre {
         for index in blobs.indices {
             let order = Double(index) / 9
             let at = curve(max(along - order * 0.24 * (1 - along * 0.45), 0))
-            let radius = max((44 * power(1 - order, 1.35) + 3) * (0.42 + 0.58 * power(1 - along, 0.6)), 2)
+            // 着く前に，しずくは光に溶ける
+            let left = 1 - eased((along - 0.42) / 0.5)
+            let radius = (44 * power(1 - order, 1.35) + 3) * (0.42 + 0.58 * power(1 - along, 0.6)) * left
             blobs[index] = Self.drop(at: at, radius: radius)
         }
+        letter.blur = 0.05 * eased((along - 0.5) / 0.5)
         sway = 8 * (1 - along) + 1
+        trail.insert(StagePoint(letter.x, letter.y), at: 0)
+        if trail.count > 26 { trail.removeLast(trail.count - 26) }
     }
 
     /// 動かない 1 つの丸
@@ -999,24 +1012,21 @@ public final class StageTheatre {
     private func land(_ age: Double, isUp: Bool) {
         guard var letter else { return }
         let inside = isUp ? 1.0 : -1
-        // はずんで画面の中へ少し戻り，そこに止まる
-        let risen = 1 - exponential(-age * 9) * cosine(age * 11)
+        // 画面の中へ少し戻り，やわらかく止まる
+        let risen = 1 - exponential(-age * 8) * cosine(age * 6.5)
         let sunk = eased((age - Ending.sink) / (Ending.landing - Ending.sink))
         letter.x = target.x
-        letter.y = target.y + inside * (Ending.rest * risen * (1 - sunk) - 12 * sunk)
-        let size = (Ending.small + 0.26 * eased(age / 0.3)) * (1 - 0.9 * sunk)
-        letter.scale.set(size)
-        let squash = max(1 - age / 0.12, 0)
-        // 切り替わるときは，縦の軸で半回転する
-        let turn = min(abs((age - Ending.toLatin) / 0.13), abs((age - Ending.toKana) / 0.13), 1)
-        (letter.wide, letter.tall) = ((1 + 0.3 * squash) * max(turn, 0.04), 1 - 0.26 * squash)
-        letter.isLatin = age >= Ending.toLatin && age < Ending.toKana
-        letter.alpha = 1 - sunk
-        for index in blobs.indices { blobs[index] = Self.drop(at: StagePoint(letter.x, letter.y), radius: index == 0 ? 62 * size : 0) }
-        // 着いた勢いで，丸の縁が波打つ
-        sway = 1 + 14 * exponential(-age * 4.5)
-        energy = max(energy, 0.7 * (1 - sunk))
-        isVisible = sunk < 1
+        letter.y = target.y + inside * Ending.rest * risen * (1 - sunk)
+        letter.scale.set((Ending.small + 0.42 * eased(age / 0.4)) * (1 - 0.55 * sunk))
+        (letter.wide, letter.tall) = (1, 1)
+        // 字は，ぼけながら溶けて替わる
+        let first = eased((age - Ending.toLatin + Ending.melt / 2) / Ending.melt), second = eased((age - Ending.toKana + Ending.melt / 2) / Ending.melt)
+        letter.latin = first - second
+        let melting = 4 * (first * (1 - first) + second * (1 - second))
+        letter.blur = 0.05 * exponential(-age * 6) + 0.17 * melting + 0.34 * sunk
+        letter.alpha = 1 - sunk * sunk
+        if !trail.isEmpty { trail.removeLast() }
+        isVisible = false
         self.letter = letter
     }
 
@@ -1041,8 +1051,8 @@ public final class StageTheatre {
     /// 窓のまわりの暗い舞台の濃さ．後ろのデスクトップが透けるウィンドウ(isSheer)では，終わりの場面のあいだに消えて，デスクトップへ戻る
     public func backdropOpacity(isSheer: Bool) -> Double {
         guard isSheer else { return 1 }
-        // 閉じる前の 1 枚と，案内だけを出しているあいだは，デスクトップをそのまま見せる
-        guard phase != .closed, !showsHintOnly else { return 0 }
+        // 閉じる前の 1 枚と，案内だけを出しているあいだは，デスクトップをそのまま見せる．始まりは，光の面が自分で透ける
+        guard phase != .closed, !showsHintOnly, night.value <= 0.5 else { return 0 }
         let cleared = letter?.flight.map { eased(($0 - Ending.back) / Ending.clearing) } ?? 0
         return StageTokens.backdropOpacity * (1 - max(cleared, grown))
     }
@@ -1086,8 +1096,8 @@ public final class StageTheatre {
     /// 光の面と窓の形の計算を，行ごとに分けて動かす口．決めなければ，順に動かす
     public var spread: StageSpread = { rows, row in (0..<rows).forEach(row) }
 
-    /// 奥の光の面を作る．paint より先に呼ぶ．area は描く所の全体
-    public func backdrop(_ area: StageRect) -> Backdrop {
+    /// 奥の光の面を作る．paint より先に呼ぶ．area は描く所の全体．isSheer は，後ろのデスクトップが透けるウィンドウか
+    public func backdrop(_ area: StageRect, isSheer: Bool = false) -> Backdrop {
         let night = clamped(self.night.value)
         lines = []
         let landing = paintLanding(area)
@@ -1095,11 +1105,14 @@ public final class StageTheatre {
         // 始まりと終わりの場面では，画面の広さに合わせて色を置く．窓に集まるときに，窓の広さへ戻る
         let grown = grown, open = max(night, grown)
         let wide = 1 + (max(area.width / Self.size.width, 1) - 1) * open, tall = 1 + (max(area.height / Self.size.height, 1) - 1) * open
-        let light = StageLight(time: time, seed: seed, day: day.value, centerX: lightX.value, width: lightWidth.value * wide, height: 330 * tall, flash: flash)
+        let light = StageLight(time: time, seed: seed, day: day.value, centerX: lightX.value, width: lightWidth.value * wide, height: 330 * tall, flash: flash,
+                               veil: isSheer && phase == .intro ? StageTokens.backdropOpacity : 1)
         let flood = flood.map { StageFlood(x: $0.x, y: $0.y, radius: -320 + 1900 * (1 - power(1 - min($0.age / 1.35, 1), 2.4)), to: $0.to) }
         if night > 0.5 || grown >= 1 {
             let covered = sky.paintSky(area, cell: 24, light, ripples, colors, flood, spread)
-            return Backdrop(sky: (sky, covered, nil), opacity: presence)
+            // 透けるウィンドウでは，帯が出てくるまでに，デスクトップから夜へ暗くなる
+            let dusk = isSheer ? ribbon.map { eased($0.time / 0.7) } ?? 1 : 1
+            return Backdrop(sky: (sky, covered, nil), opacity: presence * dusk)
         }
         let shape = StageShape(blobs: blobs, united: united.value, sway: sway, time: time, seed: seed, ripples: ripples, shift: StagePoint(shiftX.value, shiftY.value), zoom: zoom.value)
         let glow = energy * 0.26 + (1 - united.value) * 0.12, isSettled = united.value >= 0.999 && farewellAge == nil
@@ -1130,8 +1143,22 @@ public final class StageTheatre {
             word.paint(canvas, faces, time: time)
             canvas.opacity = 1
         }
-        ribbon?.paint(canvas)
-        paintLetter(canvas)
+        if let ribbon {
+            paintGlows(&glow, canvas, area, ribbon.glows, colors)
+            var world: (picture: StagePicture, area: StageRect)?
+            if ribbon.lit > 0 {
+                var light = StageLight(time: time, seed: seed, day: 0.3, centerX: lightX.value, width: lightWidth.value, height: 330, flash: 0)
+                let open = clamped(night.value)
+                light.width *= 1 + (max(area.width / Self.size.width, 1) - 1) * open
+                light.height *= 1 + (max(area.height / Self.size.height, 1) - 1) * open
+                let covered = self.world.paintSky(area, cell: 24, light, [], colors, nil, spread)
+                world = (self.world, covered)
+            }
+            let reach = [StagePoint(area.x, area.y), StagePoint(area.maxX, area.y), StagePoint(area.x, area.maxY), StagePoint(area.maxX, area.maxY)]
+                .map { length($0.x - 600, $0.y - 430) }.max() ?? 0
+            ribbon.paint(canvas, colors, light: world, reach: reach)
+        }
+        paintLetter(canvas, area)
         paintScene(canvas, area)
         paintHint(canvas, area)
     }
@@ -1145,11 +1172,10 @@ public final class StageTheatre {
         let rows = Int(((min(target.y + reach, area.maxY) - top) / cell).rounded(.up)) + 1
         guard columns > 1, rows > 1 else { return nil }
         let sunk = eased((age - Ending.sink) / (Ending.landing - Ending.sink))
-        // 始まる時・届く広さ・強さ
-        let waves: [(start: Double, reach: Double, strength: Double)] = [(0, 420, 0.9), (0.13, 330, 0.55), (0.27, 240, 0.38), (Ending.toLatin, 210, 0.5), (Ending.toKana, 270, 0.62), (Ending.toKana + 0.12, 180, 0.35)]
-        let flash = exponential(-age * 5), bloom = 56 + 150 * (1 - exponential(-age * 6))
+        let flash = exponential(-age * 5), bloom = 70 + 210 * (1 - exponential(-age * 4))
         let streak = 0.9 * exponential(-age * 2.8), run = 90 + 420 * (1 - exponential(-age * 3.4))
-        let pulse = [Ending.toLatin, Ending.toKana].reduce(0.0) { $0 + exponential(-power((age - $1) / 0.2, 2)) }
+        let pulse = [Ending.toLatin, Ending.toKana].reduce(0.0) { $0 + exponential(-power((age - $1) / 0.24, 2)) }
+        let risen = eased(age / 0.35)
         landing.resize(columns, rows)
         for row in 0..<rows {
             for column in 0..<columns {
@@ -1164,17 +1190,11 @@ public final class StageTheatre {
                     sum.green += color.green * strength
                     sum.blue += color.blue * strength
                 }
-                for (start, reach, strength) in waves {
-                    let t = (age - start) / 0.95
-                    guard t >= 0, t < 1 else { continue }
-                    // 外側は細く明るく，内側は尾を引いて，色が移る
-                    let behind = 24 + reach * (1 - power(1 - t, 3)) - distance, width = behind < 0 ? 9 + 20 * t : 18 + 74 * t
-                    add(exponential(-power(behind / width, 2)) * strength * power(1 - t, 1.5), colors[3].mixed(colors[1], 0.5 + behind / (width * 1.6)))
-                }
                 let near = length(letter.x - at.x, letter.y - at.y)
-                add(flash * exponential(-power(distance / bloom, 2)), colors[3].mixed(colors[2], distance / bloom))
+                add(0.9 * flash * exponential(-power(distance / bloom, 2)), colors[3].mixed(colors[2], distance / bloom))
                 add(streak * exponential(-power(dx / run, 2) - power(dy / 15, 2)), colors[3].mixed(colors[2], abs(dx) / run))
-                add((0.4 + 0.3 * pulse) * (1 - sunk) * exponential(-power(near / 92, 2)), colors[2].mixed(colors[1], near / 92))
+                add((0.82 + 0.12 * pulse) * risen * (1 - sunk) * exponential(-power(near / 74, 2)), colors[1].mixed(colors[0], near / 110))
+                add((0.3 + 0.16 * pulse) * risen * (1 - sunk) * exponential(-power(near / 190, 2)), colors[2].mixed(colors[1], near / 190))
                 let whole = max(weight, 1e-4)
                 landing.set(column, row, sum.red / whole, sum.green / whole, sum.blue / whole, 1 - dark)
             }
@@ -1208,15 +1228,51 @@ public final class StageTheatre {
         return [String(text[...comma]), String(text[text.index(after: comma)...])]
     }
 
-    private func paintLetter(_ canvas: any StageCanvas) {
-        guard var letter, let glyph = faces.heavy.glyph(letter.isLatin ? "A" : "あ") else { return }
+    private func paintLetter(_ canvas: any StageCanvas, _ area: StageRect) {
+        guard var letter else { return }
         // 弧を描いて飛び始めるまでは，しずくの真ん中に載せる
         if (letter.flight ?? 0) < Ending.back + Ending.hold {
             letter.x = blobs.map(\.x).reduce(0, +) / Double(blobs.count)
             letter.y = blobs.map(\.y).reduce(0, +) / Double(blobs.count)
         }
+        let glows = stride(from: 0, to: trail.count, by: 2).map { index in
+            let order = Double(index) / 26, at = trail[index]
+            return StageRibbon.Glow(x: at.x, y: at.y, wide: 58 * (1 - 0.5 * order), tall: 58 * (1 - 0.5 * order), strength: 0.4 * power(1 - order, 2), hue: order * 2)
+        }
+        paintGlows(&glow, canvas, area, glows, colors)
         let size = 66 * letter.scale.value, wide = size * letter.wide, tall = size * letter.tall
-        canvas.fill(glyph.outline, .stretched(letter.x - glyph.advance / 2 * wide, letter.y + (faces.heavy.middle + 0.03) * tall, wide, tall), StageColor(1, 1, 1, letter.alpha))
+        var soft: [StageSprite] = []
+        for (character, share) in [(Character("あ"), 1 - letter.latin), ("A", letter.latin)] where share > 0.004 {
+            let white = StageColor(1, 1, 1, letter.alpha * share)
+            if letter.blur > 0.012 {
+                sheet.put(&soft, character, letter.x, letter.y + 0.03 * tall, wide: wide, tall: tall, turn: 0, blur: letter.blur, white)
+            } else if let glyph = faces.heavy.glyph(character) {
+                canvas.fill(glyph.outline, .stretched(letter.x - glyph.advance / 2 * wide, letter.y + (faces.heavy.middle + 0.03) * tall, wide, tall), white)
+            }
+        }
+        canvas.draw(sheet.sprites, soft)
+    }
+
+    /// 帯や字から出る光を，小さい画像で重ね，引き伸ばしてぼかす
+    private func paintGlows(_ picture: inout StagePicture, _ canvas: any StageCanvas, _ area: StageRect, _ glows: [StageRibbon.Glow], _ colors: StagePalette) {
+        let cell = 24.0, shown = glows.filter { $0.strength > 0.004 }.map { ($0, stageTint(colors, $0.hue, 0.08)) }
+        guard !shown.isEmpty else { return }
+        let columns = Int((area.width / cell).rounded(.up)) + 1, rows = Int((area.height / cell).rounded(.up)) + 1
+        picture.resize(columns, rows)
+        picture.paint(spread) { column, row in
+            let at = StagePoint(area.x + (Double(column) + 0.5) * cell, area.y + (Double(row) + 0.5) * cell)
+            var dark = 1.0, weight = 1e-4, sum = StageColor(0, 0, 0)
+            for (glow, color) in shown {
+                let far = power((at.x - glow.x) / glow.wide, 2) + power((at.y - glow.y) / glow.tall, 2), light = glow.strength * exponential(-far)
+                dark *= 1 - min(light, 1)
+                weight += light
+                sum.red += color.red * light
+                sum.green += color.green * light
+                sum.blue += color.blue * light
+            }
+            return StageColor(sum.red / weight, sum.green / weight, sum.blue / weight, 1 - dark)
+        }
+        canvas.fill(picture, in: StageRect(area.x, area.y, Double(columns) * cell, Double(rows) * cell), shape: nil)
     }
 
     /// 窓のまわりににじむ光

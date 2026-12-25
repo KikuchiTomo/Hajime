@@ -9,11 +9,12 @@ use super::icons::{self, Shape};
 use super::os::HWND;
 use super::win32;
 use crate::app::paint::{
-    Affine, Align, Arc, Canvas, Measure, Outline, Picture, Segment, TextLayout, TextStyle,
+    Affine, Align, Arc, Canvas, Measure, Outline, Picture, Segment, Sprite, SpriteSheet,
+    TextLayout, TextStyle,
 };
 use crate::app::theme::Color;
 use crate::layout::Rect;
-use linux_ui::cairo::{Cap, Context, ImageSurface, Join};
+use linux_ui::cairo::{Cap, Context, ImageSurface, Join, Part};
 use linux_ui::pango::{Alignment, FontDescription, Layout, TextContext};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -104,6 +105,8 @@ pub struct Graphics {
     formats: RefCell<HashMap<TextStyle, Rc<FontDescription>>>,
     /// 組んだ文字(同じ文字を同じ大きさで描くあいだは組み直さない)
     layouts: RefCell<HashMap<LayoutKey, Rc<Layout>>>,
+    /// 何度も描く絵(SpriteSheet の id と)．Cairo の画像は描き先によらないので，ここで覚える
+    sheets: SheetCache,
 }
 
 impl Graphics {
@@ -112,6 +115,7 @@ impl Graphics {
             context: TextContext::new().ok_or(Error)?,
             formats: RefCell::new(HashMap::new()),
             layouts: RefCell::new(HashMap::new()),
+            sheets: RefCell::new(Vec::new()),
         })
     }
 
@@ -212,6 +216,97 @@ pub struct Surface {
     window: HWND,
     /// 見本の画像(generation と)．画像の置き場所(Canvas::preview_at の slot)ごと
     preview: Vec<Option<(u64, Rc<ImageSurface>)>>,
+}
+
+/// 何度も描く絵を，描き先の画像にして覚えておく(多くても SHEET_LIMIT 枚)
+type SheetCache = RefCell<Vec<Sheet>>;
+const SHEET_LIMIT: usize = 4;
+
+/// ぼかした字を粗く描く層(描き先のピクセルの何倍の大きさか，と，粗く描いてよいぼけの大きさ(描き先のピクセル))．
+/// ぼけ(標準偏差)が層の 1 ピクセルの 3 倍以上なら，引き伸ばしたずれは目に見えない(画素の平均で 1/255 未満)
+const SOFT_LAYERS: [(f64, f64); 2] = [(2.0, 6.0), (4.0, 12.0)];
+
+/// sprites を context に順に塗る．塗りは parts に覚える
+fn paint_sprites(
+    context: &Context,
+    surface: &ImageSurface,
+    parts: &mut HashMap<[u32; 4], Part>,
+    sprites: &[Sprite],
+    (dx, dy): (f32, f32),
+    opacity: f32,
+) {
+    for sprite in sprites {
+        let key = sprite.from.map(f32::to_bits);
+        let part = match parts.entry(key) {
+            std::collections::hash_map::Entry::Occupied(found) => found.into_mut(),
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                let Ok(part) = surface.part(sprite.from.map(f64::from)) else {
+                    continue;
+                };
+                slot.insert(part)
+            }
+        };
+        let color = sprite.color;
+        context.set_color(
+            f64::from(color.red),
+            f64::from(color.green),
+            f64::from(color.blue),
+            f64::from(color.alpha * opacity),
+        );
+        let place = sprite.place;
+        context.mask_part(
+            part,
+            [
+                place.a,
+                place.b,
+                place.c,
+                place.d,
+                place.dx + dx,
+                place.dy + dy,
+            ]
+            .map(f64::from),
+        );
+    }
+}
+
+/// sprites を描く所を，描き先のピクセルで囲む四角(左・上・右・下)．clip(描ける所)の外は除く．何も見えなければ None
+fn sprite_box(
+    device: [f64; 6],
+    sprites: &[Sprite],
+    (dx, dy): (f32, f32),
+    clip: [f64; 4],
+) -> Option<[f64; 4]> {
+    let mut area = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    for sprite in sprites {
+        for (u, v) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+            let (x, y) = sprite.place.apply(u, v);
+            let (x, y) = (f64::from(x + dx), f64::from(y + dy));
+            let (x, y) = (
+                device[0] * x + device[2] * y + device[4],
+                device[1] * x + device[3] * y + device[5],
+            );
+            area = [
+                area[0].min(x),
+                area[1].min(y),
+                area[2].max(x),
+                area[3].max(y),
+            ];
+        }
+    }
+    let area = [
+        area[0].max(clip[0]).floor(),
+        area[1].max(clip[1]).floor(),
+        area[2].min(clip[2]).ceil(),
+        area[3].min(clip[3]).ceil(),
+    ];
+    (area[0] < area[2] && area[1] < area[3]).then_some(area)
+}
+
+/// 何度も描く絵と，そこから切り出した塗り(切り出す所の左・上・幅・高さごと)
+struct Sheet {
+    id: u64,
+    surface: ImageSurface,
+    parts: HashMap<[u32; 4], Part>,
 }
 
 /// 外観の見本の画像(ウィンドウの DPI のピクセル．アルファを掛けた BGRA．不透明な画像はアルファを 255 にする)．
@@ -505,14 +600,9 @@ impl CairoCanvas<'_> {
         }
         !rest.is_empty()
     }
-}
 
-impl Canvas for CairoCanvas<'_> {
-    fn fill_outline(&mut self, outline: &Outline, place: Affine, color: Color) {
-        if color.alpha * self.opacity <= 0.0 || outline.segments().is_empty() {
-            return;
-        }
-        self.source(color);
+    /// 輪郭を place で移して，今の形にする
+    fn trace(&self, outline: &Outline, place: Affine) {
         self.context.new_path();
         let point = |x: f32, y: f32| {
             let (x, y) = place.apply(x, y);
@@ -544,6 +634,130 @@ impl Canvas for CairoCanvas<'_> {
                 Segment::Close => self.context.close_path(),
             }
         }
+    }
+}
+
+impl Canvas for CairoCanvas<'_> {
+    fn draw_sprites(&mut self, sheet: &SpriteSheet, sprites: &[Sprite]) {
+        if sprites.is_empty() {
+            return;
+        }
+        let mut sheets = self.graphics.sheets.borrow_mut();
+        let index = match sheets.iter().position(|known| known.id == sheet.id()) {
+            Some(index) => index,
+            None => {
+                let picture = sheet.picture();
+                // 使うのは濃さだけなので，1 画素 1 バイトの画像にする(塗るときに読む量が 4 分の 1 になる)
+                let Ok(surface) = ImageSurface::alpha_from_pixels(
+                    picture.width as u32,
+                    picture.height as u32,
+                    &picture.pixels,
+                ) else {
+                    return;
+                };
+                if sheets.len() >= SHEET_LIMIT {
+                    sheets.remove(0);
+                }
+                sheets.push(Sheet {
+                    id: sheet.id(),
+                    surface,
+                    parts: HashMap::new(),
+                });
+                sheets.len() - 1
+            }
+        };
+        let Sheet { surface, parts, .. } = &mut sheets[index];
+        // 後ろ(手前に来る字)ほど大きくぼける．後ろから続けて十分にぼけている所は，粗い層に描いてから引き伸ばす
+        // (重ねる順は変えない．ぼけが SOFT_LAYERS の大きさ以上なら，粗く描いても見た目は変わらない)
+        let device = self.context.matrix();
+        let soft = |sprite: &Sprite| {
+            let place = sprite.place;
+            let length = |x: f32, y: f32| {
+                let (x, y) = (f64::from(x), f64::from(y));
+                (device[0] * x + device[2] * y).hypot(device[1] * x + device[3] * y)
+            };
+            f64::from(sprite.softness)
+                * (length(place.a, place.b) / f64::from(sprite.from[2]))
+                    .min(length(place.c, place.d) / f64::from(sprite.from[3]))
+        };
+        let mut start = sprites.len();
+        let mut groups = Vec::new();
+        for (scale, least) in SOFT_LAYERS.iter().rev() {
+            let mut first = start;
+            while first > 0 && soft(&sprites[first - 1]) >= *least {
+                first -= 1;
+            }
+            groups.push((*scale, first..start));
+            start = first;
+        }
+        groups.push((1.0, 0..start));
+        let (dx, dy, opacity) = (self.dx, self.dy, self.opacity);
+        for (scale, range) in groups.into_iter().rev() {
+            let group = &sprites[range];
+            if group.is_empty() {
+                continue;
+            }
+            if scale <= 1.0 {
+                paint_sprites(self.context, surface, parts, group, (dx, dy), opacity);
+                continue;
+            }
+            let Some(area) = sprite_box(device, group, (dx, dy), self.context.clip_box()) else {
+                continue;
+            };
+            let [left, top, right, bottom] = area;
+            let (width, height) = (
+                ((right - left) / scale).ceil() as u32 + 1,
+                ((bottom - top) / scale).ceil() as u32 + 1,
+            );
+            let Ok(layer) = ImageSurface::new(width, height) else {
+                continue;
+            };
+            let Ok(context) = layer.context() else {
+                continue;
+            };
+            context.set_matrix([
+                device[0] / scale,
+                device[1] / scale,
+                device[2] / scale,
+                device[3] / scale,
+                (device[4] - left) / scale,
+                (device[5] - top) / scale,
+            ]);
+            paint_sprites(&context, surface, parts, group, (dx, dy), opacity);
+            drop(context);
+            self.context.paint_enlarged(&layer, left, top, scale);
+        }
+    }
+
+    fn fill_outline_picture(
+        &mut self,
+        outline: &Outline,
+        place: Affine,
+        picture: &Picture,
+        area: Rect,
+    ) {
+        let Ok(surface) =
+            ImageSurface::from_pixels(picture.width as u32, picture.height as u32, &picture.pixels)
+        else {
+            return;
+        };
+        self.trace(outline, place);
+        self.context.fill_surface(
+            &surface,
+            f64::from(area.x + self.dx),
+            f64::from(area.y + self.dy),
+            f64::from(area.width),
+            f64::from(area.height),
+            f64::from(self.opacity),
+        );
+    }
+
+    fn fill_outline(&mut self, outline: &Outline, place: Affine, color: Color) {
+        if color.alpha * self.opacity <= 0.0 || outline.segments().is_empty() {
+            return;
+        }
+        self.source(color);
+        self.trace(outline, place);
         self.context.fill();
     }
 

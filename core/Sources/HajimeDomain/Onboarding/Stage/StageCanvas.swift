@@ -183,4 +183,13 @@ public protocol StageCanvas: AnyObject {
     func popClip()
     func translate(_ dx: Double, _ dy: Double)
     var opacity: Double { get set }
+    /// sheet の一部を，順に重ねる
+    func draw(_ sheet: StageSpriteSheet, _ sprites: [StageSprite])
+    /// 輪郭を place で移し，area に引き伸ばした picture で塗る
+    func fill(_ outline: StageOutline, _ place: StageAffine, picture: StagePicture, in area: StageRect)
+}
+
+public extension StageCanvas {
+    func draw(_ sheet: StageSpriteSheet, _ sprites: [StageSprite]) {}
+    func fill(_ outline: StageOutline, _ place: StageAffine, picture: StagePicture, in area: StageRect) {}
 }

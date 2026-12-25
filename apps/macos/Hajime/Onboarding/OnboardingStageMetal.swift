@@ -60,6 +60,11 @@ final class OnboardingStageMetal {
     private var canvas: (color: MTLTexture, stencil: MTLTexture)?
     /// 小さい画像を写す先(コマの番号ごと・大きさごとに使い回す)と，このコマで使った数
     private var pictures: [[SIMD2<Int32>: (all: [MTLTexture], used: Int)]] = Array(repeating: [:], count: frames)
+    /// 何度も描く絵(ぼかした字の一覧)を写した画像．絵ごとに 1 度だけ作る(多くても sheetLimit 枚)
+    private var sheets: [(sheet: StageSpriteSheet, texture: MTLTexture)] = []
+    private static let sheetLimit = 4
+    /// このコマで使った，何度も描く絵の番号(textures の中の位置)
+    private var usedSheets: [ObjectIdentifier: Int] = [:]
     fileprivate let letters: StageLetterSheet
     fileprivate var density = 2.0
 
@@ -118,6 +123,7 @@ final class OnboardingStageMetal {
         points.removeAll(keepingCapacity: true)
         steps.removeAll(keepingCapacity: true)
         textures.removeAll(keepingCapacity: true)
+        usedSheets.removeAll(keepingCapacity: true)
         self.density = density
         letters.renew()
         // 3 コマ前を GPU が描き終えるまで待ち，そのコマの置き場所を使う
@@ -273,6 +279,43 @@ final class OnboardingStageMetal {
                  origin: SIMD2(Float(area.x), Float(area.y)), kind: Kind.solid.rawValue), isInside: true)
     }
 
+    /// sheet の一部(from．絵のピクセル)を，place で移した 1 × 1 の四角に，濃さとして塗る
+    fileprivate func addSprite(_ sheet: StageSpriteSheet, _ place: StageAffine, from: StageRect, _ color: StageColor, _ opacity: Double, _ clip: SIMD4<Float>) {
+        guard let texture = sheetTexture(sheet) else { return }
+        let width = Double(sheet.picture.width), height = Double(sheet.picture.height)
+        add(Quad(axes: SIMD4(Float(place.a), Float(place.b), Float(place.c), Float(place.d)),
+                 uv: SIMD4(Float(from.x / width), Float(from.y / height), Float(from.width / width), Float(from.height / height)),
+                 color: Self.vector(color, opacity), clip: clip, shape: .zero, origin: SIMD2(Float(place.dx), Float(place.dy)), kind: Kind.mask.rawValue), texture: texture)
+    }
+
+    /// sheet を写した画像の番号．初めての絵なら，濃さだけの画像にして縮めた段も作る(縮めて描いても滑らかにする)
+    private func sheetTexture(_ sheet: StageSpriteSheet) -> Int? {
+        if let index = usedSheets[ObjectIdentifier(sheet)] { return index }
+        let texture: MTLTexture
+        if let known = sheets.first(where: { $0.sheet === sheet }) {
+            texture = known.texture
+        } else {
+            let picture = sheet.picture
+            guard picture.width > 0, picture.height > 0 else { return nil }
+            let made = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: picture.width, height: picture.height, mipmapped: true)
+            guard let created = device.makeTexture(descriptor: made), let commands = queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() else { return nil }
+            let alpha = stride(from: 3, to: picture.pixels.count, by: 4).map { picture.pixels[$0] }
+            alpha.withUnsafeBytes { bytes in
+                if let start = bytes.baseAddress { created.replace(region: MTLRegionMake2D(0, 0, picture.width, picture.height), mipmapLevel: 0, withBytes: start, bytesPerRow: picture.width) }
+            }
+            // 同じ命令の列なので，このあとのコマより先に済む
+            blit.generateMipmaps(for: created)
+            blit.endEncoding()
+            commands.commit()
+            if sheets.count >= Self.sheetLimit { sheets.removeFirst() }
+            sheets.append((sheet, created))
+            texture = created
+        }
+        textures.append(texture)
+        usedSheets[ObjectIdentifier(sheet)] = textures.count - 1
+        return textures.count - 1
+    }
+
     private func upload(_ picture: StagePicture) -> Int? {
         guard picture.width > 0, picture.height > 0 else { return nil }
         let key = SIMD2(Int32(picture.width), Int32(picture.height))
@@ -354,6 +397,25 @@ final class StageMetalCanvas: StageCanvas {
         }
         guard let area = metal.addFans(StageOutlineShape.lines(outline, place, density: metal.density)) else { return }
         metal.addInside(area, color, opacity, clip)
+    }
+
+    func draw(_ sheet: StageSpriteSheet, _ sprites: [StageSprite]) {
+        guard opacity > 0 else { return }
+        for sprite in sprites where sprite.color.alpha > 0 {
+            var place = sprite.place
+            place.dx += dx
+            place.dy += dy
+            metal.addSprite(sheet, place, from: sprite.from, sprite.color, opacity, clip)
+        }
+    }
+
+    func fill(_ outline: StageOutline, _ place: StageAffine, picture: StagePicture, in area: StageRect) {
+        guard opacity > 0 else { return }
+        var place = place
+        place.dx += dx
+        place.dy += dy
+        guard metal.addFans(StageOutlineShape.lines(outline, place, density: metal.density)) != nil else { return }
+        metal.addPicture(picture, moved(area), opacity, clip, isInside: true)
     }
 
     func stroke(_ points: [StagePoint], width: Double, _ color: StageColor) {
