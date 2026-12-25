@@ -556,7 +556,8 @@ func run() -> Int32 {
             automaticJinenModel: { [engine] in engine.automaticJinenModel?.rawValue },
             setAsideSettingsFile: settings.setAsideFile?.lastPathComponent,
             learned: LearnedContents(phrases: engine, corrections: corrections),
-            modelStatuses: { [engine] in engine.modelStatuses }
+            modelStatuses: { [engine] in engine.modelStatuses },
+            version: HostPaths.layout.version
         ),
         runCommand: { command in
             // 読みで呼び出すコマンド(R-22)．エンジンのプロセスで動かす
@@ -629,6 +630,7 @@ func run() -> Int32 {
     engine.onFusionActivity = { jinenRelease.noteActivity() }
     jinenRelease.noteActivity()
     EnginePipeServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
+                           commandPath: HostPaths.installation.appendingPathComponent("hajime-ime.exe").path,
                            noteActivity: { jinenRelease.noteActivity() })
     #else
     let presentation = service.presentation
@@ -646,6 +648,7 @@ func run() -> Int32 {
     engine.onFusionActivity = { jinenRelease.noteActivity() }
     jinenRelease.noteActivity()
     EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
+                             commandPath: HostPaths.installation.appendingPathComponent("hajime-ime").path,
                              noteActivity: { memoryReturn?.noteActivity(); jinenRelease.noteActivity() })
     #endif
     #if os(Windows)

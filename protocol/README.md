@@ -22,10 +22,11 @@ Windows の TSF の DLL・候補ウィンドウと `hajime-engine-host` のあ�
 
 ## リクエストを受ける接続
 
-エンジンに接続するのは，入力先のアプリに読み込まれた DLL(Linux は Fcitx 5 のアドオンと IBus のエンジン)，候補ウィンドウ，設定画面の 3 種類．エンジンは接続元のプロセスの実行ファイルで見分ける．
+エンジンに接続するのは，入力先のアプリに読み込まれた DLL(Linux は Fcitx 5 のアドオンと IBus のエンジン)，候補ウィンドウ，設定画面，コマンド(`hajime-ime`．R-40)の 4 種類．エンジンは接続元のプロセスの実行ファイルで見分ける．
 
 設定・ユーザー辞書・辞書の読み書き，パスを渡すファイルの読み書き，同期，学習と記録の消去は，設定画面の接続だけで受ける．ほかの接続には `error` の `malformed` を返す．
 入力先のアプリにはサンドボックスで動くものもあり，エンジンを通してファイルや設定に触れられないようにするため．どのリクエストが対象かは `WireRequestBody.isForSettingsApp` に書く(リクエストを追加したら，どちらかを選ぶ)．
+コマンドの接続では，コマンドが使うリクエスト(`WireRequestBody.isForCommand`)だけを受ける．Windows では，サンドボックス(AppContainer)の中で動くコマンドからのリクエストを，入力先のアプリと同じく断る．
 入力メニューに使う `readSettings` と，語と読みを渡して登録の画面を開く `openWordRegistration` は，入力先のアプリの接続でも受ける．
 
 ## 定義の書き方
@@ -83,6 +84,13 @@ Wayland には，候補ウィンドウを入力位置に配置できない入力
 - エンジンは語と読みを保持し，設定画面を `--page dictionary --register-word` で起動する．設定画面は `takeWordRegistration` で 1 度だけ受け取る．語と読みは起動引数に含めない
 - 入力メニューのキーが押されると，エンジンは edit の `showMenu` を返し，DLL が入力位置に入力メニューを表示する
 - `requestWordRegistration` と `showMenu` は，`FieldContext` の `canRequestWordRegistration`・`canShowMenu` で対応を通知した DLL にだけ送る
+
+### コマンド
+
+- コマンドは `readControlStatus` で，エンジンのバージョンと，今の入力先の入力モードを読む．入力先が無ければ `mode` を省く．今の入力先は，最後に `activate` か `key` を送ったセッションで，`deactivate` か，`leaves` が真の `abandon` で無くなる
+- `selectMode` を受けたエンジンは，入力欄を担当するプロセス(Fcitx 5 のアドオンと IBus のエンジン)に UiCommand の `selectMode` を送る．担当するプロセスが `setMode` で切り替えるので，応答の時点ではまだ変わっていない．コマンドは，変わるまで `readControlStatus` を繰り返す
+- Windows の DLL にはエンジンから指示を送る接続が無い．コマンドが OS の入力モードを変え，DLL が `setMode` で知らせる
+- 大きすぎて送れない応答は，コマンドには `error` の `tooLarge` で返す(ほかの接続は閉じる)
 
 ### パレット
 

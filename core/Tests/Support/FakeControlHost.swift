@@ -6,7 +6,7 @@ public final class FakeControlHost: InputModeControl, RunningVersionSource, Sett
     public var isRunning = true
     /// nil なら，今の入力先で使われていない
     public var mode: InputMode? = .japanese
-    public var version = "9.9.9"
+    public var version: String? = "9.9.9"
     public var settings: [String: JSONValue] = [:]
     /// 書いた値を，残る値に直す．nil なら断る(今の値のまま)
     public var accepts: (String, JSONValue) -> JSONValue? = { $1 }
@@ -37,7 +37,7 @@ public final class FakeControlHost: InputModeControl, RunningVersionSource, Sett
         self.mode = mode
     }
 
-    public func runningVersion() throws(ControlFailure) -> String {
+    public func runningVersion() throws(ControlFailure) -> String? {
         try requireRunning()
         return version
     }

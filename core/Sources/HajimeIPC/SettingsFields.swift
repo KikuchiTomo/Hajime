@@ -68,6 +68,26 @@ public enum SettingsFields {
         return (result, changes.keys.sorted())
     }
 
+    /// コマンド(hajime-ime)に渡すすべての項目．一覧の項目(ユーザー辞書など)は中身を空にする．
+    /// 名前だけを見せる頼みで，登録した語を渡さず，1 通の大きさの上限も超えないように
+    static func summary(_ settings: Settings) throws(Failure) -> String {
+        let all = try object(of: settings)
+        return try text(of: Dictionary(uniqueKeysWithValues: Settings.fieldNames.map { name in
+            switch all[name] ?? .null {
+            case .array: (name, .array([]))
+            case .object: (name, .object([:]))
+            case let value: (name, value)
+            }
+        }))
+    }
+
+    /// values のどれかが，コマンド(hajime-ime)から変えられない項目なら断る．変えられるのは，1 つの値で表せて，
+    /// DefaultSettings.controlReadOnlyFields に無い項目だけ．コマンドの側でも確かめるが，エンジンでも確かめる
+    static func requireWritableByCommand(_ values: String) throws(Failure) {
+        guard let data = values.data(using: .utf8), let changes = try? JSONDecoder().decode([String: JSONValue].self, from: data),
+              changes.allSatisfy({ !DefaultSettings.controlReadOnlyFields.contains($0.key) && $0.value.isSingle }) else { throw .malformed }
+    }
+
     private static func object(of settings: Settings) throws(Failure) -> [String: JSONValue] {
         guard let data = try? JSONEncoder().encode(settings),
               let object = try? JSONDecoder().decode([String: JSONValue].self, from: data) else { throw .malformed }

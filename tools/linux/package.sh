@@ -38,8 +38,11 @@ fi
 # C++ との相互運用のライブラリ(libswiftCxx.a・libswiftCxxStdlib.a)は，静的なライブラリの場所ではなく，ふつうのライブラリの場所にだけある．
 # その場所も探させる(ほかのライブラリは，先に探す静的なライブラリの場所で見つかる)
 swift_lib=$(dirname "$(dirname "$(command -v swift)")")/lib/swift/linux
-swift build --package-path "$root/core" --scratch-path "$work/swift" -c release --static-swift-stdlib \
-  --product hajime-engine-host -Xlinker "-L$work/llama" -Xlinker "-L$swift_lib"
+# エンジンと，ほかの道具から操作するコマンド(R-40)
+for product in hajime-engine-host hajime-ime; do
+  swift build --package-path "$root/core" --scratch-path "$work/swift" -c release --static-swift-stdlib \
+    --product "$product" -Xlinker "-L$work/llama" -Xlinker "-L$swift_lib"
+done
 swift_bin=$(swift build --package-path "$root/core" --scratch-path "$work/swift" -c release --show-bin-path)
 
 # 3. 候補ウィンドウ・設定の画面と，Fcitx 5 のアドオン・IBus のエンジン
@@ -55,7 +58,7 @@ cmake --build "$work/ibus"
 # 4. 配布物の中身を集める
 LLAMA_DIR="$work/llama" MODELS_DIR="$models" RUST_TARGET_DIR="$work/target" SWIFT_BIN_DIR="$swift_bin" \
   "$root/tools/linux/stage.sh" "$work/stage"
-strip --strip-unneeded "$work/stage/hajime-candidate-ui" "$work/stage/hajime-settings" "$work/stage/hajime-engine-host"
+strip --strip-unneeded "$work/stage/hajime-candidate-ui" "$work/stage/hajime-settings" "$work/stage/hajime-engine-host" "$work/stage/hajime-ime"
 addon=$work/fcitx5/hajime.so
 ibus=$work/ibus/ibus-engine-hajime
 strip --strip-unneeded "$addon" "$ibus"
@@ -67,6 +70,9 @@ layout() {
   mkdir -p "$tree$prefix" "$tree$addon_dir" "$tree/usr/share/fcitx5/addon" "$tree/usr/share/fcitx5/inputmethod" "$tree$license_dir"
   cp -R "$work/stage/." "$tree$prefix/"
   install -m 755 "$packaging/finish-install" "$packaging/install-id" "$tree$prefix/"
+  # コマンドを PATH の通った場所から使えるようにする．エンジンは実行ファイルの場所で見分けるので，写さずにリンクにする
+  mkdir -p "$tree/usr/bin"
+  ln -s "../lib/hajime-ime/hajime-ime" "$tree/usr/bin/hajime-ime"
   # ライセンスの表示は distro の決まった場所に置く
   mv "$tree$prefix/LICENSE.txt" "$tree$license_dir/LICENSE"
   # 謝辞は，設定の画面の「情報」が自分と同じフォルダから読むので，両方に置く

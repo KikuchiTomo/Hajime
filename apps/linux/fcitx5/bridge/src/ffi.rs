@@ -431,6 +431,16 @@ pub unsafe extern "C" fn hajime_bridge_set_mode(bridge: *mut Bridge, display: u3
 }
 
 /// # Safety
+/// bridge は生きているブリッジ
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_take_requested_mode(bridge: *mut Bridge) -> c_int {
+    // SAFETY: 呼ぶ側の約束どおり
+    unsafe { self::bridge(bridge) }
+        .and_then(|bridge| bridge.take_requested_mode())
+        .map_or(-1, |mode| c_int::from(mode == InputMode::Direct))
+}
+
+/// # Safety
 /// bridge は生きているブリッジ．text は NUL で終わる文字列．field は NULL か有効な HajimeContext
 #[no_mangle]
 pub unsafe extern "C" fn hajime_bridge_reconvert(

@@ -25,10 +25,10 @@ public struct ControlCommandRunner {
     }
 
     private let ports: Ports
-    /// このコマンドのバージョン
-    private let ownVersion: String
+    /// このコマンドのバージョン．分からなければ nil
+    private let ownVersion: String?
 
-    public init(ports: Ports, version: String) {
+    public init(ports: Ports, version: String?) {
         self.ports = ports
         self.ownVersion = version
     }
@@ -51,7 +51,7 @@ public struct ControlCommandRunner {
     private func perform(_ command: ControlCommand) throws(ControlFailure) -> ControlResult {
         switch command {
         case .help: return ControlResult(output: [ControlMessages.help])
-        case .version: return ControlResult(output: [ownVersion])
+        case .version: return ownVersion.map { ControlResult(output: [$0]) } ?? .failure(ControlMessages.unknownVersion)
         case .status(let format): return try status(format)
         case .readMode: return ControlResult(output: [try ports.mode.currentMode().rawValue])
         case .setMode(let mode): try ports.mode.setMode(mode)
@@ -73,7 +73,7 @@ public struct ControlCommandRunner {
 
     /// 動いていないことも答えなので，結果を標準出力に書き，終了コードでも知らせる
     private func status(_ format: ControlFormat) throws(ControlFailure) -> ControlResult {
-        let version: String
+        let version: String?
         do {
             version = try ports.version.runningVersion()
         } catch .notRunning {
@@ -210,20 +210,12 @@ extension ControlFailure {
         switch self {
         case .notRunning: .notRunning
         case .notActive: .notActive
-        case .unsupported, .failed: .failure
+        case .unsupported, .failed, .tooLarge, .unreadableInput, .cannotOpen: .failure
         }
     }
 }
 
 extension JSONValue {
-    /// 1 つの値で表せるか(一覧と組でない)
-    var isSingle: Bool {
-        switch self {
-        case .null, .bool, .number, .string: true
-        case .array, .object: false
-        }
-    }
-
     /// 人が読む形．文字列は引用符を付けず，ほかは JSON と同じ
     var controlText: String {
         guard case .string(let text) = self else { return controlJSON }

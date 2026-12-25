@@ -546,6 +546,8 @@ impl App {
                 self.prediction_anchor = Some(composition);
                 self.anchor = Some(self.steady.anchor(anchor));
             }
+            // 入力モードを変えるのは，入力欄を受け持つ側(Linux の Fcitx 5 のアドオンと IBus のエンジン)だけ
+            UiCommand::SelectMode { .. } => {}
             // 候補ウィンドウと同じ画像を手元側が描くセッション(Linux の Wayland の入力位置のウィンドウ)の中身を，代わりに読み上げる
             UiCommand::Announce { text } => {
                 if system::screen_reader() {

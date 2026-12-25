@@ -13,7 +13,7 @@ public protocol EngineByteStream: AnyObject, Sendable {
 /// 1 つの接続で，要求を読んでサービスに渡し，応答を書き返す．送り方によらない部分(Windows と Linux で共通)．
 /// 接続ごとのスレッドで呼ぶ．サービスはメインアクターで動かす．noteActivity は要求が来るたびに呼ぶ
 public enum EngineRequestLoop {
-    public static func serve(_ stream: some EngineByteStream, service: EngineService, isCandidateWindow: Bool, isSettingsApp: Bool = false,
+    public static func serve(_ stream: some EngineByteStream, service: EngineService, isCandidateWindow: Bool, isSettingsApp: Bool = false, isCommand: Bool = false,
                              noteActivity: (@MainActor @Sendable () -> Void)? = nil) {
         // 挨拶と進みの問い(progress)には，メインスレッドを通さずに答える(キーの処理に時間がかかっているときも，動いていると分かるように)．
         // サービスには，ほかの要求が初めて来たときにつなぐ
@@ -51,7 +51,7 @@ public enum EngineRequestLoop {
                     let greeted = hasGreeted
                     let (connection, reply) = onMain {
                         noteActivity?()
-                        let connection = connected ?? service.connect(isCandidateWindow: isCandidateWindow, isSettingsApp: isSettingsApp, hasGreeted: greeted)
+                        let connection = connected ?? service.connect(isCandidateWindow: isCandidateWindow, isSettingsApp: isSettingsApp, isCommand: isCommand, hasGreeted: greeted)
                         return (connection, service.reply(to: request, from: connection))
                     }
                     id = connection
@@ -64,11 +64,20 @@ public enum EngineRequestLoop {
                         // 同期のフォルダが応えないときも待ち続けないよう，設定の画面が待つ時間で打ち切る
                         response = wait(for: work, id: request.id)
                     }
-                    try stream.writeBytes(MessageFraming.encode(response))
+                    try stream.writeBytes(frame(response, isCommand: isCommand))
                 }
             }
         } catch {
             return
+        }
+    }
+
+    /// 応答を送る形にする．大きすぎて送れないとき，コマンド(hajime-ime)には，つながりを閉じずに理由を答える
+    private static func frame(_ response: WireResponse, isCommand: Bool) throws(MessageFramingError) -> [UInt8] {
+        do {
+            return try MessageFraming.encode(response)
+        } catch .tooLarge where isCommand {
+            return try MessageFraming.encode(WireResponse(id: response.id, body: .error(code: .tooLarge)))
         }
     }
 

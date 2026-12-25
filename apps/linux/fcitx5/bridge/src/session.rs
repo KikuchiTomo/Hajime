@@ -434,6 +434,7 @@ impl Session {
                 self.client.send(RequestBody::Abandon {
                     session,
                     shown: Some(shown),
+                    leaves: Some(!keeps_focus),
                 }),
                 None,
             )

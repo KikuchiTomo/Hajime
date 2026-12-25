@@ -135,6 +135,9 @@ void hajime_bridge_deactivate(HajimeBridge *bridge, uint32_t display);
 void hajime_bridge_abandon(HajimeBridge *bridge, uint32_t display, int keeps_focus);
 /* 入力モードを変える(direct が 1 なら英数) */
 void hajime_bridge_set_mode(HajimeBridge *bridge, uint32_t display, int direct);
+/* コマンド(hajime-ime)から頼まれた入力モードを取り出す(英数なら 1，日本語なら 0，頼まれていなければ -1)．
+ * 頼まれると hajime_bridge_notify_fd が読めるようになる．今の入力先に hajime_bridge_set_mode で反映する */
+int hajime_bridge_take_requested_mode(HajimeBridge *bridge);
 /* 入力先で選んでいる文字を再変換する(hajime_bridge_reconversion_length が 0 でないときに，選んでいる文字を渡す) */
 void hajime_bridge_reconvert(HajimeBridge *bridge, uint32_t display, const char *text, const HajimeContext *context);
 /* 入力メニューの「手書き入力」「絵文字と記号」 */

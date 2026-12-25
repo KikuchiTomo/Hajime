@@ -2206,6 +2206,7 @@ impl TextService_Impl {
                 .send(RequestBody::Abandon {
                     session,
                     shown: Some(String::new()),
+                    leaves: None,
                 })
                 .wait(RESPONSE_TIMEOUT)
             {
@@ -2381,6 +2382,7 @@ impl TextService_Impl {
             let pending = engine.send(RequestBody::Abandon {
                 session,
                 shown: Some(String::new()),
+                leaves: None,
             });
             self.defer(pending, None, None);
             return;
@@ -2392,6 +2394,7 @@ impl TextService_Impl {
             .send(RequestBody::Abandon {
                 session,
                 shown: Some(remaining),
+                leaves: None,
             })
             .wait(CONVERSION_TIMEOUT);
         if let Some(ResponseBody::Edit { state, .. }) = body {

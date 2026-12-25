@@ -1255,7 +1255,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case setMode(session: UInt32, mode: WireInputMode)
     case activate(session: UInt32, context: WireFieldContext)
     case deactivate(session: UInt32)
-    case abandon(session: UInt32, shown: String?)
+    case abandon(session: UInt32, shown: String?, leaves: Bool?)
     case keyReleased(session: UInt32, input: WireKeyInput, context: WireFieldContext)
     case wake(session: UInt32, context: WireFieldContext)
     case openHandwriting(session: UInt32, context: WireFieldContext)
@@ -1324,9 +1324,11 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
     case takeWordRegistration
     case branchLayout(mirrored: Bool)
     case announce(text: String)
+    case readControlStatus
+    case selectMode(mode: WireInputMode)
 
     private enum CodingKeys: String, CodingKey {
-        case type, protocolVersion, drawsWindow, session, input, context, mode, shown, text, reading, rect, composition, settings, command, path, enabled, group, scope, field, isLocal, id, replacing, list, kind, output, isEnabled, inputs, target, names, defaults, values, preset, theme, precedingText, pattern, offset, limit, entries, entry, mirrored
+        case type, protocolVersion, drawsWindow, session, input, context, mode, shown, leaves, text, reading, rect, composition, settings, command, path, enabled, group, scope, field, isLocal, id, replacing, list, kind, output, isEnabled, inputs, target, names, defaults, values, preset, theme, precedingText, pattern, offset, limit, entries, entry, mirrored
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1352,7 +1354,7 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
         case "deactivate":
             self = try .deactivate(session: container.decode(UInt32.self, forKey: .session))
         case "abandon":
-            self = try .abandon(session: container.decode(UInt32.self, forKey: .session), shown: container.decodeIfPresent(String.self, forKey: .shown))
+            self = try .abandon(session: container.decode(UInt32.self, forKey: .session), shown: container.decodeIfPresent(String.self, forKey: .shown), leaves: container.decodeIfPresent(Bool.self, forKey: .leaves))
         case "keyReleased":
             self = try .keyReleased(session: container.decode(UInt32.self, forKey: .session), input: container.decode(WireKeyInput.self, forKey: .input), context: container.decode(WireFieldContext.self, forKey: .context))
         case "wake":
@@ -1489,6 +1491,10 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
             self = try .branchLayout(mirrored: container.decode(Bool.self, forKey: .mirrored))
         case "announce":
             self = try .announce(text: container.decode(String.self, forKey: .text))
+        case "readControlStatus":
+            self = .readControlStatus
+        case "selectMode":
+            self = try .selectMode(mode: container.decode(WireInputMode.self, forKey: .mode))
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "知らない種類")
         }
@@ -1526,10 +1532,11 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
         case .deactivate(let session):
             try container.encode("deactivate", forKey: .type)
             try container.encode(session, forKey: .session)
-        case .abandon(let session, let shown):
+        case .abandon(let session, let shown, let leaves):
             try container.encode("abandon", forKey: .type)
             try container.encode(session, forKey: .session)
             try container.encodeIfPresent(shown, forKey: .shown)
+            try container.encodeIfPresent(leaves, forKey: .leaves)
         case .keyReleased(let session, let input, let context):
             try container.encode("keyReleased", forKey: .type)
             try container.encode(session, forKey: .session)
@@ -1751,6 +1758,11 @@ public enum WireRequestBody: Sendable, Equatable, Codable {
         case .announce(let text):
             try container.encode("announce", forKey: .type)
             try container.encode(text, forKey: .text)
+        case .readControlStatus:
+            try container.encode("readControlStatus", forKey: .type)
+        case .selectMode(let mode):
+            try container.encode("selectMode", forKey: .type)
+            try container.encode(mode, forKey: .mode)
         }
     }
 }
@@ -1836,6 +1848,8 @@ extension WireRequestBody: CustomStringConvertible, CustomDebugStringConvertible
         case .takeWordRegistration: "WireRequestBody.takeWordRegistration"
         case .branchLayout: "WireRequestBody.branchLayout"
         case .announce: "WireRequestBody.announce"
+        case .readControlStatus: "WireRequestBody.readControlStatus"
+        case .selectMode: "WireRequestBody.selectMode"
         }
     }
     public var debugDescription: String { description }
@@ -1888,9 +1902,10 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
     case dictionaryMerged(added: UInt32)
     case error(code: WireErrorCode)
     case wordRegistration(word: String?, reading: String?)
+    case controlStatus(version: String?, mode: WireInputMode?)
 
     private enum CodingKeys: String, CodingKey {
-        case type, value, protocolVersion, session, state, handled, operations, settings, status, targets, dictionaries, limit, reason, info, dictionary, preview, added, skipped, note, items, result, values, file, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading
+        case type, value, protocolVersion, session, state, handled, operations, settings, status, targets, dictionaries, limit, reason, info, dictionary, preview, added, skipped, note, items, result, values, file, report, issues, firstCandidateRate, words, results, entries, total, code, word, reading, version, mode
     }
 
     public init(from decoder: any Decoder) throws {
@@ -1959,6 +1974,8 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
             self = try .error(code: container.decode(WireErrorCode.self, forKey: .code))
         case "wordRegistration":
             self = try .wordRegistration(word: container.decodeIfPresent(String.self, forKey: .word), reading: container.decodeIfPresent(String.self, forKey: .reading))
+        case "controlStatus":
+            self = try .controlStatus(version: container.decodeIfPresent(String.self, forKey: .version), mode: container.decodeIfPresent(WireInputMode.self, forKey: .mode))
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "知らない種類")
         }
@@ -2069,6 +2086,10 @@ public enum WireResponseBody: Sendable, Equatable, Codable {
             try container.encode("wordRegistration", forKey: .type)
             try container.encodeIfPresent(word, forKey: .word)
             try container.encodeIfPresent(reading, forKey: .reading)
+        case .controlStatus(let version, let mode):
+            try container.encode("controlStatus", forKey: .type)
+            try container.encodeIfPresent(version, forKey: .version)
+            try container.encodeIfPresent(mode, forKey: .mode)
         }
     }
 }
@@ -2107,6 +2128,7 @@ extension WireResponseBody: CustomStringConvertible, CustomDebugStringConvertibl
         case .dictionaryMerged: "WireResponseBody.dictionaryMerged"
         case .error: "WireResponseBody.error"
         case .wordRegistration: "WireResponseBody.wordRegistration"
+        case .controlStatus: "WireResponseBody.controlStatus"
         }
     }
     public var debugDescription: String { description }
@@ -3042,6 +3064,7 @@ public enum WireUiCommand: Sendable, Equatable, Codable {
     case move(anchor: WireRect, composition: WireRect?)
     case hide
     case announce(text: String)
+    case selectMode(mode: WireInputMode)
 
     private enum CodingKeys: String, CodingKey {
         case type, protocolVersion, presentation, list, anchor, map, note, prediction, reading, mode, label, recognitionDelayMilliseconds, recognitionTimeoutMilliseconds, panel, composition, text
@@ -3081,6 +3104,8 @@ public enum WireUiCommand: Sendable, Equatable, Codable {
             self = .hide
         case "announce":
             self = try .announce(text: container.decode(String.self, forKey: .text))
+        case "selectMode":
+            self = try .selectMode(mode: container.decode(WireInputMode.self, forKey: .mode))
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "知らない種類")
         }
@@ -3142,6 +3167,9 @@ public enum WireUiCommand: Sendable, Equatable, Codable {
         case .announce(let text):
             try container.encode("announce", forKey: .type)
             try container.encode(text, forKey: .text)
+        case .selectMode(let mode):
+            try container.encode("selectMode", forKey: .type)
+            try container.encode(mode, forKey: .mode)
         }
     }
 }
@@ -3164,6 +3192,7 @@ extension WireUiCommand: CustomStringConvertible, CustomDebugStringConvertible {
         case .move: "WireUiCommand.move"
         case .hide: "WireUiCommand.hide"
         case .announce: "WireUiCommand.announce"
+        case .selectMode: "WireUiCommand.selectMode"
         }
     }
     public var debugDescription: String { description }

@@ -10,6 +10,12 @@ public enum ControlFailure: Error, Sendable, Equatable {
     case unsupported
     /// 応答が無い，設定のファイルに書けないなど
     case failed
+    /// 一度に受け渡しできる大きさを超えている
+    case tooLarge
+    /// 標準入力をユーザー辞書の行として読めない
+    case unreadableInput
+    /// 画面を開けない
+    case cannotOpen
 }
 
 /// 今の入力先の入力モードを読み，変える
@@ -20,11 +26,13 @@ public protocol InputModeControl {
 
 /// 動いている Hajime IME のバージョン
 public protocol RunningVersionSource {
-    func runningVersion() throws(ControlFailure) -> String
+    /// 分からなければ nil
+    func runningVersion() throws(ControlFailure) -> String?
 }
 
 /// 設定の項目を，設定のファイルと同じ名前と値で読み書きする
 public protocol SettingsFieldAccess {
+    /// names が空なら，すべての項目．そのときは，一覧の項目の中身を空にして返す
     func fields(_ names: [String]) throws(ControlFailure) -> [String: JSONValue]
     /// 書いたあとの値を返す．使えない値は書かれず，範囲の外の数は範囲に収まる
     func write(_ value: JSONValue, to name: String) throws(ControlFailure) -> JSONValue

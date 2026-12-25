@@ -1295,6 +1295,11 @@
               "name": "shown",
               "type": "string?",
               "doc": "入力欄の側が，見えていたとおりにもう確定した文字(何も入らなかったときは空)．これと違う文字を確定するところだったなら，学習しない．省くと，エンジンが最後に出した組み立て中の文字とみなす"
+            },
+            {
+              "name": "leaves",
+              "type": "bool?",
+              "doc": "入力先から外れたか．省くか false なら，同じ入力欄のまま組み立てだけを終えた(IBus は，入力先から外れたときも deactivate ではなく abandon を送る)"
             }
           ]
         },
@@ -1949,6 +1954,18 @@
               "type": "string"
             }
           ]
+        },
+        {
+          "name": "readControlStatus"
+        },
+        {
+          "name": "selectMode",
+          "fields": [
+            {
+              "name": "mode",
+              "type": "InputMode"
+            }
+          ]
         }
       ]
     },
@@ -2282,6 +2299,21 @@
             {
               "name": "reading",
               "type": "string?"
+            }
+          ]
+        },
+        {
+          "name": "controlStatus",
+          "fields": [
+            {
+              "name": "version",
+              "type": "string?",
+              "doc": "動いているエンジンのバージョン．分からなければ省く"
+            },
+            {
+              "name": "mode",
+              "type": "InputMode?",
+              "doc": "今の入力先の入力モード．今の入力先で使われていなければ省く"
             }
           ]
         }
@@ -3579,6 +3611,15 @@
             {
               "name": "text",
               "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "selectMode",
+          "fields": [
+            {
+              "name": "mode",
+              "type": "InputMode"
             }
           ]
         }

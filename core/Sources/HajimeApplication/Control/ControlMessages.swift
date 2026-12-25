@@ -33,6 +33,7 @@ enum ControlMessages {
     static func limitedValue(_ value: String) -> String { "範囲の外の値なので，\(value) にしました．" }
     static let invalidWord = "登録できない読みか語です．"
     static let dictionaryFull = "ユーザー辞書の語の数が上限に達しています．"
+    static let unknownVersion = "バージョンが分かりません．"
     static let noSuchWord = "この語は登録されていません．"
     static func skippedLines(_ count: Int) -> String { "読めない行が \(count) 行ありました．" }
 
@@ -42,6 +43,9 @@ enum ControlMessages {
         case .notActive: "今の入力先では Hajime IME を使用していません．"
         case .unsupported: "動作している Hajime IME のバージョンが，このコマンドに対応していません．"
         case .failed: "Hajime IME が応答しないか，変更を保存できませんでした．"
+        case .tooLarge: "一度に扱える大きさを超えています．"
+        case .unreadableInput: "標準入力を読めません．UTF-8 の「読み<タブ>語」の行を渡してください．"
+        case .cannotOpen: "画面を開けませんでした．"
         }
     }
 

@@ -28,6 +28,12 @@ public final class EngineService {
         /// 設定の画面のプロセスからの接続か(実行ファイルを EnginePipeServer・EngineSocketServer が確かめる)．
         /// 設定・辞書・ファイルの要求(WireRequestBody.isForSettingsApp)はこの接続からだけ受ける
         var isSettingsApp = false
+        /// コマンド(hajime-ime)からの接続か(実行ファイルを EngineSocketServer が確かめる)．コマンドが使う要求(WireRequestBody.isForCommand)だけを受ける
+        var isCommand = false
+
+        func accepts(_ request: WireRequestBody) -> Bool {
+            isCommand ? request.isForCommand : isSettingsApp || !request.isForSettingsApp
+        }
     }
 
     /// 開いている手書きのウィンドウ(R-14)．選んだ文字は入れる先のセッションに預け，DLL の wake・activate・次のキーで入れる
@@ -174,6 +180,8 @@ public final class EngineService {
     private var nextSession: UInt32 = 1
     /// アプリごとに最後に使ったモード．セッション(DLL を読み込んだアプリ)をまたいでモードを揃えるのにも使う
     private var modeMemory = AppModeMemory()
+    /// 今の入力先のセッション．コマンド(hajime-ime)が，入力モードを読み，変える相手．入力先から外れたら nil
+    private var activeSession: UInt32?
     private var lastAnchor: WireRect?
     /// 組み立て中の文字全体の位置(DLL が caret で知らせる)．予測のウィンドウを組み立て中の文字の右に置くのに使う．知らせない古い DLL では nil
     private var lastComposition: WireRect?
@@ -229,10 +237,10 @@ public final class EngineService {
     }
 
     /// hasGreeted は，版を確かめる挨拶を接続のスレッドで済ませたか(EngineRequestLoop)
-    public func connect(isCandidateWindow: Bool = false, isSettingsApp: Bool = false, hasGreeted: Bool = false) -> ConnectionID {
+    public func connect(isCandidateWindow: Bool = false, isSettingsApp: Bool = false, isCommand: Bool = false, hasGreeted: Bool = false) -> ConnectionID {
         let id = ConnectionID(rawValue: nextConnection)
         nextConnection += 1
-        connections[id] = Connection(hasGreeted: hasGreeted, isCandidateWindow: isCandidateWindow, isSettingsApp: isSettingsApp)
+        connections[id] = Connection(hasGreeted: hasGreeted, isCandidateWindow: isCandidateWindow, isSettingsApp: isSettingsApp, isCommand: isCommand)
         return id
     }
 
@@ -241,6 +249,7 @@ public final class EngineService {
         var closedDisplays: Set<Bool> = []
         for session in connection.sessions {
             let removed = sessions.removeValue(forKey: session)
+            noteLeft(session)
             removed?.correction?.task.cancel()
             removed?.prefetch?.cancel()
             let presentsInClient = removed?.presentsInClient ?? false
@@ -286,7 +295,7 @@ public final class EngineService {
     /// 名前付きパイプから来た要求に答える．ファイルの読み書きと，リンクした辞書のファイルを読む要求は .later，ほかは handle と同じ
     public func reply(to request: WireRequest, from id: ConnectionID) -> Reply {
         // 版を確かめていない接続と，設定の画面でない接続から来た設定の要求は，handle が断る
-        guard let connection = connections[id], connection.hasGreeted, connection.isSettingsApp || !request.body.isForSettingsApp else {
+        guard let connection = connections[id], connection.hasGreeted, connection.accepts(request.body) else {
             return .now(handle(request, from: id))
         }
         if let work = linkedDictionaryWork(for: request.body) {
@@ -335,7 +344,7 @@ public final class EngineService {
             return .hello(protocolVersion: WireProtocol.version)
         }
         guard connection.hasGreeted else { return .error(code: .unsupportedVersion) }
-        guard connection.isSettingsApp || !request.isForSettingsApp else { return .error(code: .malformed) }
+        guard connection.accepts(request) else { return .error(code: .malformed) }
         switch request {
         case .hello, .progress:
             // 進みの問いには，接続のスレッドで答える(EngineRequestLoop)
@@ -367,6 +376,7 @@ public final class EngineService {
         case .closeSession(let session):
             guard owned(session, by: id) != nil else { return .error(code: .unknownSession) }
             let removed = sessions.removeValue(forKey: session)
+            noteLeft(session)
             removed?.correction?.task.cancel()
             removed?.prefetch?.cancel()
             connection.sessions.remove(session)
@@ -377,6 +387,7 @@ public final class EngineService {
             return .done
         case .key(let session, let input, let context):
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
+            activeSession = session
             return key(input, context: context, session: session, current: current)
         case .setMode(let session, let mode):
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
@@ -386,6 +397,7 @@ public final class EngineService {
             return edit(actions, handled: true, session: session, anchor: lastAnchor)
         case .activate(let session, let wire):
             guard var current = owned(session, by: id) else { return .error(code: .unknownSession) }
+            activeSession = session
             cancelCorrections(of: session)
             current.application = wire.applicationId
             sessions[session]?.application = wire.applicationId
@@ -414,8 +426,10 @@ public final class EngineService {
             if !wire.isSecure { actions += retargetHandwriting(to: session, current: current) }
             return edit(actions, handled: true, session: session, anchor: wire.caret ?? lastAnchor)
         case .deactivate(let session):
+            defer { noteLeft(session) }
             return leave(session, by: id) { $0.deactivate() }
-        case .abandon(let session, let shown):
+        case .abandon(let session, let shown, let leaves):
+            defer { if leaves == true { noteLeft(session) } }
             return leave(session, by: id) { $0.abandon(shown: shown) }
         case .keyReleased(let session, let input, let context):
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
@@ -518,6 +532,10 @@ public final class EngineService {
             perform(.openWordRegistration(word: String(text.prefix(DefaultSettings.maximumUserDictionaryWordLength)),
                                           reading: String((reading ?? "").prefix(DefaultSettings.maximumUserDictionaryReadingLength))))
             return .done
+        case .readControlStatus:
+            return controlStatus
+        case .selectMode(let mode):
+            return selectMode(mode)
         case .takeWordRegistration:
             // 一度渡したら消す
             let pending = pendingRegistration
@@ -533,6 +551,9 @@ public final class EngineService {
             if names == [SettingsFields.modelStatusesName] {
                 return fields { () throws(SettingsFields.Failure) in try SettingsFields.modelStatuses(services.modelStatuses()) }
             }
+            if connection.isCommand, names.isEmpty {
+                return fields { () throws(SettingsFields.Failure) in try SettingsFields.summary(settings.current) }
+            }
             return fields { () throws(SettingsFields.Failure) in
                 let read = try SettingsFields.read(defaults ? DefaultSettings.settings : settings.current, names: names)
                 return try SettingsFields.addingAutomaticJinenModel(services.automaticJinenModel(), to: read, names: names)
@@ -540,6 +561,7 @@ public final class EngineService {
         case .writeSettingsFields(let values):
             return fields { () throws(SettingsFields.Failure) in
                 let merged = try SettingsFields.merge(values, into: settings.current)
+                if connection.isCommand { try SettingsFields.requireWritableByCommand(values) }
                 do {
                     try settings.update { $0 = merged.settings }
                 } catch {
@@ -720,6 +742,25 @@ public final class EngineService {
     /// (アプリを移ると，前のアプリの deactivate より先に次のアプリの activate が届くことがある)
     private func rememberMode(of current: Session) {
         modeMemory.record(current.input.mode, application: current.application, isGame: current.isGame)
+    }
+
+    private func noteLeft(_ session: UInt32) {
+        if activeSession == session { activeSession = nil }
+    }
+
+    /// 今の入力先の入力モード．今の入力先で使われていなければ nil
+    private var controlStatus: WireResponseBody {
+        .controlStatus(version: services.version, mode: activeSession.flatMap { sessions[$0] }.map { WireInputMode($0.input.mode) })
+    }
+
+    /// コマンドから頼まれた入力モードに変えるよう，入力先の側に頼む．組み立て中の文字を確定するのは入力先の側なので，ここでは変えない
+    /// (入力先の側が setMode で知らせてくる)．変わったかは，コマンドが readControlStatus で確かめる．
+    /// 入力先の側に頼む口があるのは Linux だけ(Windows のコマンドは，OS の入力モードを直接変える)
+    private func selectMode(_ mode: WireInputMode) -> WireResponseBody {
+        guard let clientDisplay else { return .error(code: .malformed) }
+        // もうそのモードなら頼まない(頼むと，組み立て中の文字が確定する)
+        if let current = activeSession.flatMap({ sessions[$0] }), WireInputMode(current.input.mode) != mode { clientDisplay.ui(.selectMode(mode: mode)) }
+        return controlStatus
     }
 
     private func owned(_ session: UInt32, by id: ConnectionID) -> Session? {

@@ -12,6 +12,9 @@ import Foundation
 public struct InstallationLayout: Sendable, Equatable {
     /// データのフォルダの一覧の名前
     public static let listFileName = "data-folders.txt"
+    /// 配布物のバージョン(「0.5.0」の形)を書いた，実行ファイルの隣のファイル．配布物を集めるときに作る(tools/linux/stage.sh・tools/windows/stage.ps1)
+    public static let versionFileName = "version.txt"
+    private static let maximumVersionBytes = 64
     private static let applicationFolder = "app"
     private static let dataFolder = "data"
     /// 一覧の大きさの上限(数行のファイル)
@@ -35,6 +38,14 @@ public struct InstallationLayout: Sendable, Equatable {
         let parent = program.deletingLastPathComponent()
         root = parent.lastPathComponent.lowercased() == Self.applicationFolder ? parent.deletingLastPathComponent() : program
         dataFolders = list.map(Self.parse) ?? [:]
+    }
+
+    /// 配布物のバージョン．書いたファイルが無いか，形が違えば nil(開発中)
+    public var version: String? {
+        (try? FileHandle(forReadingFrom: program.appendingPathComponent(Self.versionFileName)))
+            .flatMap { try? $0.read(upToCount: Self.maximumVersionBytes) }
+            .flatMap { String(bytes: $0, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { !$0.isEmpty && $0.unicodeScalars.allSatisfy { ("0"..."9").contains($0) || $0 == "." } ? $0 : nil }
     }
 
     /// name の種類のデータ(Dictionary・Zenzai など)のフォルダ

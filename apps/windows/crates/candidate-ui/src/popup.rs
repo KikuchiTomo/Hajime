@@ -233,6 +233,7 @@ impl Popup {
             | UiCommand::HideHandwriting
             | UiCommand::ShowPalette { .. }
             | UiCommand::HidePalette
+            | UiCommand::SelectMode { .. }
             | UiCommand::Announce { .. }
             | UiCommand::Move { .. } => {}
         }

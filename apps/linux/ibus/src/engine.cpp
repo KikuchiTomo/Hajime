@@ -902,6 +902,14 @@ void propertyActivate(IBusEngine *engine, const gchar *name, guint) {
 gboolean onPanel(gint, GIOCondition, gpointer data) {
     auto *self = static_cast<HajimeEngine *>(data);
     const uint32_t display = displayOf(self);
+    // コマンド(hajime-ime)から頼まれた入力モードを，今の入力先に反映する
+    if (self->focused) {
+        const int requested = hajime_bridge_take_requested_mode(bridge);
+        if (requested >= 0) {
+            hajime_bridge_set_mode(bridge, display, requested);
+            apply(self, display);
+        }
+    }
     if (display == HAJIME_DISPLAY_POPUP) {
         // 入力欄ごとのエンジンがそれぞれこの知らせを受ける．入力先のエンジンだけが出す
         if (self->focused) {

@@ -29,6 +29,19 @@ public enum UserDictionaryFile {
         } catch let error as ProtectedFile.TooLarge {
             throw FileError.fileTooLarge(maximumBytes: error.maximumBytes)
         }
+        return try readCounting(data)
+    }
+
+    /// 開いてあるファイル(コマンド hajime-ime の標準入力)から，終わりまで読む
+    static func readCounting(from handle: FileHandle) throws -> (entries: [UserDictionaryEntry], skipped: Int) {
+        let maximumBytes = DefaultSettings.maximumUserDictionaryFileBytes
+        var data = Data()
+        while data.count <= maximumBytes, let bytes = try handle.read(upToCount: maximumBytes + 1 - data.count), !bytes.isEmpty { data += bytes }
+        guard data.count <= maximumBytes else { throw FileError.fileTooLarge(maximumBytes: maximumBytes) }
+        return try readCounting(data)
+    }
+
+    private static func readCounting(_ data: Data) throws -> (entries: [UserDictionaryEntry], skipped: Int) {
         // 他の IME の書き出しをそのまま読めるよう，文字コードと形(タブ区切り・macOS の plist・SKK)は取り込む辞書と同じに見分ける
         if DictionaryFileReader.isPropertyList(data) { return try fromOtherFormat(data) }
         guard let text = DictionaryFileReader.decode(data) else {

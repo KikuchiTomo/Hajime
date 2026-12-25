@@ -20,6 +20,7 @@ Linux 版の，インプットメソッドフレームワーク向けのフロ�
 | `hajime-engine-host` | core を動かす．アドオンが起動し，ログイン中に 1 つ動く |
 | `hajime-candidate-ui` | 候補の一覧・分岐図・案内・モード表示・パレットを描画する．エンジンが起動する |
 | `hajime-settings` | 設定画面と初期設定ウィザード |
+| `hajime-ime` | ほかのプログラムから操作するコマンド(R-40)．エンジンに頼んで終わる．`/usr/bin/hajime-ime` からリンクする |
 
 通信には Unix ドメインソケット(`$XDG_RUNTIME_DIR/haji.men/`)を使う．設定は `$XDG_CONFIG_HOME/haji.men/IME`，学習データは `$XDG_DATA_HOME/haji.men/IME` に保存する．
 

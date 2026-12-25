@@ -1075,6 +1075,15 @@ public enum DefaultSettings {
     /// コマンド(hajime-ime．R-40)からは読むだけで，変えられない設定の項目．
     /// 通信を始める設定は，通信先と内容を画面で確かめてから変えてもらう．AI モデルの設定は，選ぶとモデルを読み込み直すので画面でだけ変える
     public static let controlReadOnlyFields: Set<String> = ["checksForUpdates", "zenzaiModel", "jinenModel", "aiUsage"]
+    /// コマンドがエンジンの応答を待つ時間(秒)
+    public static let controlResponseTimeout = 5.0
+    /// コマンドが，頼んだ入力モードに変わるのを待つ時間(秒)と，確かめる間隔(秒)
+    public static let controlModeChangeTimeout = 1.0
+    public static let controlModePollInterval = 0.01
+    /// コマンドが 1 度に受け渡しするユーザー辞書の語の数．どの語も長さの上限いっぱいでも，1 通の大きさの上限(256 KB)に収まる数
+    public static let controlDictionaryPage = 200
+    /// コマンドが画面を開いたあと，すぐに失敗して終わらないかを見ている時間(秒)
+    public static let controlOpenWatch = 0.3
     /// 自動の確認の間隔の下限(秒)．前に確かめようとしてから，成功でも失敗でもこれだけ経つまでは確かめない(1 日)
     public static let updateAutoCheckInterval = 24.0 * 60 * 60
     /// 自動の確認を始める時刻かを入力メソッド・エンジンが見る間隔(秒)．見るだけでは通信しない．間隔を過ぎていなければ更新用のアプリは何もせず終わる

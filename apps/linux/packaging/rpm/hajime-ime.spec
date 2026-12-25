@@ -58,6 +58,7 @@ if [ "$1" -eq 0 ]; then rm -rf /var/lib/hajime-ime; fi
 %license /usr/share/licenses/hajime-ime/LICENSE
 %license /usr/share/licenses/hajime-ime/THIRD_PARTY_NOTICES.md
 /usr/lib/hajime-ime
+/usr/bin/hajime-ime
 /usr/lib64/fcitx5/hajime.so
 /usr/share/fcitx5/addon/hajime.conf
 /usr/share/fcitx5/inputmethod/hajime.conf

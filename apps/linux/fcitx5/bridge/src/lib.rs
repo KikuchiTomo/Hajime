@@ -280,6 +280,11 @@ impl Bridge {
         self.store(output);
     }
 
+    /// コマンド(hajime-ime)から頼まれた入力モード．一度取り出したら消える
+    pub fn take_requested_mode(&self) -> Option<InputMode> {
+        self.receiver.take_requested_mode()
+    }
+
     pub fn reconvert(&mut self, display: Display, text: String, context: FieldContext) {
         let output = self.session(display).reconvert(text, context);
         self.output_display = display;

@@ -112,7 +112,10 @@
     { "id": 37, "body": { "type": "importUserDictionary", "path": "C:\\user-dictionary.txt" } },
     { "id": 38, "body": { "type": "exportUserDictionary", "path": "C:\\user-dictionary.txt" } },
     { "id": 39, "body": { "type": "importRuleList", "list": "englishTerms", "path": "C:\\english-terms.txt" } },
-    { "id": 95, "body": { "type": "importRuleList", "list": "romajiTable", "path": "C:\\romaji-table.tsv" } }
+    { "id": 95, "body": { "type": "importRuleList", "list": "romajiTable", "path": "C:\\romaji-table.tsv" } },
+    { "id": 98, "body": { "type": "readControlStatus" } },
+    { "id": 99, "body": { "type": "selectMode", "mode": "direct" } },
+    { "id": 100, "body": { "type": "abandon", "session": 1, "shown": "", "leaves": true } }
   ],
   "responses": [
     { "id": 3, "body": { "type": "progress", "value": 1234 } },
@@ -188,7 +191,9 @@
     { "id": 18, "body": { "type": "symbolItems", "items": [{ "input": "->", "output": "⇒", "isEnabled": true, "origin": "changed" }] } },
     { "id": 92, "body": { "type": "themeReport", "issues": [{ "pair": "textDetail", "ratio": 3.5, "minimum": 4.5 }, { "pair": "textMuted", "ratio": 2.5, "minimum": 4.5 }] } },
     { "id": 91, "body": { "type": "associationImported", "dictionary": { "id": "5B1E0C3A-0000-4000-8000-000000000001", "name": "related", "groupCount": 12 } } },
-    { "id": 90, "body": { "type": "symbolSaved", "result": "full" } }
+    { "id": 90, "body": { "type": "symbolSaved", "result": "full" } },
+    { "id": 98, "body": { "type": "controlStatus", "version": "1.2.3", "mode": "japanese" } },
+    { "id": 99, "body": { "type": "controlStatus" } }
   ],
   "uiCommands": [
     { "type": "hello", "protocolVersion": 1 },
@@ -384,6 +389,7 @@
     { "type": "showPrediction" },
     { "type": "showReading", "reading": "きょうはいいてんき", "anchor": { "x": 1, "y": 6, "width": 40, "height": 8 } },
     { "type": "showReading" },
-    { "type": "hide" }
+    { "type": "hide" },
+    { "type": "selectMode", "mode": "direct" }
   ]
 }
