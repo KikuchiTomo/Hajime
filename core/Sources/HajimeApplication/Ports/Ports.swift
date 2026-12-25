@@ -689,6 +689,8 @@ public protocol LinkedDictionaryReading: AnyObject {
 public protocol LinkedDictionaryListStoring: AnyObject {
     /// 保存した一覧．無い・読めないときは空
     func load() -> [LinkedDictionary]
+    /// 最後の load で，一覧はあるのに今は開けなかったか．true のあいだは save できない(前の一覧を消さない)．もう一度 load すると読み直す
+    var awaitsFile: Bool { get }
     func save(_ list: [LinkedDictionary]) throws
 }
 

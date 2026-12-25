@@ -30,6 +30,7 @@ struct SettingsFileRequestTests {
     @MainActor
     final class FakeFiles: SettingsFileHandling {
         var calls: [String] = []
+        var previewRows: [ImportPreview.Row] = []
         /// 取り込みを止めておく(同時に頼まれたときを確かめる)
         var gate: CheckedContinuation<Void, Never>?
         var holds = false
@@ -65,7 +66,7 @@ struct SettingsFileRequestTests {
         }
         func previewImport(_ kind: ImportPreview.Kind, from path: String) async throws(SettingsFileFailure) -> ImportPreview {
             calls.append("previewImport \(kind.rawValue) \(path)")
-            return ImportPreview(kind: kind, format: .tabSeparated, columns: [.reading, .word], rows: [], importable: 3, defaulted: 1, unreadable: 2)
+            return ImportPreview(kind: kind, format: .tabSeparated, columns: [.reading, .word], rows: previewRows, importable: 3, defaulted: 1, unreadable: 2)
         }
         func exportUserDictionary(to path: String) async throws(SettingsFileFailure) { calls.append("exportUserDictionary \(path)") }
         func exportSettings(to path: String) async throws(SettingsFileFailure) { calls.append("exportSettings \(path)") }
@@ -189,6 +190,25 @@ struct SettingsFileRequestTests {
         #expect(file.accepted == 1)
         #expect(file.skipped == [WireKeymapSkippedRow(line: 5, text: "Composition\tON\tIMEOn", reason: "unsupportedKey")])
         #expect(file.values.contains("\"keymap\""))
+    }
+
+    @Test("見せる行が多くて 1 回のメッセージに収まらないときは，読めない行を残して収まるまで減らす．ファイル全体の行の数は変えない")
+    func largeImportPreview() async throws {
+        let id = greeted()
+        let cell = String(repeating: "あ", count: DefaultSettings.maximumImportPreviewCellLength)
+        files.previewRows = (1...DefaultSettings.maximumImportPreviewRows).map {
+            ImportPreview.Row(line: $0, cells: [cell, cell], status: $0 % 100 == 0 ? .unreadable : .ok)
+        }
+        let body = await answer(.previewImport(kind: .userDictionary, path: "/d/u.tsv"), from: id)
+        guard case .importPreview(let preview) = body else {
+            Issue.record("中身が返らない")
+            return
+        }
+        #expect(try JSONEncoder().encode(WireResponse(id: 1, body: body)).count <= WireProtocol.maximumMessageBytes)
+        #expect(preview.rows.filter { $0.status == .unreadable }.count == DefaultSettings.maximumImportPreviewRows / 100)
+        #expect(preview.rows.contains { $0.status == .ok })
+        #expect(preview.rows.map(\.line) == preview.rows.map(\.line).sorted())
+        #expect((preview.importable, preview.defaulted, preview.unreadable) == (3, 1, 2))
     }
 
     @Test("挨拶の前のファイルの要求は断り，読み書きはしない")

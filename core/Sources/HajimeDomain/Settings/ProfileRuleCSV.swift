@@ -45,10 +45,11 @@ public enum ProfileRuleCSV {
 
     /// アプリの識別子として使える文字だけか(長さの上限あり)．macOS はバンドル ID，Windows は実行ファイルの名前で，
     /// 実行ファイルの名前は空白・記号・日本語を含むことがある(「Code - Insiders.exe」「notepad++.exe」)．
-    /// CSV の区切り・パスの区切り・制御文字は入れず，表計算ソフトが式とみなす文字(=・+・-・@)では始めない
+    /// CSV の区切り・パスの区切り・制御文字は入れず，表計算ソフトが式とみなす文字(=・+・-・@)と，
+    /// 書き出して読み直すと注釈の行になる # では始めない
     public static func isValidIdentifier(_ text: String) -> Bool {
         guard let first = text.first, text.count <= DefaultSettings.maximumApplicationIdentifierLength,
-            !"=+-@ ".contains(first), text.last != " " else { return false }
+            !"=+-@# ".contains(first), text.last != " " else { return false }
         return text.allSatisfy { $0.isLetter || $0.isNumber || identifierSymbols.contains($0) }
     }
 
@@ -61,7 +62,10 @@ public enum ProfileRuleCSV {
     }
 
     private static func ruleLines(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isNewline).map(trim).filter { !$0.isEmpty && !$0.hasPrefix("#") && $0.lowercased() != header }
+        // 表計算ソフトが付ける先頭の BOM を除く(付いたままだと 1 行目の見出しや規則を読めない)
+        var scalars = Substring(text).unicodeScalars
+        if scalars.first == "\u{FEFF}" { scalars.removeFirst() }
+        return String(scalars).split(whereSeparator: \.isNewline).map(trim).filter { !$0.isEmpty && !$0.hasPrefix("#") && $0.lowercased() != header }
     }
 
     private static func trim(_ text: Substring) -> String {

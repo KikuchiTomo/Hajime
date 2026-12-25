@@ -49,7 +49,7 @@ public struct ImportPreview: Sendable, Equatable {
         /// ファイルの行の番号(1 から．plist は項目の番号)
         public var line: Int
         /// columns と同じ並びの値．読めた行は取り込む値(読みはひらがなにそろえたもの，品詞は WordClass の rawValue)，
-        /// 読めない行はファイルの列のまま
+        /// 読めない行はファイルの列のまま．長い値は DefaultSettings.maximumImportPreviewCellLength で省く
         public var cells: [String]
         public var status: Status
 

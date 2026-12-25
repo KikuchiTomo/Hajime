@@ -164,18 +164,26 @@ public enum ImportPreviewReader {
             case .defaultedWordClass: counts.importable += 1; counts.defaulted += 1
             case .unreadable: counts.unreadable += 1
             }
-            let row = ImportPreview.Row(line: line, cells: cells, status: status)
             added += 1
-            if status == .ok {
-                if plain.count < DefaultSettings.maximumImportPreviewRows { plain.append((added, row)) }
-            } else if problems.count < DefaultSettings.maximumImportPreviewRows {
-                problems.append((added, row))
-            }
+            let collected = status == .ok ? plain.count : problems.count
+            guard collected < DefaultSettings.maximumImportPreviewRows else { return }
+            let row = ImportPreview.Row(line: line, cells: cells.map(Self.shortened), status: status)
+            if status == .ok { plain.append((added, row)) } else { problems.append((added, row)) }
+        }
+
+        /// 見せる長さまでの値．長ければ，残りを省いたことが分かるように「…」で終える
+        private static func shortened(_ cell: String) -> String {
+            let limit = DefaultSettings.maximumImportPreviewCellLength
+            guard cell.count > limit else { return cell }
+            return String(cell.prefix(limit - 1)) + "…"
         }
 
         func preview(kind: ImportPreview.Kind, format: ImportPreview.Format, columns: [ImportPreview.Column]) -> ImportPreview {
             let room = max(DefaultSettings.maximumImportPreviewRows - problems.count, 0)
-            let rows = (problems + plain.prefix(room)).sorted { $0.0 < $1.0 }.map(\.1)
+            // 読めない行は，見せる列より多くの列を持つことがある
+            let rows = (problems + plain.prefix(room)).sorted { $0.0 < $1.0 }.map { _, row in
+                ImportPreview.Row(line: row.line, cells: Array(row.cells.prefix(columns.count)), status: row.status)
+            }
             return ImportPreview(kind: kind, format: format, columns: columns, rows: rows,
                                  importable: counts.importable, defaulted: counts.defaulted, unreadable: counts.unreadable)
         }

@@ -167,4 +167,30 @@ struct ReconversionScenarioTests {
         #expect(session.reconvert("鱻", context: InputContext()).isEmpty)
         #expect(!session.isComposing)
     }
+
+    @Test("再変換の途中で単語の登録を開くか，取り消して英数にしても，選んでいた元の文字は消さない",
+          arguments: [KeymapCommand.registerWord, .cancelAndDirectMode])
+    func keepsOriginalText(command: KeymapCommand) {
+        var settings = DefaultSettings.settings
+        settings.keymap.entries += [KeymapEntry(.converting, KeyStroke(.function(12)), command), KeymapEntry(.composing, KeyStroke(.function(12)), command)]
+        let harness = Harness(converter: FakeConverter(["へんかん": [("変換", nil), ("返還", nil)]]), settings: settings)
+        _ = harness.session.reconvert("変換", reading: "へんかん", context: InputContext())
+        harness.press(.function(12))
+        #expect(harness.committed == "変換")
+        #expect(!harness.session.isComposing)
+        // ふつうに打っているときは，組み立て中の文字を入れずに消す
+        harness.type("henkan")
+        if harness.session.mode == .japanese {
+            harness.press(.function(12))
+            #expect(harness.committed == "変換")
+        }
+    }
+
+    @Test("再変換でも，選んでいる文字の前の文字列を変換の手がかりとして渡す")
+    func passesLeftContext() {
+        let converter = FakeConverter(["きしゃ": [("記者", nil), ("貴社", nil)]])
+        let harness = Harness(converter: converter)
+        _ = harness.session.reconvert("記者", reading: "きしゃ", context: InputContext(precedingText: "お世話になる"))
+        #expect(converter.leftContext == "お世話になる")
+    }
 }

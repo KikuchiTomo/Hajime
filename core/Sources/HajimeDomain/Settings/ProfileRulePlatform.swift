@@ -41,6 +41,18 @@ extension [ProfileRule] {
         swapAt(source, destination)
     }
 
+    /// 決まりの扱いを変える．変えた先と同じアプリの同じ種類の扱いの決まりがほかにあれば除く
+    /// (先にあるほうしか効かず，まったく同じ決まりが 2 つになると見分けられないため)
+    public mutating func change(_ rule: ProfileRule, to profile: AppProfile) {
+        guard let position = firstIndex(of: rule) else { return }
+        let changed = ProfileRule(applicationPrefix: rule.applicationPrefix, profile: profile)
+        let key = ProfileRuleCSV.RuleKey(changed)
+        self = enumerated().compactMap { index, existing in
+            if index == position { return changed }
+            return ProfileRuleCSV.RuleKey(existing) == key ? nil : existing
+        }
+    }
+
     /// 動かす決まりと，入れ替える相手の位置
     private func swapPositions(_ rule: ProfileRule, by offset: Int, shownOn platform: ApplicationPlatform) -> (Int, Int)? {
         let shown = indices.filter { self[$0].isShown(on: platform) }

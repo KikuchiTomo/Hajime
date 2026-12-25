@@ -310,6 +310,21 @@ struct SyncMergeTests {
         #expect(result.document.tombstones.isEmpty)
     }
 
+    @Test("時計が遅れていても，取り込んだ語の削除と登録し直しは，取り込んだ記録より新しい時刻で記す")
+    func noteDictionaryWithSlowClock() throws {
+        let key = SyncMerge.key(reading: "あ", word: "A")
+        var ledger = SyncLedger()
+        ledger.dictionaryAddedAt[key] = t2
+        let with = try object { $0.userDictionary = [UserDictionaryEntry(reading: "あ", word: "A")] }
+        let without = try object { $0.userDictionary = [] }
+        SyncMerge.noteChange(from: with, to: without, ledger: &ledger, now: t1)
+        let removedAt = try #require(ledger.dictionaryTombstones[key])
+        #expect(removedAt > t2 && ledger.dictionaryAddedAt[key] == nil)
+        SyncMerge.noteChange(from: without, to: with, ledger: &ledger, now: t1)
+        let addedAt = try #require(ledger.dictionaryAddedAt[key])
+        #expect(addedAt > removedAt && ledger.dictionaryTombstones[key] == nil)
+    }
+
     @Test("この Mac で変えたまとまりに時刻を記し，辞書の登録と削除を記す")
     func noteChange() throws {
         var ledger = SyncLedger()
@@ -573,5 +588,30 @@ struct SettingsSynchronizerTests {
         try backend.write(SyncFiles(legacy: Data("[]".utf8)))
         #expect(try backend.read() == SyncFiles(current: Data("{}".utf8), legacy: Data("[]".utf8)))
         #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent(FolderSyncBackend.fileName).path))
+    }
+
+    @Test("同期のファイルに書いているあいだに変えた設定と消した語も，次の同期で届く")
+    func keepsChangesMadeWhileWriting() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var time = Date(timeIntervalSince1970: 10_000)
+        let clock = { time }
+        let backend = MemoryBackend()
+        let (a, syncA) = mac(directory, "a", clock: clock)
+        let (b, syncB) = mac(directory, "b", clock: clock)
+        try a.update { $0.userDictionary = [UserDictionaryEntry(reading: "えすきゅー", word: "hajime")] }
+
+        let merged = try syncA.merge(remote: try backend.read())
+        // 書き終える前に，設定を変えて語を消す(時計は同じ秒のまま)
+        try a.update { $0.liveConversion.toggle(); $0.userDictionary = [] }
+        try backend.write(merged.written)
+        try syncA.commit(merged)
+        time += 10
+        try syncA.sync(with: backend)
+        time += 10
+        try syncB.sync(with: backend)
+        #expect(b.current.liveConversion == a.current.liveConversion)
+        #expect(b.current.liveConversion != DefaultSettings.settings.liveConversion)
+        #expect(a.current.userDictionary.isEmpty && b.current.userDictionary.isEmpty)
     }
 }

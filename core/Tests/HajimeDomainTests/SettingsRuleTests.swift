@@ -1030,6 +1030,22 @@ struct ProfileRuleCSVTests {
             ProfileRule(applicationPrefix: "com.example.Editor", profile: .programming),
         ])
     }
+
+    @Test("先頭に BOM があっても，見出しと 1 行目の規則を読む")
+    func byteOrderMark() {
+        let rule = ProfileRule(applicationPrefix: "com.apple.Terminal", profile: .terminal)
+        #expect(ProfileRuleCSV.parse("\u{FEFF}com.apple.Terminal,terminal\n") == [rule])
+        #expect(ProfileRuleCSV.parse("\u{FEFF}app_id,mode\ncom.apple.Terminal,terminal\n") == [rule])
+        #expect(ProfileRuleCSV.ruleLineCount("\u{FEFF}app_id,mode\ncom.apple.Terminal,terminal\n") == 1)
+    }
+
+    @Test("書き出すと注釈の行になる # で始まる名前は使えない．途中の # は使える")
+    func numberSign() {
+        #expect(!ProfileRuleCSV.isValidIdentifier("#tool.exe"))
+        #expect(ProfileRuleCSV.isValidIdentifier("tool#1.exe"))
+        let rules = [ProfileRule(applicationPrefix: "tool#1.exe", profile: .direct)]
+        #expect(ProfileRuleCSV.parse(ProfileRuleCSV.write(rules)) == rules)
+    }
 }
 
 @Suite("カスタムテーマと設定の範囲")

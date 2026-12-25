@@ -256,4 +256,14 @@ struct NumberSymbolScenarioTests {
         harness.settle()
         #expect(harness.marked.text == "3")
     }
+
+    @Test("R-28: 変換している候補を確定しながら打ったアドレスも，打ったとおりに入れる")
+    func typedAddressAfterConversion() {
+        let harness = Harness(converter: FakeConverter(["かな": [("仮名", nil)]]))
+        harness.type("kana")
+        harness.press(.space)
+        harness.type("tanaka@example.com")
+        #expect(harness.committed == "仮名")
+        #expect(harness.marked.text == "tanaka@example.com")
+    }
 }

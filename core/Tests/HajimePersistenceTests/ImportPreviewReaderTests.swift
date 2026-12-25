@@ -53,6 +53,15 @@ struct ImportPreviewReaderTests {
         #expect(try DictionaryFileReader.parse(Data(text.utf8)).count == shown.importable)
     }
 
+    @Test("読めない行の長い値と，見せる列より多い列は省く")
+    func longCells() throws {
+        let long = String(repeating: "漢", count: DefaultSettings.maximumImportPreviewCellLength + 1)
+        let shown = try preview(.userDictionary, "\(long)\n" + Array(repeating: "漢", count: 10).joined(separator: "\t"))
+        #expect(shown.rows.map(\.status) == [.unreadable, .unreadable])
+        #expect(shown.rows[0].cells == [String(long.dropLast(2)) + "…"])
+        #expect(shown.rows[1].cells.count == shown.columns.count)
+    }
+
     @Test("R-16: SKK の辞書は 1 行に並ぶ語を 1 つずつ見せ，送り仮名のある読みの行は読めない")
     func skk() throws {
         let text = """

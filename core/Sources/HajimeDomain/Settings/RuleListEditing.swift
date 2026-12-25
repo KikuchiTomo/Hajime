@@ -8,12 +8,16 @@ public enum RuleListEditing {
                                     replacing oldKey: String? = nil, in rules: inout [Rule]) -> Bool {
         guard isValid(rule) else { return false }
         let newKey = key(rule)
-        let position = rules.firstIndex { key($0) == oldKey } ?? rules.firstIndex { key($0) == newKey }
-        let remaining = rules.filter { key($0) != newKey && (oldKey == nil || key($0) != oldKey) }
+        let keys = rules.map(key)
+        let isKept = keys.map { $0 != newKey && $0 != oldKey }
+        // 元の位置より前にある重なる決まりも除くので，その分だけ前に詰めた位置に置く
+        let position = (keys.firstIndex { $0 == oldKey } ?? keys.firstIndex(of: newKey))
+            .map { index in isKept[..<index].filter { $0 }.count }
+        let remaining = zip(rules, isKept).filter(\.1).map(\.0)
         guard position != nil || remaining.count < limit else { return false }
         rules = remaining
         if let position {
-            rules.insert(rule, at: min(position, rules.count))
+            rules.insert(rule, at: position)
         } else {
             rules.append(rule)
         }

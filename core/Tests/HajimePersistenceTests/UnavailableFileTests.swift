@@ -131,4 +131,25 @@ struct UnavailableFileTests {
         let text = try String(contentsOf: url, encoding: .utf8)
         #expect(!text.contains("講演") && text.contains("公演"))
     }
+
+    @Test("リンクした辞書の一覧: 開けないあいだにリンクしても前の一覧を消さず，開けたら読み直す")
+    func linkedDictionaries() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("linked.json")
+        let words = root.appendingPathComponent("words.tsv")
+        try FileLinkedDictionaryListStore(fileURL: url).save([LinkedDictionary(id: "a", path: words.path)])
+        try Data("はじめ\tHajime IME\n".utf8).write(to: words)
+        let gate = Gate()
+        let store = FileLinkedDictionaryListStore(fileURL: url, reader: gate.read)
+        let dictionaries = LinkedDictionaries(store: store, files: LinkedDictionaryFile(), now: { Date() })
+        #expect(dictionaries.dictionaries.isEmpty && store.awaitsFile)
+        await #expect(throws: LinkedDictionaries.EditFailure.writeFailed) {
+            try await dictionaries.add(path: root.appendingPathComponent("other.tsv").path)
+        }
+        #expect(FileLinkedDictionaryListStore(fileURL: url).load().map(\.id) == ["a"])
+        gate.isOpen = false
+        await dictionaries.reload()
+        #expect(dictionaries.dictionaries.map(\.id) == ["a"])
+        #expect(dictionaries.entries.map(\.word) == ["Hajime IME"])
+    }
 }

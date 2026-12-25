@@ -78,4 +78,18 @@ struct PointerScenarioTests {
         harness.click(.listVariant(index))
         #expect(harness.committed == "キョウ")
     }
+
+    @Test("ターミナルで候補を押して確定したあとも，続けて打った文を行の頭のコマンドとみなさない")
+    func countsTerminalLine() {
+        let harness = Harness(converter: FakeConverter(["きょう": [("今日", nil), ("京", nil)]]))
+        harness.context = InputContext(profile: .terminal)
+        harness.type("kyou")
+        harness.press(.space)
+        harness.click(.alternative(1))
+        #expect(harness.committed == "京")
+        harness.type("git")
+        harness.press(.space)
+        // 行の頭なら，git と英字で確定する
+        #expect(!harness.committed.contains("git"))
+    }
 }

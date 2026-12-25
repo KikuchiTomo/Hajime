@@ -53,9 +53,13 @@ extension CandidateWindowLink {
                     connection.close()
                     continue
                 }
-                if let expectedExecutable, connection.peerProcessID().flatMap(UnixSocketPeer.executablePath(processID:)) != expectedExecutable {
-                    connection.close()
-                    continue
+                if let expectedExecutable {
+                    // 実行ファイルの場所は，シンボリックリンクと，更新で入れ替えた前の実行ファイルの印を除いて比べる(要求を受ける側と同じ)
+                    let executable = connection.peerProcessID().flatMap(UnixSocketPeer.executablePath(processID:))
+                    guard let executable, UnixSocketPeer.isSameExecutable(executable, as: expectedExecutable) else {
+                        connection.close()
+                        continue
+                    }
                 }
                 attach(connection, greeting: greeting())
             }

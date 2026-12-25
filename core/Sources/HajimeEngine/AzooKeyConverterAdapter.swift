@@ -2869,6 +2869,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         settleLastPhrase(erased: true)
         let targets = lastCommitted
         lastCommitted = []
+        restoreLearningConfig()
         _ = engine.withSession(sessionID) { converter in targets.forEach(converter.forgetMemory) }
         cache = [:]
         return true

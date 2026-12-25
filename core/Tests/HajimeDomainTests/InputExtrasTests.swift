@@ -110,6 +110,7 @@ struct InputExtrasTests {
         #expect(TextTemplate.expand("id={uuid} n={random:1-6}", values: values) == "id=UUID n=6")
         #expect(TextTemplate.expand("{clipboard} {{x}} {text}", values: values) == "{clipboard} {x} {text}")
         #expect(TextTemplate.expand("{random:9-1}", values: values) == "{random:9-1}")
+        #expect(TextTemplate.expand("{random:-5-10}", values: values) == "{random:-5-10}")
         #expect(TextTemplate.containsPlaceholder("{date}"))
         #expect(!TextTemplate.containsPlaceholder("{{date}}"))
         #expect(!TextTemplate.containsPlaceholder("ふつうの語"))
@@ -430,6 +431,35 @@ struct InputExtrasTests {
         SettingsSchema.migrate(&saved)
         let upgraded15 = try JSONDecoder().decode([ConversionMacro].self, from: JSONEncoder().encode(try #require(saved["macros"])))
         #expect(upgraded15 == DefaultSettings.conversionMacros)
+        // バージョン 14 で足した形を利用者が消していれば，バージョン 15 への移し替えで戻さない
+        let trimmed = Array(version14.dropLast())
+        var removed: [String: JSONValue] = [
+            SettingsSchema.versionKey: .number(14), "macros": try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(trimmed)),
+        ]
+        SettingsSchema.migrate(&removed)
+        let kept15 = try JSONDecoder().decode([ConversionMacro].self, from: JSONEncoder().encode(try #require(removed["macros"])))
+        #expect(kept15 == trimmed + DefaultSettings.conversionMacros.suffix(3))
+    }
+
+    @Test("R-22: 変換マクロは同じ形を重ねずに足し，書き換えても id とショートカットを変えない")
+    func savesMacros() {
+        let first = ConversionMacro(pattern: "<{text}>", isEnabled: false)
+        let second = ConversionMacro(pattern: "[{text}]", shortcut: KeyStroke(.character("k"), control: true))
+        var macros = [first, second]
+        // 同じ形を足すと，元からあるほうを有効にするだけ
+        let same = macros.save(pattern: "<{text}>", replacing: nil)
+        #expect(same && macros.map(\.id) == [first.id, second.id] && macros[0].isEnabled)
+        // 書き換えた形がほかと重なれば，書き換えたほうだけを残す
+        let replaced = macros.save(pattern: "<{text}>", replacing: second.id)
+        #expect(replaced && macros.map(\.id) == [second.id] && macros[0].shortcut == second.shortcut && macros[0].pattern == "<{text}>")
+        // 形が誤っていれば変えない
+        let before = macros
+        let invalid = macros.save(pattern: "固定の文字", replacing: second.id)
+        #expect(!invalid && macros == before)
+        // 上限を超えるなら足さない
+        var full = (0..<DefaultSettings.maximumMacros).map { ConversionMacro(pattern: "\($0){text}") }
+        let added = full.save(pattern: "({text})", replacing: nil)
+        #expect(!added && full.count == DefaultSettings.maximumMacros)
     }
 
     @Test("R-22: 数字の形の変換マクロは，語に数字があるときだけ出る")

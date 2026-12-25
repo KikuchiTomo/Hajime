@@ -53,6 +53,20 @@ struct RuleListFileTests {
         #expect(try RuleListFile.read(from: url).map(\.next) == ["", "", ""])
     }
 
+    @Test("左が「#」で始まる決まりも，書き出して読み戻すと同じになる")
+    func roundTripHashKeys() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-rules-\(UUID().uuidString).tsv")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let rows: [RuleListFile.Row] = [.init(key: "#", value: "＃"), .init(key: "##", value: "♯"), .init(key: "#a", value: "", next: "b"), .init(key: "#タグ", value: "")]
+        try RuleListFile.write(rows, to: url)
+        #expect(try RuleListFile.read(from: url, readsNext: true) == rows)
+    }
+
+    @Test("頭に空白の無い「#<タブ>出力」の行も，「#」のキーの行として読む．ほかの「#」で始まる行はコメント")
+    func parseHashKey() {
+        #expect(RuleListFile.parse("# 入力\t出力\n#\t＃\n#ka\tか\n") == [RuleListFile.Row(key: "#", value: "＃")])
+    }
+
     @Test("大きすぎるファイルは読まない")
     func tooLarge() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-rules-\(UUID().uuidString).tsv")

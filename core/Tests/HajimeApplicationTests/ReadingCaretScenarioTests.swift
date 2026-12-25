@@ -163,4 +163,22 @@ struct ReadingCaretScenarioTests {
         #expect(harness.marked.text == "きょう、2Aは")
         #expect(harness.committed.isEmpty)
     }
+
+    @Test("R-38: 動かしただけで Enter を押しても，見えている読みのまま確定する．打ったキーから読み直さない", arguments: [
+        ("hon", "ほん"), ("konya", "こにゃ"),
+    ])
+    func commitsShownReading(keys: String, shown: String) {
+        let harness = Harness(converter: FakeConverter(["こんや": [("今夜", nil)], "ほん": [("本", nil)]]))
+        harness.converter.scores = ["こんや": -5, "こにゃ": -40]
+        harness.type(keys)
+        harness.press(.left)
+        #expect(harness.marked.text == shown)
+        harness.press(.enter)
+        #expect(harness.committed == shown)
+        #expect(!harness.session.isComposing)
+        // 入力欄を離れたときも同じ
+        harness.type(keys)
+        harness.press(.left)
+        #expect(harness.session.deactivate().contains(.commit(shown)))
+    }
 }

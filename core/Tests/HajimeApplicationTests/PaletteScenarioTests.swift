@@ -208,6 +208,26 @@ struct PaletteScenarioTests {
         #expect(harness.committed == "🙇👋🏽")
     }
 
+    @Test("R-26: 覚えてほしくない欄では，打ったショートコードの絵文字を使った記録に残さない")
+    func inlineShortcodeInPrivateField() {
+        let usage = FakePaletteUsageStore()
+        let harness = harness(usage: usage)
+        harness.context = InputContext(isPrivate: true)
+        harness.type(":bow:")
+        #expect(harness.committed == "🙇")
+        #expect(usage.usage.score(of: "🙇", at: start) == 0)
+    }
+
+    @Test("R-26: 変換している候補を確定しながら打ったショートコードも，絵文字にする")
+    func inlineShortcodeAfterConversion() {
+        let harness = harness()
+        harness.type("kana")
+        harness.press(.space)
+        harness.type(":bow:")
+        #expect(harness.committed == "仮名🙇")
+        #expect(harness.marked == .empty)
+    }
+
     @Test("R-26: 絵文字にするのは，読みの先頭の「:」から打ったショートコードを「:」で閉じたときだけ")
     func inlineShortcodeOnlyWhenClosed() {
         // 知らないショートコード・途中から始めた「:」・⌫ で打ち直したものは，読みのまま
@@ -471,6 +491,20 @@ struct PaletteScenarioTests {
         #expect(usage.usage.score(of: "🙇", at: start) == 2)
     }
 
+    @Test("R-26: 肌の色の帯を出しているあいだは，マウスが下のマスに乗っても選んでいる絵文字を変えない")
+    func hoverKeepsSkinTonePicker() {
+        let harness = harness()
+        openEmoji(harness)
+        harness.type("ojigi")
+        harness.press(.enter, .option)
+        #expect(harness.palette?.skinTonePicker != nil)
+        let selection = harness.palette?.selection
+        for column in 0..<3 { harness.click(.hover(PalettePanel.Position(row: 0, column: column))) }
+        #expect(harness.palette?.selection == selection)
+        harness.click(.skinTone(.dark))
+        #expect(harness.committed == "🙇🏿")
+    }
+
     @Test("R-26: 肌の色を変えられない絵文字では帯を開かない．既定の肌の色は足元のボタンで変える")
     func defaultSkinTone() {
         let usage = FakePaletteUsageStore()
@@ -686,6 +720,18 @@ struct PaletteScenarioTests {
         harness.type("ojigi")
         #expect(harness.palette?.query == "ojigi")
         #expect(texts(harness.palette).first?.first == "🙇")
+    }
+
+    @Test("R-26: パレットを開いたまま英数と日本語を切り替えると，探す欄の見せ方もすぐに変わる")
+    func switchesModeWhileOpen() {
+        let harness = harness()
+        openEmoji(harness)
+        harness.type("ojigi")
+        #expect(harness.palette?.query == "おじぎ")
+        harness.press(.eisu)
+        #expect(harness.palette?.query == "ojigi")
+        harness.press(.kana)
+        #expect(harness.palette?.query == "おじぎ")
     }
 
     @Test("R-26: パレットを使わない設定か，アプリがパレットを描けないときは，キーを受けずにアプリに渡す")

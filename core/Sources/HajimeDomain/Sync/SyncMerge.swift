@@ -263,13 +263,33 @@ public enum SyncMerge {
         let after = Set(classesAfter.keys)
         // 品詞やコメントを変えた語は登録し直したものとして時刻を記す(ほかの Mac の古い値で戻さないように)
         let reclassified = after.intersection(before).filter { classesBefore[$0] != classesAfter[$0] }
-        for added in after.subtracting(before).union(reclassified) {
-            ledger.dictionaryAddedAt[added] = now
-            ledger.dictionaryTombstones[added] = nil
+        for added in after.subtracting(before).union(reclassified) { noteAdded(added, at: now, in: &ledger) }
+        for removed in before.subtracting(after) { noteRemoved(removed, at: now, in: &ledger) }
+    }
+
+    /// previous から noted までに付いた記録(突き合わせた結果を書いているあいだに noteChange が付けたもの)を，
+    /// 突き合わせたあとの記録 ledger に移す．突き合わせで取り込んだ記録より必ず新しくする
+    public static func keepChanges(from previous: SyncLedger, to noted: SyncLedger, in ledger: inout SyncLedger) {
+        for (group, time) in noted.groupModifiedAt where previous.groupModifiedAt[group] != time {
+            ledger.groupModifiedAt[group] = max(time, (ledger.groupModifiedAt[group] ?? .distantPast).addingTimeInterval(1))
         }
-        for removed in before.subtracting(after) {
-            ledger.dictionaryAddedAt[removed] = nil
-            ledger.dictionaryTombstones[removed] = now
-        }
+        for (key, time) in noted.dictionaryAddedAt where previous.dictionaryAddedAt[key] != time { noteAdded(key, at: time, in: &ledger) }
+        for (key, time) in noted.dictionaryTombstones where previous.dictionaryTombstones[key] != time { noteRemoved(key, at: time, in: &ledger) }
+    }
+
+    private static func noteAdded(_ key: String, at time: Date, in ledger: inout SyncLedger) {
+        ledger.dictionaryAddedAt[key] = newer(time, than: key, in: ledger)
+        ledger.dictionaryTombstones[key] = nil
+    }
+
+    private static func noteRemoved(_ key: String, at time: Date, in ledger: inout SyncLedger) {
+        ledger.dictionaryTombstones[key] = newer(time, than: key, in: ledger)
+        ledger.dictionaryAddedAt[key] = nil
+    }
+
+    /// まとまりと同じく，語の今ある記録(取り込んだ登録や削除)より必ず新しい時刻にする．時計が遅れた機械で消した語が，次の同期で戻らないように
+    private static func newer(_ time: Date, than key: String, in ledger: SyncLedger) -> Date {
+        let known = [ledger.dictionaryAddedAt[key], ledger.dictionaryTombstones[key]].compactMap { $0 }.max()
+        return max(time, (known ?? .distantPast).addingTimeInterval(1))
     }
 }

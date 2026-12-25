@@ -616,6 +616,9 @@ public enum DefaultSettings {
     public static let maximumChordOutputLength = 8
     /// キー設定の表の行の上限(R-17)．ひな形はどれも 150 行ほど
     public static let maximumKeymapEntries = 500
+    /// 設定の画面に返す，キー設定のファイルの取り込めなかった行の内容の長さの上限と，内容を付ける行の数の上限(応答が大きすぎるときだけ．残りは行の番号と理由)
+    public static let maximumKeymapSkippedTextLength = 128
+    public static let maximumKeymapSkippedTexts = 100
     /// 変換中に取り消せる，候補の選択(表記)と文節の区切りの変更の段の数(KeymapCommand.undoConversionEdit)．
     /// 続けて押した同じ種類の変更(Space の連打，同じ字種のキーの連打)は 1 段に数える
     public static let conversionUndoDepth = 8
@@ -926,6 +929,9 @@ public enum DefaultSettings {
     public static let maximumImportedWords = 3_000_000
     /// 取り込む前に見せる行の数の上限(読めない行と品詞を名詞にする行は先に残す．ImportPreview)
     public static let maximumImportPreviewRows = 1_000
+    /// 取り込む前に見せる 1 つの欄の長さの上限．超えた分は省いて見せる(読めない行はファイルの列のままなので，いくらでも長くなりうる)．
+    /// 取り込める読み・単語・コメントの上限より短くしない
+    public static let maximumImportPreviewCellLength = 128
     /// 取り込める辞書の数の上限
     public static let maximumImportedDictionaries = 32
     /// 取り込む語の読みと語の長さの上限
@@ -1292,10 +1298,10 @@ public enum DefaultSettings {
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000008", pattern: "**{text}**"),
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000009", pattern: "`{text}`"),
     ] + addedMacros
-    /// あとから足した変換マクロ(MacroPresetUpgrade が保存済みの一覧にも足す)．
-    /// 括弧・フリガナ・ローマ字・pixiv と LaTeX のルビ・傍点・ハッシュタグ・打ち消し線・Wikipedia へのリンク(バージョン 14)，
-    /// 語の中の数字の漢数字・大字・3 桁区切り(バージョン 15．数字の無い語では元の語と同じになるので出ない)
-    public static let addedMacros: [ConversionMacro] = [
+    /// あとから足した変換マクロ(MacroPresetUpgrade が保存済みの一覧にも足す)
+    public static let addedMacros: [ConversionMacro] = bracketMacros + numberMacros
+    /// 設定のバージョン 14 で足した変換マクロ．括弧・フリガナ・ローマ字・pixiv と LaTeX のルビ・傍点・ハッシュタグ・打ち消し線・Wikipedia へのリンク
+    static let bracketMacros: [ConversionMacro] = [
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-00000000000A", pattern: "〈{text}〉", isEnabled: false),
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-00000000000B", pattern: "“{text}”", isEnabled: false),
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-00000000000C", pattern: "\"{text}\"", isEnabled: false),
@@ -1307,6 +1313,9 @@ public enum DefaultSettings {
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000012", pattern: "#{text}", isEnabled: false),
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000013", pattern: "~~{text}~~", isEnabled: false),
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000014", pattern: "[{text}](https://ja.wikipedia.org/wiki/{text|url})", isEnabled: false),
+    ]
+    /// 設定のバージョン 15 で足した変換マクロ．語の中の数字の漢数字・大字・3 桁区切り(数字の無い語では元の語と同じになるので出ない)
+    static let numberMacros: [ConversionMacro] = [
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000015", pattern: "{text|kansuji}", isEnabled: false),
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000016", pattern: "{text|daiji}", isEnabled: false),
         ConversionMacro(id: "6A0C9E10-1B2D-4F3A-8C5D-000000000017", pattern: "{text|comma}", isEnabled: false),

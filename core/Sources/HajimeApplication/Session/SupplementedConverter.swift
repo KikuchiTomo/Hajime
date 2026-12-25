@@ -411,7 +411,7 @@ public final class SupplementedConverter: KanaKanjiConverting {
         // 字の並びが崩れた候補(はッ制・じゅっ分・出発スる)は除く(BrokenSpellings)．
         // 左の文脈が無いと Zenzai は 1 語の名詞をかなのまま写しがちなので，Zenzai を使わない変換の名詞を先にする(ContextlessNoun)
         let ordered = hasLeftContext ? candidates : ContextlessNoun.reordered(candidates, reading: reading) { base.segmentCandidates(for: reading).first }
-        var result = BrokenSpellings.cleaned(Okurigana.reorder(ordered.filter { !Self.isEngineEmoji($0) }, style: current.okuriganaStyle))
+        var result = BrokenSpellings.cleaned(Okurigana.reorder(ordered.filter { !Self.isEngineEmoji($0) }, reading: reading, style: current.okuriganaStyle))
         var userWords = userDictionaryWords(for: reading, in: current.userDictionary, linked: linkedDictionaries?.entries ?? [])
         if current.dynamicDictionary, userWords.contains(where: { TextTemplate.containsPlaceholder($0.word) }) {
             let values = templateValues()

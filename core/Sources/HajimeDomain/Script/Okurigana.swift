@@ -11,33 +11,35 @@ public enum OkuriganaStyle: String, Sendable, Equatable, Codable, CaseIterable {
 /// 送り仮名の本則と許容の組．両方が候補にあれば，選んだ付け方を先に並べ，片方しか無ければもう片方を足す．
 ///
 /// 組は「送り仮名の付け方」(昭和 48 年内閣告示)で本則と許容が並べて示されている語から，よく使う動詞を選んで書いた．
-/// 活用で語尾が変わるので，語幹と，そのあとに続く語尾の文字(endings)で照らし合わせる
+/// 活用で語尾が変わるので，語幹と，そのあとに続く語尾の文字(endings)で照らし合わせる．
+/// 同じ字に別の読みの語があるので(変らしい・著しい・断って)，語幹の読み(stemReading)でも確かめる
 public enum Okurigana {
     struct Pair {
         var standardStem: String
         var allowedStem: String
+        var stemReading: String
         var endings: String
     }
 
     static let pairs: [Pair] = [
-        Pair(standardStem: "行", allowedStem: "行な", endings: "わいうえおっ"),
-        Pair(standardStem: "表", allowedStem: "表わ", endings: "さしすせそ"),
-        Pair(standardStem: "著", allowedStem: "著わ", endings: "さしすせそ"),
-        Pair(standardStem: "現", allowedStem: "現わ", endings: "れ"),
-        Pair(standardStem: "断", allowedStem: "断わ", endings: "らりるれろっ"),
-        Pair(standardStem: "賜", allowedStem: "賜わ", endings: "らりるれろっ"),
-        Pair(standardStem: "浮か", allowedStem: "浮", endings: "ばびぶべぼん"),
-        Pair(standardStem: "生ま", allowedStem: "生", endings: "れ"),
-        Pair(standardStem: "押さ", allowedStem: "押", endings: "え"),
-        Pair(standardStem: "捕ら", allowedStem: "捕", endings: "え"),
-        Pair(standardStem: "積も", allowedStem: "積", endings: "らりるれろっ"),
-        Pair(standardStem: "聞こ", allowedStem: "聞", endings: "え"),
-        Pair(standardStem: "起こ", allowedStem: "起", endings: "らりるれろっ"),
-        Pair(standardStem: "落と", allowedStem: "落", endings: "さしすせそ"),
-        Pair(standardStem: "暮ら", allowedStem: "暮", endings: "さしすせそ"),
-        Pair(standardStem: "当た", allowedStem: "当", endings: "らりるれろっ"),
-        Pair(standardStem: "終わ", allowedStem: "終", endings: "らりるれろっ"),
-        Pair(standardStem: "変わ", allowedStem: "変", endings: "らりるれろっ"),
+        Pair(standardStem: "行", allowedStem: "行な", stemReading: "おこな", endings: "わいうえおっ"),
+        Pair(standardStem: "表", allowedStem: "表わ", stemReading: "あらわ", endings: "さしすせそ"),
+        Pair(standardStem: "著", allowedStem: "著わ", stemReading: "あらわ", endings: "さしすせそ"),
+        Pair(standardStem: "現", allowedStem: "現わ", stemReading: "あらわ", endings: "れ"),
+        Pair(standardStem: "断", allowedStem: "断わ", stemReading: "ことわ", endings: "らりるれろっ"),
+        Pair(standardStem: "賜", allowedStem: "賜わ", stemReading: "たまわ", endings: "らりるれろっ"),
+        Pair(standardStem: "浮か", allowedStem: "浮", stemReading: "うか", endings: "ばびぶべぼん"),
+        Pair(standardStem: "生ま", allowedStem: "生", stemReading: "うま", endings: "れ"),
+        Pair(standardStem: "押さ", allowedStem: "押", stemReading: "おさ", endings: "え"),
+        Pair(standardStem: "捕ら", allowedStem: "捕", stemReading: "とら", endings: "え"),
+        Pair(standardStem: "積も", allowedStem: "積", stemReading: "つも", endings: "らりるれろっ"),
+        Pair(standardStem: "聞こ", allowedStem: "聞", stemReading: "きこ", endings: "え"),
+        Pair(standardStem: "起こ", allowedStem: "起", stemReading: "おこ", endings: "らりるれろっ"),
+        Pair(standardStem: "落と", allowedStem: "落", stemReading: "おと", endings: "さしすせそ"),
+        Pair(standardStem: "暮ら", allowedStem: "暮", stemReading: "くら", endings: "さしすせそ"),
+        Pair(standardStem: "当た", allowedStem: "当", stemReading: "あた", endings: "らりるれろっ"),
+        Pair(standardStem: "終わ", allowedStem: "終", stemReading: "おわ", endings: "らりるれろっ"),
+        Pair(standardStem: "変わ", allowedStem: "変", stemReading: "かわ", endings: "らりるれろっ"),
     ]
 
     /// 語幹の最初の漢字ごとの，その漢字で始まる組(pairs の添字を 1 ビットずつに立てたもの)
@@ -60,8 +62,9 @@ public enum Okurigana {
     /// text の中の，もう一方の付け方の語を style の付け方に書き換える．書き換える語が無ければ nil．
     ///
     /// 語幹の前が漢字なら熟語の一部(「代表し」の「表し」)なので書き換えない．
-    /// 許容へ書き換えるとき，「行っ」は「行った(いった)」と区別できないので書き換えない
-    public static func rewrite(_ text: String, to style: OkuriganaStyle) -> String? {
+    /// 許容へ書き換えるとき，「行っ」は「行った(いった)」と区別できないので書き換えない．
+    /// reading(text の読み)が分かれば，その語の読みが入っている組だけを書き換える(「変らしい(へんらしい)」を「変わらしい」にしない)
+    public static func rewrite(_ text: String, reading: String? = nil, to style: OkuriganaStyle) -> String? {
         guard style != .engine else { return nil }
         // 候補のほとんどは語幹を含まないので，含まない組は語尾ごとに照らし合わせない(1 キーごとに候補の数だけ呼ぶため)
         let possible = possiblePairs(in: text.unicodeScalars)
@@ -74,6 +77,7 @@ public enum Okurigana {
             guard characters.indices.contains(where: { characters[$0...].starts(with: stem) }) else { continue }
             for ending in pair.endings {
                 if style == .allowed, pair.standardStem == "行", ending == "っ" { continue }
+                if let reading, !reading.contains(pair.stemReading + String(ending)) { continue }
                 let (from, to) = style == .standard
                     ? (Array(pair.allowedStem + String(ending)), Array(pair.standardStem + String(ending)))
                     : (Array(pair.standardStem + String(ending)), Array(pair.allowedStem + String(ending)))
@@ -98,13 +102,14 @@ public enum Okurigana {
         character.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) || $0 == "々" }
     }
 
-    /// 候補を，選んだ付け方の語が先に来るように並べ替える．もう一方しか無い候補には，選んだ付け方の候補を前に足す
-    public static func reorder(_ candidates: [Candidate], style: OkuriganaStyle) -> [Candidate] {
+    /// 候補を，選んだ付け方の語が先に来るように並べ替える．もう一方しか無い候補には，選んだ付け方の候補を前に足す．
+    /// reading は候補の読み(rewrite の reading)
+    public static func reorder(_ candidates: [Candidate], reading: String? = nil, style: OkuriganaStyle) -> [Candidate] {
         guard style != .engine else { return candidates }
         var result: [Candidate] = []
         var seen = Set<String>()
         for candidate in candidates {
-            if let preferred = rewrite(candidate.text, to: style), !seen.contains(preferred) {
+            if let preferred = rewrite(candidate.text, reading: reading, to: style), !seen.contains(preferred) {
                 // 選んだ付け方の候補が後ろにあればそれを，無ければ書き換えた候補を，この位置に置く
                 let existing = candidates.first { $0.text == preferred }
                 result.append(existing ?? Candidate(text: preferred, readingCount: candidate.readingCount, origin: .combined))

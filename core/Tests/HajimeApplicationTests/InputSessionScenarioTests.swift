@@ -1106,6 +1106,18 @@ struct InputSessionScenarioTests {
         #expect(converter.leftContext == "AAA")
     }
 
+    @Test("変換している候補を確定しながら打ち始めたときは，確定した文字までを変換の手がかりとして渡す")
+    func leftContextIncludesCommittedText() {
+        let converter = FakeConverter(["きょう": [("今日", nil), ("京", nil)]])
+        let harness = Harness(converter: converter)
+        harness.context = InputContext(precedingText: "AAA")
+        harness.type("kyou")
+        harness.press(.space)
+        harness.type("ha")
+        #expect(harness.committed == "今日")
+        #expect(converter.leftContext == "AAA今日")
+    }
+
     /// 「ん+な行」の読みのほうが点数の高い語を持つ変換器．「nn」のあとの母音を読み替えないことを確かめるのに使う
     private func nasalConverter() -> FakeConverter {
         let converter = FakeConverter([
@@ -2630,6 +2642,22 @@ struct InputStyleScenarioTests {
         let result = actions(session, [KeyEvent(.space)])
         #expect(result.committed == "hello")
         #expect(result.handled == false)
+    }
+
+    @Test("EN 入力: 英字を打っている途中の ¥ のキーとテンキーの数字は，打った英字を隠さない")
+    func englishYenAndKeypad() {
+        let yen = session(.english)
+        _ = actions(yen, "foo".map { KeyEvent(.character($0)) })
+        let typed = actions(yen, [KeyEvent(.yen)])
+        #expect(typed.committed.hasPrefix("foo") && typed.committed.count == 4)
+        #expect(!yen.isComposing)
+        var settings = DefaultSettings.settings
+        settings.inputStyle = .english
+        settings.keypadCalculation = true
+        let keypad = Harness(settings: settings)
+        keypad.type("foo")
+        keypad.press(.character("1"), isKeypad: true)
+        #expect((keypad.committed + keypad.marked.text).hasPrefix("foo"))
     }
 
     @Test("EN 入力: ローマ字として読めない英単語には候補を出さない")

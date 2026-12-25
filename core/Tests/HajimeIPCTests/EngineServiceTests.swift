@@ -929,6 +929,8 @@ struct EngineServiceTests {
         }
         #expect(state.isComposing)
         #expect(sent.value.contains { if case .showBranchMap = $0 { true } else if case .showCandidates = $0 { true } else { false } })
+        // キーで変換したときと同じく，続けて求める処理のために，すぐ来てもらう
+        #expect(state.wakeAfterMilliseconds == EngineService.followUpPollMilliseconds)
         // 読みが無ければ何もしない
         let other = try open(id)
         guard case .edit(_, let none, let idle) = service.handle(

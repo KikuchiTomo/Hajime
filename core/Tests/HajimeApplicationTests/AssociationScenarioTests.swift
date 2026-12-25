@@ -61,6 +61,18 @@ struct AssociationScenarioTests {
         #expect(harness.converter.committed.allSatisfy { $0.text != "清らか" })
     }
 
+    @Test("連想の一覧の行を押すと，番号キーと同じく，その語で確定する")
+    func clickCommits() {
+        let harness = harness(makeSettings { $0.candidatePresentation = .segmentList })
+        harness.type("utukusii")
+        harness.press(.space, .shift)
+        #expect(harness.panel?.entries.map(\.text) == ["綺麗", "麗しい", "華麗"])
+        harness.click(.entry(99))
+        #expect(harness.committed.isEmpty)
+        harness.click(.entry(1))
+        #expect(harness.committed == "麗しい")
+    }
+
     @Test("Esc で元の変換に戻る．もう一度 Esc で読みに戻る")
     func escapeReturnsToConversion() throws {
         let harness = harness()

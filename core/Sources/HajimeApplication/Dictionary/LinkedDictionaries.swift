@@ -85,6 +85,7 @@ public final class LinkedDictionaries: LinkedDictionaryReading {
     /// 有効な辞書のファイルが更新されたかを確認し，更新されたファイルを読み直す．終わるのを待たずに返り，結果はあとで反映する．
     /// 前の確認が終わっていなければ何もしない(次の間隔でまた確認する)
     public func refresh() {
+        reloadListIfAwaited()
         guard checkTask == nil, dictionaries.contains(where: \.isEnabled) else { return }
         startCheck(rereads: false)
     }
@@ -94,6 +95,7 @@ public final class LinkedDictionaries: LinkedDictionaryReading {
     public func reload() async {
         // 動いている確認と重ねて読まないよう，終わるのを待ってから始める
         while let running = checkTask { await running.value }
+        reloadListIfAwaited()
         await startCheck(rereads: true).value
     }
 
@@ -148,7 +150,15 @@ public final class LinkedDictionaries: LinkedDictionaryReading {
         }
     }
 
+    /// 起動したときに今だけ開けなかった一覧を読み直す．開けるまでは一覧を空として扱い，書き換えない
+    private func reloadListIfAwaited() {
+        guard store.awaitsFile else { return }
+        let list = LinkedDictionary.sanitized(store.load())
+        if !store.awaitsFile { dictionaries = list }
+    }
+
     private func checkLinkable(_ path: String) throws(EditFailure) {
+        reloadListIfAwaited()
         guard LinkedDictionary.isLinkable(path: path) else { throw .invalidPath }
         guard !dictionaries.contains(where: { $0.path == path }) else { throw .alreadyLinked }
         guard dictionaries.count < DefaultSettings.maximumLinkedDictionaries else { throw .tooMany }

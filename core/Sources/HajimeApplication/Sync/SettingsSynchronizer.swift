@@ -44,6 +44,8 @@ public final class SettingsSynchronizer {
         public let result: SyncMerge.Result
         /// 同期のファイルに書く中身．変わらないファイルは nil
         public let written: SyncFiles
+        /// 突き合わせる前の記録．書いているあいだに付いた記録を見分けるのに使う(commit)
+        let previousLedger: SyncLedger
     }
 
     /// 読んでおいた同期のファイルの中身と突き合わせ，この PC の設定に取り込む．
@@ -65,7 +67,7 @@ public final class SettingsSynchronizer {
         return Merged(result: result, written: SyncFiles(
             current: result.changedRemote ? try SyncCoding.encoder.encode(result.document) : nil,
             legacy: result.changedLegacy ? try SyncCoding.encoder.encode(result.legacyDocument) : nil
-        ))
+        ), previousLedger: state.ledger)
     }
 
     private static func document(_ data: Data?) throws -> SyncDocument? {
@@ -74,10 +76,13 @@ public final class SettingsSynchronizer {
         return document
     }
 
-    /// 同期のファイルに書けたあとで，記録を進める
+    /// 同期のファイルに書けたあとで，記録を進める．
+    /// 書いているあいだに設定を変えていれば，その記録を残す(残さないと，変えたことが次の同期で届かない)
     public func commit(_ merged: Merged) throws {
         var state = stateStore.state
+        let noted = state.ledger
         state.ledger = merged.result.ledger
+        SyncMerge.keepChanges(from: merged.previousLedger, to: noted, in: &state.ledger)
         try stateStore.save(state)
     }
 

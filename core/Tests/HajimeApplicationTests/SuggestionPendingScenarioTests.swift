@@ -122,4 +122,16 @@ struct SuggestionPendingScenarioTests {
         harness.press(.down)
         #expect(harness.marked.text == "湯ny")
     }
+
+    @Test("↓ で選んでいるときに候補の行を押すと，その候補を確定し，打ちかけの子音は残す")
+    func clickSelectsKeepingPending() {
+        let harness = Self.harness()
+        harness.type("kyouh")
+        harness.press(.down)
+        harness.click(.entry(1))
+        #expect(harness.committed == "京")
+        #expect(harness.marked.text == "h")
+        harness.press(.character("a"))
+        #expect(harness.marked.text == "は")
+    }
 }

@@ -107,7 +107,7 @@ extension EngineService {
                 let file = try await files.readKeymapFile(from: path)
                 guard let values = try? SettingsFields.keymapValues(file.entries) else { throw .unreadable }
                 return .keymapFile(file: WireKeymapFile(format: file.format.rawValue, values: values, accepted: UInt32(clamping: file.entries.count),
-                                                        skipped: file.skipped.map { WireKeymapSkippedRow(line: UInt32(clamping: $0.line), text: $0.text, reason: $0.reason.rawValue) }))
+                                                        skipped: file.skipped.map(WireKeymapSkippedRow.init)))
             }
         case .exportKeymap(let path):
             return { files throws(SettingsFileFailure) in
@@ -202,6 +202,33 @@ extension WireImportPreview {
             importable: UInt32(clamping: preview.importable),
             defaulted: UInt32(clamping: preview.defaulted),
             unreadable: UInt32(clamping: preview.unreadable))
+    }
+
+    /// 応答が大きすぎるときに，見せる行を減らしたもの．取り込める行から先に，後ろの半分ずつ除く．行が無ければ nil．
+    /// 行の数(importable など)はファイル全体のまま変えない
+    var reduced: WireImportPreview? {
+        guard !rows.isEmpty else { return nil }
+        let plain = rows.indices.filter { rows[$0].status == .ok }
+        let removable = plain.isEmpty ? Array(rows.indices) : plain
+        let removed = Set(removable.suffix((removable.count + 1) / 2))
+        var result = self
+        result.rows = rows.indices.filter { !removed.contains($0) }.map { rows[$0] }
+        return result
+    }
+}
+
+extension WireKeymapSkippedRow {
+    init(_ row: KeymapFile.Skipped) {
+        self.init(line: UInt32(clamping: row.line), text: String(row.text.prefix(DefaultSettings.maximumKeymapSkippedTextLength)), reason: row.reason.rawValue)
+    }
+}
+
+extension WireKeymapFile {
+    /// 応答が大きすぎるときに，はじめの行のほかの内容を省いたもの．行の数と理由は変えない．省くものが無ければ nil
+    var reduced: WireKeymapFile? {
+        var result = self
+        for index in skipped.indices.dropFirst(DefaultSettings.maximumKeymapSkippedTexts) { result.skipped[index].text = "" }
+        return result == self ? nil : result
     }
 }
 

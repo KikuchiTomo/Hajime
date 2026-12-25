@@ -51,6 +51,18 @@ struct OkuriganaTests {
         #expect(Okurigana.rewrite("学校に行った", to: .allowed) == nil)
     }
 
+    @Test("同じ字の別の読みの語は，読みが分かれば書き換えない")
+    func keepsOtherReadings() {
+        #expect(Okurigana.rewrite("変らしい", reading: "へんらしい", to: .standard) == nil)
+        #expect(Okurigana.rewrite("変る", reading: "かわる", to: .standard) == "変わる")
+        #expect(Okurigana.rewrite("著しい", reading: "いちじるしい", to: .allowed) == nil)
+        #expect(Okurigana.rewrite("著した", reading: "あらわした", to: .allowed) == "著わした")
+        #expect(Okurigana.rewrite("糸を断って", reading: "いとをたって", to: .allowed) == nil)
+        #expect(Okurigana.rewrite("誘いを断って", reading: "さそいをことわって", to: .allowed) == "誘いを断わって")
+        let odd = [Candidate(text: "変らしい", readingCount: 5, origin: .engine(id: 0))]
+        #expect(Okurigana.reorder(odd, reading: "へんらしい", style: .standard).map(\.text) == ["変らしい"])
+    }
+
     @Test("選んだ付け方の候補を先に並べ，無ければ足す")
     func reorders() {
         let candidates = [Candidate(text: "行なう", readingCount: 4, origin: .engine(id: 0)), Candidate(text: "行う", readingCount: 4, origin: .engine(id: 1))]

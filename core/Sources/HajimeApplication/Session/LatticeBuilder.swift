@@ -243,14 +243,15 @@ struct LatticeBuilder {
     /// 語の並びで文節に分ける．区切りは Zenzai を使わない変換の語の並びから決め(Zenzai が書き換えた候補は語の区切りを持たないことがある)，
     /// 文節ごとに見せる文字は，ライブ変換で見えている文(sentence)と合うものを選ぶ．文節が 1 つにしかならなければ nil
     /// - Parameter offset: reading の先頭が読み全体の何文字目か(makeSegment)
-    private func clauseSegments(of reading: String, sentence: Candidate?, offset: Int? = 0) -> [SegmentLattice.Segment]? {
-        clauseSegmentMakers(of: reading, sentence: sentence, offset: offset)?.map { $0() }
+    ///   isPart: reading が，読み全体の一部か(makeSegment)
+    private func clauseSegments(of reading: String, sentence: Candidate?, offset: Int? = 0, isPart: Bool = false) -> [SegmentLattice.Segment]? {
+        clauseSegmentMakers(of: reading, sentence: sentence, offset: offset, isPart: isPart)?.map { $0() }
     }
 
     /// 文節ごとに，その文節を作る手順．文節が 1 つにしかならなければ nil
-    private func clauseSegmentMakers(of reading: String, sentence: Candidate?, offset: Int? = 0) -> [() -> SegmentLattice.Segment]? {
+    private func clauseSegmentMakers(of reading: String, sentence: Candidate?, offset: Int? = 0, isPart: Bool = false) -> [() -> SegmentLattice.Segment]? {
         clausePlan(of: reading, sentence: sentence)?.map { plan in
-            { [self] in makeSegment(start: plan.start, length: plan.length, reading: reading, preferred: plan.preferred, offset: offset) }
+            { [self] in makeSegment(start: plan.start, length: plan.length, reading: reading, preferred: plan.preferred, offset: offset, isPart: isPart) }
         }
     }
 
@@ -691,7 +692,9 @@ struct LatticeBuilder {
         if !slice.isEmpty {
             let sentence = converter.candidates(for: slice).first { $0.readingCount == slice.count }
             // 打ち直した読みは，打ったキーと対応しないので，ローマ字として読み直した候補は足さない(offset: nil)
-            replaced = (clauseSegments(of: slice, sentence: sentence, offset: nil) ?? segments(of: slice, from: 0, sentence: sentence?.text, offset: nil)).map { segment in
+            let isPart = lattice.segments.count > 1
+            replaced = (clauseSegments(of: slice, sentence: sentence, offset: nil, isPart: isPart)
+                ?? segments(of: slice, from: 0, sentence: sentence?.text, offset: nil, isPart: isPart)).map { segment in
                 var segment = segment
                 segment.readingStart += old.readingStart
                 return segment
@@ -763,7 +766,7 @@ struct LatticeBuilder {
         let rest = String(reading.dropFirst(start))
         guard !rest.isEmpty else { return [] }
         let sentence = (usesZenzai ? converter.candidates(for: rest) : converter.segmentCandidates(for: rest)).first { $0.readingCount == rest.count }
-        guard let clauses = clauseSegments(of: rest, sentence: sentence, offset: start) else {
+        guard let clauses = clauseSegments(of: rest, sentence: sentence, offset: start, isPart: start > 0) else {
             return segments(of: reading, from: start, sentence: sentence?.text)
         }
         return clauses.map { clause in
@@ -775,7 +778,7 @@ struct LatticeBuilder {
 
     /// - Parameter sentence: 読み全体の第 1 候補のうち，start より後ろに当たる文字列．
     ///   これを先頭から文節に切っていくので，格子の 1 段目はライブ変換の表示と同じになる
-    private func segments(of reading: String, from start: Int, sentence: String?, offset: Int? = 0) -> [SegmentLattice.Segment] {
+    private func segments(of reading: String, from start: Int, sentence: String?, offset: Int? = 0, isPart: Bool = false) -> [SegmentLattice.Segment] {
         var result: [SegmentLattice.Segment] = []
         var position = start
         var sentence = sentence
@@ -791,7 +794,7 @@ struct LatticeBuilder {
                 .filter { ClauseSplitter.canStartClause(with: restCharacters[$0.readingCount]) }
                 .min { $0.readingCount < $1.readingCount }
             let length = clause?.readingCount ?? rest.count
-            result.append(makeSegment(start: position, length: length, reading: reading, preferred: clause?.text ?? expected, offset: offset))
+            result.append(makeSegment(start: position, length: length, reading: reading, preferred: clause?.text ?? expected, offset: offset, isPart: isPart))
             position += length
             sentence = clause.flatMap { clause in expected.map { String($0.dropFirst(clause.text.count)) } }
         }
@@ -801,7 +804,8 @@ struct LatticeBuilder {
     /// reading の start から length 文字を 1 つの文節とし，同じ長さの候補を集める．preferred があれば先頭に置く
     /// - Parameter offset: reading の先頭が読み全体の何文字目か．英単語にした語にかかる文節に，打ったキーをローマ字として読んだ候補を足すのに使う
     ///   (romajiReading)．reading が読み全体と対応しないとき(その場で打ち直した読み)は nil
-    private func makeSegment(start: Int, length: Int, reading: String, preferred: String?, offset: Int? = 0) -> SegmentLattice.Segment {
+    ///   isPart: reading が，読み全体の一部か(ほかの文節の読みを除いたもの)
+    private func makeSegment(start: Int, length: Int, reading: String, preferred: String?, offset: Int? = 0, isPart: Bool = false) -> SegmentLattice.Segment {
         let rest = String(reading.dropFirst(start))
         let slice = String(rest.prefix(length))
         let typedKana = offset.flatMap { romajiReading?(($0 + start)..<($0 + start + length)) }.flatMap { $0 == slice ? nil : $0 }
@@ -813,7 +817,7 @@ struct LatticeBuilder {
         // 後ろの読み全体を文節ごとにライブ変換と同じ状態で変換し直していたときは，文節ごとに状態を捨てて変換し直すので，
         // 長い文ほど Space で分岐図が出るまでが延びた(85 キーの文で 0.36 秒)．1 段目は preferred(見えている文)が受け持つ
         // コマンドの候補(R-22)は，読み全体で 1 つの文節にしたときだけ並べる．文の一部の文節で選ぶと，残りの文字の扱いが決まらないため
-        let isWhole = start == 0 && length == rest.count
+        let isWhole = !isPart && start == 0 && length == rest.count
         let pool = converter.segmentCandidates(for: slice).filter { $0.readingCount == length && (isWhole || $0.commandID == nil) }
         if let preferred {
             // 文全体の候補の一部はこの文節の候補に無いことがある．そのときも先頭に置く

@@ -45,6 +45,19 @@ struct ProfileRulePlatformTests {
         #expect(settings.profile(forApplication: "com.apple.Terminal") == .terminal)
     }
 
+    @Test("扱いを変えて同じアプリの同じ種類の決まりと重なれば，変えたほうだけを残す")
+    func changesProfile() {
+        var rules = [rule("com.a", .terminal), rule("com.b", .terminal), rule("com.a", .imeOn)]
+        // 種類の違う扱い(入力の扱いとモードの扱い)は両方を残す
+        rules.change(rules[0], to: .direct)
+        #expect(rules == [rule("com.a", .direct), rule("com.b", .terminal), rule("com.a", .imeOn)])
+        rules.change(rules[2], to: .programming)
+        #expect(rules == [rule("com.b", .terminal), rule("com.a", .programming)])
+        // 一覧に無い決まりは変えない
+        rules.change(rule("com.c"), to: .direct)
+        #expect(rules.count == 2)
+    }
+
     @Test("並びを動かすときは出している決まりどうしを入れ替え，出していない決まりの位置は変えない")
     func movesAmongShown() {
         var rules = [rule("com.a"), rule("a.exe"), rule("b.exe"), rule("com.b"), rule("com.c")]

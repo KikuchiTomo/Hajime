@@ -29,7 +29,7 @@ public enum LayoutFileReader {
         let meaningful = lines.filter { !$0.isEmpty }
         if meaningful.first?.hasPrefix("# hajime-chord") == true { return readChord(lines) }
         if meaningful.contains(where: isYamabukiSection) { return readYamabuki(lines) }
-        if text.contains("/*") || meaningful.contains(where: { $0 == "[" || ($0.hasSuffix("[") && !$0.hasPrefix("[")) }) { return readDvorakJ(text) }
+        if meaningful.contains(where: isDvorakJLine) { return readDvorakJ(text) }
         var result = LayoutImport(format: .romajiTable)
         result.romajiRows = RuleListFile.parse(text, readsNext: true)
         return result
@@ -204,6 +204,13 @@ public enum LayoutFileReader {
     }
 
     // MARK: DvorakJ
+
+    /// DvorakJ の注釈(/* ... */)か，表の見出し(「[」「{f}[」)の行か．
+    /// 「[」や「/*」を出すローマ字の表の行(「x<タブ>[」)を取り違えないよう，タブのある行とコメントの行は見ない
+    private static func isDvorakJLine(_ line: String) -> Bool {
+        guard !line.contains("\t"), !line.hasPrefix("#") else { return false }
+        return line.contains("/*") || line == "[" || (line.hasSuffix("[") && !line.hasPrefix("["))
+    }
 
     private static func readDvorakJ(_ text: String) -> LayoutImport {
         var result = LayoutImport(format: .dvorakJ)

@@ -397,7 +397,7 @@ func run() -> Int32 {
         FileHandle.standardError.write(Data("探索のデータを使いません: \(error)\n".utf8))
     }
     // 同梱の辞書が合わずに起動したら，しばらくして確かめ直し，合えば切り替える(更新の途中で起動したとき)
-    engine.retryDictionaryInBackground(at: HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
+    engine.retryDictionaryInBackground(at: HostPaths.layout.data(BundledDictionary.directoryName),
                                        after: resources.dictionaryFailure, records: resources.searchTables.records,
                                        appVersion: resources.searchTables.appVersion) { result in
         FileHandle.standardError.write(Data("同梱の辞書を確かめ直しました: \(result)\n".utf8))

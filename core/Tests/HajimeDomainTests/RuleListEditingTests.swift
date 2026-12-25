@@ -22,6 +22,14 @@ struct RuleListEditingTests {
         #expect(rules == [CorrectionRule(typed: "hte", word: "the!"), CorrectionRule(typed: "adn", word: "and")])
     }
 
+    @Test("変えた先と重なる決まりが元の決まりより前にあっても，ほかの決まりとの並びは変わらない")
+    func renameKeyToEarlierRule() {
+        var rules = ["teh", "hte", "adn", "nad"].map { CorrectionRule(typed: $0, word: $0) }
+        #expect(upsert(CorrectionRule(typed: "teh", word: "the"), replacing: "hte", in: &rules))
+        #expect(rules.map(\.typed) == ["teh", "adn", "nad"])
+        #expect(rules.map(\.word) == ["the", "adn", "nad"])
+    }
+
     @Test("形の誤った決まりと上限を超える決まりは足さない．上書きは上限に数えない")
     func rejects() {
         var rules = [CorrectionRule(typed: "teh", word: "the")]

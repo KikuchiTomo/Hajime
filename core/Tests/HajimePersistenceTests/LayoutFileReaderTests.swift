@@ -14,6 +14,8 @@ struct LayoutFileReaderTests {
         #expect(LayoutFileReader.read("[ローマ字シフト無し]\nａ\n").format == .yamabuki)
         #expect(LayoutFileReader.read("/* 例 */\n[\na|b\n]\n").format == .dvorakJ)
         #expect(LayoutFileReader.read("{f}[\na|b\n]\n").format == .dvorakJ)
+        // 「[」や「/*」を使うローマ字の表は，DvorakJ の表と取り違えない
+        #expect(LayoutFileReader.read("# 記号 [\nka\tか\nx\t[\n/*\t※\n").format == .romajiTable)
     }
 
     @Test("ローマ字の表はそのまま行にする")

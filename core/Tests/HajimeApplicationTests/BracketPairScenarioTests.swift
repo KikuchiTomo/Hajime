@@ -345,4 +345,14 @@ struct BracketPairScenarioTests {
         #expect(!harness.session.isComposing)
         #expect(harness.session.deactivate().allSatisfy { if case .commit = $0 { false } else { true } })
     }
+
+    @Test("R-28: 入力欄の側が，閉じ括弧まで見えていたとおりに残して組み立てを終えたら，学習する")
+    func abandonedAsShown() {
+        let harness = harness()
+        harness.type("[kyou")
+        harness.press(.space)
+        #expect(harness.marked.text == "「今日」")
+        _ = harness.session.abandon(shown: "「今日」")
+        #expect(harness.converter.forgetLastCommit())
+    }
 }

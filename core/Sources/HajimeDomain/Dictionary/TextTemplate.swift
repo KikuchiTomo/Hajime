@@ -251,7 +251,8 @@ public enum TextTemplate {
             return values.uuid?()
         case "random":
             guard let random = values.random else { return nil }
-            let bounds = (argument ?? "1-100").split(separator: "-", maxSplits: 1).compactMap { Int($0) }
+            // 負の数は書けない(「-5-10」の先頭の「-」を落として 5〜10 と読まない)
+            let bounds = (argument ?? "1-100").split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false).compactMap { Int($0) }
             guard bounds.count == 2, bounds[0] <= bounds[1], bounds[1] - bounds[0] <= DefaultSettings.maximumTemplateRandomRange else { return nil }
             return String(random(bounds[0]...bounds[1]))
         case "alnum", "hex":

@@ -174,6 +174,23 @@ struct CorrectionRecordingScenarioTests {
         #expect(harness.lattice?.note?.text == "学習から削除しました")
     }
 
+    @Test("候補の一覧で候補を学習から削除しても，その読みでその表記を選んだ行が消える")
+    func forgetCandidateInListRemovesRecord() {
+        var settings = DefaultSettings.settings
+        settings.candidatePresentation = .list
+        let harness = Self.harness(settings)
+        harness.corrections.update { ledger in
+            ledger.record(CorrectionRecord(source: .reselected, reading: "あめ", rejected: "雨", chosen: "飴", previous: .edge), day: 1)
+        }
+        harness.type("ame")
+        harness.press(.space)
+        harness.press(.down)
+        #expect(harness.marked.text == "飴")
+        harness.press(.backspace, .control)
+        #expect(harness.corrections.ledger.isEmpty)
+        #expect(harness.panel?.note?.text == "学習から削除しました")
+    }
+
     @Test("記録が上限まで埋まっていても，確定のときに記録する時間は短い(打鍵ごとには何もしない)")
     func recordingIsFastWithFullLedger() {
         let harness = Self.harness()

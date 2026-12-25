@@ -265,6 +265,13 @@ public final class EngineService {
         switch response.body {
         case .settingsFields, .userDictionary, .learned, .languagePreview, .macroPreview, .linkedDictionaries:
             if fits(response) { return response }
+        case .importPreview(let preview):
+            // 大きさは読むファイルで決まる．見せる行を減らして収める
+            if fits(response) { return response }
+            if let reduced = preview.reduced { return fitted(WireResponse(id: response.id, body: .importPreview(preview: reduced))) }
+        case .keymapFile(let file):
+            if fits(response) { return response }
+            if let reduced = file.reduced { return fitted(WireResponse(id: response.id, body: .keymapFile(file: reduced))) }
         default:
             return response
         }
@@ -319,7 +326,7 @@ public final class EngineService {
         return .later { [self] in
             defer { isRunningFileWork = false }
             do throws(SettingsFileFailure) {
-                return WireResponse(id: request.id, body: try await work(files))
+                return Self.fitted(WireResponse(id: request.id, body: try await work(files)))
             } catch {
                 return WireResponse(id: request.id, body: .fileFailed(reason: WireFileFailure(error)))
             }
@@ -426,16 +433,13 @@ public final class EngineService {
         case .reconvert(let session, let text, let reading, let context):
             // 再変換．DLL が入力先の選んでいる文字と，OS の機能で求めた読み(IFELanguage)を送ってくる
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
-            if let caret = context.caret { lastAnchor = caret }
-            let actions = current.input.reconvert(text, reading: reading, context: InputContext(context, settings: settings.current))
-            return edit(actions, handled: true, session: session, anchor: context.caret ?? lastAnchor)
+            return startConversion(session: session, current: current, context: context) {
+                current.input.reconvert(text, reading: reading, context: $0)
+            }
         case .requestReconversion(let session, let context):
             // 入力メニューの「再変換」．再変換のキーと同じ答え(確定を取り消した変換か，選んでいる文字の求め)を返す
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
-            if let caret = context.caret { lastAnchor = caret }
-            return edit(context.isSecure ? leaveForSecureField(session, input: current.input)
-                            : current.input.requestReconversion(context: InputContext(context, settings: settings.current)),
-                        handled: true, session: session, anchor: context.caret ?? lastAnchor)
+            return startConversion(session: session, current: current, context: context) { current.input.requestReconversion(context: $0) }
         case .openHandwriting(let session, let context):
             // 入力メニューの「手書き入力」．キーの「手書き入力」と同じく，組み立て中の文字を確定してからウィンドウを開く
             guard let current = owned(session, by: id) else { return .error(code: .unknownSession) }
@@ -747,6 +751,18 @@ public final class EngineService {
         let actions = didProcessKey(result.actions, session: session, current: current, context: context)
         sessions[session]?.stoppedAt = now()
         return edit(actions, handled: result.handled, session: session, anchor: lastAnchor)
+    }
+
+    /// キーを伴わずに変換を始める(再変換)．変換のキーと同じく，続けて求める処理(文節の長さの先読みや合議)を次の wake から進める
+    private func startConversion(session: UInt32, current: Session, context wire: WireFieldContext, _ convert: (InputContext) -> [ClientAction]) -> WireResponseBody {
+        let context = InputContext(wire, settings: settings.current)
+        if let caret = wire.caret { lastAnchor = caret }
+        guard !context.isSecure else {
+            return edit(leaveForSecureField(session, input: current.input), handled: true, session: session, anchor: lastAnchor)
+        }
+        let actions = didProcessKey(convert(context), session: session, current: current, context: context)
+        sessions[session]?.stoppedAt = now()
+        return edit(actions, handled: true, session: session, anchor: lastAnchor)
     }
 
     /// キーを離した．親指シフト入力で，決まっていない打鍵を待たずに決めるのに使う．キーはアプリに渡す

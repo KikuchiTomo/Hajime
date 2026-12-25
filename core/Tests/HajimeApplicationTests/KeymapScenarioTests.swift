@@ -92,6 +92,13 @@ struct KeymapScenarioTests {
         #expect(harness.committed.isEmpty)
     }
 
+    @Test("その場で打ち直すときも，記号と大文字はふつうに打つときと同じに入る")
+    func editSegmentSymbols() {
+        let harness = editingSecondSegment()
+        harness.type("ka,A")
+        #expect(harness.marked.text == "今日はか、A")
+    }
+
     @Test("打ち直しているあいだ，分岐図の幹のその文節は打っている読みに追従し，打ち直していると分かる形になる．枝は選んでいない形にする")
     func editSegmentFollowsReading() throws {
         let harness = editingSecondSegment()

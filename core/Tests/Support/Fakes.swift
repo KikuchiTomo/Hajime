@@ -597,6 +597,7 @@ public final class FakeLinkedDictionaryListStore: LinkedDictionaryListStoring {
     public struct SaveFailed: Error {}
     public var list: [LinkedDictionary]
     public var failsToSave = false
+    public let awaitsFile = false
 
     public init(_ list: [LinkedDictionary] = []) {
         self.list = list

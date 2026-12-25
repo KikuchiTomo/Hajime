@@ -46,7 +46,7 @@ final class PaletteSession {
     private let makeComposition: () -> Composition
     private(set) var kind: PaletteItem.Kind
     /// 探す欄の表示を，日本語入力(かな)と英数入力(打ったまま)のどちらで出すか
-    var inputMode: InputMode
+    var inputMode: InputMode { didSet { updateQuery() } }
     /// 入力先が，打った内容を覚えてほしくない欄か(InputContext.isPrivate)．入れた文字と選んだ肌の色を記録しない
     var isPrivate = false
     private var keys: [TypedKey] = []
@@ -233,7 +233,8 @@ final class PaletteSession {
             picker = nil
             return choose(entry, keepsOpen: false)
         case .hover(let position):
-            guard entry(at: position) != nil, selection != position else { return .none }
+            // 肌の色の帯を出しているあいだは動かさない(帯はその絵文字の色を選ぶもので，下のマスに移ると別の絵文字に色が付く)
+            guard picker == nil, entry(at: position) != nil, selection != position else { return .none }
             selection = position
             return .render
         case .tab(let section):

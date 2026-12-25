@@ -25,28 +25,33 @@ public enum RuleListFile {
         return parse(text, readsNext: readsNext)
     }
 
-    /// 空の行と「#」で始まる行は読まない．前後の空白は除く．3 列目は readsNext のときだけ「次の入力」として読み，それより後ろは読まない．
+    /// 空の行と「#」で始まる行は読まない．ただし左が「#」だけの行(「#<タブ>＃」)は，記号のキーの行として読む．前後の空白は除く．3 列目は readsNext のときだけ「次の入力」として読み，それより後ろは読まない．
     /// 先頭の BOM は除く(メモ帳などが UTF-8 のファイルに付ける)．改行は LF でも CRLF でもよい
     public static func parse(_ text: String, readsNext: Bool = false) -> [Row] {
         var scalars = Substring(text).unicodeScalars
         if scalars.first == "\u{FEFF}" { scalars.removeFirst() }
         return Substring(scalars).split(whereSeparator: \.isNewline).compactMap { line in
-            guard !line.hasPrefix("#") else { return nil }
+            guard !line.hasPrefix("#") || line.hasPrefix("#\t") else { return nil }
             let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
             guard let key = columns.first, !key.isEmpty else { return nil }
             return Row(key: key, value: columns.count > 1 ? columns[1] : "", next: readsNext && columns.count > 2 ? columns[2] : "")
         }
     }
 
-    /// タブと改行は区切りに使うので，中身にあれば空白に置き換える
+    /// タブと改行は区切りに使うので，中身にあれば空白に置き換える．
+    /// 左が「#」で始まる行は，読み戻すときにコメントにならないよう頭に空白を付ける(前後の空白は読むときに除く)
     public static func write(_ rows: [Row], to url: URL) throws {
         func clean(_ text: String) -> String {
             String(text.map { $0 == "\t" || $0.isNewline ? " " : $0 })
         }
+        func key(_ row: Row) -> String {
+            let key = clean(row.key)
+            return key.hasPrefix("#") ? " " + key : key
+        }
         // 3 列目(「次の入力」)は，あるときだけ書く．無い行はこれまでと同じ形になる
         let text = rows.map { row in
-            if !row.next.isEmpty { return "\(clean(row.key))\t\(clean(row.value))\t\(clean(row.next))" }
-            return row.value.isEmpty ? clean(row.key) : "\(clean(row.key))\t\(clean(row.value))"
+            if !row.next.isEmpty { return "\(key(row))\t\(clean(row.value))\t\(clean(row.next))" }
+            return row.value.isEmpty ? key(row) : "\(key(row))\t\(clean(row.value))"
         }.joined(separator: "\n") + "\n"
         try Data(text.utf8).write(to: url, options: .atomic)
     }

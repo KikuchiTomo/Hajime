@@ -53,6 +53,26 @@ public struct ConversionMacro: Sendable, Equatable, Codable, Hashable, Identifia
     }
 }
 
+extension [ConversionMacro] {
+    /// マクロを足すか，id のマクロの形を書き換える．同じ形のマクロは重ねず，書き換えたほう(足すときは元からあるほう)だけを残す．
+    /// 残すマクロの id・ショートカットは変えない．形が誤っているか上限を超えるなら，変えずに false を返す
+    public mutating func save(pattern: String, replacing id: String?) -> Bool {
+        let macro = ConversionMacro(pattern: pattern)
+        guard macro.isValid else { return false }
+        if let index = firstIndex(where: { $0.id == id }) {
+            self[index].pattern = pattern
+            let kept = self[index].id
+            removeAll { $0.pattern == pattern && $0.id != kept }
+        } else if let index = firstIndex(where: { $0.pattern == pattern }) {
+            self[index].isEnabled = true
+        } else {
+            guard count < DefaultSettings.maximumMacros else { return false }
+            append(macro)
+        }
+        return true
+    }
+}
+
 extension ConversionMacro {
     private enum CodingKeys: String, CodingKey {
         case id, pattern, isEnabled, shortcut

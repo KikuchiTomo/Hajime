@@ -234,6 +234,27 @@ struct EmojiCandidateScenarioTests {
         return converter
     }
 
+    @Test("先頭の文節だけを確定しても，全体を確定したときと同じく，選んだ絵文字を伝える")
+    func learnsEmojiOfFirstSegment() throws {
+        let emoji = emoji
+        let converter = FakeConverter(["ねこいる": [("猫いる", nil)], "ねこ": [("猫", nil), ("ねこ", nil), ("根子", nil)], "いる": [("いる", nil)]])
+        let harness = Harness(converter: converter, settings: settings {
+            $0.contextLearning = true
+            $0.initialFocus = .start
+            $0.keymap.entries.append(KeymapEntry(.converting, KeyStroke(.function(12)), .commitFirstSegment))
+        }, wrap: { SupplementedConverter($0, settings: $1, calendar: FakeCalendar(), emoji: emoji) }, calendar: FakeCalendar())
+        harness.type("neko")
+        harness.press(.space, .option)
+        harness.type("iru")
+        harness.press(.space)
+        let index = try #require(harness.lattice?.columns.first?.alternatives.firstIndex(of: "🐈"))
+        for _ in 0..<index { harness.press(.down) }
+        #expect(harness.lattice?.columns.first?.text == "🐈")
+        harness.press(.function(12))
+        #expect(harness.committed == "🐈")
+        #expect(emoji.committed.map(\.emoji) == ["🐈"])
+    }
+
     @Test("文節が絵文字にできる語と助詞でできていれば，語を絵文字にして助詞を付けた候補を出す．名前は元の絵文字のもの")
     func wordEmoji() {
         let harness = harness(settings { $0.initialFocus = .start }, converter: sentenceConverter())

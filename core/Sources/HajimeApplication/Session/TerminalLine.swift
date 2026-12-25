@@ -2,12 +2,13 @@ import HajimeDomain
 
 /// ターミナルでのキーの扱いを決める(R-07)．行の状態は CommandLineState が持つ．
 ///
-/// 入口は 5 つ．
+/// 入口は 6 つ．
 /// - `enter`: キーを処理する前．入力先のウィンドウが変わったら，そのウィンドウの行に替える
 /// - `decide`: InputSession がキーを処理する前．コマンドの行で英字を流すか，コマンドの名前を確定するかを決める．
 ///   状態を変えるのは，コマンドの名前を確定してコマンドの行に入るときだけ
 /// - `didHandle`: キーを処理したあと．確定した文字とアプリに渡ったキー(Enter・Backspace など)を行の状態に数える．
 ///   確定したかアプリに渡ったかは処理の結果でしか分からないので，キーによる変化はここにまとめる
+/// - `didCommit`: キーを伴わずに確定したとき(候補やパレットのウィンドウをマウスで押した，手書きで選んだ)．確定した文字だけを数える
 /// - `didLeave`: キーを伴わずに入力欄を離れたとき．確定した文字を数え，行の中身を分からないものとして扱う
 /// - `endLine`: キーを伴わずに英数に切り替わったとき(OS の入力メニューから)
 @MainActor
@@ -122,7 +123,7 @@ final class TerminalLine {
     }
 
     /// 確定した文字を行の長さに数える
-    private func didCommit(_ actions: [ClientAction]) {
+    func didCommit(_ actions: [ClientAction]) {
         for action in actions {
             if case .commit(let text) = action { state.didCommitText(text) }
         }

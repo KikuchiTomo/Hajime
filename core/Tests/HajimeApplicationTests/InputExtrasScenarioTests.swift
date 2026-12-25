@@ -94,6 +94,23 @@ struct InputExtrasScenarioTests {
         #expect(harness.committed.isEmpty)
     }
 
+    @Test("R-22: 文の中の文節をその場で打ち直しても，その文節の候補にコマンドを並べない(ほかの文節の文字の扱いが決まらない)")
+    func noCommandInEditedSegment() throws {
+        let harness = harness(table: ["きょう": [("今日", nil)], "あめ": [("雨", nil)], "きょうあめ": [("今日雨", nil)], "くろーど": [("クロード", nil)]], change: withCommands)
+        harness.type("kyou")
+        harness.press(.space, .option)
+        harness.type("ame")
+        harness.press(.space)
+        #expect(harness.lattice?.columns.count == 2)
+        harness.press(.right)
+        harness.press(.backspace, .shift)
+        harness.type("kuro-do")
+        harness.press(.tab)
+        let columns = try #require(harness.lattice?.columns)
+        #expect(columns.map(\.text) == ["今日", "クロード"])
+        #expect(columns.allSatisfy { column in !column.alternatives.contains(Self.claude.title) })
+    }
+
     @Test("R-22: 文節ごとの一覧でも，コマンドに種類とタグを付け，選んでいるあいだは確定のキーで動くことを出す")
     func commandInSegmentList() throws {
         let harness = harness(change: {
