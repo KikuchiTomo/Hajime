@@ -3,6 +3,11 @@ name: Release
 # タグ vX.Y.Z を push すると，macOS・Windows・Linux の配布物を作り，GitHub の 1 つのリリースと Cloudflare R2(https://haji.men/download/)に置く．
 # タグは tools/release/bump_version.sh で両方のバージョンを上げてマージしたあとに付ける．手で動かすときはタグを指定する:
 #   gh workflow run release.yml -f tag=v0.1.1
+#
+# リリース候補はタグ vX.Y.Z-rcN(v0.5.0-rc1)．bump_version.sh の rc-minor・rc-patch で始め，rc で次の候補に，final で正式版にする．
+# 候補もふつうの版と同じ流れで配り，GitHub の最新のリリースにし(prerelease にしない．publish.sh)，latest.json に書いて
+# アプリの「更新を確認」で全員に勧める．配布済みのアプリが読めるよう，latest.json の version と配布物のフォルダは数字だけ(0.5.0)にし，
+# 候補の印は label と配布物の名前に入れる(upload_downloads.sh)．版の比べ方は v0.4.22 < v0.5.0-rc1 < v0.5.0-rc2 < v0.5.0
 on:
   push:
     tags:
@@ -10,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 配布するタグ(v0.1.1 など)
+        description: 配布するタグ(v0.1.1・v0.5.0-rc1 など)
         required: true
         type: string
 
@@ -23,11 +28,18 @@ concurrency:
 
 jobs:
   prepare:
-    # タグのバージョンを読み，リポジトリに書いた macOS と Windows のバージョンと同じかを確かめる
+    # タグのバージョンを読み，リポジトリに書いた macOS と Windows のバージョンと同じかを確かめる(tools/release/check_tag.sh)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      # 0.5.0-rc1 か 0.5.0
       version: ${{ steps.tag.outputs.version }}
+      # 数字だけ(0.5.0)．配布物のフォルダ v<数字>/ の名前
+      number: ${{ steps.tag.outputs.number }}
+      # リリース候補の印(rc1．正式版は空)
+      label: ${{ steps.tag.outputs.label }}
+      # リリース候補か(true・false)
+      rc: ${{ steps.tag.outputs.rc }}
       tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,7 +119,8 @@ jobs:
     timeout-minutes: 20
     environment:
       name: cloudflare
-      url: https://haji.men/download/${{ needs.prepare.outputs.tag }}/
+      # リリース候補も数字のフォルダ(v0.5.0/)に置く
+      url: https://haji.men/download/v${{ needs.prepare.outputs.number }}/
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
