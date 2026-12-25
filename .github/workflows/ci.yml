@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: sheerfix }
+          - { name: sheerfix2 }
     env:
       MODELS_DIR: ${{ github.workspace }}/../models
     steps:
