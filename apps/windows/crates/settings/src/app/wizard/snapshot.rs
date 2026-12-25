@@ -81,7 +81,7 @@ impl Wizard {
     pub(super) fn write_film(&mut self, directory: &Path) {
         const STEP: f64 = 1000.0 / 60.0;
         const EVERY: usize = 6;
-        /// 終わりの場面は，動画にできるように細かく書き出す
+        /// 始まりと終わりの場面は，動画にできるように細かく書き出す
         const FINE: usize = 2;
         /// 終わりの場面の前に，ページを見せておく長さ
         const STAY: f64 = 1200.0;
@@ -138,33 +138,36 @@ impl Wizard {
         self.film_clock = Some(clock);
         self.open_stage();
         let mut count = 0;
-        let mut play =
-            |wizard: &mut Self, length: f64, press: Option<(f64, usize)>, clock: &mut f64| {
-                let (start, mut press) = (*clock, press);
-                while *clock < start + length {
-                    *clock += STEP;
-                    wizard.film_clock = Some(*clock);
-                    if let Some((at, index)) = press.filter(|(at, _)| *clock >= start + at) {
-                        let _ = at;
-                        press = None;
-                        wizard.choose(0, index);
-                    }
-                    let began = std::time::Instant::now();
-                    let every = if length == ENDING { FINE } else { EVERY };
-                    let path = (count % every == 0)
-                        .then(|| directory.join(format!("film-{:06}.png", clock.round() as u64)));
-                    wizard.film_frame(path.as_deref(), *clock);
-                    if path.is_none() {
-                        costs.push((*clock, began.elapsed().as_secs_f64() * 1000.0));
-                    }
-                    count += 1;
+        let mut play = |wizard: &mut Self,
+                        length: f64,
+                        press: Option<(f64, usize)>,
+                        clock: &mut f64,
+                        fine: bool| {
+            let (start, mut press) = (*clock, press);
+            while *clock < start + length {
+                *clock += STEP;
+                wizard.film_clock = Some(*clock);
+                if let Some((at, index)) = press.filter(|(at, _)| *clock >= start + at) {
+                    let _ = at;
+                    press = None;
+                    wizard.choose(0, index);
                 }
-            };
+                let began = std::time::Instant::now();
+                let every = if fine { FINE } else { EVERY };
+                let path = (count % every == 0)
+                    .then(|| directory.join(format!("film-{:06}.png", clock.round() as u64)));
+                wizard.film_frame(path.as_deref(), *clock);
+                if path.is_none() {
+                    costs.push((*clock, began.elapsed().as_secs_f64() * 1000.0));
+                }
+                count += 1;
+            }
+        };
         for (index, (length, press)) in PAGES.into_iter().enumerate() {
             if index > 0 {
                 self.go(index);
             }
-            play(self, length, press, &mut clock);
+            play(self, length, press, &mut clock, index == 0);
         }
         let tour = clock;
         let mut marks = String::new();
@@ -172,14 +175,14 @@ impl Wizard {
             if let Some(index) = self.guide.page_index(id) {
                 marks += &format!("{id} {clock:.0}\n");
                 self.go(index);
-                play(self, length, None, &mut clock);
+                play(self, length, None, &mut clock, false);
             }
         }
         let ready = clock;
         self.go(PAGES.len() - 1);
-        play(self, STAY, None, &mut clock);
+        play(self, STAY, None, &mut clock, false);
         self.leave();
-        play(self, ENDING, None, &mut clock);
+        play(self, ENDING, None, &mut clock, true);
         // 機能の紹介の終わり
         self.enter(self.guide.pages.len() - 1);
         let scene = self.scene_id(self.page);
@@ -189,13 +192,14 @@ impl Wizard {
             show.step(clock);
             show.settle(scene);
         }
-        play(self, STAY, None, &mut clock);
+        play(self, STAY, None, &mut clock, false);
         self.leave();
-        play(self, ENDING, None, &mut clock);
+        play(self, ENDING, None, &mut clock, true);
         let mut report = String::new();
         for (from, to, name) in [
-            (0.0, 3200.0, "始まりの帯"),
-            (6300.0, 7600.0, "窓に集まる"),
+            (0.0, 3500.0, "始まりの帯"),
+            (3500.0, 7000.0, "字の中へ飛び込む"),
+            (7000.0, 8300.0, "窓に集まる"),
             (9000.0, tour, "基本の設定"),
             (tour, ready, "機能の紹介"),
             (clock - ENDING * 2.0 - STAY, clock - ENDING - STAY, "終わり"),

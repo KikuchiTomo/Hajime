@@ -32,6 +32,20 @@ pub enum Join {
     Round,
 }
 
+/// 画像の一部を切り出した塗り(外は透明)．何度も描く小さい絵を，そのたびに切り抜かずに描く
+pub struct Part {
+    raw: NonNull<sys::cairo_pattern_t>,
+    width: f64,
+    height: f64,
+}
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        // SAFETY: raw は part で作った塗りで，ここで 1 回だけ手放す
+        unsafe { sys::cairo_pattern_destroy(self.raw.as_ptr()) }
+    }
+}
+
 /// メモリの上の画像(ARGB．乗算済みのアルファ)
 pub struct ImageSurface {
     raw: NonNull<sys::cairo_surface_t>,
@@ -39,11 +53,14 @@ pub struct ImageSurface {
 
 impl ImageSurface {
     pub fn new(width: u32, height: u32) -> Result<Self, Error> {
+        Self::with_format(sys::CAIRO_FORMAT_ARGB32, width, height)
+    }
+
+    fn with_format(format: std::ffi::c_int, width: u32, height: u32) -> Result<Self, Error> {
         let width = i32::try_from(width).map_err(|_| Error)?;
         let height = i32::try_from(height).map_err(|_| Error)?;
         // SAFETY: 引数は値だけ．返った描き先は，失敗していてもこの型が destroy する
-        let raw =
-            unsafe { sys::cairo_image_surface_create(sys::CAIRO_FORMAT_ARGB32, width, height) };
+        let raw = unsafe { sys::cairo_image_surface_create(format, width, height) };
         let surface = Self {
             raw: NonNull::new(raw).ok_or(Error)?,
         };
@@ -105,6 +122,34 @@ impl ImageSurface {
 
     pub(crate) fn as_ptr(&self) -> *mut sys::cairo_surface_t {
         self.raw.as_ptr()
+    }
+
+    /// from(左・上・幅・高さ)の所を切り出した塗り．塗りが元の画像への参照を持つ．縮めて描くときも滑らかになるよう，cairo の標準の描き方のままにする
+    pub fn part(&self, from: [f64; 4]) -> Result<Part, Error> {
+        let [x, y, width, height] = from;
+        if width <= 0.0 || height <= 0.0 {
+            return Err(Error);
+        }
+        // SAFETY: raw は生きている描き先．切り出した描き先は塗りが参照を持つので，ここで手放してよい
+        unsafe {
+            let sub =
+                sys::cairo_surface_create_for_rectangle(self.raw.as_ptr(), x, y, width, height);
+            if sub.is_null() {
+                return Err(Error);
+            }
+            if sys::cairo_surface_status(sub) != sys::CAIRO_STATUS_SUCCESS {
+                sys::cairo_surface_destroy(sub);
+                return Err(Error);
+            }
+            let pattern = sys::cairo_pattern_create_for_surface(sub);
+            sys::cairo_surface_destroy(sub);
+            let raw = NonNull::new(pattern).ok_or(Error)?;
+            let part = Part { raw, width, height };
+            if sys::cairo_pattern_status(pattern) != sys::CAIRO_STATUS_SUCCESS {
+                return Err(Error);
+            }
+            Ok(part)
+        }
     }
 }
 
@@ -232,6 +277,90 @@ impl Context {
             unsafe { sys::cairo_paint_with_alpha(cr, alpha) }
         });
         self.restore();
+    }
+
+    /// 今の座標から描き先のピクセルへの移し方([xx, yx, xy, yy, x0, y0]．x' = xx x + xy y + x0，y' = yx x + yy y + y0)
+    pub fn matrix(&self) -> [f64; 6] {
+        let mut matrix = sys::cairo_matrix_t {
+            xx: 1.0,
+            yx: 0.0,
+            xy: 0.0,
+            yy: 1.0,
+            x0: 0.0,
+            y0: 0.0,
+        };
+        // SAFETY: raw は生きている cairo_t．matrix は呼び出しのあいだ有効
+        self.with(|cr| unsafe { sys::cairo_get_matrix(cr, &mut matrix) });
+        [
+            matrix.xx, matrix.yx, matrix.xy, matrix.yy, matrix.x0, matrix.y0,
+        ]
+    }
+
+    /// 今の座標から描き先のピクセルへの移し方を決める(matrix と同じ並び)
+    pub fn set_matrix(&self, matrix: [f64; 6]) {
+        let [xx, yx, xy, yy, x0, y0] = matrix;
+        let matrix = sys::cairo_matrix_t {
+            xx,
+            yx,
+            xy,
+            yy,
+            x0,
+            y0,
+        };
+        // SAFETY: raw は生きている cairo_t．matrix は呼び出しのあいだ有効
+        self.with(|cr| unsafe { sys::cairo_set_matrix(cr, &matrix) });
+    }
+
+    /// 描ける所(切り抜きの中)を，描き先のピクセルで囲む四角(左・上・右・下)．移し方は拡大とずらしだけのときに使う
+    pub fn clip_box(&self) -> [f64; 4] {
+        let (mut x1, mut y1, mut x2, mut y2) = (0.0, 0.0, 0.0, 0.0);
+        // SAFETY: raw は生きている cairo_t．四隅の値は呼び出しのあいだ有効
+        self.with(|cr| unsafe { sys::cairo_clip_extents(cr, &mut x1, &mut y1, &mut x2, &mut y2) });
+        let [xx, yx, xy, yy, x0, y0] = self.matrix();
+        let (left, top) = (xx * x1 + xy * y1 + x0, yx * x1 + yy * y1 + y0);
+        let (right, bottom) = (xx * x2 + xy * y2 + x0, yx * x2 + yy * y2 + y0);
+        [
+            left.min(right),
+            top.min(bottom),
+            left.max(right),
+            top.max(bottom),
+        ]
+    }
+
+    /// surface を，描き先のピクセルの (x, y) を左上にして scale 倍に引き伸ばして重ねる(切り抜きは効く)
+    pub fn paint_enlarged(&self, surface: &ImageSurface, x: f64, y: f64, scale: f64) {
+        // SAFETY: raw は生きている cairo_t．surface は生きている描き先で，塗りは cairo が参照を持つ
+        self.with(|cr| unsafe {
+            sys::cairo_save(cr);
+            sys::cairo_identity_matrix(cr);
+            sys::cairo_translate(cr, x, y);
+            sys::cairo_scale(cr, scale, scale);
+            sys::cairo_set_source_surface(cr, surface.as_ptr(), 0.0, 0.0);
+            sys::cairo_pattern_set_filter(sys::cairo_get_source(cr), sys::CAIRO_FILTER_BILINEAR);
+            sys::cairo_paint(cr);
+            sys::cairo_restore(cr);
+        });
+    }
+
+    /// part を，matrix で移した 1 × 1 の四角に引き伸ばし，今の色を part の濃さで塗る
+    pub fn mask_part(&self, part: &Part, matrix: [f64; 6]) {
+        let [xx, yx, xy, yy, x0, y0] = matrix;
+        let matrix = sys::cairo_matrix_t {
+            xx,
+            yx,
+            xy,
+            yy,
+            x0,
+            y0,
+        };
+        // SAFETY: raw は生きている cairo_t．part の塗りは生きていて，matrix は呼び出しのあいだ有効
+        self.with(|cr| unsafe {
+            sys::cairo_save(cr);
+            sys::cairo_transform(cr, &matrix);
+            sys::cairo_scale(cr, 1.0 / part.width, 1.0 / part.height);
+            sys::cairo_mask(cr, part.raw.as_ptr());
+            sys::cairo_restore(cr);
+        });
     }
 
     fn with_stretched(
@@ -447,6 +576,33 @@ struct PngReader<'a> {
 }
 
 impl ImageSurface {
+    /// 濃さだけの画像(1 画素 1 バイト)を，B・G・R・A の画素の A から作る．塗りの濃さ(mask_part)にだけ使う．
+    /// 長さが width × height × 4 に足りなければ失敗する
+    pub fn alpha_from_pixels(width: u32, height: u32, pixels: &[u8]) -> Result<Self, Error> {
+        let surface = Self::with_format(sys::CAIRO_FORMAT_A8, width, height)?;
+        let (columns, rows) = (width as usize, height as usize);
+        if pixels.len() < columns * rows * 4 {
+            return Err(Error);
+        }
+        // SAFETY: flush のあと，data は stride × height バイトの書き込める領域．行ごとに width バイトだけ書く
+        unsafe {
+            sys::cairo_surface_flush(surface.raw.as_ptr());
+            let data = sys::cairo_image_surface_get_data(surface.raw.as_ptr());
+            let stride = sys::cairo_image_surface_get_stride(surface.raw.as_ptr()).max(0) as usize;
+            if data.is_null() || stride < columns {
+                return Err(Error);
+            }
+            for row in 0..rows {
+                let line = std::slice::from_raw_parts_mut(data.add(row * stride), columns);
+                for (column, value) in line.iter_mut().enumerate() {
+                    *value = pixels[(row * columns + column) * 4 + 3];
+                }
+            }
+            sys::cairo_surface_mark_dirty(surface.raw.as_ptr());
+        }
+        Ok(surface)
+    }
+
     /// 行ごとに並んだ画素(1 画素は B・G・R・A の 4 バイト．乗算済みのアルファ．pixels の写し方と同じ)から作る．
     /// 長さが width × height × 4 に足りなければ失敗する
     pub fn from_pixels(width: u32, height: u32, pixels: &[u8]) -> Result<Self, Error> {

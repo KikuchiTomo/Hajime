@@ -88,9 +88,12 @@ pub struct Light {
     pub height: f32,
     /// 全体を明るくする割合
     pub flash: f32,
+    /// 光の当たっていない所の濃さ(1 より小さいと，後ろのデスクトップが透ける)
+    pub veil: f32,
 }
 
-fn sky(light: &Light, ripples: &[Ripple], at: (f32, f32), palette: &Palette) -> Rgb3 {
+/// 光の面の色と，光の当たっている割合
+fn sky(light: &Light, ripples: &[Ripple], at: (f32, f32), palette: &Palette) -> (Rgb3, f32) {
     let (time, seed) = (light.time, light.seed);
     let moved = rippled(ripples, at, 46.0);
     let limit = |value: f32| value.clamp(-1.25, 1.25);
@@ -128,7 +131,7 @@ fn sky(light: &Light, ripples: &[Ripple], at: (f32, f32), palette: &Palette) -> 
     let sum = w1 + w2 + w3 + w4 + w5 + 1e-4;
     let night = ((w3 * 0.42 + w4 * 0.42) * (0.35 + lit)).clamp(0.0, 1.0);
     let shown = night + (1.0 - night) * lit;
-    std::array::from_fn(|index| {
+    let color = std::array::from_fn(|index| {
         let [a, b, c, d] = [
             palette[0][index],
             palette[1][index],
@@ -138,7 +141,8 @@ fn sky(light: &Light, ripples: &[Ripple], at: (f32, f32), palette: &Palette) -> 
         let color = (a * w1 + b * w2 + c * w3 + d * w4 + (b + c) / 2.0 * w5) / sum;
         let dark = a * 0.085 + [0.004, 0.005, 0.02][index];
         dark + (color - dark) * shown
-    })
+    });
+    (color, shown)
 }
 
 /// 別の配色が，1 点から広がって替わる途中
@@ -170,7 +174,7 @@ pub fn paint_sky(
                 origin.0 + (column as f32 + 0.5) * cell,
                 origin.1 + (row as f32 + 0.5) * cell,
             );
-            let mut color = sky(light, ripples, at, from);
+            let (mut color, shown) = sky(light, ripples, at, from);
             if let Some(flood) = flood {
                 let edge = (at.0 - flood.x).hypot(at.1 - flood.y)
                     + (noise(
@@ -181,7 +185,7 @@ pub fn paint_sky(
                     - flood.radius;
                 let share = smoothstep(190.0, -190.0, edge);
                 if share > 0.0 {
-                    let next = sky(light, ripples, at, &flood.to);
+                    let (next, _) = sky(light, ripples, at, &flood.to);
                     for (value, other) in color.iter_mut().zip(next) {
                         *value += (other - *value) * share;
                     }
@@ -191,7 +195,8 @@ pub fn paint_sky(
                 + light.flash
                     * 0.22
                     * (-(at.0 - light.center_x).hypot(at.1 - CENTER.1) * 0.003).exp();
-            picture.set(column, row, color.map(|value| value * bright), 1.0);
+            let solid = light.veil + (1.0 - light.veil) * shown;
+            picture.set(column, row, color.map(|value| value * bright), solid);
         }
     }
     Rect::new(
@@ -499,6 +504,7 @@ mod tests {
             width: 450.0,
             height: 330.0,
             flash: 0.0,
+            veil: 1.0,
         };
         let palette = [
             [0.2, 0.1, 0.8],
@@ -515,5 +521,14 @@ mod tests {
                 && covered.max_y() >= area.max_y()
         );
         assert!(picture.pixels.chunks(4).all(|pixel| pixel[3] == 255));
+        // 始まりの夜(日が低い)は，光の当たらない所で，後ろのデスクトップが透ける
+        let veiled = Light {
+            veil: 0.4,
+            day: -0.2,
+            ..light
+        };
+        paint_sky(&mut picture, area, 12.0, &veiled, &[], &palette, None);
+        assert!(picture.pixels.chunks(4).any(|pixel| pixel[3] < 255));
+        assert!(picture.pixels.chunks(4).all(|pixel| pixel[3] >= 101));
     }
 }

@@ -59,6 +59,7 @@ pub struct PangoRectangle {
 }
 
 pub const CAIRO_FORMAT_ARGB32: c_int = 0;
+pub const CAIRO_FORMAT_A8: c_int = 2;
 pub const CAIRO_STATUS_SUCCESS: c_int = 0;
 pub const CAIRO_OPERATOR_CLEAR: c_int = 0;
 pub const CAIRO_EXTEND_PAD: std::ffi::c_int = 3;
@@ -78,6 +79,17 @@ pub const PANGO_STYLE_ITALIC: c_int = 2;
 pub const PANGO_ELLIPSIZE_NONE: c_int = 0;
 pub const PANGO_ELLIPSIZE_END: c_int = 3;
 pub const PANGO_WRAP_WORD_CHAR: c_int = 2;
+
+/// 座標の移し方
+#[repr(C)]
+pub struct cairo_matrix_t {
+    pub xx: c_double,
+    pub yx: c_double,
+    pub xy: c_double,
+    pub yy: c_double,
+    pub x0: c_double,
+    pub y0: c_double,
+}
 
 #[link(name = "cairo")]
 extern "C" {
@@ -105,6 +117,33 @@ extern "C" {
     pub fn cairo_restore(cr: *mut cairo_t);
     pub fn cairo_scale(cr: *mut cairo_t, sx: c_double, sy: c_double);
     pub fn cairo_translate(cr: *mut cairo_t, tx: c_double, ty: c_double);
+    pub fn cairo_transform(cr: *mut cairo_t, matrix: *const cairo_matrix_t);
+    pub fn cairo_get_matrix(cr: *mut cairo_t, matrix: *mut cairo_matrix_t);
+    pub fn cairo_set_matrix(cr: *mut cairo_t, matrix: *const cairo_matrix_t);
+    pub fn cairo_identity_matrix(cr: *mut cairo_t);
+    pub fn cairo_clip_extents(
+        cr: *mut cairo_t,
+        x1: *mut c_double,
+        y1: *mut c_double,
+        x2: *mut c_double,
+        y2: *mut c_double,
+    );
+    pub fn cairo_surface_create_for_rectangle(
+        target: *mut cairo_surface_t,
+        x: c_double,
+        y: c_double,
+        width: c_double,
+        height: c_double,
+    ) -> *mut cairo_surface_t;
+    pub fn cairo_pattern_create_for_surface(surface: *mut cairo_surface_t) -> *mut cairo_pattern_t;
+    pub fn cairo_pattern_status(pattern: *mut cairo_pattern_t) -> c_int;
+    pub fn cairo_mask(cr: *mut cairo_t, pattern: *mut cairo_pattern_t);
+    pub fn cairo_mask_surface(
+        cr: *mut cairo_t,
+        surface: *mut cairo_surface_t,
+        x: c_double,
+        y: c_double,
+    );
     pub fn cairo_set_operator(cr: *mut cairo_t, operator: c_int);
     pub fn cairo_set_source_rgba(
         cr: *mut cairo_t,

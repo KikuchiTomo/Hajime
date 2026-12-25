@@ -148,7 +148,7 @@ final class OnboardingStageRenderer: NSObject, CAMetalDisplayLinkDelegate, @unch
         guard let metal else { return }
         if opened == nil { opened = update.targetPresentationTimestamp }
         step(to: elapsed(update.targetPresentationTimestamp))
-        let backdrop = theatre.backdrop(area)
+        let backdrop = theatre.backdrop(area, isSheer: isSheer)
         metal.draw(into: update.drawable.texture, area: area, density: unit * pixels, backdrop: StageTokens.backdrop.opacity(theatre.backdropOpacity(isSheer: isSheer))) { canvas in
             Self.paint(backdrop, on: canvas)
             theatre.paint(canvas, area)

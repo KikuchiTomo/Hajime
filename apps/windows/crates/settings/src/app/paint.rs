@@ -207,7 +207,58 @@ impl Picture {
     }
 }
 
+/// 何度も描く 1 枚の絵(ぼかした字を並べたもの)．中身は作ったあと変えないので，描く側は番号(id)で，作った絵を覚えておける
+#[derive(Debug)]
+pub struct SpriteSheet {
+    id: u64,
+    picture: Picture,
+}
+
+impl SpriteSheet {
+    pub fn new(picture: Picture) -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Self {
+            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            picture,
+        }
+    }
+
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    pub fn picture(&self) -> &Picture {
+        &self.picture
+    }
+}
+
+/// sheet の一部(alpha だけを使う)を，place で移した 1 × 1 の四角に，color で塗る
+#[derive(Debug, Clone, Copy)]
+pub struct Sprite {
+    /// 絵の中の左・上・幅・高さ(ピクセル)
+    pub from: [f32; 4],
+    /// 絵の中のぼけの大きさ(標準偏差．絵のピクセル)．描く側が，粗く描いても見た目が変わらないかを決めるのに使う(CPU で描く Linux だけ)
+    #[cfg_attr(windows, allow(dead_code))]
+    pub softness: f32,
+    pub place: Affine,
+    pub color: Color,
+}
+
 pub trait Canvas: Measure {
+    /// sheet の一部を，順に重ねる
+    fn draw_sprites(&mut self, sheet: &SpriteSheet, sprites: &[Sprite]) {
+        let _ = (sheet, sprites);
+    }
+    /// 輪郭を place で移し，area に引き伸ばした picture で塗る
+    fn fill_outline_picture(
+        &mut self,
+        outline: &Outline,
+        place: Affine,
+        picture: &Picture,
+        area: Rect,
+    ) {
+        let _ = (outline, place, picture, area);
+    }
     /// 輪郭を place で移して塗る
     fn fill_outline(&mut self, outline: &Outline, place: Affine, color: Color) {
         let _ = (outline, place, color);

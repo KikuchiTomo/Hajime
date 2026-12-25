@@ -3,7 +3,8 @@
 //! 書体は英数字に Segoe UI Variable，日本語に Yu Gothic UI を使う(Windows 11 の設定アプリと同じ組み合わせ)
 
 use crate::app::paint::{
-    Affine, Align, Arc, Canvas, Measure, Outline, Picture, Segment, TextLayout, TextStyle,
+    Affine, Align, Arc, Canvas, Measure, Outline, Picture, Segment, Sprite, SpriteSheet,
+    TextLayout, TextStyle,
 };
 use crate::app::theme::Color;
 use crate::layout::Rect;
@@ -18,13 +19,14 @@ use windows::Win32::Graphics::Direct2D::Common::{
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1CreateFactory, ID2D1Bitmap, ID2D1Factory, ID2D1HwndRenderTarget, ID2D1PathGeometry,
-    ID2D1RenderTarget, ID2D1SolidColorBrush, ID2D1StrokeStyle, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_BRUSH_PROPERTIES,
-    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BITMAP_PROPERTIES, D2D1_BRUSH_PROPERTIES,
-    D2D1_CAP_STYLE_ROUND, D2D1_DASH_STYLE_SOLID, D2D1_DRAW_TEXT_OPTIONS_CLIP,
-    D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, D2D1_EXTEND_MODE_CLAMP,
-    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAMMA_2_2, D2D1_HWND_RENDER_TARGET_PROPERTIES,
-    D2D1_LINE_JOIN_ROUND, D2D1_PRESENT_OPTIONS_NONE, D2D1_QUADRATIC_BEZIER_SEGMENT,
+    ID2D1RenderTarget, ID2D1SolidColorBrush, ID2D1StrokeStyle, D2D1_ANTIALIAS_MODE_ALIASED,
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL,
+    D2D1_BITMAP_BRUSH_PROPERTIES, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BITMAP_PROPERTIES,
+    D2D1_BRUSH_PROPERTIES, D2D1_CAP_STYLE_ROUND, D2D1_DASH_STYLE_SOLID,
+    D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE,
+    D2D1_EXTEND_MODE_CLAMP, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_GAMMA_2_2,
+    D2D1_HWND_RENDER_TARGET_PROPERTIES, D2D1_LINE_JOIN_ROUND, D2D1_OPACITY_MASK_CONTENT_GRAPHICS,
+    D2D1_PRESENT_OPTIONS_NONE, D2D1_QUADRATIC_BEZIER_SEGMENT,
     D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES, D2D1_RENDER_TARGET_PROPERTIES, D2D1_ROUNDED_RECT,
     D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
     D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
@@ -500,7 +502,13 @@ pub struct Surface {
     target: Option<ID2D1HwndRenderTarget>,
     /// 描き先に作った画像(見本の画像の generation と)．画像の置き場所(Canvas::preview_at の slot)ごと
     preview: Vec<Option<(u64, ID2D1Bitmap)>>,
+    /// 描き先に作った，何度も描く絵(SpriteSheet の id と)
+    sheets: SheetCache,
 }
+
+/// 何度も描く絵を，描き先の画像にして覚えておく(多くても SHEET_LIMIT 枚)
+type SheetCache = RefCell<Vec<(u64, ID2D1Bitmap)>>;
+const SHEET_LIMIT: usize = 4;
 
 /// 外観の見本の画像(ウィンドウの DPI のピクセル．アルファを掛けた BGRA．不透明な画像はアルファを 255 にする)．
 /// generation が変わったら描き先の画像を作り直す
@@ -517,6 +525,7 @@ impl Surface {
             window,
             target: None,
             preview: Vec::new(),
+            sheets: RefCell::new(Vec::new()),
         }
     }
 
@@ -565,6 +574,7 @@ impl Surface {
         // SAFETY: 作ったばかりの描き先
         unsafe { target.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE) };
         self.preview.clear();
+        self.sheets.borrow_mut().clear();
         self.target = Some(target.clone());
         Ok(target)
     }
@@ -618,6 +628,7 @@ impl Surface {
                 pixel: BASE_DPI / dpi as f32,
                 scales: Vec::new(),
                 previews: bitmaps,
+                sheets: &self.sheets,
             };
             draw(&mut canvas);
         }
@@ -628,6 +639,7 @@ impl Surface {
                 // 次に描くときに作り直す
                 self.target = None;
                 self.preview.clear();
+                self.sheets.borrow_mut().clear();
                 return Ok(());
             }
             return Err(error);
@@ -697,9 +709,94 @@ struct D2dCanvas<'a> {
     /// 重ねている拡大(push_scale)
     scales: Vec<(f32, f32, f32)>,
     previews: Vec<Option<ID2D1Bitmap>>,
+    sheets: &'a SheetCache,
+}
+
+/// 点を first で移してから second で移す
+fn then(first: Affine, second: Affine) -> Affine {
+    Affine {
+        a: second.a * first.a + second.c * first.b,
+        b: second.b * first.a + second.d * first.b,
+        c: second.a * first.c + second.c * first.d,
+        d: second.b * first.c + second.d * first.d,
+        dx: second.a * first.dx + second.c * first.dy + second.dx,
+        dy: second.b * first.dx + second.d * first.dy + second.dy,
+    }
+}
+
+/// 逆に移す(潰れた移し方なら None)
+fn inverse(place: Affine) -> Option<Affine> {
+    let det = place.a * place.d - place.b * place.c;
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    Some(Affine {
+        a: place.d / det,
+        b: -place.b / det,
+        c: -place.c / det,
+        d: place.a / det,
+        dx: (place.c * place.dy - place.d * place.dx) / det,
+        dy: (place.b * place.dx - place.a * place.dy) / det,
+    })
+}
+
+/// picture を描き先の画像にする(96dpi．1 ピクセル = 1 DIP)
+fn bitmap(target: &ID2D1RenderTarget, picture: &Picture) -> Option<ID2D1Bitmap> {
+    let (Ok(width), Ok(height)) = (u32::try_from(picture.width), u32::try_from(picture.height))
+    else {
+        return None;
+    };
+    if width == 0 || height == 0 || picture.pixels.len() < picture.width * picture.height * 4 {
+        return None;
+    }
+    let properties = D2D1_BITMAP_PROPERTIES {
+        pixelFormat: D2D1_PIXEL_FORMAT {
+            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+        },
+        dpiX: BASE_DPI,
+        dpiY: BASE_DPI,
+    };
+    // SAFETY: pixels は width × height × 4 バイトで，呼び出しのあいだ有効．target は生きている COM の参照
+    unsafe {
+        target.CreateBitmap(
+            D2D_SIZE_U { width, height },
+            Some(picture.pixels.as_ptr().cast()),
+            width * 4,
+            &properties,
+        )
+    }
+    .ok()
 }
 
 impl D2dCanvas<'_> {
+    /// place で移してから，ずらしと全体の拡大(push_scale)を掛ける
+    fn placed(&self, place: Affine) -> Affine {
+        let (s, x, y) = self.base();
+        Affine {
+            a: place.a * s,
+            b: place.b * s,
+            c: place.c * s,
+            d: place.d * s,
+            dx: (place.dx + self.dx) * s + x,
+            dy: (place.dy + self.dy) * s + y,
+        }
+    }
+
+    /// sheet の描き先の画像．初めての絵なら作って覚える
+    fn sheet(&self, sheet: &SpriteSheet) -> Option<ID2D1Bitmap> {
+        let mut sheets = self.sheets.borrow_mut();
+        if let Some((_, bitmap)) = sheets.iter().find(|(id, _)| *id == sheet.id()) {
+            return Some(bitmap.clone());
+        }
+        let made = bitmap(self.target, sheet.picture())?;
+        if sheets.len() >= SHEET_LIMIT {
+            sheets.remove(0);
+        }
+        sheets.push((sheet.id(), made.clone()));
+        Some(made)
+    }
+
     /// 今の拡大(倍率と，掛けたあとのずれ)
     fn base(&self) -> (f32, f32, f32) {
         self.scales.last().copied().unwrap_or((1.0, 0.0, 0.0))
@@ -753,6 +850,113 @@ impl Measure for D2dCanvas<'_> {
 }
 
 impl Canvas for D2dCanvas<'_> {
+    fn draw_sprites(&mut self, sheet: &SpriteSheet, sprites: &[Sprite]) {
+        if sprites.is_empty() || self.opacity <= 0.0 {
+            return;
+        }
+        let Some(bitmap) = self.sheet(sheet) else {
+            return;
+        };
+        let unit = D2D_RECT_F {
+            left: 0.0,
+            top: 0.0,
+            right: 1.0,
+            bottom: 1.0,
+        };
+        // SAFETY: target・bitmap・brush は生きている COM の参照．境目の描き方と座標の移し方は，描いたあとに戻す
+        unsafe {
+            // 不透明度のマスクは，境目をなめらかにしない描き方でしか描けない(絵の縁は透明なので，角は見えない)
+            let mode = self.target.GetAntialiasMode();
+            self.target.SetAntialiasMode(D2D1_ANTIALIAS_MODE_ALIASED);
+            for sprite in sprites {
+                if sprite.color.alpha <= 0.0 {
+                    continue;
+                }
+                self.paint(sprite.color);
+                let moved = self.placed(sprite.place);
+                self.target.SetTransform(&matrix!(
+                    moved.a, moved.b, moved.c, moved.d, moved.dx, moved.dy
+                ));
+                let [left, top, width, height] = sprite.from;
+                let from = D2D_RECT_F {
+                    left,
+                    top,
+                    right: left + width,
+                    bottom: top + height,
+                };
+                self.target.FillOpacityMask(
+                    &bitmap,
+                    &self.brush,
+                    D2D1_OPACITY_MASK_CONTENT_GRAPHICS,
+                    Some(&unit),
+                    Some(&from),
+                );
+            }
+            self.target.SetAntialiasMode(mode);
+        }
+        self.apply_base();
+    }
+
+    fn fill_outline_picture(
+        &mut self,
+        outline: &Outline,
+        place: Affine,
+        picture: &Picture,
+        area: Rect,
+    ) {
+        if self.opacity <= 0.0 || outline.segments().is_empty() {
+            return;
+        }
+        let (Some(geometry), Some(bitmap)) = (
+            self.graphics.geometry(outline),
+            bitmap(self.target, picture),
+        ) else {
+            return;
+        };
+        let moved = self.placed(place);
+        let Some(back) = inverse(moved) else {
+            return;
+        };
+        // 絵のピクセルを描き先の area に移してから，輪郭の座標へ戻す(塗るあいだは輪郭の座標で描くため)
+        let spread = self.placed(Affine::stretched(
+            area.x,
+            area.y,
+            area.width / picture.width as f32,
+            area.height / picture.height as f32,
+        ));
+        let brush_place = then(spread, back);
+        let stretch = D2D1_BITMAP_BRUSH_PROPERTIES {
+            extendModeX: D2D1_EXTEND_MODE_CLAMP,
+            extendModeY: D2D1_EXTEND_MODE_CLAMP,
+            interpolationMode: D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+        };
+        let properties = D2D1_BRUSH_PROPERTIES {
+            opacity: self.opacity,
+            transform: matrix!(
+                brush_place.a,
+                brush_place.b,
+                brush_place.c,
+                brush_place.d,
+                brush_place.dx,
+                brush_place.dy
+            ),
+        };
+        // SAFETY: target・geometry・bitmap は生きている COM の参照．座標の移し方は，塗ったあとに戻す
+        unsafe {
+            let Ok(brush) =
+                self.target
+                    .CreateBitmapBrush(&bitmap, Some(&stretch), Some(&properties))
+            else {
+                return;
+            };
+            self.target.SetTransform(&matrix!(
+                moved.a, moved.b, moved.c, moved.d, moved.dx, moved.dy
+            ));
+            self.target.FillGeometry(&geometry, &brush, None);
+        }
+        self.apply_base();
+    }
+
     fn fill_outline(&mut self, outline: &Outline, place: Affine, value: Color) {
         if value.alpha * self.opacity <= 0.0 || outline.segments().is_empty() {
             return;
@@ -798,31 +1002,12 @@ impl Canvas for D2dCanvas<'_> {
     }
 
     fn fill_picture(&mut self, picture: &Picture, area: Rect, shape: Option<&[(f32, f32)]>) {
-        let (Ok(width), Ok(height)) = (u32::try_from(picture.width), u32::try_from(picture.height))
-        else {
+        let Some(bitmap) = bitmap(self.target, picture) else {
             return;
         };
-        if width == 0 || height == 0 || picture.pixels.len() < picture.width * picture.height * 4 {
-            return;
-        }
-        let properties = D2D1_BITMAP_PROPERTIES {
-            pixelFormat: D2D1_PIXEL_FORMAT {
-                format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-            },
-            dpiX: BASE_DPI,
-            dpiY: BASE_DPI,
-        };
-        // SAFETY: pixels は width × height × 4 バイトで，呼び出しのあいだ有効．ほかは生きている COM の参照
+        let (width, height) = (picture.width, picture.height);
+        // SAFETY: target と bitmap は生きている COM の参照
         unsafe {
-            let Ok(bitmap) = self.target.CreateBitmap(
-                D2D_SIZE_U { width, height },
-                Some(picture.pixels.as_ptr().cast()),
-                width * 4,
-                &properties,
-            ) else {
-                return;
-            };
             let Some(points) = shape else {
                 self.target.DrawBitmap(
                     &bitmap,
@@ -1199,6 +1384,7 @@ pub fn write_png(
         pixel: 1.0 / scale,
         scales: Vec::new(),
         previews: vec![preview],
+        sheets: &RefCell::new(Vec::new()),
     };
     draw(&mut canvas);
     // SAFETY: 同上

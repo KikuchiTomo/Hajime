@@ -76,6 +76,19 @@ struct StageTheatreTests {
         #expect(theatre.phase == .closed)
     }
 
+    @Test("始まりの暗い所は，透けるウィンドウなら後ろのデスクトップが見える")
+    func sheerIntro() throws {
+        let theatre = StageTheatre(faces: try faces(), seed: 3, isCalm: false)
+        theatre.start(0)
+        _ = run(theatre, from: 0, for: 1500)
+        #expect(theatre.backdropOpacity(isSheer: true) == 0 && theatre.backdropOpacity(isSheer: false) == 1)
+        let sky = try #require(theatre.backdrop(Self.area, isSheer: true).sky)
+        let alpha = stride(from: 3, to: sky.picture.pixels.count, by: 4).map { sky.picture.pixels[$0] }
+        #expect(alpha.contains { $0 < 255 } && alpha.allSatisfy { Double($0) >= StageTokens.backdropOpacity * 255 - 1 })
+        let solid = try #require(theatre.backdrop(Self.area).sky)
+        #expect(stride(from: 3, to: solid.picture.pixels.count, by: 4).allSatisfy { solid.picture.pixels[$0] == 255 })
+    }
+
     @Test("終わりの場面は，最後まで動いてから閉じ，押すとすぐ閉じる", arguments: [false, true])
     func ending(tour: Bool) throws {
         func close(_ theatre: StageTheatre, _ now: Double) { if tour { theatre.farewell(now) } else { theatre.finish(StagePoint(1100, 8), now) } }

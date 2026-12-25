@@ -4,7 +4,8 @@
 
 use super::glyph::{Face, Faces};
 use crate::app::paint::{
-    Affine, Align, Arc, Canvas, Measure, Outline, Picture, TextLayout, TextStyle,
+    Affine, Align, Arc, Canvas, Measure, Outline, Picture, Sprite, SpriteSheet, TextLayout,
+    TextStyle,
 };
 use crate::app::theme::Color;
 use crate::layout::Rect;
@@ -171,6 +172,19 @@ impl Canvas for Lettering<'_> {
     }
     fn stroke_line(&mut self, points: &[(f32, f32)], width: f32, color: Color) {
         self.inner.stroke_line(points, width, color);
+    }
+    fn draw_sprites(&mut self, sheet: &SpriteSheet, sprites: &[Sprite]) {
+        self.inner.draw_sprites(sheet, sprites);
+    }
+    fn fill_outline_picture(
+        &mut self,
+        outline: &Outline,
+        place: Affine,
+        picture: &Picture,
+        area: Rect,
+    ) {
+        self.inner
+            .fill_outline_picture(outline, place, picture, area);
     }
     fn fill_picture(&mut self, picture: &Picture, area: Rect, shape: Option<&[(f32, f32)]>) {
         self.inner.fill_picture(picture, area, shape);
