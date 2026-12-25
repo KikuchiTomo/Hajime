@@ -34,6 +34,10 @@ public final class EnglishTermLexicon: EnglishLexicon {
         base.hasImpossibleReading(word)
     }
 
+    public func vocabularySize(of word: String) -> Int? {
+        base.vocabularySize(of: word)
+    }
+
     public func isListed(_ word: String) -> Bool {
         base.isListed(word) || !(terms.dictionary?.terms(forKeys: word).isEmpty ?? true)
     }

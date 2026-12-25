@@ -26,8 +26,11 @@ final class WordLanguageClassifier {
         judge.isWholeInput = isWholeInput
         if let light = evidenceWithoutConversion(for: keys, mode: mode) { return judge.decide(light, context: context) }
         var evidence = evidence(for: keys)
-        // 英単語と日本語の点の差を見るのは，ローマ字入力で前が英語のときだけ(WordLanguageJudge.decide の 5)．変換が増えるので，そのときだけ求める
-        if mode == .japaneseFirst, context == .afterEnglish { evidence.englishAdvantage = englishAdvantage(of: evidence) }
+        // 英単語と日本語の点の差を見るのは，ローマ字入力で前が英語の，英語の文であまり使わない語だけ(WordLanguageJudge.decide の 5)．
+        // 変換が増えるので，そのときだけ求める
+        if mode == .japaneseFirst, context == .afterEnglish, !WordLanguageJudge.isCommonEnglish(evidence) {
+            evidence.englishAdvantage = englishAdvantage(of: evidence)
+        }
         return judge.decide(evidence, context: context)
     }
 
@@ -103,6 +106,7 @@ final class WordLanguageClassifier {
         var evidence = WordLanguageJudge.Evidence(keys: keys, isEnglishWord: letters && lexicon.isWord(keys), reading: reading,
                                                   plausibilityPerCharacter: plausibility, isOffensive: offensive)
         evidence.hasImpossibleReading = lexicon.hasImpossibleReading(keys)
+        if evidence.isEnglishWord { evidence.vocabularySize = lexicon.vocabularySize(of: keys) }
         if cache.count >= DefaultSettings.maximumWordLanguageCache { cache = [:] }
         cache[keys] = evidence
         return evidence

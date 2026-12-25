@@ -348,6 +348,8 @@ public protocol EnglishLexicon: AnyObject {
     func isOftenerJapanese(_ word: String) -> Bool
     /// word をローマ字として読んだ読みが，日本語の書き方としてありえないか(「file」→ ふぃぇ，「hello」→ へっぉ．R-02)
     func hasImpossibleReading(_ word: String) -> Bool
+    /// 同梱の英単語のデータで，word が初めて入る語彙の大きさ(SCOWL の size)．小さいほど英語の文でよく使う語．データに無い語は nil(R-02)
+    func vocabularySize(of word: String) -> Int?
 }
 
 extension EnglishLexicon {
@@ -357,6 +359,7 @@ extension EnglishLexicon {
     public func isListed(_ word: String) -> Bool { true }
     public func isOftenerJapanese(_ word: String) -> Bool { false }
     public func hasImpossibleReading(_ word: String) -> Bool { false }
+    public func vocabularySize(of word: String) -> Int? { nil }
 }
 
 @MainActor

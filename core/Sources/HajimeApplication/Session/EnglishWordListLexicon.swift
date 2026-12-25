@@ -34,6 +34,10 @@ public final class EnglishWordListLexicon: EnglishLexicon {
         frequencies?.englishWordFrequencies?.hasImpossibleReading(word) ?? base.hasImpossibleReading(word)
     }
 
+    public func vocabularySize(of word: String) -> Int? {
+        words.englishWords?.vocabularySize(of: word) ?? base.vocabularySize(of: word)
+    }
+
     public func isListed(_ word: String) -> Bool {
         words.englishWords?.contains(word) ?? base.isListed(word)
     }

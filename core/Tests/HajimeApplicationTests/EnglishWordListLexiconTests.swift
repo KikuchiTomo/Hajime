@@ -24,6 +24,15 @@ struct EnglishWordListLexiconTests {
         #expect(lexicon.suggestions(for: "mergify").isEmpty)
     }
 
+    @Test("R-02: 語彙の大きさは同梱のデータで答える．データが無ければ OS のスペルチェッカーの答え(既定は無し)")
+    func vocabularySize() {
+        let lexicon = EnglishWordListLexicon(FakeLexicon(words: ["kotlin"]), words: Words(["kana\t60", "make\t35"]))
+        #expect(lexicon.vocabularySize(of: "kana") == 60)
+        #expect(lexicon.vocabularySize(of: "make") == 35)
+        #expect(lexicon.vocabularySize(of: "kotlin") == nil)
+        #expect(EnglishWordListLexicon(FakeLexicon(words: []), words: Words(nil)).vocabularySize(of: "make") == nil)
+    }
+
     /// 大文字の混ざる並びに「誤りなし」と答えるスペルチェッカー(macOS は「karaOK」「moOU」にそう答える)
     private final class SkippingMixedCaseLexicon: EnglishLexicon {
         func isWord(_ text: String) -> Bool { text.contains(where: \.isUppercase) || text == "window" }
