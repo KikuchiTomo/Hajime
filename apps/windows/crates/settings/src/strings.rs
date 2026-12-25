@@ -310,7 +310,10 @@ pub mod settings {
     pub const ZENZAI_COMBINED_NOTE: &str = "入力中は速度、変換時は精度が優先されます。";
     pub const CANDIDATE_RERANKING: &str = "2 番目以降の候補も文脈で並べ替え";
     pub const AI_USAGE: &str = "AI の使用";
-    pub const JINEN_MODEL: &str = "Jinen モデルを併用";
+    pub const JINEN_MODEL: &str = "Jinen モデルの大きさ";
+    pub const NIHONGOKIT_ENABLED: &str = "nihongoKit モデルを使用";
+    pub const ZENZAI_ENABLED: &str = "Zenzai モデルを使用";
+    pub const JINEN_ENABLED: &str = "Jinen モデルを使用";
     pub const RESET_LEARNING: &str = "学習した内容を消去";
     pub const SAVE_FAILED: &str = "設定を保存できませんでした";
     pub const RESTORE_DEFAULTS: &str = "すべての設定を既定に戻す";
@@ -1736,8 +1739,11 @@ pub mod sync {
         ("contextLearning", "再選択した候補を優先"),
         ("zenzaiModel", "変換モード"),
         ("candidateReranking", "2 番目以降の候補も文脈で並べ替え"),
-        ("jinenModel", "Jinen モデルを併用"),
+        ("jinenModel", "Jinen モデルの大きさ"),
         ("aiUsage", "AI の使用"),
+        ("nihongoKitEnabled", "nihongoKit モデルを使用"),
+        ("zenzaiEnabled", "Zenzai モデルを使用"),
+        ("jinenEnabled", "Jinen モデルを使用"),
         ("theme", "テーマ"),
         ("candidateFontSize", "候補の文字サイズ"),
         ("showsModeIndicator", "入力モードの切り替えを表示"),

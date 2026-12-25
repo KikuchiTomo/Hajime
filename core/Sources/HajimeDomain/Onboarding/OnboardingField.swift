@@ -62,6 +62,7 @@ struct OnboardingField: Sendable {
         "showsUsageExamples": \.showsUsageExamples, "showsHomophones": \.showsHomophones,
         "contextualSegmentCandidates": \.contextualSegmentCandidates, "listSegmentAlternatives": \.listSegmentAlternatives,
         "candidateReranking": \.candidateReranking, "prefersKatakana": \.prefersKatakana, "dateConversion": \.dateConversion,
+        "nihongoKitEnabled": \.nihongoKitEnabled, "zenzaiEnabled": \.zenzaiEnabled, "jinenEnabled": \.jinenEnabled,
         "calculation": \.calculation, "keypadCalculation": \.keypadCalculation, "postalCodeConversion": \.postalCodeConversion,
         "numberFormConversion": \.numberFormConversion, "numberFormGrouped": \.numberFormGrouped, "numberFormCircled": \.numberFormCircled,
         "numberFormParenthesized": \.numberFormParenthesized, "numberFormKanji": \.numberFormKanji, "numberFormRoman": \.numberFormRoman,

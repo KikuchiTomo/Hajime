@@ -274,17 +274,26 @@ private struct ConversionTab: View {
             Section(heading: UIStrings.Arrange.precisionAndOrder) {
                 NotedRow {
                     ResettablePicker(model: model, title: UIStrings.Settings.zenzaiModel, keyPath: \.zenzaiModel, label: UIStrings.Settings.label(for:))
+                        .disabled(model, unless: \.zenzaiEnabled)
                 } note: {
                     ZenzaiCombinedNote(model: model)
                 }
                 ResettableToggle(model: model, title: UIStrings.Arrange.segmentOrder, keyPath: \.contextualSegmentCandidates, name: UIStrings.More.contextualSegmentCandidates)
                 ResettableToggle(model: model, title: UIStrings.Arrange.candidateOrder, keyPath: \.candidateReranking, name: UIStrings.Settings.candidateReranking)
-                DetailsRows(model: model, details: .model, changes: [SettingsChange(\.aiUsage), SettingsChange(\.jinenModel)]) {
+                DetailsRows(model: model, details: .model, changes: [SettingsChange(\.aiUsage), SettingsChange(\.nihongoKitEnabled), SettingsChange(\.zenzaiEnabled),
+                                                                     SettingsChange(\.jinenEnabled), SettingsChange(\.jinenModel)]) {
                     ResettablePicker(model: model, title: UIStrings.Settings.aiUsage, keyPath: \.aiUsage, label: UIStrings.Settings.label(for:))
+                    ResettableToggle(model: model, title: UIStrings.Settings.nihongoKitEnabled, keyPath: \.nihongoKitEnabled)
+                        .disabled(model, when: \.aiUsage, is: .never)
+                    ResettableToggle(model: model, title: UIStrings.Settings.zenzaiEnabled, keyPath: \.zenzaiEnabled)
+                        .disabled(model, when: \.aiUsage, is: .never)
+                    ResettableToggle(model: model, title: UIStrings.Settings.jinenEnabled, keyPath: \.jinenEnabled)
+                        .disabled(model, when: \.aiUsage, is: .never)
                     ResettablePicker(model: model, title: UIStrings.Settings.jinenModel, keyPath: \.jinenModel) { choice in
                         UIStrings.Settings.label(for: choice, automaticResult: model.automaticJinenModel?())
                     }
                     .disabled(model, when: \.aiUsage, is: .never)
+                    .disabled(model, unless: \.jinenEnabled)
                 }
             }
             Section(heading: UIStrings.Features.notation) {

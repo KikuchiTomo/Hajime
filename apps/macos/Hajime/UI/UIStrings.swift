@@ -1037,7 +1037,10 @@ enum UIStrings {
         static let zenzaiCombinedNote = "入力中は速度、変換時は精度が優先されます。"
         static let candidateReranking = "2 番目以降の候補も文脈で並べ替え"
         static let aiUsage = "AI の使用"
-        static let jinenModel = "Jinen モデルを併用"
+        static let jinenModel = "Jinen モデルの大きさ"
+        static let nihongoKitEnabled = "nihongoKit モデルを使用"
+        static let zenzaiEnabled = "Zenzai モデルを使用"
+        static let jinenEnabled = "Jinen モデルを使用"
         static let resetLearning = "学習した内容を消去"
         static let reading = "読み"
         static let word = "単語"
@@ -1727,6 +1730,7 @@ extension UIStrings {
             "numberFormParenthesized": UIStrings.Settings.numberFormParenthesized, "numberFormKanji": UIStrings.Settings.numberFormKanji,
             "numberFormRoman": UIStrings.Settings.numberFormRoman, "learning": UIStrings.Settings.learning, "contextLearning": UIStrings.Settings.contextLearning, "zenzaiModel": UIStrings.Settings.zenzaiModel,
             "candidateReranking": UIStrings.Settings.candidateReranking, "jinenModel": UIStrings.Settings.jinenModel, "aiUsage": UIStrings.Settings.aiUsage,
+            "nihongoKitEnabled": UIStrings.Settings.nihongoKitEnabled, "zenzaiEnabled": UIStrings.Settings.zenzaiEnabled, "jinenEnabled": UIStrings.Settings.jinenEnabled,
             "theme": More.theme, "candidateFontSize": "候補の文字サイズ", "showsModeIndicator": UIStrings.Settings.showsModeIndicator,
             "modeIndicatorDuration": More.modeIndicatorDuration, "customThemes": More.customThemes, "customThemeID": "使用するカスタムテーマ",
             "escapeSwitchesToDirect": UIStrings.Settings.escapeSwitchesToDirect, "terminalCommands": More.terminalCommands,

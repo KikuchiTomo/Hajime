@@ -295,6 +295,9 @@
       "options": [{ "value": "accurate", "label": "精度優先" }, { "value": "fast", "label": "速度優先" }, { "value": "combined", "label": "自動" }]
     },
     "candidateReranking": { "kind": "toggle", "label": "2 番目以降の候補も文脈で並べ替え" },
+    "nihongoKitEnabled": { "kind": "toggle", "label": "nihongoKit モデルを使用" },
+    "zenzaiEnabled": { "kind": "toggle", "label": "Zenzai モデルを使用" },
+    "jinenEnabled": { "kind": "toggle", "label": "Jinen モデルを使用" },
     "aiUsage": {
       "kind": "pick",
       "label": "AI の使用",
@@ -306,7 +309,7 @@
     },
     "jinenModel": {
       "kind": "pick",
-      "label": "Jinen モデルを併用",
+      "label": "Jinen モデルの大きさ",
       "options": [
         { "value": "automatic", "label": "自動" },
         { "value": "small", "label": "small" },
@@ -1623,7 +1626,7 @@
       "title": "変換モード",
       "body": "変換モードは、AI モデルの精度と速度を決定します。AI モデルは端末内で動作します。",
       "set": ["zenzaiModel", "jinenModel"],
-      "more": ["aiUsage", "candidateReranking"],
+      "more": ["aiUsage", "nihongoKitEnabled", "zenzaiEnabled", "jinenEnabled", "candidateReranking"],
       "scenes": [
         {
           "when": { "zenzaiModel": "fast" },

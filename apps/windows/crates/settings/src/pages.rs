@@ -1995,7 +1995,8 @@ fn conversion() -> Vec<Section> {
                         settings::ZENZAI_MODEL,
                         "zenzaiModel",
                         options::ZENZAI_MODELS,
-                    ),
+                    )
+                    .enabled_when(All(&[On("zenzaiEnabled"), IsNot("aiUsage", "never")])),
                     Row::note(settings::ZENZAI_COMBINED_NOTE)
                         .visible_when(Is("zenzaiModel", "combined")),
                     Row::toggle(
@@ -2010,8 +2011,14 @@ fn conversion() -> Vec<Section> {
                     "page.details.model",
                     vec![
                         Row::choice(settings::AI_USAGE, "aiUsage", options::AI_USAGES),
-                        Row::choice(settings::JINEN_MODEL, "jinenModel", options::JINEN_MODELS)
+                        Row::toggle(settings::NIHONGOKIT_ENABLED, "nihongoKitEnabled")
                             .enabled_when(IsNot("aiUsage", "never")),
+                        Row::toggle(settings::ZENZAI_ENABLED, "zenzaiEnabled")
+                            .enabled_when(IsNot("aiUsage", "never")),
+                        Row::toggle(settings::JINEN_ENABLED, "jinenEnabled")
+                            .enabled_when(IsNot("aiUsage", "never")),
+                        Row::choice(settings::JINEN_MODEL, "jinenModel", options::JINEN_MODELS)
+                            .enabled_when(All(&[On("jinenEnabled"), IsNot("aiUsage", "never")])),
                     ],
                 ),
             ]),
