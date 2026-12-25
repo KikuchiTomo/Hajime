@@ -222,8 +222,8 @@ pub const CORRECTION_SENSITIVITY: &[Choice] = &[
 ];
 
 pub const OKURIGANA: &[Choice] = &[
-    ("standard", "行う"),
-    ("allowed", "行なう"),
+    ("standard", "本則"),
+    ("allowed", "許容"),
     ("engine", "指定しない"),
 ];
 
