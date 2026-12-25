@@ -317,7 +317,7 @@
     "okuriganaStyle": {
       "kind": "pick",
       "label": "送り仮名",
-      "options": [{ "value": "standard", "label": "行う" }, { "value": "allowed", "label": "行なう" }, { "value": "engine", "label": "指定しない" }]
+      "options": [{ "value": "standard", "label": "本則" }, { "value": "allowed", "label": "許容" }, { "value": "engine", "label": "指定しない" }]
     },
     "prefersKatakana": { "kind": "toggle", "label": "カタカナ語を優先" },
     "dateConversion": { "kind": "toggle", "label": "日付と時刻に変換" },

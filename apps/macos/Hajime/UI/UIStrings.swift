@@ -1428,8 +1428,8 @@ enum UIStrings {
 
         static func label(for style: OkuriganaStyle) -> String {
             switch style {
-            case .standard: "行う"
-            case .allowed: "行なう"
+            case .standard: "本則"
+            case .allowed: "許容"
             case .engine: "指定しない"
             }
         }
