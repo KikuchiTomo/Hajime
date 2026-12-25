@@ -285,6 +285,13 @@ Engine::Engine(fcitx::Instance *instance) : instance_(instance) {
         panelEvent_ = instance_->eventLoop().addIOEvent(
             fd, fcitx::IOEventFlag::In, [this](fcitx::EventSourceIO *, int, fcitx::IOEventFlags) {
                 auto *inputContext = target_.get();
+                // コマンド(hajime-ime)から頼まれた入力モードを，今の入力先に反映する
+                const int requested = hajime_bridge_take_requested_mode(bridge_);
+                if (requested >= 0 && inputContext != nullptr && inputContext->hasFocus()) {
+                    const uint32_t display = targetDisplay_;
+                    hajime_bridge_set_mode(bridge_, display, requested);
+                    apply(inputContext, display);
+                }
                 if (inputContext != nullptr && targetDisplay_ == HAJIME_DISPLAY_CLIENT) {
                     showPanel(inputContext);
                 } else if (inputContext != nullptr && targetDisplay_ == HAJIME_DISPLAY_POPUP) {
@@ -563,7 +570,7 @@ void Engine::finish(fcitx::InputContext *inputContext, bool committed, bool keep
     if (committed) {
         hajime_bridge_abandon(bridge_, display, keepsFocus ? 1 : 0);
     } else {
-        hajime_bridge_deactivate(bridge_, display);
+        hajime_bridge_deactivate(bridge_, display, keepsFocus ? 1 : 0);
     }
     apply(inputContext, display);
     if (display == HAJIME_DISPLAY_POPUP) {

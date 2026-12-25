@@ -33,13 +33,16 @@ ALLOWED: dict[str, set[str]] = {
     # CWindowsSpellCheck は Windows のスペルチェッカーを呼ぶ C のラッパー(英単語の辞書．WindowsSpellCheckerLexicon)．
     # CWindowsHash は入れるときに確かめた記録の持ち主を見るのに使う(InstalledVerificationRecordStore)
     # Glibc は Linux で Hunspell のライブラリを実行時に読み込むのに使う(英単語の辞書．HunspellLexicon)
-    "HajimePersistence": {"Foundation", "HajimeDomain", "HajimeApplication", "CoreGraphics", "CoreText", "Vision", "CryptoKit", "WinSDK", "CWindowsSpellCheck", "CWindowsHash", "Glibc"},
-    "HajimeIPC": {"Foundation", "HajimeDomain", "HajimeApplication", "WinSDK", "Glibc", "Darwin"},
-    # C のラッパー(Swift を持たない)．Windows のスペルチェッカーと CNG を呼ぶだけで，このリポジトリのモジュールを使わない
+    "HajimePersistence": {"Foundation", "HajimeDomain", "HajimeApplication", "CoreGraphics", "CoreText", "Vision", "CryptoKit", "WinSDK", "CWindowsSpellCheck", "CWindowsHash", "CWindowsControl", "Glibc"},
+    "HajimeIPC": {"Foundation", "HajimeDomain", "HajimeApplication", "WinSDK", "Glibc", "Darwin", "CWindowsControl"},
+    # C のラッパー(Swift を持たない)．Windows の API を呼ぶだけで，このリポジトリのモジュールを使わない
     "CWindowsSpellCheck": set(),
     "CWindowsHash": set(),
     "CWindowsProcess": set(),
+    "CWindowsControl": set(),
     "hajime-playground": {"Foundation", "HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence"},
+    # ほかの道具から操作するコマンド．動いているエンジンに頼むだけで，変換はしない
+    "hajime-ime": {"Foundation", "HajimeDomain", "HajimeApplication", "HajimePersistence", "HajimeIPC"},
     "hajime-engine-host": {
         "Foundation",
         "HajimeDomain",

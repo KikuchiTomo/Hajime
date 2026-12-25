@@ -23,6 +23,9 @@ public struct UnixSocketError: Error, Equatable, CustomStringConvertible {
     /// 同じ場所でほかのエンジンが動いている
     public var isAlreadyRunning: Bool { operation == .bind && code == EADDRINUSE }
 
+    /// 待ち受けているエンジンがいない
+    public var isNotListening: Bool { operation == .connect && (code == ENOENT || code == ECONNREFUSED) }
+
     public var description: String { "\(operation.rawValue) に失敗しました(errno \(code))" }
 }
 

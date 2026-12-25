@@ -1154,11 +1154,15 @@ pub enum RequestBody {
     },
     Deactivate {
         session: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        leaves: Option<bool>,
     },
     Abandon {
         session: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shown: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        leaves: Option<bool>,
     },
     KeyReleased {
         session: u32,
@@ -1378,6 +1382,10 @@ pub enum RequestBody {
     Announce {
         text: String,
     },
+    ReadControlStatus,
+    SelectMode {
+        mode: InputMode,
+    },
 }
 
 impl fmt::Debug for RequestBody {
@@ -1413,14 +1421,16 @@ impl fmt::Debug for RequestBody {
                 .field("session", session)
                 .field("context", context)
                 .finish(),
-            Self::Deactivate { session, .. } => f
+            Self::Deactivate { session, leaves, .. } => f
                 .debug_struct("Deactivate")
                 .field("session", session)
+                .field("leaves", leaves)
                 .finish(),
-            Self::Abandon { session, .. } => f
+            Self::Abandon { session, leaves, .. } => f
                 .debug_struct("Abandon")
                 .field("session", session)
                 .field("shown", &REDACTED)
+                .field("leaves", leaves)
                 .finish(),
             Self::KeyReleased { session, input, context, .. } => f
                 .debug_struct("KeyReleased")
@@ -1683,6 +1693,11 @@ impl fmt::Debug for RequestBody {
                 .debug_struct("Announce")
                 .field("text", &REDACTED)
                 .finish(),
+            Self::ReadControlStatus => f.write_str("ReadControlStatus"),
+            Self::SelectMode { mode, .. } => f
+                .debug_struct("SelectMode")
+                .field("mode", mode)
+                .finish(),
         }
     }
 }
@@ -1811,6 +1826,12 @@ pub enum ResponseBody {
         word: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reading: Option<String>,
+    },
+    ControlStatus {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<InputMode>,
     },
 }
 
@@ -1947,6 +1968,11 @@ impl fmt::Debug for ResponseBody {
                 .debug_struct("WordRegistration")
                 .field("word", &REDACTED)
                 .field("reading", &REDACTED)
+                .finish(),
+            Self::ControlStatus { mode, .. } => f
+                .debug_struct("ControlStatus")
+                .field("version", &REDACTED)
+                .field("mode", mode)
                 .finish(),
         }
     }
@@ -3053,6 +3079,9 @@ pub enum UiCommand {
     Announce {
         text: String,
     },
+    SelectMode {
+        mode: InputMode,
+    },
 }
 
 impl fmt::Debug for UiCommand {
@@ -3119,6 +3148,10 @@ impl fmt::Debug for UiCommand {
             Self::Announce { .. } => f
                 .debug_struct("Announce")
                 .field("text", &REDACTED)
+                .finish(),
+            Self::SelectMode { mode, .. } => f
+                .debug_struct("SelectMode")
+                .field("mode", mode)
                 .finish(),
         }
     }

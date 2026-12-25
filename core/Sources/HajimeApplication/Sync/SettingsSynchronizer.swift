@@ -56,7 +56,7 @@ public final class SettingsSynchronizer {
         let local = try SettingsCoding.object(of: settings.current)
         let result = SyncMerge.merge(local: local, ledger: state.ledger, remote: remote, legacy: legacy, scopes: state.scopes, localFields: state.localFields, now: now)
         if result.changedLocal {
-            let merged = try SettingsCoding.settings(from: result.settings)
+            let merged = try SettingsCoding.settings(from: result.settings, keepingStateOf: settings.current)
             applyingRemote = true
             defer { applyingRemote = false }
             try settings.update { $0 = merged }

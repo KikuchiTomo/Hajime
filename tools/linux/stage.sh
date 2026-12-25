@@ -24,6 +24,10 @@ if [ -d "$output" ]; then
 fi
 mkdir -p "$output"
 cp "$swift/hajime-engine-host" "$output/"
+# ほかの道具から操作するコマンド(R-40)．エンジンは，自分と同じフォルダのこのコマンドからの頼みだけを受ける
+cp "$swift/hajime-ime" "$output/"
+# コマンドの version と status が答えるバージョン(core の InstallationLayout.versionFileName)
+"$root/tools/release/version.sh" linux > "$output/version.txt"
 # 同梱の辞書(azooKey の辞書と絵文字の辞書)は SwiftPM のリソースのフォルダに入っている
 find "$swift" -maxdepth 1 -type d -name '*.resources' -exec cp -R {} "$output/" \;
 cp "$rust/release/hajime-candidate-ui" "$output/"

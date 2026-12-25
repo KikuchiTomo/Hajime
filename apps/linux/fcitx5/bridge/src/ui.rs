@@ -4,7 +4,7 @@
 
 use ipc::framing::read_message;
 use ipc::timing::RECONNECT_MILLISECONDS;
-use ipc::{BranchMap, CandidateList, PointerTarget, UiCommand};
+use ipc::{BranchMap, CandidateList, InputMode, PointerTarget, UiCommand};
 use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -162,6 +162,8 @@ struct Shared {
     panel: Panel,
     /// まだ取り出していない知らせ(keeps_arrivals のときだけ溜める)
     arrivals: Vec<Arrival>,
+    /// コマンド(hajime-ime)から頼まれた入力モード．続けて頼まれたら，最後のものだけを残す
+    requested_mode: Option<InputMode>,
 }
 
 impl Shared {
@@ -172,6 +174,18 @@ impl Shared {
                 .push(Arrival::Command(Box::new(UiCommand::Hide)));
         }
         self.arrivals.push(arrival);
+    }
+
+    fn receive(&mut self, command: UiCommand, keeps_arrivals: bool) {
+        // 入力モードは候補の表示ではないので，表示には渡さず，入力欄を受け持つ側が取り出すまで持つ
+        if let UiCommand::SelectMode { mode } = command {
+            self.requested_mode = Some(mode);
+            return;
+        }
+        if keeps_arrivals {
+            self.push(Arrival::Command(Box::new(command.clone())));
+        }
+        self.panel.apply(command);
     }
 }
 
@@ -199,6 +213,15 @@ impl Receiver {
             .clone()
     }
 
+    /// コマンドから頼まれた入力モード．一度取り出したら消える
+    pub fn take_requested_mode(&self) -> Option<InputMode> {
+        self.shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .requested_mode
+            .take()
+    }
+
     /// 前に取り出してから届いた知らせ(届いた順)
     pub fn take_arrivals(&self) -> Vec<Arrival> {
         std::mem::take(
@@ -220,13 +243,10 @@ fn receive(
     loop {
         if let Ok(mut stream) = ipc::unix::connect(path) {
             while let Ok(command) = read_message::<_, UiCommand>(&mut stream) {
-                {
-                    let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                    if keeps_arrivals {
-                        shared.push(Arrival::Command(Box::new(command.clone())));
-                    }
-                    shared.panel.apply(command);
-                }
+                shared
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .receive(command, keeps_arrivals);
                 // 知らせが溜まっていても 1 回読めば足りるので，書けなくてもよい
                 let _ = notify.write(&[1]);
             }
@@ -234,6 +254,7 @@ fn receive(
             {
                 let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 shared.panel = Panel::default();
+                shared.requested_mode = None;
                 if keeps_arrivals {
                     shared.push(Arrival::Disconnected);
                 }
@@ -251,6 +272,29 @@ mod tests {
     // 指示は JSON から作る．型に省ける項目が足されても，この試験を書き換えずに済む
     fn command(json: serde_json::Value) -> UiCommand {
         serde_json::from_value(json).unwrap()
+    }
+
+    #[test]
+    fn keeps_only_the_last_requested_mode_and_the_shown_candidates() {
+        let mut shared = Shared::default();
+        shared.receive(
+            command(serde_json::json!({
+                "type": "showNote",
+                "note": {"tone": "info", "title": "準備中", "text": "準備中"},
+            })),
+            true,
+        );
+        let shown = shared.panel.clone();
+        for mode in ["japanese", "direct"] {
+            shared.receive(
+                command(serde_json::json!({"type": "selectMode", "mode": mode})),
+                true,
+            );
+        }
+        assert_eq!(shared.requested_mode, Some(InputMode::Direct));
+        // 出している案内は消えず，描く側にも渡さない
+        assert_eq!(shared.panel, shown);
+        assert_eq!(shared.arrivals.len(), 1);
     }
 
     fn column(focused: bool) -> serde_json::Value {

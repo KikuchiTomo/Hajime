@@ -11,10 +11,13 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 if [ "$1" = "--installed" ]; then
   stage=/usr/lib/hajime-ime
+  # 入れたものは，PATH の通った場所のリンクから使えることも確かめる
+  command=hajime-ime
   addon=
   shots=$2
 else
   stage=$(cd "$1" && pwd)
+  command=$stage/hajime-ime
   addon=$(cd "$2" && pwd)
   shots=$3
 fi
@@ -371,5 +374,51 @@ sleep 0.5
 xdotool key Return
 sleep 0.5
 expect_last "abcかな" "右の Alt で切り替えて打った文字が違う"
+
+# 9. コマンド hajime-ime で，外から入力モード・設定・ユーザー辞書を変えられる(R-40)
+printf '{}' > "$XDG_CONFIG_HOME/haji.men/IME/settings.json"
+sleep 4
+[ "$("$command" mode)" = japanese ] || fail "コマンドで読んだ入力モードが違う: $("$command" mode 2>&1)"
+xdotool key Return
+"$command" mode direct || fail "コマンドで英数に切り替えられない"
+xdotool type --delay 40 "abc"
+sleep 0.5
+"$command" mode toggle || fail "コマンドで日本語に切り替えられない"
+xdotool type --delay 40 "kana"
+sleep 0.5
+xdotool key Return
+sleep 0.5
+expect_last "abcかな" "コマンドで切り替えて打った文字が違う"
+# 組み立て中に切り替えると，入力中の文字は確定する(切り替えのキーと同じ)．もうそのモードなら，組み立てを続ける
+xdotool key Return
+xdotool type --delay 40 "ka"
+sleep 0.5
+"$command" mode japanese || fail "もう日本語のときに，コマンドが失敗する"
+xdotool type --delay 40 "na"
+sleep 0.5
+"$command" mode direct || fail "組み立て中に，コマンドで英数に切り替えられない"
+xdotool type --delay 40 "x"
+sleep 0.5
+expect_last "かなx" "組み立て中にコマンドで切り替えた文字が違う"
+"$command" mode japanese || fail "コマンドで日本語に戻せない"
+"$command" status --json | grep -q '"mode":"japanese","running":true' || fail "コマンドの status が違う: $("$command" status --json 2>&1)"
+[ "$("$command" status | sed -n 's/^version	//p')" = "$("$command" version)" ] || fail "コマンドとエンジンのバージョンが違う"
+# 登録した語は，次の変換から候補の先頭に出る
+printf 'つうしけん\t通試験\n' | "$command" dictionary add - || fail "コマンドでユーザー辞書に追加できない"
+"$command" settings set liveConversion false || fail "コマンドで設定を変えられない"
+[ "$("$command" settings get liveConversion)" = false ] || fail "コマンドで変えた設定が残っていない"
+xdotool key Return
+xdotool type --delay 40 "tuushikenn"
+sleep 0.5
+xdotool key space
+sleep 1
+xdotool key Return
+sleep 0.5
+expect_last "通試験" "コマンドで登録した語に変換できない"
+"$command" dictionary remove つうしけん 通試験 || fail "コマンドでユーザー辞書から削除できない"
+if "$command" dictionary list | grep -q つうしけん; then fail "コマンドで削除した語が残っている"; fi
+# エンジンは，コマンドの実行ファイルからの頼みだけを受ける．写したものからは受けない
+cp "$(readlink -f "$(command -v "$command")")" "$work/copied"
+if "$work/copied" settings get liveConversion >/dev/null 2>&1; then fail "別の場所に写したコマンドから，設定を読めてしまう"; fi
 
 echo "通しの試験が通りました: $(text)"

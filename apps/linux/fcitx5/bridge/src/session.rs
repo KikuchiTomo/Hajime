@@ -360,9 +360,12 @@ impl Session {
 
     /// 入力先から外れた(か，組み立てをやめる)．組み立て中の文字の扱いはエンジンが決め，確定する文字があれば返す．
     /// 返事が間に合わなければ，画面に出ている文字と，まだ出ていないキーの打ったままの文字を確定し，遅れて届く返事の文字は使わない
-    /// (あとのキーのときに，二重に，または別の入力欄に入らないように)
-    pub fn deactivate(&mut self) -> Output {
-        self.focus = None;
+    /// (あとのキーのときに，二重に，または別の入力欄に入らないように)．
+    /// keeps_focus なら同じ入力欄のまま組み立てだけをやめる．エンジンには，まだ入力先であることを知らせる
+    pub fn deactivate(&mut self, keeps_focus: bool) -> Output {
+        if !keeps_focus {
+            self.focus = None;
+        }
         self.passing_since = None;
         let mut output = Output::default();
         self.apply_late(&mut output, RESPONSE_TIMEOUT);
@@ -372,7 +375,10 @@ impl Session {
             return merge_outputs(output, released);
         };
         self.flush_held();
-        let pending = self.client.send(RequestBody::Deactivate { session });
+        let pending = self.client.send(RequestBody::Deactivate {
+            session,
+            leaves: Some(!keeps_focus),
+        });
         let reply = match self.awaits_reply() {
             true => Outcome::TimedOut,
             false => pending.outcome(RESPONSE_TIMEOUT),
@@ -434,6 +440,7 @@ impl Session {
                 self.client.send(RequestBody::Abandon {
                     session,
                     shown: Some(shown),
+                    leaves: Some(!keeps_focus),
                 }),
                 None,
             )
@@ -1624,13 +1631,64 @@ mod tests {
                 assert!(session.wake(context()).commit.is_empty());
             }
             if leaves {
-                assert_eq!(session.deactivate().commit, "kyo");
+                assert_eq!(session.deactivate(false).commit, "kyo");
             } else {
                 // 入力欄の側が，見えていた「kyo」をもう確定した
                 assert_eq!(session.abandon(true), Output::default());
             }
             assert!(!session.is_composing());
         }
+    }
+
+    #[test]
+    fn 同じ入力欄のまま組み立てをやめたら_まだ入力先であることを知らせる() {
+        let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let recorder = told.clone();
+        let client = EngineClient::start_with(move || {
+            let (client, mut server) = UnixStream::pair()?;
+            let recorder = recorder.clone();
+            std::thread::spawn(move || {
+                while let Ok(request) = read_message::<_, Request>(&mut server) {
+                    let body = match request.body {
+                        RequestBody::Hello { .. } => ResponseBody::Hello {
+                            protocol_version: PROTOCOL_VERSION,
+                        },
+                        RequestBody::OpenSession => serde_json::from_value(serde_json::json!({
+                            "type": "sessionOpened",
+                            "session": 1,
+                            "state": {"mode": "japanese", "isComposing": false, "consumedKeys": []},
+                        }))
+                        .unwrap(),
+                        RequestBody::Deactivate { leaves, .. }
+                        | RequestBody::Abandon { leaves, .. } => {
+                            recorder.lock().unwrap().push(leaves);
+                            ResponseBody::Done
+                        }
+                        _ => ResponseBody::Done,
+                    };
+                    let response = Response {
+                        id: request.id,
+                        body,
+                    };
+                    if write_message(&mut server, &response).is_err() {
+                        return;
+                    }
+                }
+            });
+            Ok(client)
+        })
+        .unwrap();
+        let mut session = Session::new(Rc::new(client), Display::Window, no_launch());
+        while session.session.is_none() {
+            session.wake(context());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        session.activate(context());
+        for keeps_focus in [true, false] {
+            session.deactivate(keeps_focus);
+            assert_eq!(session.focus.is_some(), keeps_focus);
+        }
+        assert_eq!(*told.lock().unwrap(), [Some(false), Some(true)]);
     }
 
     #[test]
@@ -1648,7 +1706,7 @@ mod tests {
         // 入力先から外れたら，溜めていたキーは打ったままの文字で確定し，次の欄に持ち越さない
         session.mode = InputMode::Japanese;
         assert!(session.key(character("a"), context()).handled);
-        assert_eq!(session.deactivate().commit, "a");
+        assert_eq!(session.deactivate(false).commit, "a");
         assert!(!session.is_composing());
     }
 
@@ -1696,7 +1754,7 @@ mod tests {
         let (client, _) = mortal_engine(vec![(Duration::ZERO, 100)]);
         let mut session = Session::new(client, Display::Window, no_launch());
         type_and_settle(&mut session, "a");
-        let output = session.deactivate();
+        let output = session.deactivate(false);
         assert_eq!(output.commit, "<a>");
         assert_eq!(output.preedit, Some(Preedit::default()));
         // パスワードの欄に移ったら，返事が残っていても，キーをエンジンに送らない

@@ -534,9 +534,11 @@ struct SettingsSynchronizerTests {
         try a.update { $0.theme = .neon }
         try syncA.sync(with: backend)
         time += 10
+        try b.update { $0.learningPaused = true }
         try syncB.sync(with: backend)
         #expect(b.current.liveConversion == false)
         #expect(b.current.userDictionary.map(\.word) == ["hajime"])
+        #expect(b.current.learningPaused, "ほかの Mac の設定を取り込んでも，学習の一時停止は続く")
         // 外観はこの Mac だけ
         #expect(b.current.theme == DefaultSettings.settings.theme)
 

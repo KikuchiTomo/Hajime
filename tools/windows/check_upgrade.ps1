@@ -7,6 +7,7 @@
 #   - 前の版の DLL が無くなり，登録の先も無い DLL になった PC(前の版のインストーラーが途中で失敗すると，こうなる)でも，
 #     上書きで元どおりになり，削除もできること
 #   - 止めたエンジンがすぐには消え終わらず，前の版のエンジンが 1 度で始まらなくても，前の版に戻ること
+#   - コマンドの入り口(bin)が，上書きを重ねても PATH に 1 つだけ入り，削除で PATH が元に戻ること
 #   - 削除で，何も残らないこと
 #   - アプリの「更新を確認」から入れたとき，尋ねずに PC を再起動せず，入れ終えてから，再起動するかを尋ねるアプリが 1 度だけ起動すること
 #     (尋ねずに再起動すると，この試験の機械ごと消える)
@@ -37,6 +38,9 @@ $OldTsf32 = (Resolve-Path $OldTsf32).Path
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
 $Work = (Resolve-Path $Work).Path
 $engines = @('hajime-engine', 'hajime-engine-host')
+
+# 入れる前の，PC 全体の PATH
+$pathBefore = [Environment]::GetEnvironmentVariable('PATH', 'Machine')
 
 function Assert([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw "だめ: $Message" }
@@ -147,6 +151,8 @@ function New-Package([string]$Version, [string]$Dictionary, [switch]$Broken, [st
     Copy-Item $Actions $stage
     foreach ($name in 'hajime-engine', 'hajime-candidates') { Copy-Item $engine "$stage\app\$Version\$name.exe" }
     Copy-Item $engine "$stage\hajime-settings.exe"
+    New-Item -ItemType Directory -Force -Path "$stage\bin" | Out-Null
+    Copy-Item $engine "$stage\bin\hajime-ime.exe"
     $definition = Join-Path $root 'apps\windows\installer\hajime.wxs'
     if ($Fail) { $definition = Add-Failure $definition $Version $Fail }
     New-Msi $definition $Version $stage
@@ -181,6 +187,11 @@ function Get-Saved { if (Test-Path $saved) { @(Get-Content $saved | ForEach-Obje
 
 function Get-EnginePath { @(Get-Process -Name $engines -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }) }
 
+# コマンドの入り口が PATH に入っている数
+function Get-CommandPathCount { @([Environment]::GetEnvironmentVariable('PATH', 'Machine') -split ';' | Where-Object { $_.TrimEnd('\') -eq "$install\bin" }).Count }
+
+function Assert-PathRestored { Assert ([Environment]::GetEnvironmentVariable('PATH', 'Machine').TrimEnd(';') -eq $pathBefore.TrimEnd(';')) 'PATH は入れる前と同じ' }
+
 function Assert-Installed([string]$Version, [string]$Dictionary) {
     # 1 つだけのときに文字列にならないよう，配列にする
     $paths = @(Get-EnginePath)
@@ -191,6 +202,7 @@ function Assert-Installed([string]$Version, [string]$Dictionary) {
     Assert (Test-Path "$install\app\$Version\verification-record.json") '確かめた記録がある'
     $run = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').Hajime
     Assert ($run -eq "`"$install\app\$Version\hajime-engine.exe`"") "ログオンのときに起動するのは $Version ($run)"
+    Assert ((Get-CommandPathCount) -eq 1 -and (Test-Path "$install\bin\hajime-ime.exe")) 'コマンドの入り口が PATH に 1 つだけある'
     $versions = (Get-Item 'HKLM:\Software\haji.men\IME\Versions').GetValueNames() -join ','
     Assert ($versions -eq $Version) "版の記録は $Version だけ ($versions)"
     $wrong = @(Test-Restored $paths[0] $Version)
@@ -330,6 +342,7 @@ $result = Invoke-Msi @('/i', "`"$($failing['Registered'])`"") 'fail-first-instal
 Assert ($result.Code -eq 1603) "初めて入れるのに失敗した ($($result.Code))"
 foreach ($view in '', 'WOW6432Node\') { Assert (-not (Test-Path "HKLM:\Software\Classes\${view}CLSID\{EB1C48DA-A029-48BC-8F14-9AB36D3F1FBC}")) "DLL の登録は残っていない ($view)" }
 Assert (@(Get-ChildItem $install -Recurse -File -Force -ErrorAction SilentlyContinue).Count -eq 0) 'ファイルは残っていない'
+Assert-PathRestored
 
 $result = Invoke-Msi @('/i', "`"$old`"") 'install-old'
 Assert ($result.Code -in 0, 3010) "古い版を入れた ($($result.Code))"
@@ -386,6 +399,7 @@ Assert ((Get-Saved) -match '^0\.9\.1,0\.9\.2(,0\.9\.3)+$') "削除でも，書�
 $left = @(Get-ChildItem $install -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$install\tsf\.old\*" })
 Assert ($left.Count -eq 0) "ファイルは残っていない ($($left.FullName))"
 Assert (-not (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').Hajime) 'ログオンのときの起動は残っていない'
+Assert-PathRestored
 # DLL の無くなった版も削除できること
 $result = Invoke-Msi @('/i', "`"$third`"") 'install-third-again'
 Break-Installation '0.9.3'

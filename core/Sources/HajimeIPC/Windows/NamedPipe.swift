@@ -18,6 +18,8 @@ public struct NamedPipeError: Error, Equatable, CustomStringConvertible {
     public var description: String { "NamedPipeError(\(operation.rawValue), \(code))" }
 
     public var isAlreadyRunning: Bool { operation == .create && (code == DWORD(ERROR_ACCESS_DENIED) || code == DWORD(ERROR_PIPE_BUSY)) }
+    /// 待ち受けているエンジンがいない
+    public var isNotListening: Bool { operation == .open && code == DWORD(ERROR_FILE_NOT_FOUND) }
     public var isClosed: Bool { code == DWORD(ERROR_BROKEN_PIPE) || code == DWORD(ERROR_PIPE_NOT_CONNECTED) || code == DWORD(ERROR_NO_DATA) }
 }
 

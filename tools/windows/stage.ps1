@@ -2,7 +2,8 @@
 #   hajime-settings.exe・ライセンスの表示   インストール先の直下(ピン留めと，動いているアプリが読み込んだ古い版の DLL が，この場所の設定の画面を使う)
 #   hajime_tsf.dll・x86\hajime_tsf.dll      インストーラーが tsf\<版>\ に置く
 #   hajime_installer_actions.dll           インストーラーの中だけに入れ，PC には置かない
-#   app\<版>\                              エンジン・候補ウィンドウ・それが使う DLL と小さいデータ
+#   bin\hajime-ime.exe                     コマンドの入り口．インストーラーが PATH に入れるのは，この場所だけ(apps/windows/crates/command)
+#   app\<版>\                              エンジン・候補ウィンドウ・コマンドの本体・それが使う DLL と小さいデータ
 #   data\<種類>-<中身のハッシュ>\          モデルと辞書．中身が同じなら，版が変わっても同じ場所になり，更新で置き直さない
 # 更新のあいだも古いエンジンが動き続けられるよう，古い版と新しい版で，使っているファイルの場所が重ならないようにする
 param(
@@ -26,9 +27,10 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Output 'x86') | Out-Null
 $manifest = Get-Content -Raw -Encoding utf8 (Join-Path $root 'apps\windows\Cargo.toml')
 # 版ごとのフォルダの名前はバージョンの全体(リリース候補なら 0.5.0-rc1)．設定の画面(CARGO_PKG_VERSION)とインストーラーの ReleaseVersion と同じ
 if ($manifest -notmatch '(?ms)^\[workspace\.package\].*?^version = "(\d+\.\d+\.\d+(?:-rc[1-9]\d*)?)"') { throw 'apps/windows/Cargo.toml のバージョンが読めません' }
-$app = Join-Path $Output "app\$($Matches[1])"
+$version = $Matches[1]
+$app = Join-Path $Output "app\$version"
 $data = Join-Path $Output 'data'
-New-Item -ItemType Directory -Force -Path $app, $data | Out-Null
+New-Item -ItemType Directory -Force -Path $app, $data, (Join-Path $Output 'bin') | Out-Null
 
 Copy-Item (Join-Path $rust 'release\hajime_tsf.dll') $Output
 Copy-Item (Join-Path $rust 'release\hajime_installer_actions.dll') $Output
@@ -37,8 +39,12 @@ Copy-Item (Join-Path $rust 'release\hajime_installer_actions.dll') $Output
 Copy-Item (Join-Path $rust 'release\hajime-candidate-ui.exe') (Join-Path $app 'hajime-candidates.exe')
 Copy-Item (Join-Path $rust 'release\hajime-settings.exe') $Output
 Copy-Item (Join-Path $rust 'i686-pc-windows-msvc\release\hajime_tsf.dll') (Join-Path $Output 'x86')
+Copy-Item (Join-Path $rust 'release\hajime-ime.exe') (Join-Path $Output 'bin')
 
 Copy-Item (Join-Path $swift 'hajime-engine-host.exe') (Join-Path $app 'hajime-engine.exe')
+Copy-Item (Join-Path $swift 'hajime-ime.exe') $app
+# エンジンとコマンドが答えるバージョン(core の InstallationLayout.version)
+[IO.File]::WriteAllText((Join-Path $app 'version.txt'), "$version`n")
 Get-ChildItem -Path $swift -File -Filter '*.dll' | Copy-Item -Destination $app
 Get-ChildItem -Path $swift -Directory -Filter '*.resources' | Copy-Item -Destination $app -Recurse
 
@@ -107,9 +113,9 @@ $folders = foreach ($name in @('Dictionary', 'Zenzai', 'Jinen', 'LanguageModel',
 }
 [IO.File]::WriteAllLines((Join-Path $app 'data-folders.txt'), [string[]]$folders)
 
-$required = @('hajime_tsf.dll', 'x86\hajime_tsf.dll', 'hajime_installer_actions.dll', 'hajime-settings.exe', 'LICENSES\Apache-2.0.txt',
+$required = @('hajime_tsf.dll', 'x86\hajime_tsf.dll', 'hajime_installer_actions.dll', 'hajime-settings.exe', 'bin\hajime-ime.exe', 'LICENSES\Apache-2.0.txt',
     'LICENSES\hajime-dictionary\NOTICE.md', 'LICENSES\hajime-dictionary\Mozc-LICENSE.txt', 'LICENSES\hajime-dictionary\mozcdic-ut-LICENSE.txt', 'LICENSES\OFL-1.1-KiwiMaru.txt')
-$required += @('hajime-engine.exe', 'hajime-candidates.exe', 'data-folders.txt', 'postal-codes.tsv', 'wordnet-ja.tsv', 'usage_dict.txt', 'usage_dict_extra.tsv', 'usage_dict_words.tsv',
+$required += @('hajime-engine.exe', 'hajime-candidates.exe', 'hajime-ime.exe', 'version.txt', 'data-folders.txt', 'postal-codes.tsv', 'wordnet-ja.tsv', 'usage_dict.txt', 'usage_dict_extra.tsv', 'usage_dict_words.tsv',
     'english-terms.txt', 'english-words.txt', 'word-counts.txt', 'palette.tsv', 'emoji-synonyms.tsv', 'kanji.tsv',
     'llama.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu-x64.dll', 'ggml-cpu-sandybridge.dll', 'ggml-cpu-haswell.dll',
     'fonts\KiwiMaru-Regular.ttf', 'fonts\KiwiMaru-Medium.ttf') | ForEach-Object { "app\$(Split-Path $app -Leaf)\$_" }

@@ -384,10 +384,14 @@ pub unsafe extern "C" fn hajime_bridge_activate(
 /// # Safety
 /// bridge は生きているブリッジ
 #[no_mangle]
-pub unsafe extern "C" fn hajime_bridge_deactivate(bridge: *mut Bridge, display: u32) {
+pub unsafe extern "C" fn hajime_bridge_deactivate(
+    bridge: *mut Bridge,
+    display: u32,
+    keeps_focus: c_int,
+) {
     // SAFETY: 呼ぶ側の約束どおり
     if let Some(bridge) = unsafe { self::bridge(bridge) } {
-        bridge.deactivate(self::display(display));
+        bridge.deactivate(self::display(display), keeps_focus != 0);
     }
 }
 
@@ -428,6 +432,16 @@ pub unsafe extern "C" fn hajime_bridge_set_mode(bridge: *mut Bridge, display: u3
         };
         bridge.set_mode(self::display(display), mode);
     }
+}
+
+/// # Safety
+/// bridge は生きているブリッジ
+#[no_mangle]
+pub unsafe extern "C" fn hajime_bridge_take_requested_mode(bridge: *mut Bridge) -> c_int {
+    // SAFETY: 呼ぶ側の約束どおり
+    unsafe { self::bridge(bridge) }
+        .and_then(|bridge| bridge.take_requested_mode())
+        .map_or(-1, |mode| c_int::from(mode == InputMode::Direct))
 }
 
 /// # Safety

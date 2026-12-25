@@ -318,7 +318,14 @@ public final class FakeSettings: SettingsStoring {
         self.current = settings
     }
 
-    public func update(_ change: (inout Settings) -> Void) throws { change(&current) }
+    /// 起動したときに開けず，次に変えるときに読めた設定のファイルの代わり．入れておくと，本物(FileSettingsStore)と同じく，変える前に読む
+    public var lateFile: Settings?
+
+    public func update(_ change: (inout Settings) -> Void) throws {
+        if let lateFile { current = lateFile }
+        lateFile = nil
+        change(&current)
+    }
 }
 
 /// メモリの中だけに持つ直した変換の記録．本物(FileCorrectionLedgerStore)と同じく，学習が無効なら空を返し，有効でなければ書かない

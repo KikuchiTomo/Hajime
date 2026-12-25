@@ -63,6 +63,7 @@
       <ComponentRef Id="SetupWizard" />
       <ComponentRef Id="InstallMark" />
       <ComponentRef Id="VerificationRecord" />
+      <ComponentRef Id="CommandPath" />
     </Feature>
 
     <StandardDirectory Id="ProgramMenuFolder">
@@ -96,6 +97,13 @@
     <SetProperty Id="INSTALLMARK" Value="[Date] [Time]" Sequence="execute" After="FindRelatedProducts" Condition="NOT WIX_UPGRADE_DETECTED AND NOT Installed" />
     <Component Id="InstallMark" Directory="INSTALLFOLDER" Guid="6E1D94B7-0A52-4C3F-8B7E-91F2C6A05D38" NeverOverwrite="yes">
       <RegistryValue Root="HKLM" Key="Software\haji.men\IME" Name="InstallId" Type="string" Value="[INSTALLMARK]" KeyPath="yes" />
+    </Component>
+
+    <!-- コマンド hajime-ime(R-40)をどこからでも呼べるように，入り口だけを置いた bin を PATH の終わりに足す．エンジンや DLL のある app\<版>\ は足さない．
+         場所も部品も版によらず同じなので，上書きで古い版を消しても残り，アンインストールで消える -->
+    <Component Id="CommandPath" Directory="INSTALLFOLDER" Guid="D3F074C5-E005-4513-824A-A571DB6C801E">
+      <RegistryValue Root="HKLM" Key="Software\haji.men\IME" Name="CommandPath" Type="integer" Value="1" KeyPath="yes" />
+      <Environment Id="CommandPath" Name="PATH" Value="[INSTALLFOLDER]bin" Action="set" Part="last" System="yes" Permanent="no" />
     </Component>
 
     <!-- モデルと辞書を確かめた記録(VerifyInstallation がエンジンの隣に書く)を，その版を消すときに消す．部品は版ごとに別になる

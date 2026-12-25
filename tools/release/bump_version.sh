@@ -78,7 +78,7 @@ edit "/^\[workspace.package\]/,/^\[/s/^version = \"$(quote "$version")\"/version
 # Linux の Fcitx 5 のブリッジもこのワークスペースの crate を使うので，そのロックファイルにも同じ並びを当てる(入っていない crate は何も変わらない)．
 # 合わせ残しがあると，ブリッジを --locked でビルドできず，Linux の配布物を作れない
 for lock in "$root/apps/windows/Cargo.lock" "$root/apps/linux/fcitx5/bridge/Cargo.lock"; do
-  for crate in candidate-ui installer-actions ipc linux-ui settings tokens tsf; do
+  for crate in candidate-ui command installer-actions ipc linux-ui settings tokens tsf; do
     edit "/^name = \"$crate\"$/{n;s/^version = \"$(quote "$version")\"/version = \"$next\"/;}" "$lock"
   done
 done

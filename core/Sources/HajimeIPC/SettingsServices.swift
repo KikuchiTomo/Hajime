@@ -25,12 +25,15 @@ public struct SettingsServices {
 
     /// 2 つの AI モデルの状態(設定の「情報」)．分からなければ nil
     public var modelStatuses: () -> LanguageModelStatuses?
+    /// 動いているエンジンのバージョン(コマンド hajime-ime の status．R-40)．分からなければ nil
+    public var version: String?
 
     public init(resetLearning: @escaping () -> Void = {}, usage: (any UsageReading)? = nil, resetPaletteHistory: @escaping () -> Void = {},
                 previewLanguage: @escaping (_ text: String, _ precedingText: String?) -> [WordLanguagePreview.Word] = { _, _ in [] },
                 previewMacros: @escaping (_ text: String, _ reading: String, _ pattern: String?) -> [String] = { _, _, _ in [] },
                 automaticJinenModel: @escaping () -> String? = { nil }, setAsideSettingsFile: String? = nil, learned: LearnedContents? = nil,
-                modelStatuses: @escaping () -> LanguageModelStatuses? = { nil }) {
+                modelStatuses: @escaping () -> LanguageModelStatuses? = { nil }, version: String? = nil) {
+        self.version = version
         self.modelStatuses = modelStatuses
         self.learned = learned
         self.automaticJinenModel = automaticJinenModel

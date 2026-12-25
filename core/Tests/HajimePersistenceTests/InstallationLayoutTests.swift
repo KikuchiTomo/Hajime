@@ -30,6 +30,15 @@ struct InstallationLayoutTests {
         #expect(layout.data("Dictionary").path == "/install/Hajime/app/1/Dictionary")
     }
 
+    @Test("配布物のバージョンをファイルから読む．無いか，バージョンの形でなければ nil", arguments: [("1.2.3\n", "1.2.3"), ("", nil), ("1.2.3 <b>", nil), (nil, nil)] as [(String?, String?)])
+    func version(text: String?, version: String?) throws {
+        let program = FileManager.default.temporaryDirectory.appendingPathComponent("layout-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: program, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: program) }
+        if let text { try Data(text.utf8).write(to: program.appendingPathComponent(InstallationLayout.versionFileName)) }
+        #expect(InstallationLayout(program: program).version == version)
+    }
+
     @Test("一覧をファイルから読む")
     func readsFile() throws {
         let program = FileManager.default.temporaryDirectory.appendingPathComponent("layout-\(UUID().uuidString)/app/9.9.9", isDirectory: true)

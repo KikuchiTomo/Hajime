@@ -39,6 +39,16 @@ public enum JSONValue: Sendable, Hashable, Codable {
     }
 }
 
+extension JSONValue {
+    /// 1 つの値で表せるか(一覧と組でない)
+    public var isSingle: Bool {
+        switch self {
+        case .null, .bool, .number, .string: true
+        case .array, .object: false
+        }
+    }
+}
+
 extension JSONValue: CustomStringConvertible, CustomDebugStringConvertible {
     // 設定の値にはユーザー辞書の語などの入力内容が入るので，ログには形だけを出す
     public var description: String {

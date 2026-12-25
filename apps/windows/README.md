@@ -7,6 +7,7 @@ Windows の TSF テキストサービス(Rust の DLL)・候補ウィンドウ�
 |---|---|
 | `crates/ipc` | エンジンとのメッセージ(`protocol/schema.json` から生成)，そのメッセージの区切り方，名前付きパイプの接続 |
 | `crates/tsf` | TSF テキストサービスの DLL(`hajime_tsf.dll`)．キーをエンジンに送り，返ってきた操作を入力欄に反映する |
+| `crates/command` | コマンド `hajime-ime` の入り口(R-40)．`bin\` に置いて PATH に入れ，同じ版の `app\<版>\hajime-ime.exe`(`core/` の `hajime-ime`)を動かす |
 
 ## ビルドとテスト
 

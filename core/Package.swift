@@ -45,12 +45,21 @@ let package = Package(
         .target(name: "CWindowsProcess"),
         // Windows のスペルチェッカー(ISpellChecker)を呼ぶ C のラッパー．Windows のほかでは何もしない
         .target(name: "CWindowsSpellCheck", linkerSettings: [.linkedLibrary("ole32", .when(platforms: [.windows]))]),
+        // コマンド(hajime-ime)が使う Windows の API(入力モードの切り替え・コンソールへの出力・サンドボックスの見分け)を呼ぶ C のラッパー．Windows のほかでは何もしない
+        .target(name: "CWindowsControl", linkerSettings: [
+            .linkedLibrary("user32", .when(platforms: [.windows])), .linkedLibrary("imm32", .when(platforms: [.windows])),
+            .linkedLibrary("advapi32", .when(platforms: [.windows])),
+        ]),
         .target(name: "HajimePersistence", dependencies: [
             "HajimeDomain", "HajimeApplication",
             .target(name: "CWindowsSpellCheck", condition: .when(platforms: [.windows])),
             .target(name: "CWindowsHash", condition: .when(platforms: [.windows])),
+            .target(name: "CWindowsControl", condition: .when(platforms: [.windows])),
         ]),
-        .target(name: "HajimeIPC", dependencies: ["HajimeDomain", "HajimeApplication"]),
+        .target(name: "HajimeIPC", dependencies: [
+            "HajimeDomain", "HajimeApplication",
+            .target(name: "CWindowsControl", condition: .when(platforms: [.windows])),
+        ]),
         .executableTarget(
             name: "hajime-engine-host",
             dependencies: ["HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeIPC"],
@@ -59,6 +68,8 @@ let package = Package(
             // 黒いコンソールのウィンドウが出る(main.swift を使うので入り口は C ランタイムの mainCRTStartup のまま)
             linkerSettings: [.unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"], .when(platforms: [.windows]))]
         ),
+        // ほかの道具から Hajime IME を操作するコマンド(R-40)
+        .executableTarget(name: "hajime-ime", dependencies: ["HajimeDomain", "HajimeApplication", "HajimePersistence", "HajimeIPC"]),
         // 入れずに変換を試す道具(make try)
         .executableTarget(
             name: "hajime-playground",
