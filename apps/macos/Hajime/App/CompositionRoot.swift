@@ -127,8 +127,7 @@ final class CompositionRoot {
 
     static func install() throws {
         precondition(installed == nil, "CompositionRoot は起動時に一度だけ組み立てる")
-        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent(AppIdentity.supportDirectoryName, isDirectory: true)
+        let support = try AppIdentity.supportDirectory()
         let settings = FileSettingsStore(fileURL: support.appendingPathComponent("settings.json"))
         let memory = support.appendingPathComponent("memory", isDirectory: true)
         // 学習のデータの場所は変換エンジンを用意するときに必ず作るので，もうあれば前から使っている人
@@ -198,7 +197,24 @@ final class CompositionRoot {
         // パレットのデータも，使う設定なら起動したら裏で読み始める(初めて開いたときに待たせない．絵文字に変換するときも同じデータから引く)
         if settings.current.palette || settings.current.emojiConversion { root.paletteCatalog?.preload() }
         installed = root
+        root.commandRequests = root.receiveCommandRequests(in: support)
         writeBeforeExit(engine: engine, usage: usage, corrections: corrections)
+    }
+
+    /// コマンド(hajime-ime)の頼みを受けるもの(R-40)．受けられなければ nil
+    private var commandRequests: CommandRequests?
+
+    private func receiveCommandRequests(in support: URL) -> CommandRequests? {
+        let screens = CommandScreens(openSettings: { [unowned self] in settingsWindow.show() }, openSetup: { [unowned self] in onboarding.show() })
+        let handler = ControlRequestHandler(store: StoredControl(settings: settings), screens: screens, version: AppIdentity.version)
+        do {
+            return try CommandRequests(folder: CommandRelay.folder(in: support), handler: handler)
+        } catch {
+            // コマンドが使えないだけで，入力はできるので続ける
+            Logger(subsystem: AppIdentity.bundleIdentifier, category: "command")
+                .error("コマンドの頼みを受けられません: \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 
     /// アプリが終わるとき(サインアウト・更新・終了)に，学習と記録を書き出してから終わる．
@@ -418,8 +434,8 @@ final class CompositionRoot {
 enum AppIdentity {
     static let bundleIdentifier = Bundle.main.bundleIdentifier ?? "men.haji.inputmethod.Hajime"
     static let supportDirectoryName = Bundle.main.infoDictionary?["HajimeSupportDirectoryName"] as? String ?? "men.haji.inputmethod"
-    static let japaneseModeID = bundleIdentifier + ".Japanese"
-    static let directModeID = bundleIdentifier + ".Roman"
+    static let japaneseModeID = InputModeID.japanese(of: bundleIdentifier)
+    static let directModeID = InputModeID.direct(of: bundleIdentifier)
     /// Info.plist の ComponentInputModeDict のキー．OS は setValue でこの値を渡してくる
     static let japaneseModeKey = "com.apple.inputmethod.Japanese"
     static let directModeKey = "com.apple.inputmethod.Roman"
@@ -428,8 +444,12 @@ enum AppIdentity {
     /// Contents/Helpers に入れた，入力ソースの登録を直す補助のアプリの名前(apps/macos/project.yml の HajimeInputSourceHelper の PRODUCT_NAME)
     static let inputSourceHelperName = "Hajime IME Input Source Helper"
 
-    static var versionString: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
-        return "Hajime (\(version))"
+    static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+    static var versionString: String { "Hajime (\(version ?? "unknown"))" }
+
+    /// 設定と学習のデータを置くフォルダ(コンテナの中の Application Support)
+    static func supportDirectory() throws -> URL {
+        try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent(supportDirectoryName, isDirectory: true)
     }
 }

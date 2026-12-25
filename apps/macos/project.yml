@@ -154,6 +154,13 @@ targets:
         copy:
           destination: wrapper
           subpath: Contents/Helpers
+      # ほかの道具から操作するコマンド hajime-ime も Contents/Helpers に入れる(HajimeCommand/main.swift)
+      - target: HajimeCommand
+        embed: true
+        codeSign: false
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
       - package: HajimeCore
         product: HajimeDomain
       - package: HajimeCore
@@ -275,6 +282,36 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: men.haji.inputmethod.develop.InputSourceHelper
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: men.haji.inputmethod.debug.InputSourceHelper
+  # ほかの道具(シェル・エディタ・自動化)から Hajime IME を操作するコマンド(R-40)．入力ソースはサンドボックスの外で共有されているので，
+  # サンドボックスには入れない(ハードンドランタイムは付ける)．キー入力は受け取らず，通信もしない
+  HajimeCommand:
+    type: tool
+    platform: macOS
+    sources:
+      - path: HajimeCommand
+      # 入力モードの入力ソースの ID はアプリと共有する
+      - path: Hajime/App/InputModeID.swift
+    dependencies:
+      - package: HajimeCore
+        product: HajimeDomain
+      - package: HajimeCore
+        product: HajimeApplication
+      - package: HajimeCore
+        product: HajimePersistence
+    settings:
+      base:
+        PRODUCT_NAME: "hajime-ime"
+        PRODUCT_MODULE_NAME: HajimeCommand
+        PRODUCT_BUNDLE_IDENTIFIER: men.haji.inputmethod.Hajime.Command
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        SKIP_INSTALL: YES
+      configs:
+        Dev:
+          PRODUCT_BUNDLE_IDENTIFIER: men.haji.inputmethod.develop.Command
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: men.haji.inputmethod.debug.Command
 schemes:
   Hajime:
     build:

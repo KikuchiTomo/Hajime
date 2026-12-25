@@ -35,7 +35,7 @@ if [ "$identity" != "-" ]; then
   # xcodebuild に証明書を渡すと，依存パッケージのリソースにまでチームの指定を求められるため
   entitlements=$(find build/Build/Intermediates.noindex -path "*$configuration*" -name "$app_name.app.xcent" | head -1)
   # 中の部品から順に署名する．--deep で外側の権限(サンドボックス)を付けると，更新用のアプリまでサンドボックスに入り，インストールできなくなる
-  for nested in "$built/Contents/Frameworks/"* "$built/Contents/Helpers/"*.app; do
+  for nested in "$built/Contents/Frameworks/"* "$built/Contents/Helpers/"*; do
     [ -e "$nested" ] || continue
     codesign --force --options runtime --timestamp=none --sign "$identity" "$nested"
   done
@@ -52,10 +52,11 @@ sudo mkdir -p "$destination"
 sudo rm -rf "$destination/$app_name.app"
 sudo cp -R "$built" "$destination/"
 sudo chown -R root:wheel "$destination/$app_name.app"
+link_command
 swift "$root/tools/macos/input_source.swift" enable "$destination/$app_name.app"
 # 入力メニューは TextInputMenuAgent が描き，起動したときのアイコンと名前を持ち続ける．入れ直したアイコンと名前を出すため起動し直す
 # (launchd がすぐに起動し直す．止めても入力には影響しない)
 killall TextInputMenuAgent 2>/dev/null || true
-echo "入れました: $destination/$app_name.app"
+echo "入れました: $destination/$app_name.app(コマンドは $command_link)"
 echo "初めて入れたときは，一度ログアウトしてログインし直し，システム設定 > キーボード > 入力ソース で「${HAJIME_NAME:-$display_name}」を足してください"
 echo "2 回目からは入れ直すだけで，次にキーを打ったときに新しいバージョンが動きます"

@@ -14,6 +14,7 @@ if [ -d "$destination/$app_name.app" ]; then
 fi
 pkill -x "$app_name" 2>/dev/null || true
 sudo rm -rf "$destination/$app_name.app"
+unlink_command
 echo "消しました: $destination/$app_name.app"
 
 if [ "$purge" = "--purge" ]; then

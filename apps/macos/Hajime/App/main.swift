@@ -4,6 +4,9 @@ import os
 
 private let logger = Logger(subsystem: AppIdentity.bundleIdentifier, category: "app")
 
+// コマンド(hajime-ime)の頼みを渡す役で起動されたら，渡して終わる(CommandRelay)
+CommandRelay.runIfRequested()
+
 #if DEBUG
 MainActor.assumeIsolated {
     SnapshotRenderer.runIfRequested()

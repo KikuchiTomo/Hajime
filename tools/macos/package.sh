@@ -97,10 +97,10 @@ app="$work/root/$app_name.app"
 version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist")
 
 entitlements=$(find build/Build/Intermediates.noindex -path "*$configuration*" -name "$app_name.app.xcent" | head -1)
-# 中の部品(Frameworks の dylib とフレームワーク，Helpers の補助のアプリ)から順に署名し，最後にアプリを権限つきで署名する
-# (Apple の勧める順．--deep は部品を取りこぼすことがある)．更新用のアプリには IME の権限(サンドボックス)を付けない
+# 中の部品(Frameworks の dylib とフレームワーク，Helpers の補助のアプリとコマンド)から順に署名し，最後にアプリを権限つきで署名する
+# (Apple の勧める順．--deep は部品を取りこぼすことがある)．更新用のアプリとコマンドには IME の権限(サンドボックス)を付けない
 sign_app() {
-  for nested in "$app/Contents/Frameworks/"* "$app/Contents/Helpers/"*.app; do
+  for nested in "$app/Contents/Frameworks/"* "$app/Contents/Helpers/"*; do
     [ -e "$nested" ] || continue
     codesign --force "$@" "$nested"
   done

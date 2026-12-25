@@ -3,6 +3,14 @@
 # ログイン中の利用者の入力ソースに登録して有効にしておき，ログインし直したときに入力メニューに出るようにする．
 # 誰もログインしていなければ(コマンドで入れたときなど)何もしない．次のログインで OS が見つける
 app="$2/Hajime.app"
+# コマンド hajime-ime を，PATH の通った場所のリンクから使えるようにする(R-40)．
+# 同じ名前の，Hajime IME のものでないファイルには触らない(tools/macos/variant.sh の link_command と同じ)
+command="$app/Contents/Helpers/hajime-ime"
+link="/usr/local/bin/hajime-ime"
+if [ -L "$link" ]; then existing=$(readlink "$link"); elif [ -e "$link" ]; then existing=$link; else existing=$command; fi
+case "$existing" in
+  */Hajime.app/Contents/Helpers/hajime-ime) mkdir -p "$(dirname "$link")" && ln -sfn "$command" "$link" ;;
+esac
 user=$(stat -f %Su /dev/console)
 if [ -n "$user" ] && [ "$user" != "root" ] && [ -d "$app" ]; then
   uid=$(id -u "$user")

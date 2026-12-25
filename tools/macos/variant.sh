@@ -6,10 +6,26 @@ destination="/Library/Input Methods"
 # 開発版は Dev の構成でビルドする(最適化は本番と同じ)．Debug の構成は画像の書き出し用の別のアプリで，ここでは入れない
 variant() {
   case "$1" in
-    Release) configuration=Release; app_name="Hajime"; display_name="はじめ"; bundle_id="men.haji.inputmethod.Hajime" ;;
-    Dev) configuration=Dev; app_name="Hajime Dev"; display_name="はじめ Dev"; bundle_id="men.haji.inputmethod.develop" ;;
+    Release) configuration=Release; app_name="Hajime"; display_name="はじめ"; bundle_id="men.haji.inputmethod.Hajime"; command_link=/usr/local/bin/hajime-ime ;;
+    Dev) configuration=Dev; app_name="Hajime Dev"; display_name="はじめ Dev"; bundle_id="men.haji.inputmethod.develop"; command_link=/usr/local/bin/hajime-ime-dev ;;
     *) echo "Release か Dev を指定してください" >&2; exit 1 ;;
   esac
+}
+
+# コマンド(R-40)を，PATH の通った場所のリンクから使えるようにする．同じ名前の，Hajime IME のものでないファイルには触らない．
+# 配布物の postinstall も同じことをする(配布物には，このファイルを入れない)
+command_is_ours() {
+  case "$(readlink "$command_link")" in */"$app_name.app/Contents/Helpers/hajime-ime") return 0 ;; *) return 1 ;; esac
+}
+link_command() {
+  if [ -e "$command_link" ] || [ -L "$command_link" ]; then
+    command_is_ours || { echo "$command_link に別のファイルがあるので，コマンドのリンクは作りません" >&2; return 0; }
+  fi
+  sudo mkdir -p "$(dirname "$command_link")"
+  sudo ln -sfn "$destination/$app_name.app/Contents/Helpers/hajime-ime" "$command_link"
+}
+unlink_command() {
+  if command_is_ours; then sudo rm -f "$command_link"; fi
 }
 
 # 下の関数は変数の名前に _vs_ を付け，呼び出し側の変数を上書きしないようにする(sh の関数の変数は外と共有されるため)

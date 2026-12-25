@@ -30,7 +30,7 @@ macOS 14 以降に対応しています．
 
 ### アンインストール {#macos-uninstall}
 
-入力ソースから「はじめ」と「Hajime」を削除してから，`/Library/Input Methods/Hajime.app` を削除します．
+入力ソースから「はじめ」と「Hajime」を削除してから，`/Library/Input Methods/Hajime.app` とコマンドのリンク `/usr/local/bin/hajime-ime` を削除します．
 
 ## Windows
 
