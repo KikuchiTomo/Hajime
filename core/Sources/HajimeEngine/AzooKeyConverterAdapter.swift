@@ -659,7 +659,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 品詞に当たる変換エンジンの品詞の ID．名前の無い ID は本体の辞書の語の ID(サ変名詞は「勉強」，形容動詞は「綺麗」，
     /// 副詞は「迚も」，感動詞は「ああ」)に合わせた．短縮よみは文の中の語にしないので使わない
     public nonisolated static func partOfSpeechID(for wordClass: WordClass) -> Int {
-        PartOfSpeechMarks.partOfSpeechID(for: wordClass)
+        PartOfSpeechMarks.azooKey.partOfSpeechID(for: wordClass)
     }
 
     fileprivate func withSession<Result>(_ id: KanaKanjiConverter.ConversionSessionID, _ body: (KanaKanjiConverter) -> Result) -> Result? {
@@ -2063,7 +2063,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     /// 語の品詞の ID と読みから，文節に分けるための印と，崩れた候補を見分けるための印を付ける．名詞の ID は azooKey の CIDData(一般名詞 1285〜数 1295)の並びの範囲
     nonisolated static func words(of data: [DicdataElement]) -> [HajimeDomain.Candidate.Word] {
-        data.map { PartOfSpeechMarks.word(text: $0.word, ruby: $0.ruby, leftClass: $0.lcid, rightClass: $0.rcid) }
+        data.map { PartOfSpeechMarks.azooKey.word(text: $0.word, ruby: $0.ruby, leftClass: $0.lcid, rightClass: $0.rcid) }
     }
 
     /// 読み全体を変換した候補の終わりが，文を終われない形か(SentenceEnding)
@@ -2079,7 +2079,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         for element in data {
             let length = element.ruby.count
             defer { position += length }
-            let isFunctionWord = functionWordIDs.contains(element.lcid)
+            let isFunctionWord = PartOfSpeechMarks.azooKey.isFunctionWord(element.lcid)
             guard !isFunctionWord, element.word == KanaWidth.hiragana(from: element.ruby) else { continue }
             if let last = spans.last, last.upperBound == position {
                 spans[spans.count - 1] = last.lowerBound..<(position + length)
@@ -2090,8 +2090,6 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         return spans.filter { $0.count >= minimumLength }
     }
 
-    /// 助詞と助動詞(PartOfSpeechMarks と同じ範囲)
-    private nonisolated static let functionWordIDs = PartOfSpeechMarks.functionWordIDs
 
     func typoCorrections(forKeys keys: String) -> [ReadingCorrection] {
         guard engine.usesZenzai, !keys.isEmpty else { return [] }

@@ -16,15 +16,23 @@ enum ConverterEvaluation {
             print("自作のエンジンの辞書を読めません: \(error)")
             exit(1)
         }
+        // 品詞の番号の意味は辞書の表から(表を入れていない辞書は辞書 0.6.2 の番号)．エンジンと同じ
+        let classes: PartOfSpeechTable
+        do {
+            classes = try dictionary.partOfSpeechText.map { text throws(PartOfSpeechTable.ParseError) in try PartOfSpeechTable(text: text) } ?? .azooKey
+        } catch {
+            print("自作のエンジンの辞書の品詞の表を読めません: \(error)")
+            exit(1)
+        }
         var settings = LatticeConverter.Settings(
-            beginClass: DefaultSettings.converterBeginClass, endClass: DefaultSettings.converterEndClass,
-            unknownClass: DefaultSettings.converterUnknownClass, unknownCost: DefaultSettings.converterUnknownCost,
+            beginClass: classes.begin, endClass: classes.end,
+            unknownClass: classes.unknown, unknownCost: DefaultSettings.converterUnknownCost,
             // --span-words <数>: 読みの同じ区間に置く語の数の上限を替えて測る
             maximumWordsPerSpan: Arguments().value(of: "--span-words").flatMap(Int.init) ?? DefaultSettings.converterMaximumWordsPerSpan,
             // --no-meaning: 文節どうしの意味のつながりを足さずに測る
             clauses: CommandLine.arguments.contains("--no-meaning") ? nil : .init(
-                attachingClasses: DefaultSettings.converterAttachingClasses, suffixClasses: DefaultSettings.converterSuffixClasses,
-                prefixClasses: DefaultSettings.converterPrefixClasses, noMeaning: DefaultSettings.converterNoMeaning))
+                attachingClasses: classes.attaching, suffixClasses: classes.suffix,
+                prefixClasses: classes.prefix, noMeaning: classes.noMeaning))
         // --state-margin <コスト>・--max-states <数>: 位置ごとに先に進める状態の差と数の上限を替えて測る
         settings.stateCostMargin = Arguments().value(of: "--state-margin").flatMap(Float.init) ?? DefaultSettings.converterStateCostMargin
         settings.maximumStatesPerPosition = Arguments().value(of: "--max-states").flatMap(Int.init) ?? DefaultSettings.converterMaximumStatesPerPosition
@@ -37,9 +45,9 @@ enum ConverterEvaluation {
             settings.wordCostLengthAllowance = DefaultSettings.converterWordCostLengthAllowance
         }
         var converter = LatticeConverter(dictionary: dictionary, settings: settings)
-        let writing = CandidateWriting(contentClasses: DefaultSettings.converterContentWordClasses, limit: DefaultSettings.maximumRewriteMemoEntries)
+        let writing = CandidateWriting(contentClasses: classes.contentWord, limit: DefaultSettings.maximumRewriteMemoEntries)
         converter.debugCounts = CommandLine.arguments.contains("--show-paths")
-        var scorer = try searchScorer()
+        var scorer = try searchScorer(classes: classes)
         scorer?.debugPrints = CommandLine.arguments.contains("--show-paths")
         // --converter-beam <本数>: 位置ごとに残す経路の数を替えて測る
         let beamWidth = Arguments().value(of: "--converter-beam").flatMap(Int.init) ?? DefaultSettings.converterBeamWidth
@@ -52,7 +60,7 @@ enum ConverterEvaluation {
         var profile: [String: Duration] = [:]
         // --assembled: 候補の一覧の組み立て(WholeConversion)から，読み全体の第 1 候補を取る(アプリにつなぐ形)
         let assembled = CommandLine.arguments.contains("--assembled")
-        let whole = WholeConversion(converter: converter, assembly: CandidateAssembly(settings: assemblySettings()), settings: .init(
+        let whole = WholeConversion(converter: converter, assembly: CandidateAssembly(settings: .standard(classes: classes)), settings: .init(
             beamWidth: beamWidth,
             singleWord: (DefaultSettings.languageModelWeight, DefaultSettings.singleWordLanguageModelWeight, DefaultSettings.singleWordPhraseEndWeight),
             phraseEnds: DefaultSettings.singleWordPhraseEnds))
@@ -177,17 +185,8 @@ enum ConverterEvaluation {
         return SearchTables(model: model, languageModel: try LanguageModelFile.load(at: URL(fileURLWithPath: languagePath)))
     }
 
-    /// 候補の一覧の組み立ての設定(既定値)
-    static func assemblySettings() -> CandidateAssembly.Settings {
-        .init(sentenceCount: DefaultSettings.converterSentenceCandidateCount, clauseCount: DefaultSettings.converterClauseCandidateCount,
-              specialIndex: DefaultSettings.converterSpecialCandidateIndex, katakanaValue: DefaultSettings.converterKatakanaValue,
-              hiraganaValue: DefaultSettings.converterHiraganaValue, uppercasedValue: DefaultSettings.converterUppercasedValue,
-              asTypedClass: DefaultSettings.converterAsTypedClass, asTypedMeaning: DefaultSettings.converterAsTypedMeaning,
-              katakanaFactors: DefaultSettings.converterKatakanaFactors, noMeaning: DefaultSettings.converterNoMeaning)
-    }
-
     /// 今のエンジンと同じ引数(--ngram・--search-table・--reading-table・--split-table)から探索のデータの点の部品を作る．--search-table が無ければ nil
-    private static func searchScorer() throws -> SearchPathScorer? {
+    private static func searchScorer(classes: PartOfSpeechTable) throws -> SearchPathScorer? {
         let arguments = Arguments()
         guard let sequencesPath = arguments.value(of: "--search-table"), let languagePath = arguments.value(of: "--ngram") else { return nil }
         func table(_ name: String) throws -> FingerprintTable? {
@@ -202,18 +201,8 @@ enum ConverterEvaluation {
                                             },
                                             alwaysCountsEnd: arguments.value(of: "--search-end") == "always")
         let languageModel = try LanguageModelFile.load(at: URL(fileURLWithPath: languagePath))
-        return SearchPathScorer(model: model, languageModel: languageModel,
-                                weights: .init(bundled: DefaultSettings.searchBundledWeight, table: DefaultSettings.searchTableWeight,
-                                               readingContext: DefaultSettings.readingContextWeight, readingPrior: DefaultSettings.readingPriorWeight),
-                                contentClasses: DefaultSettings.converterContentWordClasses,
-                                sentenceEnds: Set(DefaultSettings.languageModelSentenceEnds.flatMap(\.unicodeScalars)),
-                                // --reading-shares <reading-shares.tsv>: 語をその読みで読む割合を，上位の候補の並べ直しで足す(今のエンジンと同じ)
-                                readingShares: try arguments.value(of: "--reading-shares").map { path in
-                                    (try ReadingShares(text: String(contentsOfFile: path, encoding: .utf8)),
-                                     SearchPathScorer.ShareClasses(standing: DefaultSettings.converterStandingClasses,
-                                                                   attaching: DefaultSettings.converterShareAttachingClasses,
-                                                                   stem: DefaultSettings.converterStemClasses, noun: DefaultSettings.converterNounClasses,
-                                                                   host: DefaultSettings.converterHostClasses, function: DefaultSettings.converterAttachingClasses))
-                                })
+        // --reading-shares <reading-shares.tsv>: 語をその読みで読む割合を，上位の候補の並べ直しで足す(今のエンジンと同じ)
+        let shares = try arguments.value(of: "--reading-shares").map { try ReadingShares(text: String(contentsOfFile: $0, encoding: .utf8)) }
+        return SearchPathScorer.standard(model: model, languageModel: languageModel, readingShares: shares, classes: classes)
     }
 }

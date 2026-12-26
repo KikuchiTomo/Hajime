@@ -51,13 +51,13 @@ extension HajimeConverterEngine: LearnedPhraseStoring {
         if let found = usesLearning ? extraWithLearning : extraWithoutLearning { return found }
         // 短縮よみの語は文の中の語にしない(SupplementedConverter が読み全体の一致で候補に出す)
         let user = userDictionary.filter(\.wordClass.joinsSentences).map {
-            ExtraWord(ruby: KanaWidth.katakana(from: $0.lookupReading ?? $0.reading), surface: $0.word, leftClass: PartOfSpeechMarks.partOfSpeechID(for: $0.wordClass),
-                      rightClass: PartOfSpeechMarks.partOfSpeechID(for: $0.wordClass), meaning: DefaultSettings.converterAsTypedMeaning,
+            ExtraWord(ruby: KanaWidth.katakana(from: $0.lookupReading ?? $0.reading), surface: $0.word, leftClass: marks.partOfSpeechID(for: $0.wordClass),
+                      rightClass: marks.partOfSpeechID(for: $0.wordClass), meaning: classes.asTypedMeaning,
                       value: DefaultSettings.userDictionaryWordCost, kind: .userDictionary)
         }
         let imported = auxiliaryWords.filter(\.word.wordClass.joinsSentences).map {
-            ExtraWord(ruby: KanaWidth.katakana(from: $0.word.reading), surface: $0.word.word, leftClass: PartOfSpeechMarks.partOfSpeechID(for: $0.word.wordClass),
-                      rightClass: PartOfSpeechMarks.partOfSpeechID(for: $0.word.wordClass), meaning: DefaultSettings.converterAsTypedMeaning,
+            ExtraWord(ruby: KanaWidth.katakana(from: $0.word.reading), surface: $0.word.word, leftClass: marks.partOfSpeechID(for: $0.word.wordClass),
+                      rightClass: marks.partOfSpeechID(for: $0.word.wordClass), meaning: classes.asTypedMeaning,
                       value: DefaultSettings.importedWordCost + $0.costOffset, kind: .userDictionary)
         }
         let learned = usesLearning ? learning.extraWords(maximumCount: learningRules.maximumCount) : []

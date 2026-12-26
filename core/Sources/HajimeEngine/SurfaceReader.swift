@@ -1,5 +1,6 @@
 import Foundation
 import HajimeApplication
+import HajimeConverter
 import HajimeDomain
 #if AzooKey
 import KanaKanjiConverterModuleWithDefaultDictionary
@@ -13,37 +14,37 @@ import KanaKanjiConverterModuleWithDefaultDictionary
 public final class SurfaceReader: SurfaceReadingLookup {
     /// そのまま読みに入れる記号
     nonisolated static let symbols = "、。，．・「」『』（）！？"
-    /// 文の始まりと終わり，数の品詞の ID(辞書 0.6.2 の番号)
-    private static let beginID = DefaultSettings.converterBeginClass
-    private static let endID = DefaultSettings.converterEndClass
-    private static let numberID = 1295
-
     private let index: SurfaceIndex
     /// 語のつながりの値(前の語の右の品詞，次の語の左の品詞 → 値．大きいほどよい)．辞書の接続の値
     private let connection: (Int, Int) -> Float
+    /// 索引の語の品詞の番号の意味(文の始まりと終わり・数・一般名詞と，語の印)．索引と接続の値を作った辞書の品詞の表
+    private let marks: PartOfSpeechMarks
 
     /// 索引のファイルが無いか，形が合わなければ nil
-    /// - Parameter connection: 語のつながりの値(辞書の接続の値)
-    public convenience init?(indexFile: URL, connection: @escaping (Int, Int) -> Float) {
+    /// - Parameters:
+    ///   - connection: 語のつながりの値(辞書の接続の値)
+    ///   - marks: 索引と接続の値を作った辞書の品詞の番号の意味
+    convenience init?(indexFile: URL, connection: @escaping (Int, Int) -> Float, marks: PartOfSpeechMarks) {
         guard let data = try? Data(contentsOf: indexFile, options: LanguageModelFile.readingOptions), let index = SurfaceIndex(data: data) else { return nil }
-        self.init(index: index, connection: connection)
+        self.init(index: index, connection: connection, marks: marks)
     }
 
-    init(index: SurfaceIndex, connection: @escaping (Int, Int) -> Float) {
+    init(index: SurfaceIndex, connection: @escaping (Int, Int) -> Float, marks: PartOfSpeechMarks) {
         self.index = index
         self.connection = connection
+        self.marks = marks
     }
 
     #if AzooKey
     /// 語のつながりの値を azooKey の形の辞書から引く．変換のスレッドと分けるため，変換器とは別に持つ(使った品詞の行だけを読む)
     public convenience init?(indexFile: URL, dictionaryDirectory: URL) {
         let store = DicdataStore(dictionaryURL: dictionaryDirectory)
-        self.init(indexFile: indexFile, connection: { Float(store.getCCValue($0, $1)) })
+        self.init(indexFile: indexFile, connection: { Float(store.getCCValue($0, $1)) }, marks: .azooKey)
     }
 
     convenience init(index: SurfaceIndex, dictionaryDirectory: URL) {
         let store = DicdataStore(dictionaryURL: dictionaryDirectory)
-        self.init(index: index, connection: { Float(store.getCCValue($0, $1)) })
+        self.init(index: index, connection: { Float(store.getCCValue($0, $1)) }, marks: .azooKey)
     }
     #endif
 
@@ -94,7 +95,7 @@ public final class SurfaceReader: SurfaceReadingLookup {
     private func paths(of characters: [Character], skippingUnknown: Bool, limit: Int) -> [Path] {
         let keys = characters.map(Self.key)
         var ends: [[State: Path]] = Array(repeating: [:], count: keys.count + 1)
-        ends[0] = [State(rightID: Self.beginID, reading: ""): Path(score: 0, reading: "", rightID: Self.beginID, pieces: [])]
+        ends[0] = [State(rightID: marks.table.begin, reading: ""): Path(score: 0, reading: "", rightID: marks.table.begin, pieces: [])]
         for start in keys.indices where !ends[start].isEmpty {
             let kept = Self.best(ends[start], count: DefaultSettings.surfaceReadingBeam)
             ends[start] = [:]
@@ -109,8 +110,8 @@ public final class SurfaceReader: SurfaceReadingLookup {
         }
         var readings: [State: Path] = [:]
         for var path in ends[keys.count].values {
-            path.score += connection(path.rightID, Self.endID)
-            let state = State(rightID: Self.endID, reading: path.reading)
+            path.score += connection(path.rightID, marks.table.end)
+            let state = State(rightID: marks.table.end, reading: path.reading)
             if let other = readings[state], other.score >= path.score { continue }
             readings[state] = path
         }
@@ -134,15 +135,15 @@ public final class SurfaceReader: SurfaceReadingLookup {
         if let kind, kind != .hiragana {
             var end = start + 1
             while end < keys.count, Kind(keys[end]) == kind { end += 1 }
-            let id = kind == .digit ? Self.numberID : PartOfSpeechMarks.commonNounID
+            let id = kind == .digit ? marks.table.number : marks.table.commonNoun
             result.append(Piece(range: start..<end, reading: KanaWidth.hiragana(from: String(keys[start..<end])), leftID: id, rightID: id,
                                 value: DefaultSettings.surfaceReadingRunValue))
         } else if kind == .hiragana || Self.symbols.contains(keys[start]) {
             // 辞書に無いかなと記号は 1 字ずつ読む
-            result.append(Piece(range: start..<start + 1, reading: String(keys[start]), leftID: PartOfSpeechMarks.commonNounID, rightID: PartOfSpeechMarks.commonNounID,
+            result.append(Piece(range: start..<start + 1, reading: String(keys[start]), leftID: marks.table.commonNoun, rightID: marks.table.commonNoun,
                                 value: DefaultSettings.surfaceReadingUnknownValue))
         } else if skippingUnknown {
-            result.append(Piece(range: start..<start + 1, reading: "", leftID: PartOfSpeechMarks.commonNounID, rightID: PartOfSpeechMarks.commonNounID,
+            result.append(Piece(range: start..<start + 1, reading: "", leftID: marks.table.commonNoun, rightID: marks.table.commonNoun,
                                 value: DefaultSettings.surfaceReadingUnknownValue))
         }
         return result
@@ -177,8 +178,8 @@ public final class SurfaceReader: SurfaceReadingLookup {
     /// 文節に分けるための語の並び．表記は選んだ文字のまま
     private func words(of pieces: [Piece], in characters: [Character]) -> [HajimeDomain.Candidate.Word] {
         pieces.map { piece in
-            PartOfSpeechMarks.word(text: String(characters[piece.range]), ruby: KanaWidth.katakana(from: piece.reading), leftClass: piece.leftID,
-                                   rightClass: piece.rightID)
+            marks.word(text: String(characters[piece.range]), ruby: KanaWidth.katakana(from: piece.reading), leftClass: piece.leftID,
+                       rightClass: piece.rightID)
         }
     }
 }

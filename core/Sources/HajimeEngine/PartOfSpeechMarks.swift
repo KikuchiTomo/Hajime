@@ -1,64 +1,104 @@
+import HajimeConverter
 import HajimeDomain
 
 /// 辞書の語の品詞の番号と読みから，候補の語の印(文節に分ける印・崩れた候補を見分ける印・固有名詞の種類)を付ける．
-/// 品詞の番号は辞書 0.6.2 の並び(azooKey の CIDData と同じ番号)．どのエンジンの候補にも同じ決まりで付ける
-enum PartOfSpeechMarks {
+/// 番号の意味は辞書の品詞の表(PartOfSpeechTable)から読む．どのエンジンの候補にも同じ決まりで付ける
+struct PartOfSpeechMarks: Sendable {
+    let table: PartOfSpeechTable
+    /// 右の品詞の番号ごとに，予測の終わりになれるか(引くたびに範囲を探さないよう，前もって求める)
+    private let usableForPrediction: [Bool]
+
+    init(table: PartOfSpeechTable) {
+        self.table = table
+        usableForPrediction = (0...max(0, table.maximumClass)).map { !PartOfSpeechTable.contains(table.predictionUnusableRight, $0) }
+    }
+
+    /// 辞書 0.6.2(azooKey の辞書の品詞の番号)の印．azooKey の辞書の形のファイル(読みの索引・表記の索引)から作った語と，今のエンジンの候補に付ける
+    static let azooKey = PartOfSpeechMarks(table: .azooKey)
+
     /// 語ひとつの印．ruby は読み(カタカナ)
-    static func word(text: String, ruby: String, leftClass: Int, rightClass: Int) -> Candidate.Word {
-        .init(text: text, readingCount: ruby.count, startsWithParticle: particleIDs.contains(leftClass),
-              endsWithParticle: particleIDs.contains(rightClass), startsWithNoun: nounIDs.contains(leftClass),
-              startsWithPredicate: predicateIDs.contains { $0.contains(leftClass) },
-              startsWithConjunctiveParticle: conjunctiveParticleIDs.contains(leftClass),
-              endsWithSentenceFinalParticle: sentenceFinalParticleIDs.contains(rightClass),
-              isFunctionWord: functionWordIDs.contains(leftClass) && functionWordIDs.contains(rightClass),
-              isCommonNoun: leftClass == commonNounID,
-              endsWithSokuon: ruby.last.map("ッっ".contains) ?? false, nameKind: nameKind(text: text, leftClass: leftClass),
-              endsWithInflectedWord: inflectedWordIDs.contains { $0.contains(rightClass) },
-              cannotModifyNoun: cannotModifyNoun(text: text, rightClass: rightClass))
+    func word(text: String, ruby: String, leftClass: Int, rightClass: Int) -> Candidate.Word {
+        let has = PartOfSpeechTable.contains
+        return .init(text: text, readingCount: ruby.count, startsWithParticle: has(table.particle, leftClass),
+                     endsWithParticle: has(table.particle, rightClass), startsWithNoun: has(table.noun, leftClass),
+                     startsWithPredicate: has(table.predicate, leftClass),
+                     startsWithConjunctiveParticle: has(table.conjunctiveParticle, leftClass),
+                     endsWithSentenceFinalParticle: has(table.sentenceFinalParticle, rightClass),
+                     isFunctionWord: has(table.functionWord, leftClass) && has(table.functionWord, rightClass),
+                     isCommonNoun: leftClass == table.commonNoun,
+                     endsWithSokuon: ruby.last.map("ッっ".contains) ?? false, nameKind: nameKind(text: text, leftClass: leftClass),
+                     endsWithInflectedWord: has(table.inflectedWord, rightClass),
+                     cannotModifyNoun: cannotModifyNoun(text: text, rightClass: rightClass))
     }
 
     /// 後ろの名詞にかからない形で終わる語か．辞書では「早く」「一緒に」にも名詞の ID が付くことがあるので，漢字のあとが「く」「に」で終わる名詞は副詞とみる
-    static func cannotModifyNoun(text: String, rightClass: Int) -> Bool {
-        cannotModifyNounIDs.contains { $0.contains(rightClass) }
-            || (nounIDs.contains(rightClass) && EmojiRelevance.containsKanji(text) && (text.hasSuffix("く") || text.hasSuffix("に")))
+    func cannotModifyNoun(text: String, rightClass: Int) -> Bool {
+        PartOfSpeechTable.contains(table.cannotModifyNoun, rightClass)
+            || (PartOfSpeechTable.contains(table.noun, rightClass) && EmojiRelevance.containsKanji(text) && (text.hasSuffix("く") || text.hasSuffix("に")))
     }
 
     /// 固有名詞の種類．辞書には「斎藤さん」のように敬称や助詞をつないだ語もあるので，語の頭の品詞で決める．辞書に無い読みのままの語と数も固有名詞の ID を持つので，漢字を含む語だけにする
-    static func nameKind(text: String, leftClass: Int) -> NameKind? {
+    func nameKind(text: String, leftClass: Int) -> NameKind? {
         guard text.unicodeScalars.contains(where: \.properties.isIdeographic) else { return nil }
+        if PartOfSpeechTable.contains(table.person, leftClass) { return .person }
         return switch leftClass {
-        case personIDs: .person
-        case organizationID: .organization
-        case placeID: .place
-        case properNounID: .other
+        case table.organization: .organization
+        case table.place: .place
+        case table.properNoun: .other
         default: nil
         }
     }
 
-    /// 利用者が登録した語の品詞に当たる辞書の品詞の ID．名前の無い ID は本体の辞書の語の ID(サ変名詞は「勉強」，形容動詞は「綺麗」，
-    /// 副詞は「迚も」，感動詞は「ああ」)に合わせた．短縮よみは文の中の語にしないので使わない
-    static func partOfSpeechID(for wordClass: WordClass) -> Int {
-        switch wordClass {
-        case .noun, .abbreviation: commonNounID
-        case .properNoun: properNounID
-        case .personName: 1289
-        case .surname: 1290
-        case .givenName: 1291
-        case .organization: organizationID
-        case .place: placeID
-        case .symbol: 5
-        case .suruNoun: 1283
-        case .adjectivalNoun: 1287
-        case .adverb: 1281
-        case .interjection: 3
-        }
+    /// 助詞か助動詞の品詞か
+    func isFunctionWord(_ classID: Int) -> Bool {
+        PartOfSpeechTable.contains(table.functionWord, classID)
     }
 
-    /// 右の品詞の ID の語が，予測の終わりになれるか．活用の途中の形(連用タ接続・仮定縮約・未然形・未然特殊・未然ウ接続・未然ヌ接続・体言接続特殊・
-    /// 仮定形・命令 yo．「食べな」「食べれば」「食べよ」)はなれない．範囲外の ID もなれない(辞書 0.6.2 の品詞の名前から決めた一覧)
-    static func isUsableForPrediction(rightClass: Int) -> Bool {
-        (0...maximumClassID).contains(rightClass) && !predictionUnusableRightClasses.contains(rightClass)
+    /// 利用者が登録した語の品詞に当たる辞書の品詞の ID．表に無い品詞は一般名詞にする(短縮よみは文の中の語にしないので使わない)
+    func partOfSpeechID(for wordClass: WordClass) -> Int {
+        table.wordClasses[wordClass.rawValue] ?? table.commonNoun
     }
+
+    /// 右の品詞の ID の語が，予測の終わりになれるか．活用の途中の形(「食べな」「食べれば」「食べよ」)はなれない．範囲外の ID もなれない
+    func isUsableForPrediction(rightClass: Int) -> Bool {
+        usableForPrediction.indices.contains(rightClass) && usableForPrediction[rightClass]
+    }
+}
+
+/// 辞書 0.6.2(azooKey の辞書の品詞の番号．azooKey の CIDData と同じ番号)の品詞の表．品詞の表を入れていない辞書に使う
+extension PartOfSpeechTable {
+    public static let azooKey = PartOfSpeechTable(
+        begin: DefaultSettings.converterBeginClass, end: DefaultSettings.converterEndClass, unknown: DefaultSettings.converterUnknownClass,
+        asTyped: DefaultSettings.converterAsTypedClass, asTypedMeaning: DefaultSettings.converterAsTypedMeaning, noMeaning: DefaultSettings.converterNoMeaning,
+        commonNoun: DefaultSettings.converterCommonNounClass, yearMeaning: DefaultSettings.converterYearMeaning,
+        attaching: DefaultSettings.converterAttachingClasses, suffix: DefaultSettings.converterSuffixClasses, prefix: DefaultSettings.converterPrefixClasses,
+        unlearned: DefaultSettings.converterUnlearnedClasses, contentWord: DefaultSettings.converterContentWordClasses,
+        standing: DefaultSettings.converterStandingClasses, shareAttaching: DefaultSettings.converterShareAttachingClasses,
+        stem: DefaultSettings.converterStemClasses, shareNoun: DefaultSettings.converterNounClasses, host: DefaultSettings.converterHostClasses,
+        particle: [AzooKeyClasses.particleIDs], functionWord: [AzooKeyClasses.functionWordIDs], noun: [AzooKeyClasses.nounIDs],
+        properNoun: AzooKeyClasses.properNounID, person: [AzooKeyClasses.personIDs], organization: AzooKeyClasses.organizationID,
+        place: AzooKeyClasses.placeID, predicate: AzooKeyClasses.predicateIDs, sentenceFinalParticle: [AzooKeyClasses.sentenceFinalParticleIDs],
+        conjunctiveParticle: [AzooKeyClasses.conjunctiveParticleIDs], inflectedWord: AzooKeyClasses.inflectedWordIDs,
+        cannotModifyNoun: AzooKeyClasses.cannotModifyNounIDs, number: AzooKeyClasses.numberID, maximumClass: AzooKeyClasses.maximumClassID,
+        predictionUnusableRight: PartOfSpeechTable.ranges(of: AzooKeyClasses.predictionUnusableRightClasses),
+        wordClasses: AzooKeyClasses.wordClassIDs)
+}
+
+/// 辞書 0.6.2 の品詞の番号(PartOfSpeechTable.azooKey の中身)
+private enum AzooKeyClasses {
+    /// 利用者が登録した語の品詞に当たる番号．名前の無い ID は本体の辞書の語の ID(サ変名詞は「勉強」，形容動詞は「綺麗」，
+    /// 副詞は「迚も」，感動詞は「ああ」)に合わせた
+    static let wordClassIDs: [String: Int] = [
+        WordClass.noun.rawValue: commonNounID, WordClass.abbreviation.rawValue: commonNounID, WordClass.properNoun.rawValue: properNounID,
+        WordClass.personName.rawValue: 1289, WordClass.surname.rawValue: 1290, WordClass.givenName.rawValue: 1291,
+        WordClass.organization.rawValue: organizationID, WordClass.place.rawValue: placeID, WordClass.symbol.rawValue: 5,
+        WordClass.suruNoun.rawValue: 1283, WordClass.adjectivalNoun.rawValue: 1287, WordClass.adverb.rawValue: 1281, WordClass.interjection.rawValue: 3,
+    ]
+    /// 数字の語の品詞
+    static let numberID = 1295
+
+    /// 予測の終わりになれない右の品詞(連用タ接続・仮定縮約・未然形・未然特殊・未然ウ接続・未然ヌ接続・体言接続特殊・仮定形・命令 yo．
+    /// 辞書 0.6.2 の品詞の名前から決めた一覧)
 
     static let maximumClassID = 1319
     static let predictionUnusableRightClasses: Set<Int> = [

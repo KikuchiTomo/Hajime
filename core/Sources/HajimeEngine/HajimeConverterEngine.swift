@@ -32,6 +32,9 @@ public final class HajimeConverterEngine {
     var expandsTemplates = false
     /// 予測に使う辞書の読みの索引(同梱の辞書の reading-index.bin)．無ければ学習した語だけで予測する
     let readingIndex: ReadingIndex?
+    /// 辞書の品詞の表と，それで付ける候補の語の印
+    public let classes: PartOfSpeechTable
+    let marks: PartOfSpeechMarks
     public var predictionTuning = PredictionTuning.standard
     /// 格子に足す語(学習を使う変換と使わない変換)．語が変わったら作り直す
     var extraWithLearning: ExtraWords?
@@ -49,11 +52,15 @@ public final class HajimeConverterEngine {
     public init(dictionaryFile: URL, readingShares: ReadingShares?, memoryDirectory: URL? = nil, readingIndexFile: URL? = nil, versionString: String? = nil,
                 adjusting: (inout LatticeConverter.Settings) -> Void = { _ in }) throws {
         let dictionary = try ConverterDictionary(contentsOf: dictionaryFile)
-        let clauses = LatticeConverter.ClauseRules(attachingClasses: DefaultSettings.converterAttachingClasses, suffixClasses: DefaultSettings.converterSuffixClasses,
-                                                   prefixClasses: DefaultSettings.converterPrefixClasses, noMeaning: DefaultSettings.converterNoMeaning)
+        // 品詞の番号の意味は辞書の表から読む．表を入れていない辞書は辞書 0.6.2(azooKey の辞書の番号)の表
+        let classes = try dictionary.partOfSpeechText.map { text throws(PartOfSpeechTable.ParseError) in try PartOfSpeechTable(text: text) } ?? .azooKey
+        self.classes = classes
+        marks = PartOfSpeechMarks(table: classes)
+        let clauses = LatticeConverter.ClauseRules(attachingClasses: classes.attaching, suffixClasses: classes.suffix,
+                                                   prefixClasses: classes.prefix, noMeaning: classes.noMeaning)
         var settings = LatticeConverter.Settings(
-            beginClass: DefaultSettings.converterBeginClass, endClass: DefaultSettings.converterEndClass,
-            unknownClass: DefaultSettings.converterUnknownClass, unknownCost: DefaultSettings.converterUnknownCost,
+            beginClass: classes.begin, endClass: classes.end,
+            unknownClass: classes.unknown, unknownCost: DefaultSettings.converterUnknownCost,
             maximumWordsPerSpan: DefaultSettings.converterMaximumWordsPerSpan, clauses: clauses)
         settings.stateCostMargin = DefaultSettings.converterStateCostMargin
         settings.maximumStatesPerPosition = DefaultSettings.converterMaximumStatesPerPosition
@@ -63,18 +70,18 @@ public final class HajimeConverterEngine {
         settings.limitsSymbolWordsOnly = DefaultSettings.converterLimitsSymbolWordsOnly
         adjusting(&settings)
         whole = WholeConversion(converter: LatticeConverter(dictionary: dictionary, settings: settings),
-                                assembly: CandidateAssembly(settings: .standard),
+                                assembly: CandidateAssembly(settings: .standard(classes: classes)),
                                 settings: .init(beamWidth: DefaultSettings.converterBeamWidth,
                                                 singleWord: (DefaultSettings.languageModelWeight, DefaultSettings.singleWordLanguageModelWeight,
                                                              DefaultSettings.singleWordPhraseEndWeight),
                                                 phraseEnds: DefaultSettings.singleWordPhraseEnds),
-                                special: SpecialCandidates(settings: .standard(versionString: versionString)))
-        writing = CandidateWriting(contentClasses: DefaultSettings.converterContentWordClasses, limit: DefaultSettings.maximumRewriteMemoEntries)
+                                special: SpecialCandidates(settings: .standard(versionString: versionString, classes: classes)))
+        writing = CandidateWriting(contentClasses: classes.contentWord, limit: DefaultSettings.maximumRewriteMemoEntries)
         self.readingShares = readingShares
         self.memoryDirectory = memoryDirectory
         readingIndex = readingIndexFile.flatMap { try? Data(contentsOf: $0, options: LanguageModelFile.readingOptions) }.flatMap { ReadingIndex(data: $0) }
-        learningRules = .init(unlearnedClasses: DefaultSettings.converterUnlearnedClasses, clauses: clauses,
-                              noMeaning: DefaultSettings.converterNoMeaning, maximumCount: DefaultSettings.converterLearningMaximumCount)
+        learningRules = .init(unlearnedClasses: classes.unlearned, clauses: clauses,
+                              noMeaning: classes.noMeaning, maximumCount: DefaultSettings.converterLearningMaximumCount)
         let loaded = memoryDirectory.map { Self.loadLearning(from: $0) }
         learning = loaded?.memory ?? LearningMemory()
         // 今のエンジンの学習から移したものは，次に書き出すときに自作のエンジンの形で書く
@@ -83,7 +90,7 @@ public final class HajimeConverterEngine {
 
     /// 探索のデータを使う変換に切り替える(次の変換から)
     public nonisolated func useSearchTables(_ tables: SearchTables) {
-        scorers.set(SearchPathScorer.standard(model: tables.model, languageModel: tables.languageModel, readingShares: readingShares))
+        scorers.set(SearchPathScorer.standard(model: tables.model, languageModel: tables.languageModel, readingShares: readingShares, classes: classes))
     }
 
     /// 今の探索のデータの点の部品(セッションが写して使う)．無ければ nil
@@ -135,42 +142,43 @@ private final class ScorerBox: @unchecked Sendable {
 }
 
 extension SearchPathScorer {
-    /// 既定の重みと品詞の範囲で作る(アプリと評価の道具で同じ値)
-    public static func standard(model: SearchLanguageModel, languageModel: CharacterNGramModel, readingShares: ReadingShares?) -> SearchPathScorer {
+    /// 既定の重みと，辞書の品詞の表の範囲で作る(アプリと評価の道具で同じ値)
+    public static func standard(model: SearchLanguageModel, languageModel: CharacterNGramModel, readingShares: ReadingShares?,
+                                classes: PartOfSpeechTable) -> SearchPathScorer {
         SearchPathScorer(model: model, languageModel: languageModel,
                          weights: .init(bundled: DefaultSettings.searchBundledWeight, table: DefaultSettings.searchTableWeight,
                                         readingContext: DefaultSettings.readingContextWeight, readingPrior: DefaultSettings.readingPriorWeight),
-                         contentClasses: DefaultSettings.converterContentWordClasses,
+                         contentClasses: classes.contentWord,
                          sentenceEnds: Set(DefaultSettings.languageModelSentenceEnds.flatMap(\.unicodeScalars)),
                          readingShares: readingShares.map { shares in
-                             (shares, ShareClasses(standing: DefaultSettings.converterStandingClasses, attaching: DefaultSettings.converterShareAttachingClasses,
-                                                   stem: DefaultSettings.converterStemClasses, noun: DefaultSettings.converterNounClasses,
-                                                   host: DefaultSettings.converterHostClasses, function: DefaultSettings.converterAttachingClasses))
+                             (shares, ShareClasses(standing: classes.standing, attaching: classes.shareAttaching,
+                                                   stem: classes.stem, noun: classes.shareNoun,
+                                                   host: classes.host, function: classes.attaching))
                          })
     }
 }
 
 extension SpecialCandidates.Settings {
-    /// 既定値(今のエンジンと同じ値)
-    public static func standard(versionString: String?) -> Self {
+    /// 既定値(今のエンジンと同じ値)．品詞は辞書の表から
+    public static func standard(versionString: String?, classes: PartOfSpeechTable) -> Self {
         .init(westernYearValue: DefaultSettings.converterWesternYearValue, eraYearValue: DefaultSettings.converterEraYearValue,
               alternativeEraYearValue: DefaultSettings.converterAlternativeEraYearValue, numberValue: DefaultSettings.converterNumberFormValue,
               characterValue: DefaultSettings.converterCharacterCodeValue, versionValue: DefaultSettings.converterVersionValue,
               emailValue: DefaultSettings.converterEmailValue, emailWithoutNameValue: DefaultSettings.converterEmailWithoutNameValue,
-              properNounClass: DefaultSettings.converterAsTypedClass, commonNounClass: DefaultSettings.converterCommonNounClass,
-              generalMeaning: DefaultSettings.converterAsTypedMeaning, yearMeaning: DefaultSettings.converterYearMeaning,
+              properNounClass: classes.asTyped, commonNounClass: classes.commonNoun,
+              generalMeaning: classes.asTypedMeaning, yearMeaning: classes.yearMeaning,
               versionString: versionString, emailDomains: DefaultSettings.converterEmailDomains)
     }
 }
 
 extension CandidateAssembly.Settings {
-    /// 既定値(今のエンジンと同じ並べ方)
-    public static var standard: Self {
+    /// 既定値(今のエンジンと同じ並べ方)．品詞は辞書の表から
+    public static func standard(classes: PartOfSpeechTable) -> Self {
         .init(sentenceCount: DefaultSettings.converterSentenceCandidateCount, clauseCount: DefaultSettings.converterClauseCandidateCount,
               specialIndex: DefaultSettings.converterSpecialCandidateIndex, katakanaValue: DefaultSettings.converterKatakanaValue,
               hiraganaValue: DefaultSettings.converterHiraganaValue, uppercasedValue: DefaultSettings.converterUppercasedValue,
-              asTypedClass: DefaultSettings.converterAsTypedClass, asTypedMeaning: DefaultSettings.converterAsTypedMeaning,
-              katakanaFactors: DefaultSettings.converterKatakanaFactors, noMeaning: DefaultSettings.converterNoMeaning)
+              asTypedClass: classes.asTyped, asTypedMeaning: classes.asTypedMeaning,
+              katakanaFactors: DefaultSettings.converterKatakanaFactors, noMeaning: classes.noMeaning)
     }
 }
 
@@ -246,7 +254,7 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
 
     func segmentationWords(for reading: String) -> [HajimeDomain.Candidate.Word] {
         guard let sentence = converted(reading).sentence else { return [] }
-        return Self.words(of: sentence)
+        return words(of: sentence)
     }
 
     func predictions(for reading: String) -> [HajimeDomain.Candidate] {
@@ -277,8 +285,8 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
         guard let path = aligned(text, reading: reading) else { return nil }
         let rubies = KanaWidth.katakana(from: reading).map(String.init)
         let words = path.words.map { word in
-            PartOfSpeechMarks.word(text: word.surface, ruby: rubies[word.range.clamped(to: rubies.indices)].joined(), leftClass: word.leftClass,
-                                   rightClass: word.rightClass)
+            engine.marks.word(text: word.surface, ruby: rubies[word.range.clamped(to: rubies.indices)].joined(), leftClass: word.leftClass,
+                              rightClass: word.rightClass)
         }
         guard words.map(\.text).joined() == text, words.reduce(0, { $0 + $1.readingCount }) == reading.count else { return nil }
         return words
@@ -567,12 +575,12 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
         var result = HajimeDomain.Candidate(
             text: candidate.text, readingCount: min(candidate.readingCount, readingLength), origin: .engine(id: id), score: Double(candidate.value),
             trailingWord: candidate.words.last.map { .init(readingCount: $0.ruby.count, textCount: $0.surface.count) },
-            words: Self.words(of: candidate))
+            words: words(of: candidate))
         if candidate.words.count == 1 { result.dictionaryValue = Double(candidate.words[0].value) }
         return result
     }
 
-    private static func words(of candidate: ConvertedCandidate) -> [HajimeDomain.Candidate.Word] {
-        candidate.words.map { PartOfSpeechMarks.word(text: $0.surface, ruby: $0.ruby, leftClass: $0.leftClass, rightClass: $0.rightClass) }
+    private func words(of candidate: ConvertedCandidate) -> [HajimeDomain.Candidate.Word] {
+        candidate.words.map { engine.marks.word(text: $0.surface, ruby: $0.ruby, leftClass: $0.leftClass, rightClass: $0.rightClass) }
     }
 }

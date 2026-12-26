@@ -203,7 +203,7 @@ struct ReadingIndex: Sendable {
                 wordStart = wordEnd + 1
                 let value = Float(bitPattern: section.loadUnaligned(fromByteOffset: 2 + row * 10 + 6, as: UInt32.self).littleEndian)
                 let rightID = section.loadUnaligned(fromByteOffset: 2 + row * 10 + 2, as: UInt16.self).littleEndian
-                guard value >= limits.minimumValue, PartOfSpeechMarks.isUsableForPrediction(rightClass: Int(rightID)) else { continue }
+                guard value >= limits.minimumValue, PartOfSpeechMarks.azooKey.isUsableForPrediction(rightClass: Int(rightID)) else { continue }
                 guard word.count <= Int(UInt16.max), blob.count + reading.count + word.count < Int(UInt32.max) else { continue }
                 slots.append(Slot(
                     start: UInt32(blob.count), readingBytes: UInt16(reading.count), wordBytes: UInt16(word.count), readingCount: UInt8(readingCount),

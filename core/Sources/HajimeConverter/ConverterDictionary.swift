@@ -15,7 +15,9 @@ import Foundation
 /// - ブロックの始まり [B + 1] UInt32 / ブロックの本体 [D]: 読みごとに 前の読みと同じ字の数 UInt8・残りの字の数 UInt8・残りの字 UInt16・語の数 UInt16・
 ///   語(左の品詞 UInt16・右の品詞 UInt16・意味の番号 UInt16・コスト Float32・表記の字の数 UInt8・表記 UTF-16)．語を読みのすぐあとに置き，引くときに触るページを減らす
 /// - 品詞の接続のコスト / 意味の接続のコスト(HJCD0001 と同じ)
-/// 読みと語は「番号」で扱う(HJCD0001 は表の番号，HJCD0002 はファイルの中の位置)．番号は見方(View)の関数にだけ渡す
+/// "HJCD0003": HJCD0002 の読みごとに，その読みの頭の部分になっている読みのうち最も長いもの(前の読み)の場所 UInt32 を，残りの字のあとに足した形．
+/// 入力以下で最大の読みを 1 回探し，前の読みをたどると，入力の頭と一致する読みを全部集められる(読みの長さごとに探さなくてよい)
+/// 読みと語は「番号」で扱う(HJCD0001 は表の番号，HJCD0002 と HJCD0003 はファイルの中の位置)．番号は見方(View)の関数にだけ渡す
 public struct ConverterDictionary: Sendable {
     public enum LoadError: Error, Equatable {
         /// ファイルを読めない
@@ -49,6 +51,9 @@ public struct ConverterDictionary: Sendable {
         var surfaces: Int
         var connections: Int
         var meanings: Int
+        /// 品詞の表(HJCD0002・HJCD0003 の見出しの予備の 1・2 番目が場所と長さ．0 なら無い)
+        var partOfSpeechStart = 0
+        var partOfSpeechLength = 0
     }
 
     public init(contentsOf url: URL) throws(LoadError) {
@@ -57,8 +62,8 @@ public struct ConverterDictionary: Sendable {
     }
 
     public init(data: Data) throws(LoadError) {
-        if data.count >= 56, data.prefix(8) == Data("HJCD0002".utf8) {
-            self = try Self.version2(data)
+        if data.count >= 56, data.prefix(8) == Data("HJCD0002".utf8) || data.prefix(8) == Data("HJCD0003".utf8) {
+            self = try Self.version2(data, version: data.prefix(8) == Data("HJCD0003".utf8) ? 3 : 2)
             return
         }
         guard data.count >= 40, data.prefix(8) == Data("HJCD0001".utf8) else { throw .invalid }
@@ -92,7 +97,7 @@ public struct ConverterDictionary: Sendable {
         self.layout = layout
     }
 
-    private static func version2(_ data: Data) throws(LoadError) -> ConverterDictionary {
+    private static func version2(_ data: Data, version: Int) throws(LoadError) -> ConverterDictionary {
         let header = data.withUnsafeBytes { raw in (0..<12).map { Int(raw.loadUnaligned(fromByteOffset: 8 + $0 * 4, as: UInt32.self).littleEndian) } }
         func aligned(_ value: Int) -> Int { (value + 3) & ~3 }
         let (readings, entries, blocks, headCharCount, bodyBytes, classes, meanings) = (header[0], header[1], header[2], header[4], header[5], header[6], header[7])
@@ -110,14 +115,24 @@ public struct ConverterDictionary: Sendable {
         let meaningTable = offset
         offset += meanings * meanings * 4
         guard offset <= data.count, blocks > 0 else { throw .invalid }
-        return ConverterDictionary(storage: data, layout: Layout(version: 2, blockCount: blocks, headStarts: headStarts, headChars: headChars, blockStarts: blockStarts,
+        let (partOfSpeechStart, partOfSpeechLength) = (header[9], header[10])
+        guard partOfSpeechLength == 0 || (partOfSpeechStart >= offset && partOfSpeechStart + partOfSpeechLength <= data.count) else { throw .invalid }
+        return ConverterDictionary(storage: data, layout: Layout(version: version, blockCount: blocks, headStarts: headStarts, headChars: headChars, blockStarts: blockStarts,
                                                                  blockData: blockData,
                              readingCount: readings, entryCount: entries, classCount: classes, meaningCount: meanings, maximumReadingLength: header[8],
-                             readingStarts: 0, readingChars: 0, entryStarts: 0, entries: 0, surfaces: 0, connections: connections, meanings: meaningTable))
+                             readingStarts: 0, readingChars: 0, entryStarts: 0, entries: 0, surfaces: 0, connections: connections, meanings: meaningTable,
+                             partOfSpeechStart: partOfSpeechStart, partOfSpeechLength: partOfSpeechLength))
     }
 
     /// 品詞の数(接続のコストの表の大きさ)
     public var classCount: Int { layout.classCount }
+
+    /// 辞書に入れた品詞の表の文字(PartOfSpeechTable の形)．入れていない辞書(HJCD0001 と，表を足す前の HJCD0002・HJCD0003)は nil
+    public var partOfSpeechText: String? {
+        guard layout.partOfSpeechLength > 0 else { return nil }
+        return String(decoding: data[data.startIndex + layout.partOfSpeechStart ..< data.startIndex + layout.partOfSpeechStart + layout.partOfSpeechLength],
+                      as: UTF8.self)
+    }
 
     /// 辞書を読む間だけ使う見方．写像したバイト列への生の参照を持つので，closure の外に持ち出さない
     public func withView<Result>(_ body: (View) throws -> Result) rethrows -> Result {
@@ -150,18 +165,23 @@ public struct ConverterDictionary: Sendable {
                 // 読みの番号は，その読みの「語の数」の場所．語はそのすぐあとに続く
                 return Entries(raw: raw, start: index + 2, count: Int(u16(index)), version: 2)
             }
+            if layout.version == 3 {
+                // 読みの番号は，その読みの記録の始まり(前の読みと同じ字の数)の場所
+                let countPosition = index + 2 + Int(raw[index + 1]) * 2 + 4
+                return Entries(raw: raw, start: countPosition + 2, count: Int(u16(countPosition)), version: 2)
+            }
             let range = u32(layout.entryStarts + index * 4)..<u32(layout.entryStarts + (index + 1) * 4)
             return Entries(raw: raw, start: range.lowerBound, count: range.count, version: 1)
         }
 
-        public func leftClass(_ entry: Int) -> Int { Int(u16(layout.version == 2 ? entry : layout.entries + entry * 16)) }
-        public func rightClass(_ entry: Int) -> Int { Int(u16(layout.version == 2 ? entry + 2 : layout.entries + entry * 16 + 2)) }
-        public func meaning(_ entry: Int) -> Int { Int(u16(layout.version == 2 ? entry + 4 : layout.entries + entry * 16 + 4)) }
+        public func leftClass(_ entry: Int) -> Int { Int(u16(layout.version >= 2 ? entry : layout.entries + entry * 16)) }
+        public func rightClass(_ entry: Int) -> Int { Int(u16(layout.version >= 2 ? entry + 2 : layout.entries + entry * 16 + 2)) }
+        public func meaning(_ entry: Int) -> Int { Int(u16(layout.version >= 2 ? entry + 4 : layout.entries + entry * 16 + 4)) }
         public func cost(_ entry: Int) -> Float {
-            Float(bitPattern: raw.loadUnaligned(fromByteOffset: layout.version == 2 ? entry + 6 : layout.entries + entry * 16 + 8, as: UInt32.self).littleEndian)
+            Float(bitPattern: raw.loadUnaligned(fromByteOffset: layout.version >= 2 ? entry + 6 : layout.entries + entry * 16 + 8, as: UInt32.self).littleEndian)
         }
         public func surface(_ entry: Int) -> String {
-            if layout.version == 2 {
+            if layout.version >= 2 {
                 let length = Int(raw[entry + 10])
                 return String(decoding: UnsafeRawBufferPointer(rebasing: raw[(entry + 11)..<(entry + 11 + length * 2)]).bindMemory(to: UInt16.self), as: UTF16.self)
             }
@@ -188,6 +208,7 @@ public struct ConverterDictionary: Sendable {
         /// 読み(カタカナの UTF-16)の start から始まり，辞書の読みとちょうど一致するものを短い順に返す(長さ，読みの番号)
         public func prefixMatches(_ input: [UInt16], from start: Int) -> [(length: Int, reading: Int)] {
             if layout.version == 2 { return prefixMatches2(input, from: start) }
+            if layout.version == 3 { return prefixMatches3(input, from: start) }
             var found: [(length: Int, reading: Int)] = []
             var low = 0
             var high = layout.readingCount
@@ -305,6 +326,57 @@ extension ConverterDictionary.View {
             block += 1
         }
         return nil
+    }
+
+    /// prefixMatches の HJCD0003 版．入力の頭(読みの長さの上限まで)以下で最大の読みを 1 回探し，その読みの前の読みをたどる．
+    /// 入力の頭と一致する読みは，どれもその最大の読みの頭の部分なので，たどった読みのうち，入力と同じ字が続く長さまでのものが答え
+    func prefixMatches3(_ input: [UInt16], from start: Int) -> [(length: Int, reading: Int)] {
+        let key = input[start..<min(input.count, start + layout.maximumReadingLength)]
+        guard !key.isEmpty else { return [] }
+        // 頭の読みが key 以下の最後のブロック
+        var low = 0
+        var high = layout.blockCount
+        while low < high {
+            let middle = (low + high) / 2
+            if Self.compare(head(middle), key) <= 0 { low = middle + 1 } else { high = middle }
+        }
+        guard low > 0 else { return [] }
+        let block = low - 1
+        // ブロックの中で key 以下の最後の読み
+        var buffer: [UInt16] = []
+        buffer.reserveCapacity(layout.maximumReadingLength)
+        var position = blockStart(block)
+        let end = blockStart(block + 1)
+        var found = -1
+        var common = 0
+        while position < end {
+            let shared = Int(raw[position])
+            let rest = Int(raw[position + 1])
+            buffer.removeLast(buffer.count - shared)
+            for index in 0..<rest {
+                buffer.append(raw.loadUnaligned(fromByteOffset: position + 2 + index * 2, as: UInt16.self).littleEndian)
+            }
+            guard buffer.withUnsafeBufferPointer({ Self.compare($0, key) }) <= 0 else { break }
+            found = position
+            common = zip(buffer, key).prefix { $0 == $1 }.count
+            // 次の読みへ(前の読みの場所と語を飛ばす)
+            var next = position + 2 + rest * 2 + 4
+            let count = Int(raw.loadUnaligned(fromByteOffset: next, as: UInt16.self).littleEndian)
+            next += 2
+            for _ in 0..<count { next += 11 + Int(raw[next + 10]) * 2 }
+            position = next
+        }
+        // 前の読みをたどる(長い順)．入力と同じ字が続く長さまでの読みが，入力の頭と一致する
+        var matches: [(length: Int, reading: Int)] = []
+        var cursor = found
+        while cursor >= 0 {
+            let rest = Int(raw[cursor + 1])
+            let length = Int(raw[cursor]) + rest
+            if length <= common { matches.append((length, cursor)) }
+            let link = raw.loadUnaligned(fromByteOffset: cursor + 2 + rest * 2, as: UInt32.self).littleEndian
+            cursor = link == UInt32.max ? -1 : layout.blockData + Int(link)
+        }
+        return matches.reversed()
     }
 
     /// prefixMatches の HJCD0002 版．読みの長さを 1 字ずつ伸ばし，その読み以上の最初の読みを引く．その読みが入力の頭と同じなら見つけた読み，
