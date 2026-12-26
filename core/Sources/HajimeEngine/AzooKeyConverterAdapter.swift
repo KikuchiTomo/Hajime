@@ -2525,7 +2525,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             guard let scores = arbiterLogProbabilities(of: compared.map(\.text), reading: reading) else { return false }
             // 1 番を採点できなければ，古典の 1 番のまま
             guard scores.first.flatMap({ $0 }) != nil else { return finishFusion(reading, .empty(.failed)) }
-            let index = engine.candidateArbiter.choice(scores: listed.map(\.score), generatedScores: generated.map { [$0.score] } ?? [], logProbabilities: scores)
+            let index = engine.candidateArbiter.choice(readingLength: reading.count, scores: listed.map(\.score),
+                                                       generatedScores: generated.map { [$0.score] } ?? [], logProbabilities: scores)
             guard index != 0 else { return finishFusion(reading, .empty(.agreed)) }
             // 選んだ候補を一覧の先頭に出す(ほかの順は変えない)．見えている文を替えない Space では 2 番目に置く
             let chosen = compared[index], first = !keepsFusionFirst

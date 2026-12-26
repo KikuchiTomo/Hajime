@@ -13,8 +13,9 @@ private let nihongoKitPath = environment["HAJIME_NIHONGOKIT_MODEL"]
 @Suite("仲裁役", .serialized)
 @MainActor
 struct CandidateArbiterTests {
-    private let arbiter = CandidateArbiter(minimumReadingLength: 0, scoreGap: 15, candidateCount: 5, modelWeight: 1.0,
-                                           generates: true, generationPenalty: 0, generationScoreGap: 15, generationMinimumReadingLength: 0)
+    private let arbiter = CandidateArbiter(minimumReadingLength: 0, scoreGap: 15, candidateCount: 5, modelWeight: 1.0, shortReadingLength: 0,
+                                           shortReadingWeight: 1.0, generates: true, generationPenalty: 0, generationScoreGap: 15,
+                                           generationMinimumReadingLength: 0)
 
     @Test("古典エンジンの点数を，上から順に下がるようにそろえる(s_j = min(s_0, …, s_j))")
     func monotone() {
@@ -41,31 +42,46 @@ struct CandidateArbiterTests {
     @Test("選ぶのは，そろえた点数とモデルの対数確率に重みをかけたものの和がいちばん大きい候補")
     func choosesArgmax() {
         // 和: -110，-111，-125 → 1 番のまま
-        #expect(arbiter.choice(scores: [-100, -110, -120], logProbabilities: [-10, -1, -5]) == 0)
+        #expect(arbiter.choice(readingLength: 10, scores: [-100, -110, -120], logProbabilities: [-10, -1, -5]) == 0)
         // 和: -120，-111，-125 → 2 番
-        #expect(arbiter.choice(scores: [-100, -110, -120], logProbabilities: [-20, -1, -5]) == 1)
+        #expect(arbiter.choice(readingLength: 10, scores: [-100, -110, -120], logProbabilities: [-20, -1, -5]) == 1)
         // そろえた点数で足す(3 番の -90 は -110 として足す．和: -130，-111，-110)
-        #expect(arbiter.choice(scores: [-100, -110, -90], logProbabilities: [-30, -1, 0]) == 2)
+        #expect(arbiter.choice(readingLength: 10, scores: [-100, -110, -90], logProbabilities: [-30, -1, 0]) == 2)
         // 同じ点なら上の候補
-        #expect(arbiter.choice(scores: [-100, -100], logProbabilities: [-5, -5]) == 0)
+        #expect(arbiter.choice(readingLength: 10, scores: [-100, -100], logProbabilities: [-5, -5]) == 0)
         // 重みを 2 にすると，モデルの差が効く(和: -120，-112)
         var heavy = arbiter
         heavy.modelWeight = 2
-        #expect(heavy.choice(scores: [-100, -110], logProbabilities: [-10, -1]) == 1)
+        #expect(heavy.choice(readingLength: 10, scores: [-100, -110], logProbabilities: [-10, -1]) == 1)
         // 比べるのは上から candidateCount 個まで
         var two = arbiter
         two.candidateCount = 2
-        #expect(two.choice(scores: [-100, -101, -102], logProbabilities: [-10, -10, 0]) == 0)
+        #expect(two.choice(readingLength: 10, scores: [-100, -101, -102], logProbabilities: [-10, -10, 0]) == 0)
+    }
+
+    @Test("短い読み(決めた字数より短い)では，モデルの対数確率に短い読みの重みをかける")
+    func weightsShortReadings() {
+        var split = arbiter
+        split.modelWeight = 2
+        split.shortReadingLength = 8
+        split.shortReadingWeight = 0.5
+        #expect(split.weight(readingLength: 7) == 0.5)
+        #expect(split.weight(readingLength: 8) == 2)
+        // 7 字は w 0.5(和: -105，-110.5 → 1 番のまま)．8 字は w 2(和: -120，-112 → 2 番)
+        #expect(split.choice(readingLength: 7, scores: [-100, -110], logProbabilities: [-10, -1]) == 0)
+        #expect(split.choice(readingLength: 8, scores: [-100, -110], logProbabilities: [-10, -1]) == 1)
+        // 0 字なら分けない
+        #expect(arbiter.weight(readingLength: 1) == arbiter.modelWeight)
     }
 
     @Test("採点できなかったときは古典の 1 番のまま．採点できなかった候補は選ばない")
     func keepsFirstWithoutScores() {
-        #expect(arbiter.choice(scores: [-100, -101], logProbabilities: [nil, -1]) == 0)
-        #expect(arbiter.choice(scores: [-100, -101], logProbabilities: [nil, nil]) == 0)
-        #expect(arbiter.choice(scores: [-100, -101], logProbabilities: []) == 0)
-        #expect(arbiter.choice(scores: [-100, -101, -102], logProbabilities: [-10, nil, -1]) == 2)
-        #expect(arbiter.choice(scores: [-100, -101], logProbabilities: [-10, -.infinity]) == 0)
-        #expect(arbiter.choice(scores: [], logProbabilities: []) == 0)
+        #expect(arbiter.choice(readingLength: 10, scores: [-100, -101], logProbabilities: [nil, -1]) == 0)
+        #expect(arbiter.choice(readingLength: 10, scores: [-100, -101], logProbabilities: [nil, nil]) == 0)
+        #expect(arbiter.choice(readingLength: 10, scores: [-100, -101], logProbabilities: []) == 0)
+        #expect(arbiter.choice(readingLength: 10, scores: [-100, -101, -102], logProbabilities: [-10, nil, -1]) == 2)
+        #expect(arbiter.choice(readingLength: 10, scores: [-100, -101], logProbabilities: [-10, -.infinity]) == 0)
+        #expect(arbiter.choice(readingLength: 10, scores: [], logProbabilities: []) == 0)
     }
 
     @Test("文を作らせるのは，選び直す読みのうち，生成の点差と読みの字数の条件にも当たるときだけ")
@@ -94,16 +110,16 @@ struct CandidateArbiterTests {
     @Test("作った文も同じ argmax で選ぶ．作った文の点はそろえず，罰の点を足す")
     func choosesGenerated() {
         // 古典: -100，-110．作った文: -105．和: -110，-120，-106 → 作った文(番号 2)
-        #expect(arbiter.choice(scores: [-100, -110], generatedScores: [-105], logProbabilities: [-10, -10, -1]) == 2)
+        #expect(arbiter.choice(readingLength: 10, scores: [-100, -110], generatedScores: [-105], logProbabilities: [-10, -10, -1]) == 2)
         var penalized = arbiter
         penalized.generationPenalty = -5
-        #expect(penalized.choice(scores: [-100, -110], generatedScores: [-105], logProbabilities: [-10, -10, -1]) == 0)
+        #expect(penalized.choice(readingLength: 10, scores: [-100, -110], generatedScores: [-105], logProbabilities: [-10, -10, -1]) == 0)
         // 作った文を採点できなければ選ばない
-        #expect(arbiter.choice(scores: [-100, -110], generatedScores: [-105], logProbabilities: [-10, -10, nil]) == 0)
+        #expect(arbiter.choice(readingLength: 10, scores: [-100, -110], generatedScores: [-105], logProbabilities: [-10, -10, nil]) == 0)
         // 古典の候補が K 個より多くても，番号は K 個のあとに続く
         var two = arbiter
         two.candidateCount = 2
-        #expect(two.choice(scores: [-100, -101, -102], generatedScores: [-100], logProbabilities: [-10, -10, 0]) == 2)
+        #expect(two.choice(readingLength: 10, scores: [-100, -101, -102], generatedScores: [-100], logProbabilities: [-10, -10, 0]) == 2)
     }
 
     private func temporaryDirectory() -> URL {

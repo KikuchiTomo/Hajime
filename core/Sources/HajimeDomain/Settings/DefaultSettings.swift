@@ -721,6 +721,10 @@ public enum DefaultSettings {
     public static let arbiterCandidateCount = 5
     /// 選ぶときに nihongoKit の対数確率にかける重み(w)．古典エンジンの点数には重みをかけない
     public static let arbiterModelWeight = 1.0
+    /// 読みがこの字数より短いときは，nihongoKit の対数確率に arbiterShortReadingWeight をかける(0 なら分けず，どの読みも arbiterModelWeight)
+    public static let arbiterShortReadingLength = 0
+    /// 短い読み(arbiterShortReadingLength 字より短い)で，nihongoKit の対数確率にかける重み
+    public static let arbiterShortReadingWeight = arbiterModelWeight
     /// 仲裁役で候補を nihongoKit で採点する(検証木)ときの，トークンの数の上限．比べる候補(arbiterCandidateCount 個)がどれも入る数にする．
     /// 文節の採点の上限(candidateTreeTokenLimit)では，長い読みで下の候補が入らず，比べずに終わることがあった(学習した側の試験の文で，選び直した 32 行のうち 3 行)
     public static let arbiterTreeTokenLimit = 512
@@ -738,6 +742,7 @@ public enum DefaultSettings {
     /// 仲裁役の規則(上の値)
     public static let candidateArbiter = CandidateArbiter(minimumReadingLength: arbiterMinimumReadingLength, scoreGap: arbiterScoreGap,
                                                           candidateCount: arbiterCandidateCount, modelWeight: arbiterModelWeight,
+                                                          shortReadingLength: arbiterShortReadingLength, shortReadingWeight: arbiterShortReadingWeight,
                                                           generates: arbiterGenerates, generationPenalty: arbiterGenerationPenalty,
                                                           generationScoreGap: arbiterGenerationScoreGap,
                                                           generationMinimumReadingLength: arbiterGenerationMinimumReadingLength)

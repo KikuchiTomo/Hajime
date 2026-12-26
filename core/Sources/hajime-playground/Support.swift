@@ -152,10 +152,12 @@ struct PlaygroundEngine {
         // 渡したものだけを既定の設定に入れてエンジンに渡す(jinen は渡した大きさを使い，「自動」の測定をしない)．使うモデルは渡したものだけ
         // --arbiter-weight <w>・--arbiter-gap <点差．none で点差によらず呼ぶ>・--arbiter-min-length <字数>・--arbiter-count <個数>: 仲裁役の値を替えて測る．
         // --arbiter-generates on|off: nihongoKit が作った文も比べるか．--arbiter-generation-gap <点差>・--arbiter-generation-min-length <字数>: 文を作らせる条件．
-        // --arbiter-generation-penalty <点>: 作った文の罰
+        // --arbiter-generation-penalty <点>: 作った文の罰．--arbiter-short-length <字数>・--arbiter-short-weight <w>: この字数より短い読みの重み
         let arguments = Arguments()
         var arbiter = engine.candidateArbiter
         if let weight = arguments.value(of: "--arbiter-weight").flatMap(Double.init) { arbiter.modelWeight = weight }
+        if let length = arguments.value(of: "--arbiter-short-length").flatMap(Int.init) { arbiter.shortReadingLength = length }
+        if let weight = arguments.value(of: "--arbiter-short-weight").flatMap(Double.init) { arbiter.shortReadingWeight = weight }
         if let gap = arguments.value(of: "--arbiter-gap") { arbiter.scoreGap = gap == "none" ? .infinity : Double(gap) ?? arbiter.scoreGap }
         if let length = arguments.value(of: "--arbiter-min-length").flatMap(Int.init) { arbiter.minimumReadingLength = length }
         if let count = arguments.value(of: "--arbiter-count").flatMap(Int.init) { arbiter.candidateCount = count }
