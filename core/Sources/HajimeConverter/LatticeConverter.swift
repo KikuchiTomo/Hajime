@@ -18,6 +18,8 @@ public struct LatticeConverter: Sendable {
         /// 位置ごとに，いちばんよい状態からこのコストの差までの状態だけを先に進める．さらに多くてもこの数まで(よい順)
         public var stateCostMargin: Float = .infinity
         public var maximumStatesPerPosition: Int = .max
+        /// 文の終わりにも品詞の接続のコストを足すか(足さなければ，続きを打つ途中の読みとして扱う)
+        public var addsEndConnection = true
 
         /// 文節の決まりと意味の接続．nil なら意味の接続を足さない
         public var clauses: ClauseRules?
@@ -177,7 +179,7 @@ public struct LatticeConverter: Sendable {
         var bestCost = Float.infinity
         var bestIndex = -1
         for index in ending[length] {
-            let cost = total[index] + view.connectionCost(flat[index].rightClass, settings.endClass)
+            let cost = total[index] + (settings.addsEndConnection ? view.connectionCost(flat[index].rightClass, settings.endClass) : 0)
             if cost < bestCost {
                 bestCost = cost
                 bestIndex = index
@@ -389,7 +391,7 @@ public struct LatticeConverter: Sendable {
         for index in atPosition[length] {
             let state = states[index]
             let end = scorer.sequenceScore(of: nil, after: state.history, startsSentence: startsWithoutContext && state.length <= historyCount)
-            let endCost = view.connectionCost(state.rightClass, settings.endClass) - end
+            let endCost = (settings.addsEndConnection ? view.connectionCost(state.rightClass, settings.endClass) : 0) - end
             for variant in state.firstVariant..<(state.firstVariant + state.variantCount) { finals.append((variants[variant].cost + endCost, variant)) }
         }
         finals.sort { $0.cost < $1.cost }

@@ -145,6 +145,9 @@ public struct SearchPathScorer: PathScorer {
             if !ends { value += weights.phraseEnd * languageModel.logProbability(ofAny: phraseEnds, after: context + path.text) }
             return (path, value)
         }
+        if debugPrints {
+            for item in scored { print("    1 語の選び直し: \(item.path.text)  コスト \(String(format: "%.2f", item.path.cost))  点 \(String(format: "%.2f", item.value))  語 \(item.path.words.count)") }
+        }
         return scored.enumerated().sorted { $0.element.value != $1.element.value ? $0.element.value > $1.element.value : $0.offset < $1.offset }.map(\.element.path)
     }
 

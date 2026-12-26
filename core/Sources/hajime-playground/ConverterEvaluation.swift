@@ -28,7 +28,10 @@ enum ConverterEvaluation {
         // --state-margin <コスト>・--max-states <数>: 位置ごとに先に進める状態の差と数の上限を替えて測る
         settings.stateCostMargin = Arguments().value(of: "--state-margin").flatMap(Float.init) ?? DefaultSettings.converterStateCostMargin
         settings.maximumStatesPerPosition = Arguments().value(of: "--max-states").flatMap(Int.init) ?? DefaultSettings.converterMaximumStatesPerPosition
+        // --end-connection: 文の終わりの品詞の接続のコストも足して測る
+        settings.addsEndConnection = CommandLine.arguments.contains("--end-connection") || DefaultSettings.converterAddsEndConnection
         var converter = LatticeConverter(dictionary: dictionary, settings: settings)
+        let writing = CandidateWriting(contentClasses: DefaultSettings.converterContentWordClasses, limit: DefaultSettings.maximumRewriteMemoEntries)
         converter.debugCounts = CommandLine.arguments.contains("--show-paths")
         var scorer = try searchScorer()
         scorer?.debugPrints = CommandLine.arguments.contains("--show-paths")
@@ -77,6 +80,16 @@ enum ConverterEvaluation {
                     // 1 番目がひらがなだけの 1 語なら，よく書かれる漢字の語を前に出す(今のエンジンと同じ)
                     ranked = scorer.preferringKanjiWord(ranked, reading: item.reading)
                     text = ranked.first?.text ?? ""
+                    // 今のエンジンと同じく，読みに合わない候補を外し，1 番目の書き方を読み・方針・使い方・前後で直す．--no-writing で外して測る
+                    if !CommandLine.arguments.contains("--no-writing"),
+                       let first = ranked.lazy.map({ $0.writingWords(reading: item.reading) }).first(where: writing.fitsReading) {
+                        let startsSentence = item.leftContext.map { $0.last.map { $0.isNewline || DefaultSettings.languageModelSentenceEnds.contains($0) } ?? true } ?? false
+                        var words = first
+                        if let rewritten = writing.rewritten(first, startsSentence: startsSentence) {
+                            for index in words.indices { words[index].text = rewritten[index] }
+                        }
+                        text = (CandidateWriting.contextRewritten(words) ?? words.map(\.text)).joined()
+                    }
                     // --show-paths: 上位の候補(並べ直す前のコストの順)と語の区切りを出す(調べるため)
                     if CommandLine.arguments.contains("--show-paths") {
                         for path in paths.prefix(5) {

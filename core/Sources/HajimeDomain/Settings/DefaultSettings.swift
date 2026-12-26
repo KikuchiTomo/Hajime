@@ -722,6 +722,8 @@ public enum DefaultSettings {
     /// 自作のエンジンで，位置ごとに先に進める状態の，いちばんよい状態からのコストの差と数の上限
     public static let converterStateCostMargin: Float = 30
     public static let converterMaximumStatesPerPosition = 64
+    /// 自作のエンジンで，文の終わりにも品詞の接続のコストを足すか(今のエンジンと同じく足さない．足さないほうが 1 語の入力の正解が多い)
+    public static let converterAddsEndConnection = false
     /// 文節の切れ目の決まりに使う品詞(いまの辞書の番号)．前の文節に付く語(記号・助詞・助動詞)，接尾語(接尾の名詞)，接頭語
     public static let converterAttachingClasses: [ClosedRange<Int>] = [4...10, 147...554]
     public static let converterSuffixClasses: [ClosedRange<Int>] = [1297...1305]
