@@ -717,6 +717,12 @@ public enum DefaultSettings {
     /// 辞書に無い 1 字(未知語)の品詞(一般名詞)とコスト．辞書の語より十分大きくし，辞書の語でつなげない所だけで使う
     public static let converterUnknownClass = 1285
     public static let converterUnknownCost: Float = 40
+    /// 文節の切れ目の決まりに使う品詞(いまの辞書の番号)．前の文節に付く語(記号・助詞・助動詞)，接尾語(接尾の名詞)，接頭語
+    public static let converterAttachingClasses: [ClosedRange<Int>] = [4...10, 147...554]
+    public static let converterSuffixClasses: [ClosedRange<Int>] = [1297...1305]
+    public static let converterPrefixClasses: [ClosedRange<Int>] = [557...560]
+    /// 意味なしの意味の番号
+    public static let converterNoMeaning = 500
     /// 読みの前後の点を足す内容語の左の品詞(助詞・助動詞・記号でない語．今のエンジンの AzooKeyConverterAdapter.contentWordClasses と同じ範囲)
     public static let converterContentWordClasses: [ClosedRange<Int>] = [1...3, 10...146, 555...1315]
     /// 仲裁役(CandidateArbiter)の値．Zenzai を使わない変換で，古典エンジンの上位の候補を nihongoKit の点数で選び直す．

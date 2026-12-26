@@ -18,7 +18,11 @@ enum ConverterEvaluation {
         }
         let converter = LatticeConverter(dictionary: dictionary, settings: .init(
             beginClass: DefaultSettings.converterBeginClass, endClass: DefaultSettings.converterEndClass,
-            unknownClass: DefaultSettings.converterUnknownClass, unknownCost: DefaultSettings.converterUnknownCost))
+            unknownClass: DefaultSettings.converterUnknownClass, unknownCost: DefaultSettings.converterUnknownCost,
+            // --no-meaning: 文節どうしの意味のつながりを足さずに測る
+            clauses: CommandLine.arguments.contains("--no-meaning") ? nil : .init(
+                attachingClasses: DefaultSettings.converterAttachingClasses, suffixClasses: DefaultSettings.converterSuffixClasses,
+                prefixClasses: DefaultSettings.converterPrefixClasses, noMeaning: DefaultSettings.converterNoMeaning)))
         let scorer = try searchScorer()
         // --converter-beam <本数>: 位置ごとに残す経路の数を替えて測る
         let beamWidth = Arguments().value(of: "--converter-beam").flatMap(Int.init) ?? DefaultSettings.searchPathCount

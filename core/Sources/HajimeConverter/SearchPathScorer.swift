@@ -89,7 +89,7 @@ public struct SearchPathScorer: PathScorer {
                 words.append(.init(surface: word.surface, range: word.range, leftClass: word.leftClass, rightClass: word.rightClass, value: -word.cost))
             }
             described.append(SentenceRankingCandidate(text: path.text, words: words, total: -path.cost, bundled: bundled, table: table,
-                                                      context: Float(contextScore), prior: Float(prior), connection: 0))
+                                                      context: Float(contextScore), prior: Float(prior), connection: -path.meaningCost))
         }
         guard let ranked = model.ranked(described, reading: reading) else { return paths }
         return paths.indices.sorted { ranked.values[$0] != ranked.values[$1] ? ranked.values[$0] > ranked.values[$1] : $0 < $1 }.map { paths[$0] }

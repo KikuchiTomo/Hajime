@@ -14,11 +14,41 @@ public struct LatticeConverter: Sendable {
         public var unknownClass: Int
         public var unknownCost: Float
 
-        public init(beginClass: Int, endClass: Int, unknownClass: Int, unknownCost: Float) {
+        /// 文節の決まりと意味の接続．nil なら意味の接続を足さない
+        public var clauses: ClauseRules?
+
+        public init(beginClass: Int, endClass: Int, unknownClass: Int, unknownCost: Float, clauses: ClauseRules? = nil) {
             self.beginClass = beginClass
             self.endClass = endClass
             self.unknownClass = unknownClass
             self.unknownCost = unknownCost
+            self.clauses = clauses
+        }
+    }
+
+    /// 文節の切れ目の決まり(一般の文法: 自立語で新しい文節が始まり，付属語と接尾語は前の文節に付き，接頭語のあとでは切れない)と，
+    /// 文節どうしの意味のつながり．文節の意味の番号は，文節の中で最初に「意味なし」でない語の番号
+    public struct ClauseRules: Sendable, Equatable {
+        /// 前の文節に付く語(助詞・助動詞・記号)の左の品詞
+        public var attachingClasses: [ClosedRange<Int>]
+        /// 前の語に付く接尾語の左の品詞
+        public var suffixClasses: [ClosedRange<Int>]
+        /// 後ろの語に付く接頭語の右の品詞
+        public var prefixClasses: [ClosedRange<Int>]
+        /// 意味なしの番号(つながりのコストは 0)
+        public var noMeaning: Int
+
+        public init(attachingClasses: [ClosedRange<Int>], suffixClasses: [ClosedRange<Int>], prefixClasses: [ClosedRange<Int>], noMeaning: Int) {
+            self.attachingClasses = attachingClasses
+            self.suffixClasses = suffixClasses
+            self.prefixClasses = prefixClasses
+            self.noMeaning = noMeaning
+        }
+
+        func startsClause(leftClass: Int, after rightClass: Int?) -> Bool {
+            guard let rightClass else { return true }
+            if attachingClasses.contains(where: { $0.contains(leftClass) }) || suffixClasses.contains(where: { $0.contains(leftClass) }) { return false }
+            return !prefixClasses.contains { $0.contains(rightClass) }
         }
     }
 
@@ -36,6 +66,8 @@ public struct LatticeConverter: Sendable {
     public struct Path: Sendable, Equatable {
         public let words: [Word]
         public let cost: Float
+        /// cost のうち，文節どうしの意味のつながりのコストの合計
+        public var meaningCost: Float = 0
         public var text: String { words.map(\.surface).joined() }
     }
 
@@ -55,6 +87,7 @@ public struct LatticeConverter: Sendable {
         let leftClass: Int
         let rightClass: Int
         let cost: Float
+        var meaning: Int = -1
     }
 
     /// 読み全体の最短の経路．読みが空なら nil
@@ -75,7 +108,7 @@ public struct LatticeConverter: Sendable {
             for match in view.prefixMatches(input, from: start) {
                 for entry in view.entries(ofReading: match.reading) {
                     starting[start].append(Node(start: start, end: start + match.length, entry: entry, leftClass: view.leftClass(entry),
-                                                rightClass: view.rightClass(entry), cost: view.cost(entry)))
+                                                rightClass: view.rightClass(entry), cost: view.cost(entry), meaning: view.meaning(entry)))
                 }
             }
             starting[start].append(Node(start: start, end: start + 1, entry: nil, leftClass: settings.unknownClass, rightClass: settings.unknownClass,
@@ -167,12 +200,17 @@ public struct LatticeConverter: Sendable {
         var node: Node?
         var back: Int
         var surface: String
+        /// 1 つ前の文節の意味の番号と，いまの文節の意味の番号
+        var lastMeaning: Int = -1
+        var clauseMeaning: Int = -1
+        var meaningCost: Float = 0
     }
 
     private struct BeamKey: Hashable {
         var rightClass: Int
         var history: ScalarHistory
         var whole: Bool
+        var clauseMeaning: Int
     }
 
     private func search(_ starting: [[Node]], scalars: [Unicode.Scalar], characters: [Character], context: String, scorer: inout some PathScorer,
@@ -191,7 +229,8 @@ public struct LatticeConverter: Sendable {
             var kept: [Int] = []
             for index in indices.sorted(by: { all[$0].cost < all[$1].cost }) {
                 let hypothesis = all[index]
-                let key = BeamKey(rightClass: hypothesis.rightClass, history: hypothesis.history, whole: hypothesis.length <= historyCount)
+                let key = BeamKey(rightClass: hypothesis.rightClass, history: hypothesis.history, whole: hypothesis.length <= historyCount,
+                                  clauseMeaning: hypothesis.clauseMeaning)
                 guard seen.insert(key).inserted else { continue }
                 kept.append(index)
                 if kept.count == beamWidth { break }
@@ -212,10 +251,30 @@ public struct LatticeConverter: Sendable {
                     var history = previous.history
                     for scalar in surfaceScalars { history.append(scalar) }
                     history.keep(last: historyCount)
-                    let cost = previous.cost + view.connectionCost(previous.rightClass, node.leftClass) + node.cost - sequence - wordScore
+                    var cost = previous.cost + view.connectionCost(previous.rightClass, node.leftClass) + node.cost - sequence - wordScore
+                    var lastMeaning = previous.lastMeaning
+                    var clauseMeaning = previous.clauseMeaning
+                    var meaningCost = previous.meaningCost
+                    if let rules = settings.clauses {
+                        // 文節の意味の番号が決まったら，すぐに前の文節とのつながりのコストを足す(あとから変わらないので，探索の途中で持ち越すのは今の文節の番号だけで済む)
+                        let meaning = node.meaning < 0 ? rules.noMeaning : node.meaning
+                        if rules.startsClause(leftClass: node.leftClass, after: previous.node == nil ? nil : previous.rightClass) {
+                            lastMeaning = previous.node == nil ? rules.noMeaning : previous.clauseMeaning
+                            clauseMeaning = meaning
+                            let added = view.meaningCost(lastMeaning, clauseMeaning, noMeaning: rules.noMeaning)
+                            cost += added
+                            meaningCost += added
+                        } else if clauseMeaning == rules.noMeaning, meaning != rules.noMeaning {
+                            clauseMeaning = meaning
+                            let added = view.meaningCost(lastMeaning, clauseMeaning, noMeaning: rules.noMeaning)
+                            cost += added
+                            meaningCost += added
+                        }
+                    }
                     atPosition[node.end].append(all.count)
                     all.append(Hypothesis(cost: cost, rightClass: node.rightClass, history: history, length: previous.length + surfaceScalars.count,
-                                          node: node, back: index, surface: surface))
+                                          node: node, back: index, surface: surface, lastMeaning: lastMeaning, clauseMeaning: clauseMeaning,
+                                          meaningCost: meaningCost))
                 }
             }
         }
@@ -236,7 +295,7 @@ public struct LatticeConverter: Sendable {
                                   cost: node.cost))
                 cursor = all[cursor].back
             }
-            let path = Path(words: words.reversed(), cost: final.cost)
+            let path = Path(words: words.reversed(), cost: final.cost, meaningCost: all[final.index].meaningCost)
             guard texts.insert(path.text).inserted else { continue }
             paths.append(path)
         }

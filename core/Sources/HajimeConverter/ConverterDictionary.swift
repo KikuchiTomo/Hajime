@@ -119,6 +119,12 @@ public struct ConverterDictionary: Sendable {
             return Float(bitPattern: raw.loadUnaligned(fromByteOffset: layout.connections + (right * layout.classCount + left) * 4, as: UInt32.self).littleEndian)
         }
 
+        /// 文節どうしの意味のつながりのコスト(前の文節の意味の番号 → 次の文節の意味の番号)．どちらかが意味なしか表の外なら 0
+        public func meaningCost(_ former: Int, _ latter: Int, noMeaning: Int) -> Float {
+            guard former != noMeaning, latter != noMeaning, former >= 0, latter >= 0, former < layout.meaningCount, latter < layout.meaningCount else { return 0 }
+            return Float(bitPattern: raw.loadUnaligned(fromByteOffset: layout.meanings + (former * layout.meaningCount + latter) * 4, as: UInt32.self).littleEndian)
+        }
+
         /// 読み(カタカナの UTF-16)の start から始まり，辞書の読みとちょうど一致するものを短い順に返す(長さ，読みの番号)
         public func prefixMatches(_ input: [UInt16], from start: Int) -> [(length: Int, reading: Int)] {
             var found: [(length: Int, reading: Int)] = []
