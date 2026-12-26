@@ -723,6 +723,13 @@ public enum DefaultSettings {
     public static let converterPrefixClasses: [ClosedRange<Int>] = [557...560]
     /// 意味なしの意味の番号
     public static let converterNoMeaning = 500
+    /// 語をその読みで読む割合(ReadingShares)に渡す品詞の種類(いまの辞書の番号．今のエンジンの AzooKeyConverterAdapter と同じ分け方)．
+    /// 1 語で立つ体言，付く語(接頭詞・固有名詞と数・接尾の名詞)，後ろに体言が続くときだけの活用の形，名詞，後ろに語が付くもの
+    public static let converterStandingClasses: [ClosedRange<Int>] = [1281...1285, 1287...1287, 1296...1296, 1306...1307, 1314...1314]
+    public static let converterShareAttachingClasses: [ClosedRange<Int>] = [557...560, 1289...1295, 1297...1305]
+    public static let converterStemClasses: [ClosedRange<Int>] = [565...565, 575...575, 601...601, 776...777, 888...888, 899...899, 909...909, 1117...1129]
+    public static let converterNounClasses: [ClosedRange<Int>] = [1283...1314]
+    public static let converterHostClasses: [ClosedRange<Int>] = [11...146, 557...1280, 1283...1314]
     /// 読みの前後の点を足す内容語の左の品詞(助詞・助動詞・記号でない語．今のエンジンの AzooKeyConverterAdapter.contentWordClasses と同じ範囲)
     public static let converterContentWordClasses: [ClosedRange<Int>] = [1...3, 10...146, 555...1315]
     /// 仲裁役(CandidateArbiter)の値．Zenzai を使わない変換で，古典エンジンの上位の候補を nihongoKit の点数で選び直す．

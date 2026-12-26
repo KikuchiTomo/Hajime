@@ -71,6 +71,14 @@ enum ConverterEvaluation {
                                 weights: .init(bundled: DefaultSettings.searchBundledWeight, table: DefaultSettings.searchTableWeight,
                                                readingContext: DefaultSettings.readingContextWeight, readingPrior: DefaultSettings.readingPriorWeight),
                                 contentClasses: DefaultSettings.converterContentWordClasses,
-                                sentenceEnds: Set(DefaultSettings.languageModelSentenceEnds.flatMap(\.unicodeScalars)))
+                                sentenceEnds: Set(DefaultSettings.languageModelSentenceEnds.flatMap(\.unicodeScalars)),
+                                // --reading-shares <reading-shares.tsv>: 語をその読みで読む割合を，上位の候補の並べ直しで足す(今のエンジンと同じ)
+                                readingShares: try arguments.value(of: "--reading-shares").map { path in
+                                    (try ReadingShares(text: String(contentsOfFile: path, encoding: .utf8)),
+                                     SearchPathScorer.ShareClasses(standing: DefaultSettings.converterStandingClasses,
+                                                                   attaching: DefaultSettings.converterShareAttachingClasses,
+                                                                   stem: DefaultSettings.converterStemClasses, noun: DefaultSettings.converterNounClasses,
+                                                                   host: DefaultSettings.converterHostClasses, function: DefaultSettings.converterAttachingClasses))
+                                })
     }
 }

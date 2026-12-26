@@ -43,11 +43,34 @@ public struct SearchPathScorer: PathScorer {
     /// 文の終わりとみなす字．経路の終わりがこれでなければ，文の終わりの点を足さない
     let sentenceEnds: Set<Unicode.Scalar>
     public let historyCount: Int
+    /// 語をその読みで読む割合と，それに渡す品詞の種類．nil なら足さない
+    private let readingShares: (shares: ReadingShares, classes: ShareClasses)?
     var sequences = SequenceScoreCache(count: DefaultSettings.searchScoreCacheCount)
     private var readings = ReadingContextCache()
 
+    /// ReadingShares に渡す品詞の種類(辞書ごとの番号)
+    public struct ShareClasses: Sendable, Equatable {
+        public var standing: [ClosedRange<Int>]
+        public var attaching: [ClosedRange<Int>]
+        public var stem: [ClosedRange<Int>]
+        public var noun: [ClosedRange<Int>]
+        public var host: [ClosedRange<Int>]
+        public var function: [ClosedRange<Int>]
+
+        public init(standing: [ClosedRange<Int>], attaching: [ClosedRange<Int>], stem: [ClosedRange<Int>], noun: [ClosedRange<Int>],
+                    host: [ClosedRange<Int>], function: [ClosedRange<Int>]) {
+            self.standing = standing
+            self.attaching = attaching
+            self.stem = stem
+            self.noun = noun
+            self.host = host
+            self.function = function
+        }
+    }
+
     public init(model: SearchLanguageModel, languageModel: CharacterNGramModel, weights: Weights, contentClasses: [ClosedRange<Int>],
-                sentenceEnds: Set<Unicode.Scalar>) {
+                sentenceEnds: Set<Unicode.Scalar>, readingShares: (shares: ReadingShares, classes: ShareClasses)? = nil) {
+        self.readingShares = readingShares
         self.model = model
         self.languageModel = languageModel
         self.weights = weights
@@ -88,11 +111,28 @@ public struct SearchPathScorer: PathScorer {
                 prior += wordScores.prior
                 words.append(.init(surface: word.surface, range: word.range, leftClass: word.leftClass, rightClass: word.rightClass, value: -word.cost))
             }
-            described.append(SentenceRankingCandidate(text: path.text, words: words, total: -path.cost, bundled: bundled, table: table,
+            described.append(SentenceRankingCandidate(text: path.text, words: words, total: -path.cost + share(of: path, reading: characters), bundled: bundled, table: table,
                                                       context: Float(contextScore), prior: Float(prior), connection: -path.meaningCost))
         }
         guard let ranked = model.ranked(described, reading: reading) else { return paths }
         return paths.indices.sorted { ranked.values[$0] != ranked.values[$1] ? ranked.values[$0] > ranked.values[$1] : $0 < $1 }.map { paths[$0] }
+    }
+
+    /// 語をその読みで読む割合の点(今のエンジンの選び直しと同じく，1 語で立つ体言は数えない)
+    private func share(of path: LatticeConverter.Path, reading: [Character]) -> Float {
+        guard let readingShares else { return 0 }
+        let classes = readingShares.classes
+        func inside(_ ranges: [ClosedRange<Int>], _ value: Int) -> Bool { ranges.contains { $0.contains(value) } }
+        let words = path.words.map { word -> ReadingShares.Word in
+            let ruby = String(String.UnicodeScalarView(String(reading[word.range]).unicodeScalars.map { scalar in
+                (0x3041...0x3096).contains(scalar.value) ? Unicode.Scalar(scalar.value + 0x60) ?? scalar : scalar
+            }))
+            let kind: ReadingShares.Word.Kind = inside(classes.standing, word.leftClass) ? .standing : inside(classes.attaching, word.leftClass) ? .attaching
+                : inside(classes.stem, word.leftClass) ? .stem : .other
+            return .init(surface: word.surface, ruby: ruby, kind: kind, holdsNext: inside(classes.host, word.rightClass),
+                         joinsPrevious: inside(classes.noun, word.leftClass), startsWithFunctionWord: inside(classes.function, word.leftClass))
+        }
+        return Float(readingShares.shares.score(of: words, includesStanding: false, preceding: nil))
     }
 
     /// 書いた字(written)のあとに語(nil なら文の終わり)を足したときの，重みを掛ける前の点(探索の中と同じ履歴の作り方)
