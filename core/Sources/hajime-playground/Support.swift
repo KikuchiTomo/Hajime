@@ -150,6 +150,20 @@ struct PlaygroundEngine {
                                             searchModel: searchModel, readingIndexFile: readingIndexFile, buildsReadingIndex: !CommandLine.arguments.contains("--no-prediction-index"),
                                             readingShares: readingShares)
         // 渡したものだけを既定の設定に入れてエンジンに渡す(jinen は渡した大きさを使い，「自動」の測定をしない)．使うモデルは渡したものだけ
+        // --arbiter-weight <w>・--arbiter-gap <点差．none で点差によらず呼ぶ>・--arbiter-min-length <字数>・--arbiter-count <個数>: 仲裁役の値を替えて測る．
+        // --arbiter-generates on|off: nihongoKit が作った文も比べるか．--arbiter-generation-gap <点差>・--arbiter-generation-min-length <字数>: 文を作らせる条件．
+        // --arbiter-generation-penalty <点>: 作った文の罰
+        let arguments = Arguments()
+        var arbiter = engine.candidateArbiter
+        if let weight = arguments.value(of: "--arbiter-weight").flatMap(Double.init) { arbiter.modelWeight = weight }
+        if let gap = arguments.value(of: "--arbiter-gap") { arbiter.scoreGap = gap == "none" ? .infinity : Double(gap) ?? arbiter.scoreGap }
+        if let length = arguments.value(of: "--arbiter-min-length").flatMap(Int.init) { arbiter.minimumReadingLength = length }
+        if let count = arguments.value(of: "--arbiter-count").flatMap(Int.init) { arbiter.candidateCount = count }
+        if let generates = arguments.value(of: "--arbiter-generates") { arbiter.generates = generates == "on" }
+        if let gap = arguments.value(of: "--arbiter-generation-gap").flatMap(Double.init) { arbiter.generationScoreGap = gap }
+        if let length = arguments.value(of: "--arbiter-generation-min-length").flatMap(Int.init) { arbiter.generationMinimumReadingLength = length }
+        if let penalty = arguments.value(of: "--arbiter-generation-penalty").flatMap(Double.init) { arbiter.generationPenalty = penalty }
+        engine.candidateArbiter = arbiter
         var settings = DefaultSettings.settings.usingPassedModels()
         settings.userDictionary = Arguments().registeredWords
         if let zenzaiChoice { settings.zenzaiModel = zenzaiChoice }

@@ -697,8 +697,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         }
     }
 
-    /// 仲裁役(CandidateArbiter)の規則
-    let candidateArbiter = DefaultSettings.candidateArbiter
+    /// 仲裁役(CandidateArbiter)の規則．評価の道具が値を替えて測るときだけ書き換える(製品は既定のまま)
+    public var candidateArbiter = DefaultSettings.candidateArbiter
 
     /// 仲裁役に使うモデル．nihongoKit を使う設定で，そのファイルがあり，変換に Zenzai を使わないときだけ．
     /// Zenzai を使うときは今までの合議のままにし，仲裁役は動かさない
@@ -709,6 +709,13 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// 仲裁役で第 1 候補を選び直すか(打鍵が止まったときと変換(Space)．合議と同じ時機)
     public var arbitrates: Bool { arbiterModel != nil }
+
+    /// 仲裁役で候補に足す文を nihongoKit で作る変換の設定．Zenzai の変換(Space と同じ問い)と同じ設定で，モデルと推論の回数の上限だけを替える
+    fileprivate func arbiterGenerationOptions(leftContext: String?, committedText: String, learned: LearnedScores) -> ConvertRequestOptions? {
+        guard let model = arbiterModel else { return nil }
+        return options(leftContext: leftContext, usesZenzai: true, generator: (model, DefaultSettings.arbiterInferenceLimit), rescores: true,
+                       committedText: committedText, learned: learned)
+    }
 
     /// 仲裁役の採点の設定．検証木の採点(segmentScoring)と同じ設定で，モデルだけを nihongoKit にする．右の文脈は渡さない
     fileprivate func arbiterOptions(leftContext: String?) -> ConvertRequestOptions? {
@@ -724,11 +731,12 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         return fastZenzai
     }
 
-    private func zenzaiMode(leftContext: String?, rightContext: String?, model: ZenzaiModel?) -> ConvertRequestOptions.ZenzaiMode {
+    private func zenzaiMode(leftContext: String?, rightContext: String?, model: ZenzaiModel?,
+                            inferenceLimit: Int = DefaultSettings.zenzaiInferenceLimit) -> ConvertRequestOptions.ZenzaiMode {
         guard let zenzai = model else { return .off }
         return .on(
             weight: zenzai.url,
-            inferenceLimit: DefaultSettings.zenzaiInferenceLimit,
+            inferenceLimit: inferenceLimit,
             personalizationMode: nil,
             versionDependentMode: .v3(.init(
                 profile: zenzaiConditions.profile,
@@ -748,7 +756,9 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// - Parameter rescores: 文全体の候補を言語モデルで並べ直すか．文を変換するときだけ true にする．
     ///   文節や語だけの変換は前後の文字が無く，もっともらしさ(plausibility)は辞書のコストの目盛りで境目を決めてあるので使わない
     /// - Parameter learned: 文全体の候補を学習した重みで選び直したときの点数を受け取る入れ物．合議で使う変換だけが渡す
+    /// - Parameter generator: Zenzai の代わりに変換に使うモデルと推論の回数の上限(仲裁役の候補を nihongoKit で作るとき)．nil なら設定のモデル
     fileprivate func options(leftContext: String?, rightContext: String? = nil, usesZenzai: Bool = true, usesTypingModel: Bool = false,
+                             generator: (model: ZenzaiModel, inferenceLimit: Int)? = nil,
                              candidateCount: Int = DefaultSettings.engineCandidateCount, rescores: Bool = false,
                              committedText: String = "", learned: LearnedScores? = nil) -> ConvertRequestOptions {
         var options = ConvertRequestOptions(
@@ -766,14 +776,15 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
             // 和暦と西暦の読み替え(「れいわ8ねん」→「2026年」)や数の桁区切りは azooKey が出す．
             // 「きょう」→ 日付の候補は SupplementedConverter が出す(設定の dateConversion)
             specialCandidateProviders: KanaKanjiConverter.defaultSpecialCandidateProviders,
-            zenzaiMode: usesZenzai ? zenzaiMode(leftContext: leftContext, rightContext: rightContext, model: usesTypingModel ? typingZenzai ?? zenzai : zenzai) : .off,
+            zenzaiMode: usesZenzai ? zenzaiMode(leftContext: leftContext, rightContext: rightContext, model: generator?.model ?? (usesTypingModel ? typingZenzai ?? zenzai : zenzai),
+                                                inferenceLimit: generator?.inferenceLimit ?? DefaultSettings.zenzaiInferenceLimit) : .off,
             metadata: .init(versionString: versionString)
         )
         // 言語モデルと探索のデータと点の使い回しは，起動後に入れ替わるので，この変換のぶんを 1 度に読んで同じ組で通す
         let snapshot = models.withLock { $0 }
         guard rescores, let languageModel = snapshot.languageModel else { return options }
         // 探索の中で言語モデルの点を足す変換(試作)を使うか．Zenzai を使う変換では使わない
-        let search = !usesZenzai || (usesTypingModel ? typingZenzai ?? zenzai : zenzai) == nil ? snapshot.searchModel : nil
+        let search = !usesZenzai || (generator?.model ?? (usesTypingModel ? typingZenzai ?? zenzai : zenzai)) == nil ? snapshot.searchModel : nil
         // 左の文脈は並びの履歴に使う．探索の中で点を足す変換では，同じ入力の中で先に確定した文節も，残りの読みの前の文字として扱う
         let context = (leftContext ?? "") + (search == nil ? "" : committedText)
         // 文の終わりの点は，句点などで終わる候補にだけ足す(打っている途中の文には続きがある)
@@ -2267,8 +2278,18 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             case screening(CombinedSelectionJob, table: CharacterNGramModel)
             /// AI を使わずに第 1 候補を決めた読みを，メインのモデルでも変換する．第 1 候補は替えず，2 番目から後ろに使う
             case converting(table: CharacterNGramModel)
-            /// Zenzai を使わない変換で，古典エンジンの上位の候補(上から順)を nihongoKit で採点し，仲裁役(CandidateArbiter)で選び直す
-            case arbitrating([HajimeDomain.Candidate])
+            /// 仲裁役(CandidateArbiter)で比べる文を，nihongoKit で読みに沿って作る(Zenzai の変換と同じ作り方)．listed は古典の上位の候補
+            case arbiterGenerating([HajimeDomain.Candidate])
+            /// nihongoKit が作った文を，古典の 1 位と一緒に辞書の語の並びにそろえ，その道の点から古典の点を決める
+            case arbiterAligning([HajimeDomain.Candidate], generated: HajimeDomain.Candidate)
+            /// Zenzai を使わない変換で，古典エンジンの上位の候補(上から順)と nihongoKit が作った文を nihongoKit で採点し，仲裁役で選び直す
+            case arbitrating([HajimeDomain.Candidate], generated: ArbiterGenerated?)
+        }
+
+        /// 仲裁役で比べる，nihongoKit が作った文と，その古典の点(CandidateArbiter.generatedScore．罰を足す前)
+        struct ArbiterGenerated {
+            var candidate: HajimeDomain.Candidate
+            var score: Double
         }
 
         var reading: String
@@ -2484,14 +2505,30 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             }
             guard let stage = generatingStage(reading, current: job.current, other: other) else { return finishFusion(reading, .empty(.failed)) }
             job.stage = stage
-        case .arbitrating(let listed):
-            guard let scores = arbiterLogProbabilities(of: listed.map(\.text), reading: reading) else { return false }
+        case .arbiterGenerating(let listed):
+            guard case .candidates(let found, _)? = infer(.arbiterGenerating, arbiterGenerationQuestion(for: reading)) else { return false }
+            // 変換器は，文全体の候補のよいもの(Zenzai の変換ではモデルが作った文)を先頭に返す
+            let generated = found.first { Self.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
+                .map { register(Self.rewritten($0, memo: rewriteMemo, startsSentence: startsSentence) ?? $0, readingLength: reading.count) }
+            // 古典の上位の候補にある文なら足さない
+            if let generated, !listed.contains(where: { $0.text == generated.text }) {
+                job.stage = .arbiterAligning(listed, generated: generated)
+            } else {
+                job.stage = .arbitrating(listed, generated: nil)
+            }
+        case .arbiterAligning(let listed, let generated):
+            guard let aligned = arbiterAlignedScores(of: [listed[0].text, generated.text], reading: reading) else { return false }
+            let score = CandidateArbiter.generatedScore(topScore: listed[0].score, topAligned: aligned[0], aligned: aligned[1])
+            job.stage = .arbitrating(listed, generated: score.map { FusionJob.ArbiterGenerated(candidate: generated, score: $0) })
+        case .arbitrating(let listed, let generated):
+            let compared = listed + (generated.map { [$0.candidate] } ?? [])
+            guard let scores = arbiterLogProbabilities(of: compared.map(\.text), reading: reading) else { return false }
             // 1 番を採点できなければ，古典の 1 番のまま
             guard scores.first.flatMap({ $0 }) != nil else { return finishFusion(reading, .empty(.failed)) }
-            let index = engine.candidateArbiter.choice(scores: listed.map(\.score), logProbabilities: scores)
+            let index = engine.candidateArbiter.choice(scores: listed.map(\.score), generatedScores: generated.map { [$0.score] } ?? [], logProbabilities: scores)
             guard index != 0 else { return finishFusion(reading, .empty(.agreed)) }
             // 選んだ候補を一覧の先頭に出す(ほかの順は変えない)．見えている文を替えない Space では 2 番目に置く
-            let chosen = listed[index], first = !keepsFusionFirst
+            let chosen = compared[index], first = !keepsFusionFirst
             return finishFusion(reading, Fusion(candidate: chosen, first: first, outcome: .differs(challenger: chosen, current: job.current, adopted: first, margin: nil)))
         }
         fusionJob = job
@@ -2620,6 +2657,53 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         }
     }
 
+    /// 仲裁役で比べる文を nihongoKit で作る問い．Zenzai の変換(conversionQuestion)と同じ求め方で，モデルだけを nihongoKit にする
+    private func arbiterGenerationQuestion(for reading: String) -> @Sendable () -> FusionInference.Output {
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(reading, inputStyle: .direct)
+        let learned = LearnedScores()
+        guard var options = engine.arbiterGenerationOptions(leftContext: leftContext, committedText: committedText, learned: learned) else {
+            return { .candidates([], learned: learned) }
+        }
+        if learningSuspended { options.learningType = .nothing }
+        let gate = engine.converterGate
+        let session = scoringSessionID
+        return { [composing, options] in
+            let found: [KanaKanjiConverterModule.Candidate]?? = gate.infer { converter in
+                try? converter.withSession(session) {
+                    converter.stopComposition()
+                    defer { converter.stopComposition() }
+                    return converter.requestCandidates(composing, options: options).mainResults
+                }
+            }
+            guard let found else { return .interrupted }
+            return .candidates(found ?? [], learned: learned)
+        }
+    }
+
+    /// 表記を辞書の語の並びで読みにそろえたときの道の点(alignedScore と同じ)を，軽い変換器で裏で求める．そろえられなければその表記は nil．
+    /// 求めている途中なら nil
+    private func arbiterAlignedScores(of texts: [String], reading: String) -> [Double?]? {
+        let options = segmentationOptions
+        let gate = engine.plausibilityGate
+        let session = lightSessionID
+        let output = infer(.arbiterAligning(texts)) {
+            let scores: [Double?] = gate.use { converter in
+                texts.map { text in
+                    let aligned = try? converter.withSession(session) {
+                        converter.stopComposition()
+                        defer { converter.stopComposition() }
+                        return converter.experimentalAlignText(text, reading: reading, options: options)
+                    }
+                    return (aligned ?? nil).map { Double($0.value) }
+                }
+            }
+            return .scores(scores)
+        }
+        guard case .scores(let scores)? = output else { return nil }
+        return scores
+    }
+
     /// メインのモデル(Zenzai)の変換を，採点用のセッションで求める問い(ライブ変換の状態を変えない)
     private func conversionQuestion(for reading: String) -> @Sendable () -> FusionInference.Output {
         var composing = ComposingText()
@@ -2708,7 +2792,9 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             return nil
         }
         nextFusionJob += 1
-        return FusionJob(reading: reading, current: current, stage: .arbitrating(listed), id: nextFusionJob, generation: engine.otherModelSlot.generation)
+        let generates = engine.candidateArbiter.generates(readingLength: reading.count, scores: listed.map(\.score))
+        let stage: FusionJob.Stage = generates ? .arbiterGenerating(listed) : .arbitrating(listed, generated: nil)
+        return FusionJob(reading: reading, current: current, stage: stage, id: nextFusionJob, generation: engine.otherModelSlot.generation)
     }
 
     private func firstStage(_ reading: String, current: HajimeDomain.Candidate, other: (any ConversionModel)?) -> FusionJob.Stage? {

@@ -4,6 +4,8 @@
 /// - 古典エンジンの点数は，上から順に下がるようにそろえてから使う(s_j = min(s_0, …, s_j))
 /// - 選び直すのは，読みが minimumReadingLength 字以上で，そろえた点数の 1 番と 2 番の差が scoreGap より小さいときだけ
 /// - 選ぶ候補は argmax_j (s_j + modelWeight × LM_j)．LM_j は log P(表記, 出力の終わり | 読み, 左の文脈)
+/// - generates なら，モデルが読みに沿って作った文(上位の候補に無いもの)も 1 つ比べる．その古典の点は，辞書で表記を読みにそろえた道の点(aligned)の
+///   差から決め(generatedScore)，generationPenalty を足す
 ///
 /// 点数の求め方を知らない値の計算だけを持つ．モデルの推論は呼ぶ側(HajimeEngine)が行う
 public struct CandidateArbiter: Sendable, Equatable {
@@ -15,12 +17,38 @@ public struct CandidateArbiter: Sendable, Equatable {
     public var candidateCount: Int
     /// モデルの対数確率にかける重み
     public var modelWeight: Double
+    /// モデルが読みに沿って作った文も比べるか
+    public var generates: Bool
+    /// モデルが作った文の古典の点に足す点(罰)
+    public var generationPenalty: Double
+    /// 文を作るのは，選び直す読みのうち，そろえた点数の 1 番と 2 番の差がこれより小さく，読みが generationMinimumReadingLength 字以上のときだけ
+    public var generationScoreGap: Double
+    public var generationMinimumReadingLength: Int
 
-    public init(minimumReadingLength: Int, scoreGap: Double, candidateCount: Int, modelWeight: Double) {
+    public init(minimumReadingLength: Int, scoreGap: Double, candidateCount: Int, modelWeight: Double, generates: Bool, generationPenalty: Double,
+                generationScoreGap: Double, generationMinimumReadingLength: Int) {
         self.minimumReadingLength = minimumReadingLength
         self.scoreGap = scoreGap
         self.candidateCount = candidateCount
         self.modelWeight = modelWeight
+        self.generates = generates
+        self.generationPenalty = generationPenalty
+        self.generationScoreGap = generationScoreGap
+        self.generationMinimumReadingLength = generationMinimumReadingLength
+    }
+
+    /// 選び直す読みで，モデルに文も作らせるか．scores は古典エンジンの点数(上から順．そろえる前)
+    public func generates(readingLength: Int, scores: [Double]) -> Bool {
+        let ordered = Self.monotone(Array(scores.prefix(candidateCount)))
+        guard generates, calls(readingLength: readingLength, scores: scores), readingLength >= generationMinimumReadingLength else { return false }
+        return ordered[0] - ordered[1] < generationScoreGap
+    }
+
+    /// モデルが作った文の古典の点(罰を足す前)．古典の 1 位の点 + (作った文のそろえた道の点 − 1 位のそろえた道の点)．
+    /// どちらかを読みにそろえられなければ nil(足さない)
+    public static func generatedScore(topScore: Double, topAligned: Double?, aligned: Double?) -> Double? {
+        guard let topAligned, let aligned, topAligned.isFinite, aligned.isFinite else { return nil }
+        return topScore + (aligned - topAligned)
     }
 
     /// 上から順に下がるようにそろえた点数(s_j = min(s_0, …, s_j))
@@ -39,16 +67,17 @@ public struct CandidateArbiter: Sendable, Equatable {
         return ordered[0] - ordered[1] < scoreGap
     }
 
-    /// 選ぶ候補の番号(scores の並びで)．scores は古典エンジンの点数(そろえる前)，logProbabilities は候補ごとのモデルの対数確率．
+    /// 選ぶ候補の番号．番号は，古典の候補(scores の上から candidateCount 個)のあとに，モデルが作った文(generatedScores の順)を続けたもの．
+    /// scores は古典エンジンの点数(そろえる前)，generatedScores はモデルが作った文の古典の点(罰を足す前)，logProbabilities は同じ並びのモデルの対数確率．
     /// 採点できなかった候補(nil か，数でないもの)は選ばない．1 番を採点できなかったときは，比べる基準が無いので 1 番のまま(0)
-    public func choice(scores: [Double], logProbabilities: [Double?]) -> Int {
-        let ordered = Self.monotone(Array(scores.prefix(candidateCount)))
+    public func choice(scores: [Double], generatedScores: [Double] = [], logProbabilities: [Double?]) -> Int {
+        let ordered = Self.monotone(Array(scores.prefix(candidateCount))) + generatedScores.map { $0 + generationPenalty }
         func total(_ index: Int) -> Double? {
             guard logProbabilities.indices.contains(index), let value = logProbabilities[index], value.isFinite else { return nil }
             let sum = ordered[index] + modelWeight * value
             return sum.isFinite ? sum : nil
         }
-        guard !ordered.isEmpty, var best = total(0) else { return 0 }
+        guard !scores.isEmpty, var best = total(0) else { return 0 }
         var chosen = 0
         // 同じ点なら上の候補を残す
         for index in ordered.indices.dropFirst() {

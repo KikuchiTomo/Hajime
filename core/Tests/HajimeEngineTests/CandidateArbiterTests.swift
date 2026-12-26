@@ -13,7 +13,8 @@ private let nihongoKitPath = environment["HAJIME_NIHONGOKIT_MODEL"]
 @Suite("仲裁役", .serialized)
 @MainActor
 struct CandidateArbiterTests {
-    private let arbiter = CandidateArbiter(minimumReadingLength: 0, scoreGap: 15, candidateCount: 5, modelWeight: 1.0)
+    private let arbiter = CandidateArbiter(minimumReadingLength: 0, scoreGap: 15, candidateCount: 5, modelWeight: 1.0,
+                                           generates: true, generationPenalty: 0, generationScoreGap: 15, generationMinimumReadingLength: 0)
 
     @Test("古典エンジンの点数を，上から順に下がるようにそろえる(s_j = min(s_0, …, s_j))")
     func monotone() {
@@ -65,6 +66,44 @@ struct CandidateArbiterTests {
         #expect(arbiter.choice(scores: [-100, -101, -102], logProbabilities: [-10, nil, -1]) == 2)
         #expect(arbiter.choice(scores: [-100, -101], logProbabilities: [-10, -.infinity]) == 0)
         #expect(arbiter.choice(scores: [], logProbabilities: []) == 0)
+    }
+
+    @Test("文を作らせるのは，選び直す読みのうち，生成の点差と読みの字数の条件にも当たるときだけ")
+    func generationCondition() {
+        #expect(arbiter.generates(readingLength: 5, scores: [-100, -110]))
+        // 選び直さない読みでは作らない
+        #expect(!arbiter.generates(readingLength: 5, scores: [-100, -120]))
+        var narrow = arbiter
+        narrow.generationScoreGap = 5
+        #expect(!narrow.generates(readingLength: 5, scores: [-100, -110]))
+        #expect(narrow.generates(readingLength: 5, scores: [-100, -104]))
+        narrow.generationMinimumReadingLength = 6
+        #expect(!narrow.generates(readingLength: 5, scores: [-100, -104]))
+        var off = arbiter
+        off.generates = false
+        #expect(!off.generates(readingLength: 5, scores: [-100, -101]))
+    }
+
+    @Test("作った文の古典の点は，1 位の点にそろえた道の点の差を足したもの．そろえられなければ足さない")
+    func generatedScore() {
+        #expect(CandidateArbiter.generatedScore(topScore: -100, topAligned: -50, aligned: -53) == -103)
+        #expect(CandidateArbiter.generatedScore(topScore: -100, topAligned: nil, aligned: -53) == nil)
+        #expect(CandidateArbiter.generatedScore(topScore: -100, topAligned: -50, aligned: nil) == nil)
+    }
+
+    @Test("作った文も同じ argmax で選ぶ．作った文の点はそろえず，罰の点を足す")
+    func choosesGenerated() {
+        // 古典: -100，-110．作った文: -105．和: -110，-120，-106 → 作った文(番号 2)
+        #expect(arbiter.choice(scores: [-100, -110], generatedScores: [-105], logProbabilities: [-10, -10, -1]) == 2)
+        var penalized = arbiter
+        penalized.generationPenalty = -5
+        #expect(penalized.choice(scores: [-100, -110], generatedScores: [-105], logProbabilities: [-10, -10, -1]) == 0)
+        // 作った文を採点できなければ選ばない
+        #expect(arbiter.choice(scores: [-100, -110], generatedScores: [-105], logProbabilities: [-10, -10, nil]) == 0)
+        // 古典の候補が K 個より多くても，番号は K 個のあとに続く
+        var two = arbiter
+        two.candidateCount = 2
+        #expect(two.choice(scores: [-100, -101, -102], generatedScores: [-100], logProbabilities: [-10, -10, 0]) == 2)
     }
 
     private func temporaryDirectory() -> URL {
@@ -141,7 +180,7 @@ struct CandidateArbiterTests {
         }
     }
 
-    @Test("本物の nihongoKit で選び直すと，第 1 候補は古典エンジンの上位の候補のどれかで，ほかの順は変わらない",
+    @Test("本物の nihongoKit で選び直しても，選んだ候補のほかの順は変わらない",
           .enabled(if: nihongoKitPath != nil))
     func arbitratesWithModel() throws {
         let path = try #require(nihongoKitPath)
@@ -151,20 +190,21 @@ struct CandidateArbiterTests {
         let engine = try AzooKeyConverterEngine(memoryDirectory: temporaryDirectory(), versionString: "arbiter", nihongoKit: model)
         engine.apply(DefaultSettings.settings)
         engine.waitsForModels = true
-        for reading in Self.readings {
-            let engineOnly = try AzooKeyConverterEngine(memoryDirectory: temporaryDirectory(), versionString: "arbiter")
-            engineOnly.apply(DefaultSettings.settings)
-            let listed = engineOnly.makeSession().candidates(for: reading)
-            let classical = listed.map(\.text)
-            var seen = Set<String>()
-            let whole = listed.filter { $0.readingCount == reading.count && seen.insert($0.text).inserted }.map(\.text)
-            let session = engine.makeSession()
-            session.prepareFusion(for: reading)
-            #expect(session.hasFusion(for: reading))
-            let arbitrated = session.candidates(for: reading).map(\.text)
-            let first = try #require(arbitrated.first)
-            #expect(whole.prefix(DefaultSettings.arbiterCandidateCount).contains(first))
-            #expect(Array(arbitrated.dropFirst()) == classical.filter { $0 != first })
+        // nihongoKit が作った文を比べるときも比べないときも
+        for generates in [false, true] {
+            engine.candidateArbiter.generates = generates
+            for reading in Self.readings {
+                let engineOnly = try AzooKeyConverterEngine(memoryDirectory: temporaryDirectory(), versionString: "arbiter")
+                engineOnly.apply(DefaultSettings.settings)
+                let listed = engineOnly.makeSession().candidates(for: reading)
+                let classical = listed.map(\.text)
+                let session = engine.makeSession()
+                session.prepareFusion(for: reading)
+                #expect(session.hasFusion(for: reading))
+                let arbitrated = session.candidates(for: reading).map(\.text)
+                let first = try #require(arbitrated.first)
+                #expect(Array(arbitrated.dropFirst()) == classical.filter { $0 != first })
+            }
         }
     }
 }

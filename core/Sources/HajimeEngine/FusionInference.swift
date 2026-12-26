@@ -20,6 +20,10 @@ final class FusionInference: @unchecked Sendable {
             case scoringSegment(String)
             /// 仲裁役の，古典エンジンの上位の候補の nihongoKit での採点
             case arbitrating([String])
+            /// 仲裁役で比べる文を nihongoKit で作る
+            case arbiterGenerating
+            /// 仲裁役で nihongoKit が作った文と古典の 1 位を，辞書の語の並びで読みにそろえる
+            case arbiterAligning([String])
         }
 
         /// 合議の番号(読みや左の文脈が替わると別の番号になる)
