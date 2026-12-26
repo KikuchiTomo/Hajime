@@ -57,7 +57,7 @@ enum TypingEvaluation {
 
     /// アプリと同じ組み立ての入力セッション．3 つ目は合議の進み具合を見るための変換のセッション
     /// - Parameter walksSegments: Space のあと文節を 1 つずつ移って候補を見るか．見るなら，長い文のまとまりと先の枝の丸を使わない(← → が文節を 1 つずつ移る)
-    static func makeSession(settings: Settings, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
+    static func makeSession(settings: Settings, engine: any ConversionEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
                             usesFusion: Bool, spellChecker: any EnglishLexicon, walksSegments: Bool, exactWords: ExactWordPlacement? = .standard)
         -> (session: InputSession, converter: SupplementedConverter, fusing: any CandidateFusing) {
         let store = StaticSettings(settings)
@@ -73,11 +73,12 @@ enum TypingEvaluation {
         return (session, converter, engineSession)
     }
 
-    static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
+    static func run(cases: [EvaluationCase], engine: any ConversionEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
                     usesFusion: Bool, options: Options) {
         var settings = DefaultSettings.settings
         if !usesFusion { settings.jinenModel = .off }
-        engine.warmsLeftContext = options.realTime
+        // 文脈を前もって読ませるのは azooKey のエンジンだけ(自作のエンジンには AI のモデルがまだ無い)
+        (engine as? AzooKeyConverterEngine)?.warmsLeftContext = options.realTime
         let spellChecker = languageEvaluationLexicon()
         var passed = 0, counted = 0, updates = 0, rewrites = 0, unchanged = 0
         /// 打って止まるところまで進める．presentation は Space を押したときの候補の出し方

@@ -299,7 +299,7 @@ MainActor.assumeIsolated {
                                   end: arguments.value(of: "--end").flatMap(RereadingFlow.End.init(rawValue:)) ?? .enter,
                                   rereads: !CommandLine.arguments.contains("--no-rereading"))
         } else if let file = arguments.value(of: "--evaluate-typing") {
-            TypingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly, service: playground.typoService,
+            TypingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
                                  terms: playground.terms, usesFusion: playground.usesFusion,
                                  options: .init(interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 100,
                                                 quietLimit: arguments.value(of: "--quiet-limit").flatMap(Double.init) ?? TypingLatencyProbe.quietLimit,
