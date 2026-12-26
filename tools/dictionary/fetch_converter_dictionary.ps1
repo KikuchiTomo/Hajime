@@ -9,10 +9,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $version = '0.6.2'
-$url = "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fhajime-converter-dictionary-$version/hajime-converter-dictionary-$version.tar.gz"
-$expected = '30081185978bd31f3386e928cef9a03ed2c71b42dd83516993271c3fef606b77'
+$url = "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fhajime-converter-dictionary-$version-hjcd2/hajime-converter-dictionary-$version.tar.gz"
+$expected = 'bb543bfca2455ed05548778df2b9ced43760b06e9ef8caa84bdaae7779682fa7'
 # 展開した dictionary.hjcd の SHA-256
-$dictionary = '9b67a143b297de276c035bc28dbfcc44e57a0ad3d58853e1954a42ed2b5498c8'
+$dictionary = '8689ca05ef638b29e7132e4dd632d881d8274fee5836fe47315aaf967093950a'
 
 New-Item -ItemType Directory -Force -Path $Output | Out-Null
 $directory = Join-Path $Output "hajime-converter-dictionary-$version"
