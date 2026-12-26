@@ -43,6 +43,8 @@ public struct SearchPathScorer: PathScorer {
     /// 文の終わりとみなす字．経路の終わりがこれでなければ，文の終わりの点を足さない
     let sentenceEnds: Set<Unicode.Scalar>
     public let historyCount: Int
+    /// 調べるときだけ，並べ直しの点を出す
+    public var debugPrints = false
     /// 語をその読みで読む割合と，それに渡す品詞の種類．nil なら足さない
     private let readingShares: (shares: ReadingShares, classes: ShareClasses)?
     var sequences = SequenceScoreCache(count: DefaultSettings.searchScoreCacheCount)
@@ -115,6 +117,11 @@ public struct SearchPathScorer: PathScorer {
                                                       context: Float(contextScore), prior: Float(prior), connection: -path.meaningCost))
         }
         guard let ranked = model.ranked(described, reading: reading) else { return paths }
+        if debugPrints {
+            for (index, path) in paths.enumerated() {
+                print("    候補 \(index): \(path.text)  コスト \(String(format: "%.2f", path.cost))  学習の点 \(String(format: "%.3f", ranked.learned[index]))  新しい点 \(String(format: "%.2f", ranked.values[index]))")
+            }
+        }
         return paths.indices.sorted { ranked.values[$0] != ranked.values[$1] ? ranked.values[$0] > ranked.values[$1] : $0 < $1 }.map { paths[$0] }
     }
 

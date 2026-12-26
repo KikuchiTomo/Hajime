@@ -13,15 +13,18 @@ public struct LatticeConverter: Sendable {
         /// 未知語(辞書に無い 1 字)の品詞とコスト
         public var unknownClass: Int
         public var unknownCost: Float
+        /// 読みの同じ区間に置く語の数の上限(語のコストの小さい順．同じ表記・同じ品詞の語は 1 つ)．大きすぎると探索が遅くなる
+        public var maximumWordsPerSpan: Int
 
         /// 文節の決まりと意味の接続．nil なら意味の接続を足さない
         public var clauses: ClauseRules?
 
-        public init(beginClass: Int, endClass: Int, unknownClass: Int, unknownCost: Float, clauses: ClauseRules? = nil) {
+        public init(beginClass: Int, endClass: Int, unknownClass: Int, unknownCost: Float, maximumWordsPerSpan: Int = .max, clauses: ClauseRules? = nil) {
             self.beginClass = beginClass
             self.endClass = endClass
             self.unknownClass = unknownClass
             self.unknownCost = unknownCost
+            self.maximumWordsPerSpan = maximumWordsPerSpan
             self.clauses = clauses
         }
     }
@@ -73,10 +76,18 @@ public struct LatticeConverter: Sendable {
 
     private let dictionary: ConverterDictionary
     private let settings: Settings
+    /// 調べるときだけ，格子と状態の数を出す
+    public var debugCounts = false
 
     public init(dictionary: ConverterDictionary, settings: Settings) {
         self.dictionary = dictionary
         self.settings = settings
+    }
+
+    private struct SpanWord: Hashable {
+        var surface: String
+        var leftClass: Int
+        var rightClass: Int
     }
 
     /// 格子の節．entry が nil なら未知語
@@ -106,9 +117,15 @@ public struct LatticeConverter: Sendable {
         var starting = [[Node]](repeating: [], count: input.count)
         for start in input.indices {
             for match in view.prefixMatches(input, from: start) {
+                // 語は読みごとにコストの小さい順に並んでいる
+                var placed = 0
+                var seen = Set<SpanWord>()
                 for entry in view.entries(ofReading: match.reading) {
+                    guard placed < settings.maximumWordsPerSpan else { break }
+                    guard seen.insert(SpanWord(surface: view.surface(entry), leftClass: view.leftClass(entry), rightClass: view.rightClass(entry))).inserted else { continue }
                     starting[start].append(Node(start: start, end: start + match.length, entry: entry, leftClass: view.leftClass(entry),
                                                 rightClass: view.rightClass(entry), cost: view.cost(entry), meaning: view.meaning(entry)))
+                    placed += 1
                 }
             }
             starting[start].append(Node(start: start, end: start + 1, entry: nil, leftClass: settings.unknownClass, rightClass: settings.unknownClass,
@@ -175,129 +192,188 @@ public struct LatticeConverter: Sendable {
         return Path(words: words.reversed(), cost: bestCost)
     }
 
-    /// 探索のデータなどの点(scorer)を経路の中で足しながら，位置ごとに beamWidth 本までの経路を残して探す．よい順に beamWidth 個までの経路を返す(同じ表記は 1 つ)．
-    /// 点は「コスト − 点」で足す．経路の終わりの数文字(scorer.historyCount 字)が同じで右の品詞も同じ経路は，コストの小さいものだけを残す
+    /// 探索のデータなどの点(scorer)を経路の中で足しながら探し，よい順に count 個までの経路を返す(同じ表記は 1 つ)．点は「コスト − 点」で足す．
+    ///
+    /// 探索は「状態」(右の品詞・経路の終わりの数文字・文節の意味の番号)ごとにまとめて進める．同じ状態の経路は，このあと足すコストがどれも同じなので，
+    /// 計算は状態ごとに 1 回で済む．同じ状態にまとまった経路のうち，よいものから variants 本までを「別の言い方」として持ち回り，最後に候補として出す
+    /// (終わりの数文字が同じでも文の頭が違う候補を，文全体を見る並べ直しで比べられるようにするため)．格子の語ごとに状態を beamWidth 個まで残す
     /// - Parameter context: 入力位置の前の文字(文頭の経路の履歴の前に付ける)
-    public func bestPaths(for reading: String, context: String = "", scorer: inout some PathScorer, beamWidth: Int) -> [Path] {
+    public func bestPaths(for reading: String, context: String = "", scorer: inout some PathScorer, beamWidth: Int, variants: Int = 16,
+                          count: Int = 16) -> [Path] {
         let scalars = Array(reading.unicodeScalars)
-        guard !scalars.isEmpty, beamWidth > 0 else { return [] }
+        guard !scalars.isEmpty, beamWidth > 0, variants > 0, count > 0 else { return [] }
         let input = scalars.map { Self.katakanaUnit($0) }
         let characters = Array(reading)
         let readingCharacters = characters.count == scalars.count ? characters : scalars.map { Character($0) }
         return dictionary.withView { view in
             let starting = lattice(input, view: view)
-            return search(starting, scalars: scalars, characters: readingCharacters, context: context, scorer: &scorer, beamWidth: beamWidth, view: view)
+            return search(starting, scalars: scalars, characters: readingCharacters, context: context, scorer: &scorer,
+                          limits: (beamWidth, variants, count), view: view)
         }
     }
 
-    private struct Hypothesis {
-        var cost: Float
+    /// 探索の状態．このあと足すコストは，この中の値だけで決まる
+    private struct State {
         var rightClass: Int
         var history: ScalarHistory
-        /// 経路の表記の字の数
+        /// 経路の表記の字の数(履歴が文頭からの全部かを決める)
         var length: Int
-        /// この仮説の最後の語(Node)と，1 つ前の仮説の番号(文頭は −1)
-        var node: Node?
-        var back: Int
-        var surface: String
         /// 1 つ前の文節の意味の番号と，いまの文節の意味の番号
-        var lastMeaning: Int = -1
-        var clauseMeaning: Int = -1
-        var meaningCost: Float = 0
+        var lastMeaning: Int
+        var clauseMeaning: Int
+        /// この状態に着いた語(文頭は nil)と，その表記
+        var node: Node?
+        var surface: String
+        /// この状態にまとまった経路(Variant の番号．コストの小さい順)
+        var variants: [Int]
     }
 
-    private struct BeamKey: Hashable {
+    /// 1 本の経路．最後の語は state の語で，その前は back の経路
+    private struct Variant {
+        var cost: Float
+        var meaningCost: Float
+        var state: Int
+        var back: Int
+    }
+
+    private struct StateKey: Hashable {
         var rightClass: Int
         var history: ScalarHistory
         var whole: Bool
+        var lastMeaning: Int
         var clauseMeaning: Int
     }
 
+    private func key(_ state: State, historyCount: Int) -> StateKey {
+        StateKey(rightClass: state.rightClass, history: state.history, whole: state.length <= historyCount, lastMeaning: state.lastMeaning,
+                 clauseMeaning: state.clauseMeaning)
+    }
+
     private func search(_ starting: [[Node]], scalars: [Unicode.Scalar], characters: [Character], context: String, scorer: inout some PathScorer,
-                        beamWidth: Int, view: ConverterDictionary.View) -> [Path] {
+                        limits: (states: Int, variants: Int, count: Int), view: ConverterDictionary.View) -> [Path] {
         let length = scalars.count
         let historyCount = scorer.historyCount
         var contextHistory = ScalarHistory()
         let contextScalars = Array(context.unicodeScalars.suffix(historyCount))
         for scalar in contextScalars { contextHistory.append(scalar) }
         let startsWithoutContext = contextScalars.isEmpty
-        var all: [Hypothesis] = [Hypothesis(cost: 0, rightClass: settings.beginClass, history: contextHistory, length: 0, node: nil, back: -1, surface: "")]
+        let noMeaning = settings.clauses?.noMeaning ?? -1
+        var states = [State(rightClass: settings.beginClass, history: contextHistory, length: 0, lastMeaning: noMeaning, clauseMeaning: noMeaning,
+                            node: nil, surface: "", variants: [0])]
+        var variants = [Variant(cost: 0, meaningCost: 0, state: 0, back: -1)]
         var atPosition = [[Int]](repeating: [], count: length + 1)
         atPosition[0] = [0]
-        func prune(_ indices: [Int]) -> [Int] {
-            var seen = Set<BeamKey>()
-            var kept: [Int] = []
-            for index in indices.sorted(by: { all[$0].cost < all[$1].cost }) {
-                let hypothesis = all[index]
-                let key = BeamKey(rightClass: hypothesis.rightClass, history: hypothesis.history, whole: hypothesis.length <= historyCount,
-                                  clauseMeaning: hypothesis.clauseMeaning)
-                guard seen.insert(key).inserted else { continue }
-                kept.append(index)
-                if kept.count == beamWidth { break }
-            }
-            return kept
-        }
         for start in 0..<length {
-            let kept = prune(atPosition[start])
-            guard !kept.isEmpty else { continue }
+            guard !atPosition[start].isEmpty else { continue }
+            // この位置で終わる状態を，同じ状態どうしまとめる(このあと足すコストが同じなので，計算は 1 回で済む)
+            var groupIndex: [StateKey: Int] = [:]
+            var groups: [[Int]] = []
+            for index in atPosition[start] {
+                let stateKey = key(states[index], historyCount: historyCount)
+                if let found = groupIndex[stateKey] { groups[found].append(index) } else { groupIndex[stateKey] = groups.count; groups.append([index]) }
+            }
+            // まとめた状態ごとの，いちばんよい経路のコスト
+            let groupBest = groups.map { group in group.compactMap { states[$0].variants.first.map { variants[$0].cost } }.min() ?? .infinity }
             for node in starting[start] {
                 let surface = node.entry.map { view.surface($0) } ?? String(String.UnicodeScalarView(scalars[node.start..<node.end]))
                 let surfaceScalars = Array(surface.unicodeScalars)
                 let wordScore = scorer.wordScore(of: surface, reading: characters, range: node.start..<node.end, leftClass: node.leftClass)
-                for index in kept {
-                    let previous = all[index]
-                    let sequence = scorer.sequenceScore(of: surface, after: previous.history,
-                                                        startsSentence: startsWithoutContext && previous.length <= historyCount)
+                // 次の状態ごとに，まとまる前の状態(groups の番号)と足すコストを集める．経路の一覧は残す状態の分だけ，あとで作る
+                var nextIndex: [StateKey: Int] = [:]
+                var nexts: [(state: State, sources: [(group: Int, delta: Float, meaning: Float)], best: Float)] = []
+                var sequenceByHistory: [ScalarHistory: Float] = [:]
+                for (groupNumber, group) in groups.enumerated() {
+                    let previous = states[group[0]]
+                    let startsSentence = startsWithoutContext && previous.length <= historyCount
+                    let sequence: Float
+                    if !startsSentence, let known = sequenceByHistory[previous.history] {
+                        sequence = known
+                    } else {
+                        sequence = scorer.sequenceScore(of: surface, after: previous.history, startsSentence: startsSentence)
+                        if !startsSentence { sequenceByHistory[previous.history] = sequence }
+                    }
                     var history = previous.history
                     for scalar in surfaceScalars { history.append(scalar) }
                     history.keep(last: historyCount)
-                    var cost = previous.cost + view.connectionCost(previous.rightClass, node.leftClass) + node.cost - sequence - wordScore
+                    var delta = view.connectionCost(previous.rightClass, node.leftClass) + node.cost - sequence - wordScore
                     var lastMeaning = previous.lastMeaning
                     var clauseMeaning = previous.clauseMeaning
-                    var meaningCost = previous.meaningCost
+                    var meaningDelta: Float = 0
                     if let rules = settings.clauses {
-                        // 文節の意味の番号が決まったら，すぐに前の文節とのつながりのコストを足す(あとから変わらないので，探索の途中で持ち越すのは今の文節の番号だけで済む)
+                        // 文節の意味の番号が決まったら，すぐに前の文節とのつながりのコストを足す(あとから変わらない)
                         let meaning = node.meaning < 0 ? rules.noMeaning : node.meaning
                         if rules.startsClause(leftClass: node.leftClass, after: previous.node == nil ? nil : previous.rightClass) {
                             lastMeaning = previous.node == nil ? rules.noMeaning : previous.clauseMeaning
                             clauseMeaning = meaning
-                            let added = view.meaningCost(lastMeaning, clauseMeaning, noMeaning: rules.noMeaning)
-                            cost += added
-                            meaningCost += added
+                            meaningDelta = view.meaningCost(lastMeaning, clauseMeaning, noMeaning: rules.noMeaning)
                         } else if clauseMeaning == rules.noMeaning, meaning != rules.noMeaning {
                             clauseMeaning = meaning
-                            let added = view.meaningCost(lastMeaning, clauseMeaning, noMeaning: rules.noMeaning)
-                            cost += added
-                            meaningCost += added
+                            meaningDelta = view.meaningCost(lastMeaning, clauseMeaning, noMeaning: rules.noMeaning)
                         }
                     }
-                    atPosition[node.end].append(all.count)
-                    all.append(Hypothesis(cost: cost, rightClass: node.rightClass, history: history, length: previous.length + surfaceScalars.count,
-                                          node: node, back: index, surface: surface, lastMeaning: lastMeaning, clauseMeaning: clauseMeaning,
-                                          meaningCost: meaningCost))
+                    delta += meaningDelta
+                    let nextKey = StateKey(rightClass: node.rightClass, history: history, whole: previous.length + surfaceScalars.count <= historyCount,
+                                           lastMeaning: lastMeaning, clauseMeaning: clauseMeaning)
+                    let best = groupBest[groupNumber] + delta
+                    if let found = nextIndex[nextKey] {
+                        nexts[found].sources.append((groupNumber, delta, meaningDelta))
+                        nexts[found].best = min(nexts[found].best, best)
+                    } else {
+                        nextIndex[nextKey] = nexts.count
+                        let next = State(rightClass: node.rightClass, history: history, length: previous.length + surfaceScalars.count, lastMeaning: lastMeaning,
+                                         clauseMeaning: clauseMeaning, node: node, surface: surface, variants: [])
+                        nexts.append((next, [(groupNumber, delta, meaningDelta)], best))
+                    }
+                }
+                // 語ごとに，よい状態を limits.states 個まで残し，状態ごとに経路を limits.variants 本まで持ち回る
+                let kept = nexts.indices.sorted { nexts[$0].best < nexts[$1].best }.prefix(limits.states)
+                for index in kept {
+                    let next = nexts[index]
+                    var candidates: [(variant: Int, cost: Float, meaning: Float)] = []
+                    for source in next.sources {
+                        for member in groups[source.group] {
+                            for variant in states[member].variants { candidates.append((variant, variants[variant].cost + source.delta, source.meaning)) }
+                        }
+                    }
+                    candidates.sort { $0.cost < $1.cost }
+                    let stateIndex = states.count
+                    var state = next.state
+                    for item in candidates.prefix(limits.variants) {
+                        state.variants.append(variants.count)
+                        variants.append(Variant(cost: item.cost, meaningCost: variants[item.variant].meaningCost + item.meaning, state: stateIndex, back: item.variant))
+                    }
+                    states.append(state)
+                    atPosition[node.end].append(stateIndex)
                 }
             }
         }
-        // 文末: 接続のコストと文の終わりの点を足して並べ，同じ表記は 1 つにする
-        var finals: [(cost: Float, index: Int)] = prune(atPosition[length]).map { index in
-            let hypothesis = all[index]
-            let end = scorer.sequenceScore(of: nil, after: hypothesis.history, startsSentence: startsWithoutContext && hypothesis.length <= historyCount)
-            return (hypothesis.cost + view.connectionCost(hypothesis.rightClass, settings.endClass) - end, index)
+        if debugCounts {
+            print("    格子の語 \(starting.reduce(0) { $0 + $1.count })，状態 \(states.count)，経路 \(variants.count)")
+        }
+        // 文末: 接続のコストと文の終わりの点を足し，経路をよい順に並べ，同じ表記は 1 つにする
+        var finals: [(cost: Float, variant: Int)] = []
+        for index in atPosition[length] {
+            let state = states[index]
+            let end = scorer.sequenceScore(of: nil, after: state.history, startsSentence: startsWithoutContext && state.length <= historyCount)
+            let endCost = view.connectionCost(state.rightClass, settings.endClass) - end
+            for variant in state.variants { finals.append((variants[variant].cost + endCost, variant)) }
         }
         finals.sort { $0.cost < $1.cost }
         var paths: [Path] = []
         var texts = Set<String>()
         for final in finals {
             var words: [Word] = []
-            var cursor = final.index
-            while cursor > 0, let node = all[cursor].node {
-                words.append(Word(surface: all[cursor].surface, range: node.start..<node.end, leftClass: node.leftClass, rightClass: node.rightClass,
-                                  cost: node.cost))
-                cursor = all[cursor].back
+            var cursor = final.variant
+            while cursor > 0 {
+                let state = states[variants[cursor].state]
+                guard let node = state.node else { break }
+                words.append(Word(surface: state.surface, range: node.start..<node.end, leftClass: node.leftClass, rightClass: node.rightClass, cost: node.cost))
+                cursor = variants[cursor].back
             }
-            let path = Path(words: words.reversed(), cost: final.cost, meaningCost: all[final.index].meaningCost)
+            let path = Path(words: words.reversed(), cost: final.cost, meaningCost: variants[final.variant].meaningCost)
             guard texts.insert(path.text).inserted else { continue }
             paths.append(path)
+            if paths.count == limits.count { break }
         }
         return paths
     }

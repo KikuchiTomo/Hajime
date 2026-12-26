@@ -16,14 +16,18 @@ enum ConverterEvaluation {
             print("自作のエンジンの辞書を読めません: \(error)")
             exit(1)
         }
-        let converter = LatticeConverter(dictionary: dictionary, settings: .init(
+        var converter = LatticeConverter(dictionary: dictionary, settings: .init(
             beginClass: DefaultSettings.converterBeginClass, endClass: DefaultSettings.converterEndClass,
             unknownClass: DefaultSettings.converterUnknownClass, unknownCost: DefaultSettings.converterUnknownCost,
+            // --span-words <数>: 読みの同じ区間に置く語の数の上限を替えて測る
+            maximumWordsPerSpan: Arguments().value(of: "--span-words").flatMap(Int.init) ?? DefaultSettings.converterMaximumWordsPerSpan,
             // --no-meaning: 文節どうしの意味のつながりを足さずに測る
             clauses: CommandLine.arguments.contains("--no-meaning") ? nil : .init(
                 attachingClasses: DefaultSettings.converterAttachingClasses, suffixClasses: DefaultSettings.converterSuffixClasses,
                 prefixClasses: DefaultSettings.converterPrefixClasses, noMeaning: DefaultSettings.converterNoMeaning)))
-        let scorer = try searchScorer()
+        converter.debugCounts = CommandLine.arguments.contains("--show-paths")
+        var scorer = try searchScorer()
+        scorer?.debugPrints = CommandLine.arguments.contains("--show-paths")
         // --converter-beam <本数>: 位置ごとに残す経路の数を替えて測る
         let beamWidth = Arguments().value(of: "--converter-beam").flatMap(Int.init) ?? DefaultSettings.searchPathCount
         print("探索のデータ: \(scorer == nil ? "なし" : "あり")，経路の数: \(beamWidth)")
@@ -36,7 +40,15 @@ enum ConverterEvaluation {
                 if var scorer {
                     let paths = converter.bestPaths(for: item.reading, context: item.leftContext ?? "", scorer: &scorer,
                                                     beamWidth: beamWidth)
-                    text = scorer.reranked(paths, reading: item.reading, context: item.leftContext ?? "").first?.text ?? ""
+                    let ranked = scorer.reranked(paths, reading: item.reading, context: item.leftContext ?? "")
+                    text = ranked.first?.text ?? ""
+                    // --show-paths: 上位の候補(並べ直す前のコストの順)と語の区切りを出す(調べるため)
+                    if CommandLine.arguments.contains("--show-paths") {
+                        for path in paths.prefix(5) {
+                            print("  \(String(format: "%.2f", path.cost))  \(path.words.map { "\($0.surface)/\($0.leftClass)/\(String(format: "%.1f", $0.cost))" }.joined(separator: " "))")
+                        }
+                        print("  並べ直したあとの 1 番: \(text)")
+                    }
                 } else {
                     text = converter.bestPath(for: item.reading)?.text ?? ""
                 }

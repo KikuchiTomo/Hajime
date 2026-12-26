@@ -717,6 +717,8 @@ public enum DefaultSettings {
     /// 辞書に無い 1 字(未知語)の品詞(一般名詞)とコスト．辞書の語より十分大きくし，辞書の語でつなげない所だけで使う
     public static let converterUnknownClass = 1285
     public static let converterUnknownCost: Float = 40
+    /// 自作のエンジンで，読みの同じ区間に置く語の数の上限(語のコストの小さい順)
+    public static let converterMaximumWordsPerSpan = 32
     /// 文節の切れ目の決まりに使う品詞(いまの辞書の番号)．前の文節に付く語(記号・助詞・助動詞)，接尾語(接尾の名詞)，接頭語
     public static let converterAttachingClasses: [ClosedRange<Int>] = [4...10, 147...554]
     public static let converterSuffixClasses: [ClosedRange<Int>] = [1297...1305]
