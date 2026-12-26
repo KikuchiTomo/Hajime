@@ -129,6 +129,65 @@ enum Evaluation {
         var milliseconds: Double
     }
 
+    private struct PartialRecord: Encodable {
+        var id: Int
+        var cut: Int
+        var reading: String
+        var context: String
+        /// 正解の文を辞書で読みにそろえて語に切り，切れ目までの前半
+        var expected: String
+        var candidates: [RankedCandidate]
+    }
+
+    /// 文ごとに，正解の文を辞書で読みにそろえて語に切り，語の切れ目で切った「途中までの読み」(打ちかけの読み)を作り，
+    /// その読みの古典エンジンの候補(上位 count 個．語の区切りと点つき)と正解の前半を，--dump-ranked と同じ形の JSON Lines に出す(--dump-partials)．
+    /// 切る所は，読みの長さの low〜high の割合に入る語の切れ目から cuts 個まで(行ごとに決まる選び方)．short が真の行は，最初の語の切れ目で切る(単語だけの短い入力)．
+    /// 打ちかけの読みと短い入力で，選び直しのモデルが崩れないかを測り，学ばせるため
+    static func dumpPartials(cases: [EvaluationCase], engine: AzooKeyConverterEngine, count: Int, cuts: Int, low: Double, high: Double, shortShare: Double) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        for (index, item) in cases.enumerated() {
+            guard let expected = item.expected.first, !expected.isEmpty else { continue }
+            let base = engine.makeEvaluationSession()
+            guard let words = base.alignedWords(of: expected, reading: item.reading), words.count >= 2 else { continue }
+            // 語の切れ目(読みの字数と表記の字数の累計)．最後(文の終わり)は除く
+            var ends: [(reading: Int, text: Int)] = []
+            var readingCount = 0, textCount = 0
+            for word in words.dropLast() {
+                readingCount += word.readingCount
+                textCount += word.text.count
+                ends.append((readingCount, textCount))
+            }
+            // 行ごとに決まる選び方(同じ入力なら同じ所で切る)
+            var state = UInt64(index) &* 0x9E37_79B9_7F4A_7C15 &+ 1
+            func next() -> Double {
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return Double(state >> 11) / Double(1 << 53)
+            }
+            let total = item.reading.count
+            var chosen: [(reading: Int, text: Int)] = []
+            if next() < shortShare, let first = ends.first {
+                chosen = [first]
+            } else {
+                var inside = ends.filter { Double($0.reading) >= low * Double(total) && Double($0.reading) <= high * Double(total) }
+                while chosen.count < cuts, !inside.isEmpty {
+                    chosen.append(inside.remove(at: min(Int(next() * Double(inside.count)), inside.count - 1)))
+                }
+            }
+            for (cut, end) in chosen.sorted(by: { $0.reading < $1.reading }).enumerated() {
+                let reading = String(item.reading.prefix(end.reading))
+                let session = newSession(base, context: item.leftContext)
+                var seen = Set<String>()
+                let ranked = session.candidates(for: reading).filter { $0.readingCount == reading.count && seen.insert($0.text).inserted }.prefix(count).map { candidate in
+                    RankedCandidate(text: candidate.text, words: candidate.words.map { [$0.text, String($0.readingCount)] }, score: candidate.score)
+                }
+                let record = PartialRecord(id: index, cut: cut, reading: reading, context: item.leftContext ?? "", expected: String(expected.prefix(end.text)), candidates: Array(ranked))
+                guard let line = try? encoder.encode(record) else { continue }
+                print(String(decoding: line, as: UTF8.self))
+            }
+        }
+    }
+
     private struct ExpandedCandidate: Encodable {
         var text: String
         var words: [[String]]

@@ -12,6 +12,8 @@ import HajimeEngine
 //   hajime-playground --evaluate <TSV> [--zenzai <モデル>]        評価用の文の正解の割合と変換の時間
 //   hajime-playground --dump-candidates <TSV> [--zenzai <モデル>] [--score]
 //   hajime-playground --score-texts <JSONL> --zenzai <モデル>   1 行 1 つの JSON(reading・context・candidates の text)の表記ごとの log P を JSON Lines で出す(別に求めた値と照らし合わせるため)
+//   hajime-playground --dump-partials <TSV> [--count <数>] [--cuts <数>] [--low 0.3] [--high 0.9] [--short-share <割合>]
+//                                                                正解を語に切り，語の切れ目で切った途中までの読みの候補と正解の前半を JSON Lines に出す(打ちかけの読みの学習と評価用)
 //   hajime-playground --dump-ranked <TSV> [--count <数>]   読み全体の候補を，語の区切り([表記, 読みの字数])とエンジンの点数つきで JSON Lines に出す(選び直しのモデルの学習用)
 //                                                                文ごとの候補(上位 20)と時間を JSON Lines で出す(tools/evaluation/complementarity.py が読む)．
 //                                                                --score を付けると，Zenzai を使わない変換の候補も合わせて検証木で採点した点数も出す
@@ -385,6 +387,13 @@ MainActor.assumeIsolated {
                                     repeats: arguments.value(of: "--repeat").flatMap(Int.init) ?? 5)
         } else if let file = arguments.value(of: "--score-texts") {
             try Evaluation.scoreTexts(file: file, engine: playground.engine)
+        } else if let file = arguments.value(of: "--dump-partials") {
+            Evaluation.dumpPartials(cases: try EvaluationCase.load(from: file), engine: playground.engine,
+                                    count: arguments.value(of: "--count").flatMap(Int.init) ?? DefaultSettings.candidateTreeCandidateLimit,
+                                    cuts: arguments.value(of: "--cuts").flatMap(Int.init) ?? 2,
+                                    low: arguments.value(of: "--low").flatMap(Double.init) ?? 0.3,
+                                    high: arguments.value(of: "--high").flatMap(Double.init) ?? 0.9,
+                                    shortShare: arguments.value(of: "--short-share").flatMap(Double.init) ?? 0)
         } else if let file = arguments.value(of: "--dump-swaps") {
             Evaluation.dumpSwaps(cases: try EvaluationCase.load(from: file), engine: playground.engine,
                                  count: arguments.value(of: "--count").flatMap(Int.init) ?? DefaultSettings.candidateTreeCandidateLimit,
