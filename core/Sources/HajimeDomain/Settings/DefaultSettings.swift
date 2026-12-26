@@ -947,7 +947,8 @@ public enum DefaultSettings {
     /// 取り込む語の読みと語の長さの上限
     public static let maximumImportedReadingLength = 32
     public static let maximumImportedWordLength = 64
-    /// 取り込んだ辞書の語の点数(大きいほど優先)．登録した語(userDictionaryWordCost)よりわずかに低くする
+    /// 取り込んだ辞書の語の点数(大きいほど優先)．文の中の語の点数と，読みのもっともらしさの点の両方に使う．
+    /// 読みのもっともらしさでは，登録した語(registeredReadingPlausibility)よりわずかに低くする
     public static let importedWordCost: Float = -6
     /// 一覧で 1 つ下の辞書ほど，語の点数をこれだけ下げる
     public static let importedDictionaryPriorityStep: Float = 0.5
@@ -992,8 +993,14 @@ public enum DefaultSettings {
     /// 読み全体と一致する専門用語の辞書の語を差し込む位置(上から何番目か)．取り込んだ辞書の語(importedWordCandidateOffset)より下．
     /// 通常の辞書に同じ読みの語がある語は差し込まず，エンジンの候補の順に任せる
     public static let termWordCandidateOffset = 2
-    /// ユーザー辞書の語の点数(対数尤度)．辞書の一般的な語より少し上に出る値(azooKey-Desktop と同じ)
-    public static let userDictionaryWordCost: Float = -5
+    /// ユーザー辞書の語を文の中の語としてエンジンに渡すときの点数(対数尤度)．辞書の一般名詞(約 30 万語)のうち点の高い方から 1% の語(-10.3)と
+    /// 同じくらいにし，専門用語の辞書の語(termWordCost)と同じく，ふだんの語の変換に割り込まないようにする．
+    /// 辞書のどの名詞より高い点(-5)にすると，短い読みの語が長い読みの途中に入った候補(「うるさい」の「販る際」)が上に来る．
+    /// 読み全体が一致したときに先に出すのは，SupplementedConverter が候補を並べ直して受け持つ
+    public static let userDictionaryWordCost: Float = -10
+    /// 読みのもっともらしさを求めるとき，利用者が登録した語の読みに与える点．登録したとおりに打った読みを打ち間違いとして直さないよう，
+    /// 辞書のどの名詞よりも高くする(文の中の語の点数 userDictionaryWordCost とは分ける)
+    public static let registeredReadingPlausibility: Double = -5
     /// 読みのもっともらしさを求めるとき，読みの中で見る登録した語の数の上限．短い読みをたくさん登録していても，変換の回数が増えすぎないようにする
     public static let maximumRegisteredWordsInReading = 4
 

@@ -145,8 +145,10 @@ struct PlaygroundEngine {
                                             searchModel: searchModel, readingIndexFile: readingIndexFile, buildsReadingIndex: !CommandLine.arguments.contains("--no-prediction-index"),
                                             readingShares: readingShares)
         // 渡したものだけを既定の設定に入れてエンジンに渡す(jinen は渡した大きさを使い，「自動」の測定をしない)
-        if zenzaiChoice != nil || jinen != nil {
+        let registered = Arguments().registeredWords
+        if zenzaiChoice != nil || jinen != nil || !registered.isEmpty {
             var settings = DefaultSettings.settings
+            settings.userDictionary = registered
             if let zenzaiChoice { settings.zenzaiModel = zenzaiChoice }
             if let jinen { settings.jinenModel = fastJinen != nil ? .automatic : jinen.variant == .small ? .small : .xsmall }
             engine.apply(settings)
@@ -176,6 +178,16 @@ struct Arguments {
         guard let index = values.firstIndex(of: name), values.indices.contains(index + 1) else { return nil }
         return values[index + 1]
     }
+
+    /// --user-words <読み=語,読み=語:品詞,…>: ユーザー辞書に登録した語として使う(品詞は WordClass の名前．無ければ名詞)
+    var registeredWords: [UserDictionaryEntry] {
+        (value(of: "--user-words") ?? "").split(separator: ",").compactMap { item in
+            let parts = item.split(separator: "=", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { return nil }
+            let word = parts[1].split(separator: ":", maxSplits: 1).map(String.init)
+            return UserDictionaryEntry(reading: parts[0], word: word[0], wordClass: word.count == 2 ? WordClass(rawValue: word[1]) ?? .noun : DefaultSettings.userWordClass)
+        }
+    }
 }
 
 /// 試す・測るときの絵文字の引き方．アプリと同じくパレットのデータ(data/palette/palette.tsv．リポジトリの頭で動かしたときに読む)から引き，
@@ -204,6 +216,7 @@ enum PlaygroundEmoji {
 
     /// 引数で変える絵文字の設定(--no-emoji で文節全体と文節の中の語の両方を切る・--emoji-position <何番目>・--emoji-count <数>)
     static func adjust(_ settings: inout Settings, arguments: Arguments) {
+        settings.userDictionary = arguments.registeredWords
         if CommandLine.arguments.contains("--no-emoji") {
             settings.emojiConversion = false
             settings.emojiWordConversion = false
