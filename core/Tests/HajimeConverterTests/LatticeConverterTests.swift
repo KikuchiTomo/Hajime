@@ -3,7 +3,7 @@ import Testing
 @testable import HajimeConverter
 
 /// 試験用の小さな HJCD を作る(research/engine/build_hjcd.py と同じ形)
-private func makeDictionary(_ words: [(reading: String, surface: String, left: Int, right: Int, cost: Float)], classes: Int,
+func makeDictionary(_ words: [(reading: String, surface: String, left: Int, right: Int, cost: Float)], classes: Int,
                             connection: (Int, Int) -> Float) -> Data {
     let grouped = Dictionary(grouping: words, by: \.reading)
     let readings = grouped.keys.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }
