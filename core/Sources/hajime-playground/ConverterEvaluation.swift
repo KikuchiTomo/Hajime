@@ -44,10 +44,28 @@ enum ConverterEvaluation {
         // --profile: 段ごとの時間の合計を最後に出す(調べるため)
         let profiles = CommandLine.arguments.contains("--profile")
         var profile: [String: Duration] = [:]
+        // --assembled: 候補の一覧の組み立て(WholeConversion)から，読み全体の第 1 候補を取る(アプリにつなぐ形)
+        let assembled = CommandLine.arguments.contains("--assembled")
+        let whole = WholeConversion(converter: converter, assembly: CandidateAssembly(settings: assemblySettings()), settings: .init(
+            beamWidth: beamWidth,
+            singleWord: (DefaultSettings.languageModelWeight, DefaultSettings.singleWordLanguageModelWeight, DefaultSettings.singleWordPhraseEndWeight),
+            phraseEnds: DefaultSettings.singleWordPhraseEnds))
         for item in cases {
             var text = ""
             durations.append(clock.measure {
-                if var scorer {
+                if assembled {
+                    let context = item.leftContext ?? ""
+                    let result: ConversionResult
+                    if var scorer {
+                        result = whole.convert(item.reading, context: context, scorer: &scorer)
+                    } else {
+                        result = whole.convert(item.reading, context: context)
+                    }
+                    let startsSentence = item.leftContext.map { $0.last.map { $0.isNewline || DefaultSettings.languageModelSentenceEnds.contains($0) } ?? true } ?? false
+                    let main = writing.writing(scorer?.preferringKanjiWord(result.main) ?? result.main, startsSentence: startsSentence, contextWriting: true)
+                    let length = item.reading.unicodeScalars.count
+                    text = main.first(where: { $0.readingCount == length })?.text ?? item.reading
+                } else if var scorer {
                     let began = clock.now
                     let paths: [LatticeConverter.Path]
                     if profiles {
@@ -112,6 +130,15 @@ enum ConverterEvaluation {
             for (name, total) in profile.sorted(by: { $0.key < $1.key }) { print("段の時間 \(name): \(total)") }
         }
         print("正解: \(correct) / \(cases.count) (\(String(format: "%.1f", rate))%)  変換の時間 中央値: \(median) seconds")
+    }
+
+    /// 候補の一覧の組み立ての設定(既定値)
+    static func assemblySettings() -> CandidateAssembly.Settings {
+        .init(sentenceCount: DefaultSettings.converterSentenceCandidateCount, clauseCount: DefaultSettings.converterClauseCandidateCount,
+              specialIndex: DefaultSettings.converterSpecialCandidateIndex, katakanaValue: DefaultSettings.converterKatakanaValue,
+              hiraganaValue: DefaultSettings.converterHiraganaValue, uppercasedValue: DefaultSettings.converterUppercasedValue,
+              asTypedClass: DefaultSettings.converterAsTypedClass, asTypedMeaning: DefaultSettings.converterAsTypedMeaning,
+              katakanaFactors: DefaultSettings.converterKatakanaFactors, noMeaning: DefaultSettings.converterNoMeaning)
     }
 
     /// 今のエンジンと同じ引数(--ngram・--search-table・--reading-table・--split-table)から探索のデータの点の部品を作る．--search-table が無ければ nil

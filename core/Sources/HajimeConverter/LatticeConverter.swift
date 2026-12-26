@@ -68,6 +68,10 @@ public struct LatticeConverter: Sendable {
         public let leftClass: Int
         public let rightClass: Int
         public let cost: Float
+        /// 意味の番号(無ければ -1)
+        public var meaning: Int = -1
+        /// 経路の頭からこの語までのコスト(接続・点を含む)
+        public var total: Float = 0
     }
 
     /// 1 つの経路
@@ -191,7 +195,8 @@ public struct LatticeConverter: Sendable {
         while cursor >= 0 {
             let node = flat[cursor]
             let surface = node.entry.map { view.surface($0) } ?? String(String.UnicodeScalarView(scalars[node.start..<node.end]))
-            words.append(Word(surface: surface, range: node.start..<node.end, leftClass: node.leftClass, rightClass: node.rightClass, cost: node.cost))
+            words.append(Word(surface: surface, range: node.start..<node.end, leftClass: node.leftClass, rightClass: node.rightClass, cost: node.cost,
+                              meaning: node.meaning, total: total[cursor]))
             cursor = previous[cursor]
         }
         return Path(words: words.reversed(), cost: bestCost)
@@ -403,7 +408,8 @@ public struct LatticeConverter: Sendable {
             while cursor > 0 {
                 let state = states[variants[cursor].state]
                 guard let node = state.node else { break }
-                words.append(Word(surface: state.surface, range: node.start..<node.end, leftClass: node.leftClass, rightClass: node.rightClass, cost: node.cost))
+                words.append(Word(surface: state.surface, range: node.start..<node.end, leftClass: node.leftClass, rightClass: node.rightClass, cost: node.cost,
+                                  meaning: node.meaning, total: variants[cursor].cost))
                 cursor = variants[cursor].back
             }
             let path = Path(words: words.reversed(), cost: final.cost, meaningCost: variants[final.variant].meaningCost)
@@ -412,6 +418,30 @@ public struct LatticeConverter: Sendable {
             if paths.count == limits.count { break }
         }
         return paths
+    }
+
+    /// 読みの頭から始まる辞書の語をすべて(区間ごとの語の数の上限をかけない)．読みの長い順に，同じ読みの中はコストの小さい順
+    public func wordsFromStart(of reading: String) -> [Word] {
+        let scalars = Array(reading.unicodeScalars)
+        guard !scalars.isEmpty else { return [] }
+        let input = scalars.map { Self.katakanaUnit($0) }
+        return dictionary.withView { view in
+            view.prefixMatches(input, from: 0).sorted { $0.length > $1.length }.flatMap { match in
+                view.entries(ofReading: match.reading).map { entry in
+                    Word(surface: view.surface(entry), range: 0..<match.length, leftClass: view.leftClass(entry), rightClass: view.rightClass(entry),
+                         cost: view.cost(entry), meaning: view.meaning(entry), total: view.cost(entry))
+                }
+            }
+        }
+    }
+
+    /// 経路を文節に分けたときの，頭の文節の語の数(文節の決まりが無ければ 1 語ずつ)
+    public func firstClauseLength(of path: Path) -> Int {
+        guard let rules = settings.clauses, !path.words.isEmpty else { return min(1, path.words.count) }
+        for index in path.words.indices.dropFirst() where rules.startsClause(leftClass: path.words[index].leftClass, after: path.words[index - 1].rightClass) {
+            return index
+        }
+        return path.words.count
     }
 
     /// ひらがな(ぁ〜ゖ，ゝゞ)をカタカナの UTF-16 にする．それ以外はそのまま(BMP の外は U+FFFD)

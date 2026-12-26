@@ -160,3 +160,33 @@ extension LatticeConverter.Path {
         }
     }
 }
+
+extension CandidateWriting {
+    /// 一覧の候補の語を，書き方を直すための語の並びにする
+    public static func words(of candidate: ConvertedCandidate) -> [Word] {
+        candidate.words.map { Word(text: $0.surface, ruby: $0.ruby, leftClass: $0.leftClass, isChosen: $0.isLearned || $0.isFromUserDictionary) }
+    }
+
+    /// 今のエンジンと同じく，読みに合わない候補を外し，読み・方針・使い方で書き方を直した候補を元の候補のすぐ前に足す．
+    /// 文全体の候補には，前後の文字で書き方を直した候補も足す(contextWriting)
+    public func writing(_ candidates: [ConvertedCandidate], startsSentence: Bool, contextWriting: Bool) -> [ConvertedCandidate] {
+        func replaced(_ candidate: ConvertedCandidate, with texts: [String]) -> ConvertedCandidate {
+            var result = candidate
+            for index in result.words.indices { result.words[index].surface = texts[index] }
+            result.text = texts.joined()
+            return result
+        }
+        let fitting = candidates.filter { fitsReading(Self.words(of: $0)) }
+        let notated = fitting.flatMap { candidate -> [ConvertedCandidate] in
+            // 語をつないだ文字と候補の文字が違う候補(記号・日付など)は変えない
+            guard candidate.text == candidate.words.map({ $0.surface }).joined(),
+                  let texts = self.rewritten(Self.words(of: candidate), startsSentence: startsSentence) else { return [candidate] }
+            return [replaced(candidate, with: texts), candidate]
+        }
+        guard contextWriting else { return notated }
+        return notated.flatMap { candidate -> [ConvertedCandidate] in
+            guard candidate.text == candidate.words.map({ $0.surface }).joined(), let texts = Self.contextRewritten(Self.words(of: candidate)) else { return [candidate] }
+            return [replaced(candidate, with: texts), candidate]
+        }
+    }
+}

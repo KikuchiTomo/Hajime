@@ -90,7 +90,13 @@ public struct SearchPathScorer: PathScorer {
     /// 上位の候補(よい順)を，学習した並べ直しの重み(SearchLanguageModel.ranked)で並べ直す．重みか共起のデータが無ければそのまま返す．
     /// 候補ごとの点の内訳(言語モデル・語の並び・読みの文脈・表記の出やすさ)は，探索の中で足したのと同じ計算を候補の語の並びでやり直して求める(今のエンジンと同じ)
     public mutating func reranked(_ paths: [LatticeConverter.Path], reading: String, context: String) -> [LatticeConverter.Path] {
-        guard paths.count > 1, model.ranking != nil, model.pairs != nil else { return paths }
+        guard let values = rankedValues(paths, reading: reading, context: context) else { return paths }
+        return paths.indices.sorted { values[$0] != values[$1] ? values[$0] > values[$1] : $0 < $1 }.map { paths[$0] }
+    }
+
+    /// 並べ直しの点(大きいほどよい)．paths と同じ順．重みか共起のデータが無ければ nil
+    public mutating func rankedValues(_ paths: [LatticeConverter.Path], reading: String, context: String) -> [Float]? {
+        guard paths.count > 1, model.ranking != nil, model.pairs != nil else { return nil }
         let characters = Array(reading)
         var contextHistory = ScalarHistory()
         let contextScalars = Array(context.unicodeScalars.suffix(historyCount))
@@ -116,13 +122,13 @@ public struct SearchPathScorer: PathScorer {
             described.append(SentenceRankingCandidate(text: path.text, words: words, total: -path.cost + share(of: path, reading: characters), bundled: bundled, table: table,
                                                       context: Float(contextScore), prior: Float(prior), connection: -path.meaningCost))
         }
-        guard let ranked = model.ranked(described, reading: reading) else { return paths }
+        guard let ranked = model.ranked(described, reading: reading) else { return nil }
         if debugPrints {
             for (index, path) in paths.enumerated() {
                 print("    候補 \(index): \(path.text)  コスト \(String(format: "%.2f", path.cost))  学習の点 \(String(format: "%.3f", ranked.learned[index]))  新しい点 \(String(format: "%.2f", ranked.values[index]))")
             }
         }
-        return paths.indices.sorted { ranked.values[$0] != ranked.values[$1] ? ranked.values[$0] > ranked.values[$1] : $0 < $1 }.map { paths[$0] }
+        return ranked.values
     }
 
     /// 1 語だけの入力の選び直し(「つくる」が「作」に，「まなぶ」が「学」にならないように)．
@@ -131,6 +137,13 @@ public struct SearchPathScorer: PathScorer {
     /// 1 語だけの入力でなければ nil(経路の点を足した候補をそのまま使う)
     public func singleWordChoice(searched: [LatticeConverter.Path], plain: [LatticeConverter.Path], context: String,
                                  weights: (languageModel: Float, singleWord: Float, phraseEnd: Float), phraseEnds: [Character]) -> [LatticeConverter.Path]? {
+        singleWordValues(searched: searched, plain: plain, context: context, weights: weights, phraseEnds: phraseEnds)?.map(\.path)
+    }
+
+    /// singleWordChoice と同じ並びを，選び直しの点(大きいほどよい)と組にして返す
+    public func singleWordValues(searched: [LatticeConverter.Path], plain: [LatticeConverter.Path], context: String,
+                                 weights: (languageModel: Float, singleWord: Float, phraseEnd: Float),
+                                 phraseEnds: [Character]) -> [(path: LatticeConverter.Path, value: Float)]? {
         guard searched.contains(where: { $0.words.count == 1 }), plain.count > 1 else { return nil }
         let sentenceEnds = DefaultSettings.languageModelSentenceEnds
         func sentence(_ text: String) -> (score: Float, ends: Bool) {
@@ -148,7 +161,26 @@ public struct SearchPathScorer: PathScorer {
         if debugPrints {
             for item in scored { print("    1 語の選び直し: \(item.path.text)  コスト \(String(format: "%.2f", item.path.cost))  点 \(String(format: "%.2f", item.value))  語 \(item.path.words.count)") }
         }
-        return scored.enumerated().sorted { $0.element.value != $1.element.value ? $0.element.value > $1.element.value : $0.offset < $1.offset }.map(\.element.path)
+        return scored.enumerated().sorted { $0.element.value != $1.element.value ? $0.element.value > $1.element.value : $0.offset < $1.offset }.map(\.element)
+    }
+
+    /// preferringKanjiWord と同じ決まりを，一覧の候補に当てる(学習した語とユーザー辞書の語は替えない)
+    public func preferringKanjiWord(_ candidates: [ConvertedCandidate]) -> [ConvertedCandidate] {
+        guard let first = candidates.first, first.words.count == 1, let kana = first.words.first, EmojiRelevance.isHiragana(first.text),
+              !kana.isLearned, !kana.isFromUserDictionary else { return candidates }
+        let kanaLikelihood = model.spellingLikelihood(of: first.text, ruby: kana.ruby)
+        let hiragana = KanaWidth.hiragana(from: kana.ruby)
+        let index = candidates.firstIndex { candidate in
+            guard candidate.words.count == 1, let word = candidate.words.first, word.ruby == kana.ruby, EmojiRelevance.containsKanji(candidate.text) else { return false }
+            if let kanaLikelihood, let likelihood = model.spellingLikelihood(of: candidate.text, ruby: kana.ruby) {
+                return word.leftClass == kana.leftClass && likelihood >= kanaLikelihood
+            }
+            return KanjiPreferredWords.contains(reading: hiragana, written: candidate.text)
+        }
+        guard let index else { return candidates }
+        var result = candidates
+        result.insert(result.remove(at: index), at: 0)
+        return result
     }
 
     /// 1 番目がひらがなだけの 1 語のとき(「まつ」「つらい」)，同じ読みで同じ品詞の漢字の語が，実際の文で同じかそれ以上によく書かれる表記なら，

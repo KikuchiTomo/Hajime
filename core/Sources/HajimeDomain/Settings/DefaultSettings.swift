@@ -724,6 +724,18 @@ public enum DefaultSettings {
     public static let converterMaximumStatesPerPosition = 64
     /// 自作のエンジンで，文の終わりにも品詞の接続のコストを足すか(今のエンジンと同じく足さない．足さないほうが 1 語の入力の正解が多い)
     public static let converterAddsEndConnection = false
+    /// 自作のエンジンの候補の一覧: 文全体の候補と頭の文節の候補の数，特別な候補を頭の語の並びに入れる位置(今のエンジンと同じ)
+    public static let converterSentenceCandidateCount = 5
+    public static let converterClauseCandidateCount = 5
+    public static let converterSpecialCandidateIndex = 5
+    /// 読みをそのままカタカナ・ひらがな・大文字にした候補の値と，その品詞(固有名詞)と意味の番号(一般)．値は大きいほどよい(今のエンジンと同じ)
+    public static let converterKatakanaValue: Float = -14
+    public static let converterHiraganaValue: Float = -14.5
+    public static let converterUppercasedValue: Float = -14.6
+    public static let converterAsTypedClass = 1288
+    public static let converterAsTypedMeaning = 501
+    /// カタカナの語らしさ: この字があればカタカナの候補の値に掛ける数(今のエンジンと同じ)
+    public static let converterKatakanaFactors: [(characters: String, factor: Float)] = [("プヴペィフ", 0.5), ("ュピポ", 0.6), ("パォグーム", 0.7)]
     /// 文節の切れ目の決まりに使う品詞(いまの辞書の番号)．前の文節に付く語(記号・助詞・助動詞)，接尾語(接尾の名詞)，接頭語
     public static let converterAttachingClasses: [ClosedRange<Int>] = [4...10, 147...554]
     public static let converterSuffixClasses: [ClosedRange<Int>] = [1297...1305]
