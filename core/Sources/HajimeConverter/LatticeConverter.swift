@@ -513,6 +513,11 @@ public struct LatticeConverter: Sendable {
         }
     }
 
+    /// 品詞の接続のコスト(前の語の右の品詞，次の語の左の品詞)
+    public func connectionCost(after rightClass: Int, before leftClass: Int) -> Float {
+        dictionary.withView { $0.connectionCost(rightClass, leftClass) }
+    }
+
     /// 経路を文節に分けたときの，頭の文節の語の数(文節の決まりが無ければ 1 語ずつ)
     public func firstClauseLength(of path: Path) -> Int {
         guard let rules = settings.clauses, !path.words.isEmpty else { return min(1, path.words.count) }

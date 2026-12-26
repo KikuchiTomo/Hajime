@@ -63,12 +63,15 @@ public enum EngineAssembly {
         #endif
     }
 
-    /// 再変換で，OS が読みを教えない文字の読みを求めるもの(表記の索引)．自作のエンジンではまだ無い
-    public static func makeSurfaceReadings(dictionary: BundledDictionary?) -> (any SurfaceReadingLookup)? {
-        #if AzooKey
-        return dictionary.flatMap { dictionary in
-            dictionary.surfaceIndexURL.flatMap { SurfaceReader(indexFile: $0, dictionaryDirectory: dictionary.url) }
+    /// 再変換で，OS が読みを教えない文字の読みを求めるもの(同梱の辞書の表記の索引と，辞書の接続の値)
+    public static func makeSurfaceReadings(engine: any ConversionEngine, dictionary: BundledDictionary?) -> (any SurfaceReadingLookup)? {
+        guard let dictionary, let file = dictionary.surfaceIndexURL else { return nil }
+        if let engine = engine as? HajimeConverterEngine {
+            let converter = engine.whole.converter
+            return SurfaceReader(indexFile: file, connection: { -converter.connectionCost(after: $0, before: $1) })
         }
+        #if AzooKey
+        return SurfaceReader(indexFile: file, dictionaryDirectory: dictionary.url)
         #else
         return nil
         #endif

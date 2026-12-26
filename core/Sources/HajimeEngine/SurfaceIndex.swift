@@ -1,8 +1,5 @@
-// azooKey の fork を組み込むときだけ(Package.swift の trait AzooKey)
-#if AzooKey
 import Foundation
 import HajimeDomain
-import KanaKanjiConverterModuleWithDefaultDictionary
 
 /// 辞書の語を，表記から引く索引(再変換で，確定済みの文字の読みを求めるため)．
 ///
@@ -279,4 +276,3 @@ public enum SurfaceIndexFile {
         return (index.count, index.data.count)
     }
 }
-#endif

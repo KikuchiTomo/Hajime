@@ -501,7 +501,7 @@ func run() -> Int32 {
     // Fcitx 5 の候補の一覧に出すセッション(drawsBranches が false)では
     // どちらも描けないので使わない(区切ると文節へ移るキーが見えている並びとずれ，丸を出すと見えない丸に入る)．パレットも候補ウィンドウのウィンドウなので渡さない
     // 再変換で，OS が読みを教えない文字の読みを求めるもの．表記の索引の無い古い辞書では使わない
-    let surfaceReadings = EngineAssembly.makeSurfaceReadings(dictionary: resources.dictionary)
+    let surfaceReadings = EngineAssembly.makeSurfaceReadings(engine: engine, dictionary: resources.dictionary)
     let makeInputSession: (_ drawsBranches: Bool) -> InputSession = { drawsBranches in
         // エンジンのセッションは，候補を文脈で並べ替える採点(検証木)も受け持つ．合議はこのプロセスの中で行う(ADR 0016)
         let engineSession = engine.makeSession()
