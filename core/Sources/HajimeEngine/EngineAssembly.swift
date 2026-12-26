@@ -74,6 +74,14 @@ public enum EngineAssembly {
         #endif
     }
 
+    /// パレットのデータが無いときに絵文字を引くもの(azooKey の fork の絵文字の辞書)．自作のエンジンでは何も引かない(パレットのデータから引く)
+    public static func fallbackEmojiLookup(engine: any ConversionEngine) -> any EmojiLooking {
+        #if AzooKey
+        if let engine = engine as? AzooKeyConverterEngine { return engine }
+        #endif
+        return NoEmojiLookup()
+    }
+
     /// 同梱の辞書が合わずに起動したら，しばらくして確かめ直し，合えば切り替える(更新の途中で起動したとき)．completion は結果の説明を受け取る
     public static func retryDictionaryInBackground(engine: any ConversionEngine, at directory: URL, after failure: BundledDictionary.VerificationError?,
                                                    records: (any VerificationRecordStoring)?, appVersion: String,
@@ -84,4 +92,14 @@ public enum EngineAssembly {
         }
         #endif
     }
+}
+
+/// 絵文字を引かない(パレットのデータが無く，絵文字の辞書も持たないとき)
+@MainActor
+private final class NoEmojiLookup: EmojiLooking {
+    func emoji(for reading: String, word: EmojiWord, limit: Int) -> [String] { [] }
+
+    func name(of emoji: String) -> String? { nil }
+
+    func didCommit(_ emoji: String, reading: String) {}
 }

@@ -16,7 +16,7 @@ final class CompositionRoot {
     private(set) static var installed: CompositionRoot?
 
     let settings: FileSettingsStore
-    let engine: AzooKeyConverterEngine
+    let engine: any ConversionEngine
     let usage: FileUsageStore
     /// 直した変換の記録(文脈学習．R-33)．学習データと同じフォルダに置く
     let corrections: FileCorrectionLedgerStore
@@ -54,7 +54,7 @@ final class CompositionRoot {
     private let updateAutoCheckTimer: Timer
 
     /// 打ち間違いの訂正を別に求めるもの．Zenzai が無ければ nil
-    let typoService: ZenzaiTypoService?
+    let typoService: (any TypoCorrecting)?
     /// 再変換で確定済みの文字の読みを求める(OS の日本語の解析)
     let transcriber = SystemReadingTranscriber()
     /// アプリごとに最後に使ったモード(除外設定の「IME のオンオフを記憶」)．入力欄ごとのコントローラーで共有する
@@ -71,8 +71,8 @@ final class CompositionRoot {
     /// 入力欄へのキーが届いたことを知らせる(jinen を手放す待ち時間を数え直す)
     func noteInputActivity() { jinenRelease.noteActivity() }
 
-    private init(settings: FileSettingsStore, engine: AzooKeyConverterEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore,
-                 typoService: ZenzaiTypoService?, sync: SyncCoordinator,
+    private init(settings: FileSettingsStore, engine: any ConversionEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore,
+                 typoService: (any TypoCorrecting)?, sync: SyncCoordinator,
                  dictionaries: ImportedDictionaryStore, terms: TermDictionaryStore?, associations: AssociationDictionaryStore,
                  linkedDictionaries: LinkedDictionaries, linkedDictionaryBookmarks: LinkedDictionaryBookmarks,
                  extraVocabulary: ExtraVocabulary) {
@@ -139,13 +139,12 @@ final class CompositionRoot {
                                                    records: records, appVersion: recordVersion)
         vocabularyStore.discardUnused()
         let resources = loadStartupResources(records: records, vocabulary: vocabularyStore)
-        let zenzai = resources.zenzai
-        let engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: AppIdentity.versionString, zenzai: zenzai,
-                                                fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
-                                                nihongoKit: resources.nihongoKit,
-                                                dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel,
-                                                searchModel: nil, readingIndexFile: resources.dictionary?.readingIndexURL,
-                                                readingShares: resources.dictionary?.readingShares)
+        // 組み込んだかな漢字変換のエンジン(azooKey の fork か自作のエンジン．core の Package.swift の trait AzooKey で決まる)
+        let loaded = EngineAssembly.Loaded(zenzai: resources.zenzai, fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
+                                           nihongoKit: resources.nihongoKit, dictionary: resources.dictionary, languageModel: resources.languageModel)
+        let bundledDictionary = (Bundle.main.resourceURL ?? URL(fileURLWithPath: "/")).appendingPathComponent(BundledDictionary.directoryName, isDirectory: true)
+        let engine = try EngineAssembly.makeEngine(memoryDirectory: memory, versionString: AppIdentity.versionString, loaded: loaded,
+                                                   bundledDictionaryDirectory: bundledDictionary)
         // 探索のデータは合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかる．起動を待たせないよう，裏で確かめて読み，
         // 読み終えたらその場で探索のデータを使う変換に切り替える(それまでは同梱の言語モデルだけで変換する)
         if let tables = Bundle.main.resourceURL?.appendingPathComponent(SearchTables.directoryName, isDirectory: true) {
@@ -157,12 +156,13 @@ final class CompositionRoot {
         // 同梱の辞書が合わずに起動したら，しばらくして確かめ直し，合えば切り替える(更新の途中で起動したとき)
         if let dictionary = Bundle.main.resourceURL?.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true) {
             let dictionaryLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "dictionary")
-            engine.retryDictionaryInBackground(at: dictionary, after: resources.dictionaryFailure, records: records, appVersion: recordVersion) { result in
-                dictionaryLog.notice("同梱の辞書を確かめ直しました: \(String(describing: result), privacy: .public)")
+            EngineAssembly.retryDictionaryInBackground(engine: engine, at: dictionary, after: resources.dictionaryFailure, records: records,
+                                                       appVersion: recordVersion) { result in
+                dictionaryLog.notice("同梱の辞書を確かめ直しました: \(result, privacy: .public)")
             }
         }
         // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(nihongoKit か Zenzai があるときだけ．nihongoKit を先に使う)
-        let typoService = (resources.nihongoKit ?? zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: AppIdentity.versionString) }
+        let typoService = EngineAssembly.makeTypoService(loaded: loaded, memoryDirectory: memory, versionString: AppIdentity.versionString)
         engine.apply(settings.current)
         settings.observe { [weak engine] in engine?.apply($0) }
         // 最初の変換はモデルの準備で時間がかかるので，打ち始める前に一度変換しておく
@@ -204,7 +204,7 @@ final class CompositionRoot {
 
     /// アプリが終わるとき(サインアウト・更新・終了)に，学習と記録を書き出してから終わる．
     /// 続けて呼ばれる exit は静的な変数を片づけるので，まだ動いている裏の推論が片づけた後のデータを読んで落ちることがある．書き出したら _exit で終える
-    private static func writeBeforeExit(engine: AzooKeyConverterEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore) {
+    private static func writeBeforeExit(engine: any ConversionEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore) {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
             MainActor.assumeIsolated {
                 _ = engine.flushLearningBeforeExit(within: .seconds(DefaultSettings.exitFlushLimit))
@@ -410,9 +410,9 @@ final class CompositionRoot {
     /// パレットのウィンドウ．開くたびに作らず使い回す
     private(set) lazy var palette = PaletteController()
     /// 変換の候補に足す絵文字を引くもの．パレットと同じデータから引き，OS が描けない絵文字を除き，選んだ肌の色と選んだ記録を使う．
-    /// データか使い方の置き場所が無ければ azooKey の絵文字の辞書から引く
+    /// データか使い方の置き場所が無ければ，エンジンの絵文字の辞書から引く(自作のエンジンには無いので引かない)
     private lazy var emojiLookup: any EmojiLooking = {
-        guard let paletteCatalog, let paletteUsage else { return engine }
+        guard let paletteCatalog, let paletteUsage else { return EngineAssembly.fallbackEmojiLookup(engine: engine) }
         return PaletteEmojiLookup(catalog: paletteCatalog, usage: paletteUsage, settings: settings, now: Date.init)
     }()
 }
