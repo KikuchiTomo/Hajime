@@ -45,7 +45,8 @@ public final class HajimeConverterEngine {
     ///   - memoryDirectory: 学習のファイルを置くディレクトリ．自作のエンジンの学習のファイルが無く，今のエンジンの学習のファイルがあれば読んで移す
     ///   - adjusting: 格子の設定を変えて測るとき(評価の道具)に，既定値を直す
     ///   - readingIndexFile: 予測に使う辞書の読みの索引
-    public init(dictionaryFile: URL, readingShares: ReadingShares?, memoryDirectory: URL? = nil, readingIndexFile: URL? = nil,
+    ///   - versionString: 「ばーじょん」の候補に出すアプリの版
+    public init(dictionaryFile: URL, readingShares: ReadingShares?, memoryDirectory: URL? = nil, readingIndexFile: URL? = nil, versionString: String? = nil,
                 adjusting: (inout LatticeConverter.Settings) -> Void = { _ in }) throws {
         let dictionary = try ConverterDictionary(contentsOf: dictionaryFile)
         let clauses = LatticeConverter.ClauseRules(attachingClasses: DefaultSettings.converterAttachingClasses, suffixClasses: DefaultSettings.converterSuffixClasses,
@@ -66,7 +67,8 @@ public final class HajimeConverterEngine {
                                 settings: .init(beamWidth: DefaultSettings.converterBeamWidth,
                                                 singleWord: (DefaultSettings.languageModelWeight, DefaultSettings.singleWordLanguageModelWeight,
                                                              DefaultSettings.singleWordPhraseEndWeight),
-                                                phraseEnds: DefaultSettings.singleWordPhraseEnds))
+                                                phraseEnds: DefaultSettings.singleWordPhraseEnds),
+                                special: SpecialCandidates(settings: .standard(versionString: versionString)))
         writing = CandidateWriting(contentClasses: DefaultSettings.converterContentWordClasses, limit: DefaultSettings.maximumRewriteMemoEntries)
         self.readingShares = readingShares
         self.memoryDirectory = memoryDirectory
@@ -145,6 +147,19 @@ extension SearchPathScorer {
                                                    stem: DefaultSettings.converterStemClasses, noun: DefaultSettings.converterNounClasses,
                                                    host: DefaultSettings.converterHostClasses, function: DefaultSettings.converterAttachingClasses))
                          })
+    }
+}
+
+extension SpecialCandidates.Settings {
+    /// 既定値(今のエンジンと同じ値)
+    public static func standard(versionString: String?) -> Self {
+        .init(westernYearValue: DefaultSettings.converterWesternYearValue, eraYearValue: DefaultSettings.converterEraYearValue,
+              alternativeEraYearValue: DefaultSettings.converterAlternativeEraYearValue, numberValue: DefaultSettings.converterNumberFormValue,
+              characterValue: DefaultSettings.converterCharacterCodeValue, versionValue: DefaultSettings.converterVersionValue,
+              emailValue: DefaultSettings.converterEmailValue, emailWithoutNameValue: DefaultSettings.converterEmailWithoutNameValue,
+              properNounClass: DefaultSettings.converterAsTypedClass, commonNounClass: DefaultSettings.converterCommonNounClass,
+              generalMeaning: DefaultSettings.converterAsTypedMeaning, yearMeaning: DefaultSettings.converterYearMeaning,
+              versionString: versionString, emailDomains: DefaultSettings.converterEmailDomains)
     }
 }
 

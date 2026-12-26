@@ -19,11 +19,14 @@ public struct WholeConversion: Sendable {
     public let converter: LatticeConverter
     public let assembly: CandidateAssembly
     public let settings: Settings
+    /// 読み全体を決まった書き方に直す候補(nil なら出さない)
+    public let special: SpecialCandidates?
 
-    public init(converter: LatticeConverter, assembly: CandidateAssembly, settings: Settings) {
+    public init(converter: LatticeConverter, assembly: CandidateAssembly, settings: Settings, special: SpecialCandidates? = nil) {
         self.converter = converter
         self.assembly = assembly
         self.settings = settings
+        self.special = special
     }
 
     /// 探索のデータの点を足して変換する
@@ -40,7 +43,7 @@ public struct WholeConversion: Sendable {
             }
         }
         return assembly.assemble(reading: reading, sentences: sentences, paths: paths, clauseLength: converter.firstClauseLength,
-                                 startWords: converter.wordsFromStart(of: reading, extra: extra))
+                                 startWords: converter.wordsFromStart(of: reading, extra: extra), special: special?.candidates(for: reading) ?? [])
     }
 
     /// 辞書のコストと接続のコストだけで変換する
@@ -48,6 +51,7 @@ public struct WholeConversion: Sendable {
         var scorer = NoPathScorer()
         let paths = converter.bestPaths(for: reading, context: context, scorer: &scorer, beamWidth: settings.beamWidth, extra: extra)
         return assembly.assemble(reading: reading, sentences: paths.map { (path: $0, value: -$0.cost) }, paths: paths,
-                                 clauseLength: converter.firstClauseLength, startWords: converter.wordsFromStart(of: reading, extra: extra))
+                                 clauseLength: converter.firstClauseLength, startWords: converter.wordsFromStart(of: reading, extra: extra),
+                                 special: special?.candidates(for: reading) ?? [])
     }
 }

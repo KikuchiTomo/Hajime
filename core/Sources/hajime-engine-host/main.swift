@@ -389,7 +389,7 @@ func run() -> Int32 {
         let dictionaryDirectory = resources.dictionary?.url ?? HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true)
         engine = try HajimeConverterEngine(dictionaryFile: dictionaryDirectory.appendingPathComponent(DefaultSettings.converterDictionaryFileName),
                                            readingShares: resources.dictionary?.readingShares, memoryDirectory: memory,
-                                           readingIndexFile: resources.dictionary?.readingIndexURL)
+                                           readingIndexFile: resources.dictionary?.readingIndexURL, versionString: HostPaths.versionString)
         #endif
     } catch {
         FileHandle.standardError.write(Data("変換エンジンを用意できません: \(error)\n".utf8))

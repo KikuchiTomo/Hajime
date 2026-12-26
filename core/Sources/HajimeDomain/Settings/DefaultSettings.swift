@@ -752,6 +752,24 @@ public enum DefaultSettings {
     public static let converterAsTypedMeaning = 501
     /// カタカナの語らしさ: この字があればカタカナの候補の値に掛ける数(今のエンジンと同じ)
     public static let converterKatakanaFactors: [(characters: String, factor: Float)] = [("プヴペィフ", 0.5), ("ュピポ", 0.6), ("パォグーム", 0.7)]
+    /// 自作のエンジンの特別な候補の値(大きいほどよい．今のエンジンと同じ値): 和暦 → 西暦，西暦 → 和暦(改元の年の前の元号は 1 つ低い)，桁区切りと時刻，U+ の字，版，メールアドレス(@ の前が無いとき)
+    public static let converterWesternYearValue: Float = -15
+    public static let converterEraYearValue: Float = -18
+    public static let converterAlternativeEraYearValue: Float = -19
+    public static let converterNumberFormValue: Float = -10
+    public static let converterCharacterCodeValue: Float = -10
+    public static let converterVersionValue: Float = -30
+    public static let converterEmailValue: Float = -13
+    public static let converterEmailWithoutNameValue: Float = -20
+    /// 特別な候補の品詞(固有名詞・一般名詞)と意味の番号(一般・年)
+    public static let converterCommonNounClass = 1285
+    public static let converterYearMeaning = 237
+    /// メールアドレスの @ のあとに続けるドメイン(よく使う順)
+    public static let converterEmailDomains = [
+        "gmail.com", "icloud.com", "yahoo.co.jp", "au.com", "docomo.ne.jp", "excite.co.jp", "ezweb.ne.jp", "googlemail.com", "hotmail.co.jp",
+        "hotmail.com", "i.softbank.jp", "live.jp", "me.com", "mineo.jp", "nifty.com", "outlook.com", "outlook.jp", "softbank.ne.jp",
+        "yahoo.ne.jp", "ybb.ne.jp", "ymobile.ne.jp",
+    ]
     /// 文節の切れ目の決まりに使う品詞(いまの辞書の番号)．前の文節に付く語(記号・助詞・助動詞)，接尾語(接尾の名詞)，接頭語
     public static let converterAttachingClasses: [ClosedRange<Int>] = [4...10, 147...554]
     public static let converterSuffixClasses: [ClosedRange<Int>] = [1297...1305]
