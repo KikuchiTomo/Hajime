@@ -15,6 +15,9 @@ public struct LatticeConverter: Sendable {
         public var unknownCost: Float
         /// 読みの同じ区間に置く語の数の上限(語のコストの小さい順．同じ表記・同じ品詞の語は 1 つ)．大きすぎると探索が遅くなる
         public var maximumWordsPerSpan: Int
+        /// 位置ごとに，いちばんよい状態からこのコストの差までの状態だけを先に進める．さらに多くてもこの数まで(よい順)
+        public var stateCostMargin: Float = .infinity
+        public var maximumStatesPerPosition: Int = .max
 
         /// 文節の決まりと意味の接続．nil なら意味の接続を足さない
         public var clauses: ClauseRules?
@@ -272,8 +275,14 @@ public struct LatticeConverter: Sendable {
                 let stateKey = key(states[index], historyCount: historyCount)
                 if let found = groupIndex[stateKey] { groups[found].append(index) } else { groupIndex[stateKey] = groups.count; groups.append([index]) }
             }
-            // まとめた状態ごとの，いちばんよい経路のコスト
-            let groupBest = groups.map { group in group.compactMap { states[$0].variants.first.map { variants[$0].cost } }.min() ?? .infinity }
+            // まとめた状態ごとの，いちばんよい経路のコスト．よいほうから，差と数の上限の中の状態だけを先に進める
+            var groupBest = groups.map { group in group.compactMap { states[$0].variants.first.map { variants[$0].cost } }.min() ?? .infinity }
+            if let bestCost = groupBest.min(), groups.count > 1 {
+                let order = groupBest.indices.sorted { groupBest[$0] < groupBest[$1] }
+                let chosen = order.prefix(settings.maximumStatesPerPosition).filter { groupBest[$0] <= bestCost + settings.stateCostMargin }
+                groups = chosen.map { groups[$0] }
+                groupBest = chosen.map { groupBest[$0] }
+            }
             for node in starting[start] {
                 let surface = node.entry.map { view.surface($0) } ?? String(String.UnicodeScalarView(scalars[node.start..<node.end]))
                 let surfaceScalars = Array(surface.unicodeScalars)

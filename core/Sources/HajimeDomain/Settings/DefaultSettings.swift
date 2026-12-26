@@ -719,6 +719,9 @@ public enum DefaultSettings {
     public static let converterUnknownCost: Float = 40
     /// 自作のエンジンで，読みの同じ区間に置く語の数の上限(語のコストの小さい順)
     public static let converterMaximumWordsPerSpan = 32
+    /// 自作のエンジンで，位置ごとに先に進める状態の，いちばんよい状態からのコストの差と数の上限
+    public static let converterStateCostMargin: Float = 30
+    public static let converterMaximumStatesPerPosition = 64
     /// 文節の切れ目の決まりに使う品詞(いまの辞書の番号)．前の文節に付く語(記号・助詞・助動詞)，接尾語(接尾の名詞)，接頭語
     public static let converterAttachingClasses: [ClosedRange<Int>] = [4...10, 147...554]
     public static let converterSuffixClasses: [ClosedRange<Int>] = [1297...1305]

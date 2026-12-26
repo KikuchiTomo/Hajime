@@ -16,7 +16,7 @@ enum ConverterEvaluation {
             print("自作のエンジンの辞書を読めません: \(error)")
             exit(1)
         }
-        var converter = LatticeConverter(dictionary: dictionary, settings: .init(
+        var settings = LatticeConverter.Settings(
             beginClass: DefaultSettings.converterBeginClass, endClass: DefaultSettings.converterEndClass,
             unknownClass: DefaultSettings.converterUnknownClass, unknownCost: DefaultSettings.converterUnknownCost,
             // --span-words <数>: 読みの同じ区間に置く語の数の上限を替えて測る
@@ -24,7 +24,11 @@ enum ConverterEvaluation {
             // --no-meaning: 文節どうしの意味のつながりを足さずに測る
             clauses: CommandLine.arguments.contains("--no-meaning") ? nil : .init(
                 attachingClasses: DefaultSettings.converterAttachingClasses, suffixClasses: DefaultSettings.converterSuffixClasses,
-                prefixClasses: DefaultSettings.converterPrefixClasses, noMeaning: DefaultSettings.converterNoMeaning)))
+                prefixClasses: DefaultSettings.converterPrefixClasses, noMeaning: DefaultSettings.converterNoMeaning))
+        // --state-margin <コスト>・--max-states <数>: 位置ごとに先に進める状態の差と数の上限を替えて測る
+        settings.stateCostMargin = Arguments().value(of: "--state-margin").flatMap(Float.init) ?? DefaultSettings.converterStateCostMargin
+        settings.maximumStatesPerPosition = Arguments().value(of: "--max-states").flatMap(Int.init) ?? DefaultSettings.converterMaximumStatesPerPosition
+        var converter = LatticeConverter(dictionary: dictionary, settings: settings)
         converter.debugCounts = CommandLine.arguments.contains("--show-paths")
         var scorer = try searchScorer()
         scorer?.debugPrints = CommandLine.arguments.contains("--show-paths")
