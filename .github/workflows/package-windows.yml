@@ -36,6 +36,10 @@ on:
           - test
           - certum
         default: none
+      own-engine:
+        description: azooKey の fork と llama.cpp と AI のモデルを組み込まず，自作のかな漢字変換のエンジンだけで作る(試し版)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -63,19 +67,34 @@ jobs:
           key: swift-release-zenzai-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
           restore-keys: |
             swift-release-zenzai-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.resolved') }}-
-      # 配布物の llama.cpp はキャッシュを使わず，毎回ソースからビルドする(手元の PC で約 3 分．止まったときのために上限を付ける)
-      - run: |
+      # 配布物の llama.cpp はキャッシュを使わず，毎回ソースからビルドする(手元の PC で約 3 分．止まったときのために上限を付ける)．自作のエンジンだけの試し版では使わない
+      - if: ${{ !inputs.own-engine }}
+        run: |
           tools/windows/build_llama.ps1 -Output "$env:RUNNER_TEMP\llama"
           "LLAMA_DIR=$env:RUNNER_TEMP\llama" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "$env:RUNNER_TEMP\llama" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
         shell: pwsh
         timeout-minutes: 40
-      - run: tools/windows/fetch_zenzai.ps1 -Output "$env:RUNNER_TEMP\zenzai"
+      - if: ${{ !inputs.own-engine }}
+        run: tools/windows/fetch_zenzai.ps1 -Output "$env:RUNNER_TEMP\zenzai"
+        shell: pwsh
+      - if: ${{ inputs.own-engine }}
+        run: tools/windows/fetch_zenzai.ps1 -Output "$env:RUNNER_TEMP\zenzai" -SkipAIModels
         shell: pwsh
       - run: tools/dictionary/fetch_dictionary.ps1 -Output "$env:RUNNER_TEMP\dictionary"
         shell: pwsh
-      - run: swift build --package-path core -c release --only-use-versions-from-resolved-file --product hajime-engine-host -Xswiftc "-L$env:LLAMA_DIR"
-      - run: swift build --package-path core -c release --only-use-versions-from-resolved-file --product hajime-ime -Xswiftc "-L$env:LLAMA_DIR"
+      - if: ${{ inputs.own-engine }}
+        run: tools/dictionary/fetch_converter_dictionary.ps1 -Output "$env:RUNNER_TEMP\dictionary"
+        shell: pwsh
+      - if: ${{ !inputs.own-engine }}
+        run: swift build --package-path core -c release --only-use-versions-from-resolved-file --product hajime-engine-host -Xswiftc "-L$env:LLAMA_DIR"
+      - if: ${{ !inputs.own-engine }}
+        run: swift build --package-path core -c release --only-use-versions-from-resolved-file --product hajime-ime -Xswiftc "-L$env:LLAMA_DIR"
+      # 自作のエンジンだけの試し版: azooKey の fork を組み込まない(Package.swift の trait AzooKey と Zenzai を切る)
+      - if: ${{ inputs.own-engine }}
+        run: swift build --package-path core -c release --only-use-versions-from-resolved-file --disable-default-traits --product hajime-engine-host
+      - if: ${{ inputs.own-engine }}
+        run: swift build --package-path core -c release --only-use-versions-from-resolved-file --disable-default-traits --product hajime-ime
       - run: rustup toolchain install
         working-directory: apps/windows
       - run: rustup target add i686-pc-windows-msvc
@@ -84,7 +103,11 @@ jobs:
         working-directory: apps/windows
       - run: cargo build --locked --release -p tsf --target i686-pc-windows-msvc
         working-directory: apps/windows
-      - run: tools/windows/stage.ps1 -Output apps/windows/target/stage -Llama "$env:RUNNER_TEMP\llama" -Zenzai "$env:RUNNER_TEMP\zenzai" -Dictionary "$env:RUNNER_TEMP\dictionary\hajime-dictionary-0.6.2"
+      - if: ${{ !inputs.own-engine }}
+        run: tools/windows/stage.ps1 -Output apps/windows/target/stage -Llama "$env:RUNNER_TEMP\llama" -Zenzai "$env:RUNNER_TEMP\zenzai" -Dictionary "$env:RUNNER_TEMP\dictionary\hajime-dictionary-0.6.2"
+        shell: pwsh
+      - if: ${{ inputs.own-engine }}
+        run: tools/windows/stage.ps1 -Output apps/windows/target/stage -Zenzai "$env:RUNNER_TEMP\zenzai" -Dictionary "$env:RUNNER_TEMP\dictionary\hajime-dictionary-0.6.2" -OwnEngine -ConverterDictionary "$env:RUNNER_TEMP\dictionary\hajime-converter-dictionary-0.6.2\dictionary.hjcd"
         shell: pwsh
       # 集めた DLL だけでエンジンが起動できることを確かめる(足りないと 0xC0000135 で終わり，入力できない)
       - run: tools/windows/check_stage.ps1 -Stage apps/windows/target/stage
