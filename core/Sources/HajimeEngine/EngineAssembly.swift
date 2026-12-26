@@ -1,0 +1,87 @@
+import Foundation
+import HajimeApplication
+import HajimeDomain
+
+/// 組み込んだかな漢字変換のエンジンと，エンジンに頼る部品を作る．azooKey の fork を使うか自作のエンジンを使うかは，
+/// 組み立てのとき(Package.swift の trait AzooKey)に決まる．composition root(hajime-engine-host・macOS のアプリ)は，どちらのときもこれを呼ぶ
+@MainActor
+public enum EngineAssembly {
+    /// azooKey の fork を組み込んだか
+    public static var usesAzooKey: Bool {
+        #if AzooKey
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// 起動のときに確かめて読んだもの(モデル・辞書・言語モデル)．無いものは nil
+    public struct Loaded {
+        public var zenzai: ZenzaiModel?
+        public var fastZenzai: ZenzaiModel?
+        public var jinen: JinenModel?
+        public var fastJinen: JinenModel?
+        public var nihongoKit: ZenzaiModel?
+        public var dictionary: BundledDictionary?
+        public var languageModel: CharacterNGramModel?
+
+        public init(zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, nihongoKit: ZenzaiModel?,
+                    dictionary: BundledDictionary?, languageModel: CharacterNGramModel?) {
+            self.zenzai = zenzai
+            self.fastZenzai = fastZenzai
+            self.jinen = jinen
+            self.fastJinen = fastJinen
+            self.nihongoKit = nihongoKit
+            self.dictionary = dictionary
+            self.languageModel = languageModel
+        }
+    }
+
+    /// 変換エンジン．辞書は同梱の辞書のディレクトリ(確かめた辞書が無いときは bundledDictionaryDirectory)から読む
+    public static func makeEngine(memoryDirectory: URL, versionString: String, loaded: Loaded, bundledDictionaryDirectory: URL) throws -> any ConversionEngine {
+        #if AzooKey
+        return try AzooKeyConverterEngine(memoryDirectory: memoryDirectory, versionString: versionString, zenzai: loaded.zenzai,
+                                          fastZenzai: loaded.fastZenzai, jinen: loaded.jinen, fastJinen: loaded.fastJinen, nihongoKit: loaded.nihongoKit,
+                                          dictionaryDirectory: loaded.dictionary?.url, languageModel: loaded.languageModel,
+                                          searchModel: nil, readingIndexFile: loaded.dictionary?.readingIndexURL,
+                                          readingShares: loaded.dictionary?.readingShares)
+        #else
+        // 自作のかな漢字変換のエンジン．辞書は同梱の辞書のディレクトリの HJCD を読む
+        let directory = loaded.dictionary?.url ?? bundledDictionaryDirectory
+        return try HajimeConverterEngine(dictionaryFile: directory.appendingPathComponent(DefaultSettings.converterDictionaryFileName),
+                                         readingShares: loaded.dictionary?.readingShares, memoryDirectory: memoryDirectory,
+                                         readingIndexFile: loaded.dictionary?.readingIndexURL, versionString: versionString)
+        #endif
+    }
+
+    /// 打ち間違いの訂正を別に求めるもの(nihongoKit か Zenzai があるときだけ．nihongoKit を先に使う)．自作のエンジンではまだ無い
+    public static func makeTypoService(loaded: Loaded, memoryDirectory: URL, versionString: String) -> (any TypoCorrecting)? {
+        #if AzooKey
+        return (loaded.nihongoKit ?? loaded.zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memoryDirectory, versionString: versionString) }
+        #else
+        return nil
+        #endif
+    }
+
+    /// 再変換で，OS が読みを教えない文字の読みを求めるもの(表記の索引)．自作のエンジンではまだ無い
+    public static func makeSurfaceReadings(dictionary: BundledDictionary?) -> (any SurfaceReadingLookup)? {
+        #if AzooKey
+        return dictionary.flatMap { dictionary in
+            dictionary.surfaceIndexURL.flatMap { SurfaceReader(indexFile: $0, dictionaryDirectory: dictionary.url) }
+        }
+        #else
+        return nil
+        #endif
+    }
+
+    /// 同梱の辞書が合わずに起動したら，しばらくして確かめ直し，合えば切り替える(更新の途中で起動したとき)．completion は結果の説明を受け取る
+    public static func retryDictionaryInBackground(engine: any ConversionEngine, at directory: URL, after failure: BundledDictionary.VerificationError?,
+                                                   records: (any VerificationRecordStoring)?, appVersion: String,
+                                                   completion: @escaping @Sendable (String) -> Void) {
+        #if AzooKey
+        (engine as? AzooKeyConverterEngine)?.retryDictionaryInBackground(at: directory, after: failure, records: records, appVersion: appVersion) {
+            completion(String(describing: $0))
+        }
+        #endif
+    }
+}
