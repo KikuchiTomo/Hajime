@@ -20,7 +20,7 @@ public struct NoPathScorer: PathScorer {
 }
 
 /// 自前の探索のデータ(文字 n-gram・語の並び・読みの前後)の点を足す．重みは今のエンジン(DefaultSettings の search… と reading…)と同じ
-public struct SearchPathScorer: PathScorer {
+public struct SearchPathScorer: PathScorer, Sendable {
     public struct Weights: Sendable, Equatable {
         public var bundled: Float
         public var table: Float

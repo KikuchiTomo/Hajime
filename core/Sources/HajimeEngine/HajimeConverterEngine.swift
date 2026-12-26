@@ -190,6 +190,14 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
     private var cache: [String: Converted] = [:]
     private var plainCache: [String: Converted] = [:]
     private var predictionCache: [String: [HajimeDomain.Candidate]] = [:]
+    /// 打鍵の経路では，手元に無い変換を待たずに裏で求める(KanaKanjiConverting.setDeferring)
+    private var deferring = false
+    private var deferredMiss = false
+    private var arrivalObserver: (@MainActor () -> Void)?
+    /// 裏で求めている読み
+    private var inFlight: Set<String> = []
+    /// 覚えた変換を捨てた回数(裏の変換が，捨てる前に始めたものかを見分ける)
+    private var generation = 0
     /// 覚えた変換を作ったときの，格子に足す語の世代(学習やユーザー辞書が変わったら捨てる)
     private var cachedGeneration = -1
     private var engineCandidates: [Int: ConvertedCandidate] = [:]
@@ -209,7 +217,14 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
     // MARK: 変換
 
     func candidates(for reading: String) -> [HajimeDomain.Candidate] {
-        converted(reading).all
+        checkGeneration()
+        // 打鍵の経路では，手元に無い変換を待たずに空を返し，裏で求める(届いたら arrivalObserver で知らせる)
+        if deferring, !reading.isEmpty, cache[reading] == nil {
+            convertInBackground(reading)
+            deferredMiss = true
+            return []
+        }
+        return converted(reading).all
     }
 
     func clauseCandidates(for reading: String) -> [HajimeDomain.Candidate] {
@@ -236,11 +251,13 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
 
     func predictions(for reading: String) -> [HajimeDomain.Candidate] {
         guard !reading.isEmpty else { return [] }
-        if cachedGeneration != engine.extraGeneration {
-            invalidate()
-            cachedGeneration = engine.extraGeneration
-        }
+        checkGeneration()
         if let cached = predictionCache[reading] { return cached }
+        if deferring, cache[reading] == nil {
+            convertInBackground(reading)
+            deferredMiss = true
+            return []
+        }
         let learned = learningSuspended || engine.learningMode == .disabled ? [] : engine.learning.all
         let entries = predictionEntries(for: reading, best: converted(reading).sentence, tuning: engine.predictionTuning, learned: learned,
                                         index: engine.readingIndex, typoCheck: PhraseTypoCheck(model: engine.scorer?.characterModel))
@@ -418,6 +435,8 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
         cache = [:]
         plainCache = [:]
         predictionCache = [:]
+        inFlight = []
+        generation += 1
     }
 
     /// 入力の最初の語が文の頭か．入力位置の前に文字が無いか，前の文が句点などで終わっている(今のエンジンと同じ)
@@ -427,42 +446,118 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
         return last.isNewline || DefaultSettings.languageModelSentenceEnds.contains(last)
     }
 
-    private func converted(_ reading: String, usesScorer: Bool = true) -> Converted {
-        if cachedGeneration != engine.extraGeneration {
-            invalidate()
-            cachedGeneration = engine.extraGeneration
-        }
-        if let found = (usesScorer ? cache : plainCache)[reading] { return found }
-        guard !reading.isEmpty else { return Converted(all: [], clauses: [], sentence: nil) }
-        let context = (leftContext ?? "") + committedText
-        var scorer = usesScorer ? engine.scorer : nil
+    /// 変換に要るもの(裏のスレッドへ渡せる値だけ)
+    private struct ConversionInputs: Sendable {
+        var whole: WholeConversion
+        var writing: CandidateWriting
+        var scorer: SearchPathScorer?
+        var extra: ExtraWords
+        var context: String
+        var startsSentence: Bool
+        /// 1 語の入力で漢字の語を前に出すか(同じ入力の中で先に確定した文字が無いとき)
+        var prefersKanjiWord: Bool
+    }
+
+    /// 書き方を直したあとの候補(登録する前)
+    private struct Computed: Sendable {
+        var main: [ConvertedCandidate]
+        var firstClauses: [ConvertedCandidate]
+    }
+
+    private func inputs(usesScorer: Bool) -> ConversionInputs {
         // 辞書の候補(usesScorer が false)は学習を使わない(今のエンジンと同じ)
-        let extra = engine.extraWords(includesLearning: usesScorer && !learningSuspended)
+        ConversionInputs(whole: engine.whole, writing: engine.writing, scorer: usesScorer ? engine.scorer : nil,
+                         extra: engine.extraWords(includesLearning: usesScorer && !learningSuspended), context: (leftContext ?? "") + committedText,
+                         startsSentence: startsSentence, prefersKanjiWord: committedText.isEmpty)
+    }
+
+    /// 読みを変換し，書き方を直す(メインのスレッドの状態を使わない)
+    private nonisolated static func compute(_ reading: String, _ inputs: ConversionInputs) -> Computed {
+        var scorer = inputs.scorer
         let result: ConversionResult
         if var found = scorer {
-            result = engine.whole.convert(reading, context: context, scorer: &found, extra: extra)
+            result = inputs.whole.convert(reading, context: inputs.context, scorer: &found, extra: inputs.extra)
             scorer = found
         } else {
-            result = engine.whole.convert(reading, context: context, extra: extra)
+            result = inputs.whole.convert(reading, context: inputs.context, extra: inputs.extra)
         }
         // 1 語の入力で漢字の語を前に出す処理のあとに書き方を直す(先に直すと，かなで書く読みの語がまた漢字に戻る)
-        let main = engine.writing.writing(committedText.isEmpty ? scorer?.preferringKanjiWord(result.main) ?? result.main : result.main,
-                                          startsSentence: startsSentence, contextWriting: true)
-        let firstClauses = engine.writing.writing(result.firstClauses, startsSentence: false, contextWriting: false)
+        let main = inputs.writing.writing(inputs.prefersKanjiWord ? scorer?.preferringKanjiWord(result.main) ?? result.main : result.main,
+                                          startsSentence: inputs.startsSentence, contextWriting: true)
+        return Computed(main: main, firstClauses: inputs.writing.writing(result.firstClauses, startsSentence: false, contextWriting: false))
+    }
+
+    @concurrent
+    private nonisolated static func computeInBackground(_ reading: String, _ inputs: ConversionInputs) async -> Computed {
+        compute(reading, inputs)
+    }
+
+    /// 書き方を直した候補を，一覧の候補として登録する
+    private func converted(from computed: Computed, reading: String) -> Converted {
         var seen = Set<String>()
         var all: [HajimeDomain.Candidate] = []
-        for candidate in main + firstClauses where seen.insert(candidate.text).inserted {
+        for candidate in computed.main + computed.firstClauses where seen.insert(candidate.text).inserted {
             all.append(register(candidate, readingLength: reading.count))
         }
         var clauseSeen = Set<String>()
         var clauses: [HajimeDomain.Candidate] = []
-        for candidate in firstClauses where clauseSeen.insert(candidate.text).inserted {
+        for candidate in computed.firstClauses where clauseSeen.insert(candidate.text).inserted {
             clauses.append(register(candidate, readingLength: reading.count))
         }
         let length = reading.unicodeScalars.count
-        let value = Converted(all: all, clauses: clauses, sentence: main.first { $0.readingCount == length })
+        return Converted(all: all, clauses: clauses, sentence: computed.main.first { $0.readingCount == length })
+    }
+
+    private func checkGeneration() {
+        if cachedGeneration != engine.extraGeneration {
+            invalidate()
+            cachedGeneration = engine.extraGeneration
+        }
+    }
+
+    private func converted(_ reading: String, usesScorer: Bool = true) -> Converted {
+        checkGeneration()
+        if let found = (usesScorer ? cache : plainCache)[reading] { return found }
+        guard !reading.isEmpty else { return Converted(all: [], clauses: [], sentence: nil) }
+        let value = converted(from: Self.compute(reading, inputs(usesScorer: usesScorer)), reading: reading)
         if usesScorer { cache[reading] = value } else { plainCache[reading] = value }
         return value
+    }
+
+    /// 手元に無い変換を裏で求め始める．求め終えたら手元に置き，届いたことを知らせる．途中で文脈や学習が変わったら捨てる
+    private func convertInBackground(_ reading: String) {
+        checkGeneration()
+        guard !reading.isEmpty, cache[reading] == nil, !inFlight.contains(reading) else { return }
+        inFlight.insert(reading)
+        let started = generation
+        let inputs = inputs(usesScorer: true)
+        Task { [weak self] in
+            let computed = await Self.computeInBackground(reading, inputs)
+            guard let self, started == self.generation else { return }
+            self.inFlight.remove(reading)
+            self.cache[reading] = self.converted(from: computed, reading: reading)
+            self.arrivalObserver?()
+        }
+    }
+
+    func setDeferring(_ deferring: Bool) {
+        self.deferring = deferring
+    }
+
+    func consumeDeferredMiss() -> Bool {
+        defer { deferredMiss = false }
+        return deferredMiss
+    }
+
+    func setArrivalObserver(_ observer: (@MainActor () -> Void)?) {
+        arrivalObserver = observer
+    }
+
+    func prefetchCandidates(for reading: String) -> Bool {
+        checkGeneration()
+        guard !reading.isEmpty, cache[reading] == nil else { return true }
+        convertInBackground(reading)
+        return false
     }
 
     func register(_ candidate: ConvertedCandidate, readingLength: Int) -> HajimeDomain.Candidate {
