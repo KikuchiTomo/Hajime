@@ -256,6 +256,27 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
         return predictions
     }
 
+    func alignedWords(of text: String, reading: String) -> [HajimeDomain.Candidate.Word]? {
+        guard let path = aligned(text, reading: reading) else { return nil }
+        let rubies = KanaWidth.katakana(from: reading).map(String.init)
+        let words = path.words.map { word in
+            PartOfSpeechMarks.word(text: word.surface, ruby: rubies[word.range.clamped(to: rubies.indices)].joined(), leftClass: word.leftClass,
+                                   rightClass: word.rightClass)
+        }
+        guard words.map(\.text).joined() == text, words.reduce(0, { $0 + $1.readingCount }) == reading.count else { return nil }
+        return words
+    }
+
+    func alignedScore(of text: String, reading: String) -> Double? {
+        aligned(text, reading: reading).map { Double(-$0.cost) }
+    }
+
+    /// 表記を読みにそろえた経路(学習とユーザー辞書の語も使う)
+    private func aligned(_ text: String, reading: String) -> LatticeConverter.Path? {
+        guard !text.isEmpty, !reading.isEmpty, reading.unicodeScalars.count == reading.count else { return nil }
+        return engine.whole.converter.alignedPath(text: text, reading: reading, extra: engine.extraWords(includesLearning: !learningSuspended))
+    }
+
     func typoCorrections(forKeys keys: String) -> [ReadingCorrection] { [] }
 
     func languageModelScores(forKeys keys: [String]) -> [Double?] { keys.map { _ in nil } }

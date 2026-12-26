@@ -466,6 +466,53 @@ public struct LatticeConverter: Sendable {
         }
     }
 
+    /// 表記を読みにそろえた経路(つないだ語の表記が text に，読みが reading になる経路のうち，辞書のコストと接続のコストがいちばん小さいもの)．
+    /// 辞書に無い字は，読みの字と表記の字が同じとき(かなのまま)だけ 1 字の語にする．そろえられなければ nil
+    public func alignedPath(text: String, reading: String, extra: ExtraWords = .empty) -> Path? {
+        let scalars = Array(reading.unicodeScalars)
+        let written = Array(text.unicodeScalars)
+        guard !scalars.isEmpty, !written.isEmpty else { return nil }
+        let input = scalars.map { Self.katakanaUnit($0) }
+        return dictionary.withView { view in
+            let starting = lattice(input, view: view, extra: extra)
+            // 状態: (読みの位置, 表記の位置) で終わる語．語ごとに頭からの最小のコストと，1 つ前の語を持つ
+            struct Reached { var node: Node; var surface: [Unicode.Scalar]; var textEnd: Int; var cost: Float; var back: Int }
+            var reached: [Reached] = []
+            var ending = [[Int: [Int]]](repeating: [:], count: scalars.count + 1)
+            ending[0][0] = [-1]
+            for start in 0..<scalars.count {
+                for (textStart, previous) in ending[start] {
+                    for node in starting[start] {
+                        let surface = node.extra.map { Array($0.surface.unicodeScalars) }
+                            ?? node.entry.map { Array(view.surface($0).unicodeScalars) } ?? Array(scalars[node.start..<node.end])
+                        let textEnd = textStart + surface.count
+                        guard textEnd <= written.count, written[textStart..<textEnd].elementsEqual(surface) else { continue }
+                        var best: (cost: Float, back: Int)?
+                        for index in previous {
+                            let before = index < 0 ? Float(0) : reached[index].cost
+                            let rightClass = index < 0 ? settings.beginClass : reached[index].node.rightClass
+                            let cost = before + view.connectionCost(rightClass, node.leftClass) + node.cost
+                            if best == nil || cost < best!.cost { best = (cost, index) }
+                        }
+                        guard let best else { continue }
+                        ending[node.end][textEnd, default: []].append(reached.count)
+                        reached.append(Reached(node: node, surface: surface, textEnd: textEnd, cost: best.cost, back: best.back))
+                    }
+                }
+            }
+            guard let last = ending[scalars.count][written.count]?.filter({ $0 >= 0 }).min(by: { reached[$0].cost < reached[$1].cost }) else { return nil }
+            var words: [Word] = []
+            var cursor = last
+            while cursor >= 0 {
+                let item = reached[cursor]
+                words.append(Word(surface: String(String.UnicodeScalarView(item.surface)), range: item.node.start..<item.node.end, leftClass: item.node.leftClass,
+                                  rightClass: item.node.rightClass, cost: item.node.cost, meaning: item.node.meaning, total: item.cost, extraKind: item.node.extra?.kind))
+                cursor = item.back
+            }
+            return Path(words: words.reversed(), cost: reached[last].cost)
+        }
+    }
+
     /// 経路を文節に分けたときの，頭の文節の語の数(文節の決まりが無ければ 1 語ずつ)
     public func firstClauseLength(of path: Path) -> Int {
         guard let rules = settings.clauses, !path.words.isEmpty else { return min(1, path.words.count) }
