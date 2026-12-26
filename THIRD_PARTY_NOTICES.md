@@ -638,6 +638,21 @@ https://github.com/KikuchiTomo/hajime-dictionary/releases/tag/search-v0.2.0
 - zenz-v2.5-dataset(https://huggingface.co/datasets/Miwa-Keita/zenz-v2.5-dataset)の Web の文．llm-jp-corpus-v3(https://gitlab.llm-jp.nii.ac.jp/datasets/llm-jp-corpus-v3)のうち Common Crawl(https://commoncrawl.org/)に由来するもの．ODC-BY 1.0(https://opendatacommons.org/licenses/by/1-0/)と Common Crawl の利用条件(https://commoncrawl.org/terms-of-use)
 - Tatoeba(https://tatoeba.org/)の日本語の文．Tatoeba の投稿者．CC BY 2.0 FR(https://creativecommons.org/licenses/by/2.0/fr/)
 
+## かな漢字変換のモデル(nihongoKit)
+
+https://github.com/KikuchiTomo/Hajime/releases/tag/models%2FnihongoKit-matsu-ema48000
+作成: Tomoo Kikuchi．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)
+
+Hajime IME のために一から学習したモデルです．重みは乱数から学習を始め，字の一覧も自前で作りました．ほかのモデルの重み・字の一覧・出力は使っていません．
+次の文で学習しました．モデルのファイルにあるのは重みと字の一覧だけで，文そのものは入っていません
+
+- 日本語版 Wikipedia(https://ja.wikipedia.org/)．Wikipedia の執筆者．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)．zenz-v2.5-dataset に入っている文(2024 年 2 月に取得したもの)
+- zenz-v2.5-dataset(https://huggingface.co/datasets/Miwa-Keita/zenz-v2.5-dataset)の Web の文．llm-jp-corpus-v3(https://gitlab.llm-jp.nii.ac.jp/datasets/llm-jp-corpus-v3)のうち Common Crawl(https://commoncrawl.org/)に由来するもの．ODC-BY 1.0(https://opendatacommons.org/licenses/by/1-0/)と Common Crawl の利用条件(https://commoncrawl.org/terms-of-use)
+- Tatoeba(https://tatoeba.org/)の日本語の文．Tatoeba の投稿者．CC BY 2.0 FR(https://creativecommons.org/licenses/by/2.0/fr/)
+
+学習の文の読みは，SudachiPy と SudachiDict(https://github.com/WorksApplications/SudachiDict．Apache-2.0)，MeCab の IPAdic(fugashi．IPAdic の利用条件)で確かめて付けました．
+候補を選び分ける学習には，Hajime IME の古典エンジン(hajime-dictionary と探索のデータ．この謝辞のそれぞれの項)が出した候補を使いました
+
 ## AZIK(拡張ローマ字入力．ローマ字テーブルのプリセット)
 
 考案: 木村 清

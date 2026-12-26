@@ -1,5 +1,5 @@
-﻿# Zenzai モデルと Jinen モデル(それぞれ small と xsmall)と文字 n-gram の言語モデルを取得し，SHA-256 を確かめる(tools/models/fetch_zenzai.sh の Windows 版)．
-# 取得元とハッシュは fetch_zenzai.sh・core/Sources/HajimeEngine/ZenzaiModel.swift・JinenModel.swift・LanguageModelFile.swift と同じ値にする．
+﻿# Zenzai モデルと Jinen モデル(それぞれ small と xsmall)と自前のモデル nihongoKit と文字 n-gram の言語モデルを取得し，SHA-256 を確かめる(tools/models/fetch_zenzai.sh の Windows 版)．
+# 取得元とハッシュは fetch_zenzai.sh・core/Sources/HajimeEngine/ZenzaiModel.swift(nihongoKit も)・JinenModel.swift・LanguageModelFile.swift と同じ値にする．
 #
 # 使い方: tools/windows/fetch_zenzai.ps1 -Output <置く場所>
 param(
@@ -52,6 +52,12 @@ Get-Model 'jinen-v2-xsmall-Q5_K_M.gguf' `
     'https://huggingface.co/togatogah/jinen-v2-xsmall.gguf/resolve/3910fd01bf4ba86eca89617f18db9b0c1c5b2283/jinen-v2-xsmall-Q5_K_M.gguf' `
     'https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fjinen-v2-xsmall-3910fd0/jinen-v2-xsmall-Q5_K_M.gguf' `
     '24ff3af5db712fbbb4aa9254ee28ec4d731207134471ab68b06c1828726284c2'
+# 自前のモデル nihongoKit(Hajime IME のために一から学習した，かな漢字変換の文字ごとのモデル．THIRD_PARTY_NOTICES.md)．
+# Zenzai を使わない変換で，古典エンジンの上位の候補を選び直す(仲裁役)．Hajime の Releases にだけ置くので，予備の取得元は無い
+Get-Model 'nihongoKit-matsu-ema48000-Q4_K_M.gguf' `
+    'https://github.com/KikuchiTomo/Hajime/releases/download/models%2FnihongoKit-matsu-ema48000/nihongoKit-matsu-ema48000-Q4_K_M.gguf' `
+    '' `
+    '7ab14ebbaa3bb5fbfc960d03890e2d66cab80a66ca76471d1ab11ba12e6a276f'
 # 文字 n-gram の言語モデル(CC BY-SA 4.0．日本語版 Wikipedia と Tatoeba の文の統計から作った．THIRD_PARTY_NOTICES.md)．
 # Zenzai を使わない変換の並べ直しに使う(R-25)．KikuchiTomo/hajime-dictionary の Releases にだけ置いてあるので，予備の取得元は無い
 Get-Model 'hajime-language-model-0.1.0.bin' `

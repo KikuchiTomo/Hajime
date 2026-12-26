@@ -10,7 +10,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Output,
     # tools/windows/build_llama.ps1 でビルドした llama.cpp の場所
     [Parameter(Mandatory = $true)][string]$Llama,
-    # tools/windows/fetch_zenzai.ps1 でモデル(Zenzai と jinen)と言語モデルを置いた場所
+    # tools/windows/fetch_zenzai.ps1 でモデル(Zenzai・jinen・nihongoKit)と言語モデルを置いた場所
     [Parameter(Mandatory = $true)][string]$Zenzai,
     # tools/dictionary/fetch_dictionary.ps1 で展開した hajime-dictionary-<版> の場所
     [Parameter(Mandatory = $true)][string]$Dictionary
@@ -65,6 +65,9 @@ Copy-Item (Join-Path $Zenzai 'zenz-v3.2-xsmall-Q5_K_M.gguf') (Join-Path $app 'Ze
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'Jinen') | Out-Null
 Copy-Item (Join-Path $Zenzai 'jinen-v2-small-Q5_K_M.gguf') (Join-Path $app 'Jinen')
 Copy-Item (Join-Path $Zenzai 'jinen-v2-xsmall-Q5_K_M.gguf') (Join-Path $app 'Jinen')
+# 自前のモデル nihongoKit(エンジンは NihongoKit\ から読み，ハッシュを確かめ直す)．THIRD_PARTY_NOTICES.md
+New-Item -ItemType Directory -Force -Path (Join-Path $app 'NihongoKit') | Out-Null
+Copy-Item (Join-Path $Zenzai 'nihongoKit-matsu-ema48000-Q4_K_M.gguf') (Join-Path $app 'NihongoKit')
 # 文字 n-gram の言語モデル(エンジンは LanguageModel\ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'LanguageModel') | Out-Null
 Copy-Item (Join-Path $Zenzai 'hajime-language-model-0.1.0.bin') (Join-Path $app 'LanguageModel')
@@ -97,7 +100,7 @@ Copy-Item (Join-Path $Dictionary 'LICENSES\*') (Join-Path $Output 'LICENSES\haji
 
 # モデルと辞書を，中身のハッシュを名前に付けたフォルダへ移し，どの種類がどのフォルダかをエンジンの隣に書く．
 # ハッシュは，中のファイルの相対の場所と中身から求める(1 つでも変われば別のフォルダになる)
-$folders = foreach ($name in @('Dictionary', 'Zenzai', 'Jinen', 'LanguageModel', 'SearchTables')) {
+$folders = foreach ($name in @('Dictionary', 'Zenzai', 'Jinen', 'NihongoKit', 'LanguageModel', 'SearchTables')) {
     $source = Join-Path $app $name
     $lines = Get-ChildItem -LiteralPath $source -Recurse -File | ForEach-Object {
         $path = $_.FullName.Substring($source.Length).TrimStart('\').Replace('\', '/')
@@ -120,6 +123,7 @@ $required += @('hajime-engine.exe', 'hajime-candidates.exe', 'hajime-ime.exe', '
     'llama.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu-x64.dll', 'ggml-cpu-sandybridge.dll', 'ggml-cpu-haswell.dll',
     'fonts\KiwiMaru-Regular.ttf', 'fonts\KiwiMaru-Medium.ttf') | ForEach-Object { "app\$(Split-Path $app -Leaf)\$_" }
 $required += @('Zenzai-*\zenz-v3.2-small-Q5_K_M.gguf', 'Zenzai-*\zenz-v3.2-xsmall-Q5_K_M.gguf', 'Jinen-*\jinen-v2-small-Q5_K_M.gguf', 'Jinen-*\jinen-v2-xsmall-Q5_K_M.gguf',
+    'NihongoKit-*\nihongoKit-matsu-ema48000-Q4_K_M.gguf',
     'LanguageModel-*\hajime-language-model-0.1.0.bin', 'Dictionary-*\SHA256SUMS', 'Dictionary-*\dictionary.pack') | ForEach-Object { "data\$_" }
 foreach ($file in $required) {
     if (-not (Test-Path (Join-Path $Output $file))) { throw "$file がありません" }

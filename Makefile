@@ -4,6 +4,8 @@ PYTHON ?= python3 -I
 MODELS_DIR ?= $(abspath $(CURDIR)/../models)
 ZENZAI_MODEL ?= $(MODELS_DIR)/zenz-v3.2-small-Q5_K_M.gguf
 JINEN_MODEL ?= $(MODELS_DIR)/jinen-v2-small-Q5_K_M.gguf
+# 自前のモデル nihongoKit(アプリの既定で使うモデル．取得元とハッシュは tools/models/fetch_zenzai.sh)
+NIHONGOKIT_MODEL ?= $(MODELS_DIR)/nihongoKit-matsu-ema48000-Q4_K_M.gguf
 # かな漢字変換の辞書(hajime-dictionary)．tools/dictionary/fetch_dictionary.sh が MODELS_DIR に展開する
 BUNDLED_DICTIONARY ?= $(MODELS_DIR)/hajime-dictionary-0.6.2/Dictionary
 # 評価用のデータ(AJIMEE-Bench)の置き場所．リポジトリに入れられないライセンスなので，1 つ上の evaluation/ に置く
@@ -179,12 +181,14 @@ evaluate-nasal:
 
 # リポジトリにある評価セット(core/Evaluation/)と，make fetch-evaluation で取得する評価セットを，1 回のビルドで全部測る(R-25)．
 # 文と語彙の変換・日本語に混ざる英字(ローマ字入力)・英字入力(自動)・打ち間違いの補正の順に，まとめの行だけを出す．
-# Zenzai モデル・Jinen モデル・辞書があれば使い，マシンの負荷で結果が変わらないよう言語モデルの結果を必ず待つ(--wait-for-models)．
+# アプリの既定と同じく nihongoKit があればそれだけを使い(Zenzai と Jinen は使わない)，無ければ Zenzai モデル・Jinen モデルがあれば使う．
+# 辞書があれば使い，マシンの負荷で結果が変わらないよう言語モデルの結果を必ず待つ(--wait-for-models)．
 # 取得していない評価セットは飛ばす．DICTIONARY=<ディレクトリ> で辞書を差し替えられる
 evaluate-all:
 	@flags=; if [ "$$(uname)" = Linux ]; then flags="$(LINUX_SWIFT_FLAGS)"; export LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))"; fi; \
 	swift build --package-path core -c release --product hajime-playground $$flags && \
-	options="--wait-for-models"; if [ -f "$(ZENZAI_MODEL)" ]; then options="$$options --zenzai $(abspath $(ZENZAI_MODEL))"; \
+	options="--wait-for-models"; if [ -f "$(NIHONGOKIT_MODEL)" ]; then options="$$options --nihongokit $(abspath $(NIHONGOKIT_MODEL))"; \
+	elif [ -f "$(ZENZAI_MODEL)" ]; then options="$$options --zenzai $(abspath $(ZENZAI_MODEL))"; \
 		if [ -f "$(JINEN_MODEL)" ]; then options="$$options --jinen $(abspath $(JINEN_MODEL))"; fi; fi; \
 	dictionary=$${DICTIONARY:-$(BUNDLED_DICTIONARY)}; if [ -d "$$dictionary" ]; then options="$$options --dictionary $$(cd "$$dictionary" && pwd)"; fi; \
 	bin=$$(swift build --package-path core -c release --show-bin-path $$flags); \

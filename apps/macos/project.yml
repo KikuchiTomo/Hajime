@@ -106,6 +106,13 @@ targets:
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Jinen/jinen-v2-small-Q5_K_M.gguf
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Jinen/jinen-v2-xsmall-Q5_K_M.gguf
+      - name: nihongoKit を入れる
+        path: ../../tools/macos/copy_nihongokit_model.sh
+        inputFiles:
+          - $(SRCROOT)/../../tools/macos/copy_nihongokit_model.sh
+          - $(SRCROOT)/../../../models/nihongoKit-matsu-ema48000-Q4_K_M.gguf
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/NihongoKit/nihongoKit-matsu-ema48000-Q4_K_M.gguf
       - name: 言語モデルを入れる
         path: ../../tools/macos/copy_language_model.sh
         inputFiles:
