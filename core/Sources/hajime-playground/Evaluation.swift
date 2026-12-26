@@ -42,7 +42,7 @@ enum Evaluation {
 
     /// 評価用の文を変換して，期待どおりになった割合・上位の候補に正解が入った割合・1 回の変換の時間を出す
     /// fusion なら，Space と同じく変換の前に合議を求める(ADR 0016 の案 2)．時間には合議の分も含める
-    static func conversion(cases: [EvaluationCase], engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)? = nil, fusion: Bool = false) {
+    static func conversion(cases: [EvaluationCase], engine: any ConversionEngine, terms: (any TermDictionaryLookup)? = nil, fusion: Bool = false) {
         conversion(cases: cases, makeSession: { engine.makeEvaluationSession() }, terms: terms, fusion: fusion)
     }
 
@@ -515,7 +515,7 @@ enum Evaluation {
     /// service が無い(Zenzai なし)ときは訂正を求めずに見直す
     /// typingInterval を与えると，その間隔でキーを打ったときと同じに，打鍵の合間(correctionPrefetchDelay 止まったあと)に訂正を前もって求め，
     /// 次のキーで取り消す．打ち終えたあとも，見直すまで(correctionDelay)のあいだ前もって求める．見直しの時間は止まってから correctionDelay たったあとから測る
-    static func typo(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, typingInterval: Double? = nil, interruptInterval: Double? = nil) throws {
+    static func typo(file: String, engine: any ConversionEngine, service: ZenzaiTypoService?, typingInterval: Double? = nil, interruptInterval: Double? = nil) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         let clock = ContinuousClock()
         var counts: [String: Int] = [:]
@@ -651,7 +651,7 @@ enum Evaluation {
     /// 打ったキーの「…」は打鍵が止まったとき(InputSession.settle)まで，「‥」はさらに止まって打ち間違いを見直す(InputSession.review)ところまで進める．
     /// 「‥」はアプリと同じ道筋(打鍵の合間の処理 → 止まったとき → 訂正を求める → 見直す)を通る．reviewsAtPause なら「…」も「‥」として扱う．
     /// 4 列目に種別の印があれば，種別ごとの正解の数も出す
-    static func language(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService? = nil, style: InputStyle = .englishAuto,
+    static func language(file: String, engine: any ConversionEngine, service: ZenzaiTypoService? = nil, style: InputStyle = .englishAuto,
                          asApp: Bool = false, reviewsAtPause: Bool = false) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         // 見直しまで進める行が無ければ，訂正を別のところで求める関数を渡さない(これまでの TSV の結果を変えないため)
@@ -754,7 +754,7 @@ enum Evaluation {
     /// idles なら，キーごとに打鍵の合間の処理(InputSession.performDeferredConversion)を残りが無くなるまで行い，1 回ずつの時間も出す．
     /// settles なら，キーごとに打鍵が止まったときの処理(InputSession.settle)も行い，その時間も出す(どちらも打鍵の時間には含めない)．
     /// 最後に Enter を押した時間も出す．打った文字列は出さず，キーの番号と時間だけを出す
-    static func languageKeyTimes(file: String, line: Int, idles: Bool, settles: Bool, engine: AzooKeyConverterEngine) throws {
+    static func languageKeyTimes(file: String, line: Int, idles: Bool, settles: Bool, engine: any ConversionEngine) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         guard lines.indices.contains(line - 1), let keys = lines[line - 1].split(separator: "\t").first else { return }
         var settings = DefaultSettings.settings
@@ -810,7 +810,7 @@ enum Evaluation {
     }
 
     /// アプリと同じく，エンジンの候補に記号・日付・並べ替え(SupplementedConverter)を既定の設定で足したもの
-    private static func newSession(_ engine: AzooKeyConverterEngine, context: String?, terms: (any TermDictionaryLookup)? = nil) -> any KanaKanjiConverting {
+    private static func newSession(_ engine: any ConversionEngine, context: String?, terms: (any TermDictionaryLookup)? = nil) -> any KanaKanjiConverting {
         newSession(engine.makeEvaluationSession(), context: context, terms: terms)
     }
 

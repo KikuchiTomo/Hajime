@@ -164,7 +164,7 @@ enum OnboardingReplay {
 
     static func run(file: String, playground: PlaygroundEngine) throws {
         let script = try JSONDecoder().decode(Script.self, from: Data(contentsOf: URL(fileURLWithPath: file)))
-        let engine = playground.engine
+        let engine = playground.azooKeyOnly
         engine.waitForReadingIndex()
         // 製品と同じく，探索のデータを使う変換に切り替える．無いまま比べると，製品と違う結果になる
         guard let tables = Arguments().value(of: "--search-tables") else { throw ScriptError.noSearchTables }

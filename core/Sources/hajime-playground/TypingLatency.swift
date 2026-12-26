@@ -381,7 +381,7 @@ final class TypingLatencyProbe {
 
     /// file の各行(ローマ字)を，intervals の間隔(ミリ秒)ごとに打ち，届いてから処理し終えるまでの時間をまとめて出す．
     /// 行の中の空白は Space(変換)，「⎋」は Esc，「⌫」は Backspace，行の終わりで Enter を押す
-    static func run(file: String, intervals: [Double], engine: AzooKeyConverterEngine, service: ZenzaiTypoService?,
+    static func run(file: String, intervals: [Double], engine: any ConversionEngine, service: ZenzaiTypoService?,
                     terms: (any TermDictionaryLookup)?, usesFusion: Bool, trace: Bool, traceThreshold: Double = 16, defers: Bool, pause: Double, printsText: Bool,
                     tracesDisplay: Bool = false, settleDelay: Double? = nil, correctionDelay: Double? = nil, prepares: Bool = true, rereads: Bool = false,
                     memoryReturnInterval: Int? = nil, measuresCPUTime: Bool = false, ledgerReadings: [String]? = nil) throws {

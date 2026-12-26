@@ -160,7 +160,7 @@ enum ConverterEvaluation {
     }
 
     /// --ngram・--search-table などから探索のデータの組を読む．--search-table が無ければ nil
-    private static func searchTables() throws -> SearchTables? {
+    static func searchTables() throws -> SearchTables? {
         let arguments = Arguments()
         guard let sequencesPath = arguments.value(of: "--search-table"), let languagePath = arguments.value(of: "--ngram") else { return nil }
         func table(_ name: String) throws -> FingerprintTable? {

@@ -209,27 +209,29 @@ MainActor.assumeIsolated {
                                               dictionaryPath: arguments.value(of: "--dictionary"),
                                               usesTerms: !CommandLine.arguments.contains("--no-terms"))
         defer { playground.removeMemory() }
+        // azooKey の fork のエンジンにしか無い設定は，このエンジンのときだけ入れる(自作のエンジンでは何もしない)
+        let azooKey = playground.azooKey
         // 時間による切り替えをやめ，言語モデル(Zenzai・jinen)の結果を必ず待つ(負荷で評価の結果が変わらないように)
-        if CommandLine.arguments.contains("--wait-for-models") { playground.engine.waitsForModels = true }
+        if CommandLine.arguments.contains("--wait-for-models") { azooKey?.waitsForModels = true }
         // 打鍵が止まったあとの読み全体の求めを，ほかの処理にやめさせない決まりを使わない(同じバイナリで比べるため)
         if CommandLine.arguments.contains("--no-protect-settled") { ZenzaiHistory.protectsSettledRequest = false }
         // 文節の区切りの決まりのうち，あとから足した分を使わない(足す前と同じバイナリで比べるため)
         if CommandLine.arguments.contains("--legacy-clauses") { ClauseSplitter.usesExtendedRules = false }
         // Zenzai に渡す条件のタグ(手で書いたタグが正解率を上げるかを測る．何も渡さなければ変換の結果は変わらない)
-        playground.engine.zenzaiConditions = ZenzaiConditions(profile: arguments.value(of: "--zenzai-profile"), topic: arguments.value(of: "--zenzai-topic"),
+        azooKey?.zenzaiConditions = ZenzaiConditions(profile: arguments.value(of: "--zenzai-profile"), topic: arguments.value(of: "--zenzai-topic"),
                                                              style: arguments.value(of: "--zenzai-style"), preference: arguments.value(of: "--zenzai-preference"))
         // 検証木の採点で評価するトークンの数を決まった数にする(ほかの処理の負荷で並べ替えの結果が変わらないように)
-        if let tokens = arguments.value(of: "--tree-tokens").flatMap(Int.init) { playground.engine.candidateTreeTokenLimit = tokens }
+        if let tokens = arguments.value(of: "--tree-tokens").flatMap(Int.init) { azooKey?.candidateTreeTokenLimit = tokens }
         // 合議で点数を足して選ぶのをやめ，今までの合議(2 つのモデルの点数だけで比べる)にする(同じビルドで比べるため)
-        if CommandLine.arguments.contains("--no-combined-selection") { playground.engine.usesCombinedSelection = false }
+        if CommandLine.arguments.contains("--no-combined-selection") { azooKey?.usesCombinedSelection = false }
         // 合議で，文がここで終わる見込みを混ぜて 1 番目を決める(0 なら混ぜない．0 以上 1 未満)
-        if let value = arguments.value(of: "--sentence-end").flatMap(Double.init), (0..<1).contains(value) { playground.engine.sentenceEndProbability = value }
+        if let value = arguments.value(of: "--sentence-end").flatMap(Double.init), (0..<1).contains(value) { azooKey?.sentenceEndProbability = value }
         // AI を使わない変換でも，文がここで終わる見込みを使う
-        if CommandLine.arguments.contains("--sentence-end-classic") { playground.engine.mixesSentenceEndWithoutModels = true }
+        if CommandLine.arguments.contains("--sentence-end-classic") { azooKey?.mixesSentenceEndWithoutModels = true }
         // 左の文脈が無い 1 語の名詞を漢字にする規則を切る(同じビルドで比べるため)
         if CommandLine.arguments.contains("--no-contextless-noun") { ContextlessNoun.isEnabled = false }
         // 「いくぞ」を「行くぞ」にする規則を切る(同じビルドで比べるため)
-        if CommandLine.arguments.contains("--no-leading-verb") { playground.engine.writesLeadingVerbInKanji = false }
+        if CommandLine.arguments.contains("--no-leading-verb") { azooKey?.writesLeadingVerbInKanji = false }
         // 点数を足して選ぶときの重み．データを替えると点数の目盛りが変わるので，データに合わせて決め直した値を渡す
         if let text = arguments.value(of: "--selection-weights") {
             let values = text.split(separator: ",").compactMap { Double($0) }
@@ -241,26 +243,26 @@ MainActor.assumeIsolated {
             }
             let models = Array(values.dropLast(tail))
             let rest = values.suffix(tail)
-            playground.engine.combinedSelectionWeights = .init(models: models, table: rest[rest.startIndex], search: rest[rest.startIndex + 1],
+            azooKey?.combinedSelectionWeights = .init(models: models, table: rest[rest.startIndex], search: rest[rest.startIndex + 1],
                                                                missing: rest[rest.startIndex + 2])
             // 渡した重みを，学習した重みで選び直した変換にも使う(既定では別の重みを使う)
-            playground.engine.learnedSelectionWeights = nil
+            azooKey?.learnedSelectionWeights = nil
         }
         // AI に尋ねずに決める点差．off なら，いつも尋ねる
-        if let text = arguments.value(of: "--settling-margin") { playground.engine.settlingMargin = Double(text) }
+        if let text = arguments.value(of: "--settling-margin") { azooKey?.settlingMargin = Double(text) }
         // 別のモデルに尋ねずに決める点差．off なら，いつも尋ねる
-        if let text = arguments.value(of: "--other-margin") { playground.engine.otherModelMargin = Double(text) }
-        if let count = arguments.value(of: "--selection-search-count").flatMap(Int.init) { playground.engine.combinedSelectionSearchCount = count }
+        if let text = arguments.value(of: "--other-margin") { azooKey?.otherModelMargin = Double(text) }
+        if let count = arguments.value(of: "--selection-search-count").flatMap(Int.init) { azooKey?.combinedSelectionSearchCount = count }
         // 第 1 候補のかなを漢字に替えただけの表記を前に出す点数の差(0 なら出さない．同じビルドで比べるため)
-        if let margin = arguments.value(of: "--notation-margin").flatMap(Double.init) { playground.engine.notationPromotionMargin = margin }
-        print("Zenzai: \(playground.engine.usesZenzai ? "あり" : "なし")")
-        if playground.engine.arbitrates { print("仲裁役: nihongoKit") } else if playground.usesFusion { print("合議: jinen") }
+        if let margin = arguments.value(of: "--notation-margin").flatMap(Double.init) { azooKey?.notationPromotionMargin = margin }
+        print("Zenzai: \((azooKey?.usesZenzai ?? false) ? "あり" : "なし")")
+        if (azooKey?.arbitrates ?? false) { print("仲裁役: nihongoKit") } else if playground.usesFusion { print("合議: jinen") }
         // 読み<TAB>表記 の行ごとに，表記を読みにそろえられるかを出す(合議で別のモデルの候補が落ちた理由を調べる)
         if let file = arguments.value(of: "--align-check") {
             for line in try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline) {
                 let columns = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
                 guard columns.count >= 2 else { continue }
-                print("\(playground.engine.alignedText(columns[1], reading: columns[0]) ?? "×")\t\(columns[1])")
+                print("\(playground.azooKeyOnly.alignedText(columns[1], reading: columns[0]) ?? "×")\t\(columns[1])")
             }
             return
         }
@@ -269,7 +271,7 @@ MainActor.assumeIsolated {
             Evaluation.conversion(cases: try EvaluationCase.load(from: file), engine: playground.engine, terms: playground.terms,
                                   fusion: playground.usesFusion)
         } else if let file = arguments.value(of: "--evaluate-selection") {
-            SelectionEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, terms: playground.terms)
+            SelectionEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly, terms: playground.terms)
         } else if let file = arguments.value(of: "--evaluate-rereading") {
             var cases = try EvaluationCase.load(from: file)
             if let limit = arguments.value(of: "--limit").flatMap(Int.init) { cases = Array(cases.prefix(limit)) }
@@ -279,25 +281,25 @@ MainActor.assumeIsolated {
             }
             var readers = Set((arguments.value(of: "--readers") ?? "classic,otherModel").split(separator: ",").compactMap { RereadingReader(rawValue: String($0)) })
             if readers.contains(.otherModel) { readers.insert(.replacedMain) }
-            RereadingEvaluation.run(cases: cases, engine: playground.engine, terms: playground.terms, fusion: playground.usesFusion, readers: readers,
+            RereadingEvaluation.run(cases: cases, engine: playground.azooKeyOnly, terms: playground.terms, fusion: playground.usesFusion, readers: readers,
                                     scoreMargins: margins("--score-margins", default: "off,0,1,2,3,4,6,inf"),
                                     fusionMargins: margins("--fusion-margins", default: "off,0,1,2,3,4,inf"),
                                     dumps: CommandLine.arguments.contains("--dump"), cutsMiddle: CommandLine.arguments.contains("--middle"))
         } else if let file = arguments.value(of: "--jinen-memory") {
             var cases = try EvaluationCase.load(from: file)
             if let limit = arguments.value(of: "--limit").flatMap(Int.init) { cases = Array(cases.prefix(limit)) }
-            JinenMemoryProbe.run(cases: cases, engine: playground.engine, rounds: arguments.value(of: "--rounds").flatMap(Int.init) ?? 3)
+            JinenMemoryProbe.run(cases: cases, engine: playground.azooKeyOnly, rounds: arguments.value(of: "--rounds").flatMap(Int.init) ?? 3)
         } else if let file = arguments.value(of: "--check-examples") {
-            try ExampleFlow.run(file: file, engine: playground.engine, service: playground.typoService, terms: playground.terms,
+            try ExampleFlow.run(file: file, engine: playground.azooKeyOnly, service: playground.typoService, terms: playground.terms,
                                 emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments), usesFusion: playground.usesFusion)
         } else if let file = arguments.value(of: "--rereading-flow") {
-            try RereadingFlow.run(file: file, suffix: arguments.value(of: "--suffix") ?? "", engine: playground.engine, service: playground.typoService,
+            try RereadingFlow.run(file: file, suffix: arguments.value(of: "--suffix") ?? "", engine: playground.azooKeyOnly, service: playground.typoService,
                                   terms: playground.terms, usesFusion: playground.usesFusion, prints: !CommandLine.arguments.contains("--summary"),
                                   interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 0,
                                   end: arguments.value(of: "--end").flatMap(RereadingFlow.End.init(rawValue:)) ?? .enter,
                                   rereads: !CommandLine.arguments.contains("--no-rereading"))
         } else if let file = arguments.value(of: "--evaluate-typing") {
-            TypingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
+            TypingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly, service: playground.typoService,
                                  terms: playground.terms, usesFusion: playground.usesFusion,
                                  options: .init(interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 100,
                                                 quietLimit: arguments.value(of: "--quiet-limit").flatMap(Double.init) ?? TypingLatencyProbe.quietLimit,
@@ -315,8 +317,8 @@ MainActor.assumeIsolated {
             // --stepped は時間を置かず，変換と合議がどのキーより先に終わるかの順を回ごとに替えて打つ(マシンの負荷に依らない)．--slow-model を付けると，
             // 入力中の表示に Zenzai を使わない遅い PC の段取りにする
             let learned = (arguments.value(of: "--learned") ?? "").split(separator: ",").map { $0.split(separator: "=").map(String.init) }
-            if CommandLine.arguments.contains("--stepped") { playground.engine.typingBudget = CommandLine.arguments.contains("--slow-model") ? 0 : 1e6 }
-            try StabilityEvaluation.run(file: file, engine: playground.engine, service: playground.typoService, terms: playground.terms, usesFusion: playground.usesFusion,
+            if CommandLine.arguments.contains("--stepped") { playground.azooKeyOnly.typingBudget = CommandLine.arguments.contains("--slow-model") ? 0 : 1e6 }
+            try StabilityEvaluation.run(file: file, engine: playground.azooKeyOnly, service: playground.typoService, terms: playground.terms, usesFusion: playground.usesFusion,
                                         options: .init(stepped: CommandLine.arguments.contains("--stepped"),
                                                        intervals: (arguments.value(of: "--intervals") ?? "40,80,120").split(separator: ",").compactMap { Double($0) },
                                                        rounds: arguments.value(of: "--rounds").flatMap(Int.init) ?? 30,
@@ -329,7 +331,7 @@ MainActor.assumeIsolated {
                                                        prints: CommandLine.arguments.contains("--print-rounds")))
         } else if let file = arguments.value(of: "--evaluate-settling") {
             let names = arguments.value(of: "--scenarios")?.split(separator: ",").map(String.init)
-            SettlingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
+            SettlingEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly, service: playground.typoService,
                                    terms: playground.terms, usesFusion: playground.usesFusion,
                                    interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 120,
                                    followDelay: arguments.value(of: "--follow-delay").flatMap(Double.init)
@@ -338,7 +340,7 @@ MainActor.assumeIsolated {
         } else if let file = arguments.value(of: "--evaluate-flicker") {
             // 確定せずに打ち続けたあいだの表示の移り変わりと，途中と終わりの Enter・Space の結果を書き出す．--interval 80 (ミリ秒)，
             // --stepped で時間を置かず 1 キーごとに AI の変換が届くのを待つ，--commit-points 5 で途中の 5 か所で Enter，--finish space,enter で打ち終えて止まったあとに押すキー(空なら押さない)
-            FlickerEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine, service: playground.typoService,
+            FlickerEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly, service: playground.typoService,
                                   terms: playground.terms, usesFusion: playground.usesFusion,
                                   options: .init(interval: arguments.value(of: "--interval").flatMap(Double.init) ?? 80,
                                                  stepped: CommandLine.arguments.contains("--stepped"),
@@ -381,35 +383,35 @@ MainActor.assumeIsolated {
                                     reranking: !CommandLine.arguments.contains("--no-reranking"),
                                     emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments)) { PlaygroundEmoji.adjust(&$0, arguments: arguments) }
         } else if let file = arguments.value(of: "--evaluate-learning-sequence") {
-            LearningEvaluation.runSequence(cases: try EvaluationCase.load(from: file), engine: playground.engine,
+            LearningEvaluation.runSequence(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly,
                                            condition: arguments.value(of: "--learning").flatMap(LearningEvaluation.Condition.init(rawValue:)) ?? .current,
                                            emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
         } else if let file = arguments.value(of: "--evaluate-learning") {
-            LearningEvaluation.run(cases: try LearningCase.load(from: file), engine: playground.engine,
+            LearningEvaluation.run(cases: try LearningCase.load(from: file), engine: playground.azooKeyOnly,
                                    condition: arguments.value(of: "--learning").flatMap(LearningEvaluation.Condition.init(rawValue:)) ?? .current,
                                    fusion: playground.usesFusion, flushes: !CommandLine.arguments.contains("--no-flush"),
                                    emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
         } else if let file = arguments.value(of: "--evaluate-learning-typos") {
-            try LearningTypoEvaluation.run(file: file, engine: playground.engine, emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments),
+            try LearningTypoEvaluation.run(file: file, engine: playground.azooKeyOnly, emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments),
                                            commits: arguments.value(of: "--commits").flatMap(Int.init) ?? 1)
         } else if let file = arguments.value(of: "--evaluate-segments") {
             // Space の直後の文節の区切りを，読みの長さと一緒に書き出す．--settle で続く処理のあと，--resize で文節を縮めて伸ばしたあと，--live でライブ変換の表示も書き出す
-            SegmentEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.engine,
+            SegmentEvaluation.run(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly,
                                   resizes: CommandLine.arguments.contains("--resize"), live: CommandLine.arguments.contains("--live"),
                                   settles: CommandLine.arguments.contains("--settle"), dumpsWords: CommandLine.arguments.contains("--dump-words"),
                                   emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
         } else if let file = arguments.value(of: "--replay-segments") {
             // --evaluate-segments --dump-words の出力から，文の変換をやり直さずに文節の区切りだけを求め直す(Space と同じ区切り方)
-            try SegmentEvaluation.replay(file: file, engine: playground.engine, emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
+            try SegmentEvaluation.replay(file: file, engine: playground.azooKeyOnly, emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
         } else if let file = arguments.value(of: "--bench-jinen") {
-            Evaluation.benchJinen(cases: try EvaluationCase.load(from: file), engine: playground.engine)
+            Evaluation.benchJinen(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly)
         } else if let file = arguments.value(of: "--bench-scoring") {
-            Evaluation.benchScoring(cases: try EvaluationCase.load(from: file), engine: playground.engine,
+            Evaluation.benchScoring(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly,
                                     repeats: arguments.value(of: "--repeat").flatMap(Int.init) ?? 5)
         } else if let file = arguments.value(of: "--score-texts") {
-            try Evaluation.scoreTexts(file: file, engine: playground.engine)
+            try Evaluation.scoreTexts(file: file, engine: playground.azooKeyOnly)
         } else if let file = arguments.value(of: "--dump-partials") {
-            Evaluation.dumpPartials(cases: try EvaluationCase.load(from: file), engine: playground.engine,
+            Evaluation.dumpPartials(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly,
                                     count: arguments.value(of: "--count").flatMap(Int.init) ?? DefaultSettings.candidateTreeCandidateLimit,
                                     cuts: arguments.value(of: "--cuts").flatMap(Int.init) ?? 2,
                                     low: arguments.value(of: "--low").flatMap(Double.init) ?? 0.3,
@@ -417,18 +419,18 @@ MainActor.assumeIsolated {
                                     shortShare: arguments.value(of: "--short-share").flatMap(Double.init) ?? 0)
         } else if let file = arguments.value(of: "--dump-arbiter") {
             Evaluation.dumpArbiter(cases: try EvaluationCase.load(from: file), set: URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent,
-                                   engine: playground.engine, terms: playground.terms)
+                                   engine: playground.azooKeyOnly, terms: playground.terms)
         } else if let file = arguments.value(of: "--dump-swaps") {
-            Evaluation.dumpSwaps(cases: try EvaluationCase.load(from: file), engine: playground.engine,
+            Evaluation.dumpSwaps(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly,
                                  count: arguments.value(of: "--count").flatMap(Int.init) ?? DefaultSettings.candidateTreeCandidateLimit,
                                  alternatives: arguments.value(of: "--alternatives").flatMap(Int.init) ?? 8)
         } else if let file = arguments.value(of: "--dump-ranked") {
-            Evaluation.dumpRanked(cases: try EvaluationCase.load(from: file), engine: playground.engine,
+            Evaluation.dumpRanked(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly,
                                   count: arguments.value(of: "--count").flatMap(Int.init) ?? DefaultSettings.candidateTreeCandidateLimit)
         } else if let file = arguments.value(of: "--dump-candidates") {
-            Evaluation.dump(cases: try EvaluationCase.load(from: file), engine: playground.engine, scores: CommandLine.arguments.contains("--score"))
+            Evaluation.dump(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly, scores: CommandLine.arguments.contains("--score"))
         } else if let file = arguments.value(of: "--evaluate-live") {
-            Evaluation.live(cases: try EvaluationCase.load(from: file), engine: playground.engine)
+            Evaluation.live(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly)
         } else if let file = arguments.value(of: "--evaluate-typo") {
             try Evaluation.typo(file: file, engine: playground.engine, service: playground.typoService,
                                 typingInterval: arguments.value(of: "--typing-interval").flatMap(Double.init),
@@ -445,12 +447,12 @@ MainActor.assumeIsolated {
                                     asApp: CommandLine.arguments.contains("--as-app"),
                                     reviewsAtPause: CommandLine.arguments.contains("--review-at-pause"))
         } else if let file = arguments.value(of: "--evaluate-nasal") {
-            try NasalEvaluation.run(file: file, engine: playground.engine, service: playground.typoService,
+            try NasalEvaluation.run(file: file, engine: playground.azooKeyOnly, service: playground.typoService,
                                     hidesSuggestions: CommandLine.arguments.contains("--no-suggestions"))
         } else if let file = arguments.value(of: "--single-nasal-adoptions") {
             // ReadingCorrector と同じ条件(1 つだけの n に絞り，DefaultSettings.singleNasalAdoptionGain 以上)で，読み替えて 1 番目にする行を出す．
             // 出した行以外は，この機能の前と同じ読みで変換する．時間は 1 行ごとの読み替えの探索にかかった CPU の時間(ミリ秒)
-            let session = playground.engine.makeEvaluationSession()
+            let session = playground.azooKeyOnly.makeEvaluationSession()
             var rows = 0, adopted = 0
             var times: [Double] = []
             for line in try String(contentsOfFile: file, encoding: .utf8).split(separator: "\n") where !line.hasPrefix("#") {
@@ -472,24 +474,24 @@ MainActor.assumeIsolated {
             print("行数 \(rows)  読み替えを試した行 \(times.count)  採用 \(adopted)  探索の CPU 時間 中央値 \(String(format: "%.2f", median)) ms  95% \(String(format: "%.2f", p95)) ms  最大 \(String(format: "%.2f", times.last ?? 0)) ms")
         } else if let keys = arguments.value(of: "--nasal-gains") {
             // 「nn」のあとの母音を な行に読み替えた読みと，変換のもっともらしさの差(境目を決めるため)．キーはコンマで区切る
-            let session = playground.engine.makeEvaluationSession()
+            let session = playground.azooKeyOnly.makeEvaluationSession()
             for key in keys.split(separator: ",").map(String.init) {
                 let reread = NasalRereading.reread(keys: key, minimumGain: -.infinity, plausibility: session.plausibility(of:))
                 print(key + "\t" + (reread.map { String(format: "%.2f\t%@", $0.gain, $0.reading) } ?? "-"))
             }
         } else if let file = arguments.value(of: "--correction-features") {
-            try Evaluation.correctionFeatures(file: file, engine: playground.engine, service: playground.typoService)
+            try Evaluation.correctionFeatures(file: file, engine: playground.azooKeyOnly, service: playground.typoService)
         } else if let file = arguments.value(of: "--english-terms") {
             // 英語の語の辞書の語を打ったときの読みと候補．日本語の語を打った人に英語の語が先に出ないか確かめる(make english-terms)
-            try EnglishTermCheck.run(file: file, engine: playground.engine)
+            try EnglishTermCheck.run(file: file, engine: playground.azooKeyOnly)
         } else if let file = arguments.value(of: "--onboarding") {
             // 初期設定ウィザードの見本を本物のエンジンで動かす(make onboarding-scenes)
             try OnboardingReplay.run(file: file, playground: playground)
         } else if let path = arguments.value(of: "--reconversions"), let dictionary = arguments.value(of: "--dictionary") {
-            try ReconversionEvaluation.run(path: path, dictionary: dictionary, engine: playground.engine, lexicon: WordListLexicon(),
+            try ReconversionEvaluation.run(path: path, dictionary: dictionary, engine: playground.azooKeyOnly, lexicon: WordListLexicon(),
                                            shows: CommandLine.arguments.contains("--show"), readingsOnly: CommandLine.arguments.contains("--readings-only"))
         } else if let readings = arguments.value(of: "--panels") {
-            PanelDump.run(readings: readings.split(separator: ",").map(String.init), engine: playground.engine,
+            PanelDump.run(readings: readings.split(separator: ",").map(String.init), engine: playground.azooKeyOnly,
                           emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments)) { settings in
                 if CommandLine.arguments.contains("--no-reranking") { settings.candidateReranking = false }
                 if CommandLine.arguments.contains("--no-context") { settings.contextualSegmentCandidates = false }
@@ -497,7 +499,7 @@ MainActor.assumeIsolated {
             }
         } else if let readings = arguments.value(of: "--words") {
             // 読みを変換したときの語の並び(文節の区切りと，先頭の語の候補を作るのに使う)
-            let session = playground.engine.makeEvaluationSession()
+            let session = playground.azooKeyOnly.makeEvaluationSession()
             for reading in readings.split(separator: ",").map(String.init) {
                 // 語のあとの印: 頭が 名(名詞) 用(名詞のほかの自立語) 助(助詞) 接(接続助詞)，付(付属語だけ)，終わりが 助(助詞) 終(終助詞) 活(動詞・形容詞) 副(後ろの名詞にかからない形)．
                 // 「読み=表記」と書くと，その表記を読みにそろえたときの語の並びを出す
@@ -516,7 +518,7 @@ MainActor.assumeIsolated {
             }
         } else if let readings = arguments.value(of: "--split") {
             // 文節を区切る(⇧↓)ときに区切れる位置
-            let session = playground.engine.makeEvaluationSession()
+            let session = playground.azooKeyOnly.makeEvaluationSession()
             let clock = ContinuousClock()
             for reading in readings.split(separator: ",").map(String.init) {
                 var split = SegmentSplitter.Split(positions: [], pieces: [])
@@ -531,14 +533,14 @@ MainActor.assumeIsolated {
             }
         } else if let file = arguments.value(of: "--prediction-flow") {
             // 入力中の予測を Tab で確定する操作の流れ．--live on|off でライブ変換，--display always|whenLiveConversionOff で入力中の予測の設定
-            try PredictionFlow.run(file: file, engine: playground.engine, terms: playground.terms, liveConversion: arguments.value(of: "--live") != "off",
+            try PredictionFlow.run(file: file, engine: playground.azooKeyOnly, terms: playground.terms, liveConversion: arguments.value(of: "--live") != "off",
                                    display: arguments.value(of: "--display").flatMap(PredictionDisplay.init(rawValue:)) ?? .always)
         } else if let name = arguments.value(of: "--layout-flow"), let file = arguments.value(of: "--sentences") {
             // 同梱の同時打鍵・シフトの配列で文を打つキーの列を作り，入力セッションに流して，出るかなを確かめる
-            try LayoutFlow.run(layout: name, file: file, engine: playground.engine, terms: playground.terms)
+            try LayoutFlow.run(layout: name, file: file, engine: playground.azooKeyOnly, terms: playground.terms)
         } else if let file = arguments.value(of: "--suggestion-flow") {
             // 入力中の候補のウィンドウの操作の流れ(子音を打ちかけているときの Tab・↓・番号キーなど)．--live on|off でライブ変換
-            try SuggestionFlow.run(file: file, engine: playground.engine, terms: playground.terms, liveConversion: arguments.value(of: "--live") != "off")
+            try SuggestionFlow.run(file: file, engine: playground.azooKeyOnly, terms: playground.terms, liveConversion: arguments.value(of: "--live") != "off")
         } else if let file = arguments.value(of: "--dump-predictions") {
             // 文の中の語を前から打っていったときの予測を，求め方つきで JSON Lines に出す(入力中の予測の条件を決めるため)．
             // --index off で索引からの予測を止める．--limit <語の数>，--shard-step <n> で文の番号が n の倍数の文だけ
@@ -548,12 +550,12 @@ MainActor.assumeIsolated {
             tuning.count = arguments.value(of: "--index-count").flatMap(Int.init) ?? 8
             tuning.lookbackWords = arguments.value(of: "--lookback").flatMap(Int.init) ?? tuning.lookbackWords
             tuning.minimumScore = -.infinity
-            try PredictionEvaluation.run(file: file, engine: playground.engine, limit: arguments.value(of: "--limit").flatMap(Int.init),
+            try PredictionEvaluation.run(file: file, engine: playground.azooKeyOnly, limit: arguments.value(of: "--limit").flatMap(Int.init),
                                          step: arguments.value(of: "--shard-step").flatMap(Int.init) ?? 1,
                                          offset: arguments.value(of: "--shard-offset").flatMap(Int.init) ?? 0, tuning: tuning, waitForIndex: true)
         } else if let readings = arguments.value(of: "--plausibility") {
             // 読みごとの変換のもっともらしさと，求めるのにかかる時間
-            let session = playground.engine.makeEvaluationSession()
+            let session = playground.azooKeyOnly.makeEvaluationSession()
             let clock = ContinuousClock()
             for reading in readings.split(separator: ",").map(String.init) {
                 var score = 0.0
@@ -562,14 +564,14 @@ MainActor.assumeIsolated {
             }
         } else if let keys = arguments.value(of: "--typo-candidates") {
             // 打ったキーに対する訂正の候補と点数(補正の手間を調べるため)
-            let session = playground.engine.makeEvaluationSession()
+            let session = playground.azooKeyOnly.makeEvaluationSession()
             for correction in session.typoCorrections(forKeys: keys).prefix(40) {
                 let reading = KanaWidth.hiragana(from: correction.reading)
                 print(String(format: "%7.2f  手間 %5.2f  変換 %7.2f  %@  %@", correction.score, correction.cost, session.plausibility(of: reading),
                              correction.keys, correction.reading))
             }
         } else {
-            Interactive.run(engine: playground.engine, emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
+            Interactive.run(engine: playground.azooKeyOnly, emoji: PlaygroundEmoji.lookup(engine: playground.engine, arguments: arguments))
         }
     } catch {
         print("起動できませんでした: \(error)")

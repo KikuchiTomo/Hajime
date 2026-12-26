@@ -27,7 +27,7 @@ enum OperationEvaluation {
     ///   - reranking: 候補を検証木の点数で並べ替える(設定の candidateReranking)．前後で比べるときに切る
     ///   - emoji: 絵文字の候補を引くもの
     ///   - adjust: 既定の設定から変える項目(絵文字の位置と数を比べるため)
-    static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, presentations: [CandidatePresentation], warmsBeforeSpace: Bool = false,
+    static func run(cases: [EvaluationCase], engine: any ConversionEngine, presentations: [CandidatePresentation], warmsBeforeSpace: Bool = false,
                     reranking: Bool = true, emoji: any EmojiLooking, adjust: (inout Settings) -> Void = { _ in }) {
         // 単語の一覧の読み込みは重いので，文ごとに作らず使い回す
         let lexicon = WordListLexicon()
@@ -189,7 +189,7 @@ enum OperationEvaluation {
         /// - Parameters:
         ///   - live: ライブ変換で打つか(途中の表示を見る評価だけ．打つたびに変換するので遅い)
         ///   - corrections: 直した変換の記録(文脈学習)．nil なら記録も使いもしない
-        init(engine: AzooKeyConverterEngine, lexicon: WordListLexicon, presentation: CandidatePresentation, leftContext: String?, reranking: Bool,
+        init(engine: any ConversionEngine, lexicon: WordListLexicon, presentation: CandidatePresentation, leftContext: String?, reranking: Bool,
              emoji: any EmojiLooking, live: Bool = false, corrections: (any CorrectionLedgerStoring)? = nil, adjust: (inout Settings) -> Void) {
             var settings = DefaultSettings.settings
             adjust(&settings)

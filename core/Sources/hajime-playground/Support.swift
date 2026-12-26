@@ -56,7 +56,7 @@ final class WordListLexicon: EnglishLexicon {
     }
 }
 
-extension AzooKeyConverterEngine {
+extension ConversionEngine {
     /// 評価の道具の中で変換器を作る．
     ///
     /// 変換器が消えるときの片付け(エンジンの中に持つ変換の状態を消す)は，メインアクターに頼んである．評価の道具は 1 文ごとに変換器を作って
@@ -77,7 +77,18 @@ final class StaticSettings: SettingsReading {
 /// 試す・測るためのエンジンを作る．学習データは一時ディレクトリに置き，終わったら消す(試した入力を残さないため)
 @MainActor
 struct PlaygroundEngine {
-    let engine: AzooKeyConverterEngine
+    /// --converter-dictionary を渡したときは自作のエンジン(HajimeConverterEngine)，渡さなければ azooKey の fork のエンジン
+    let engine: any ConversionEngine
+    /// azooKey の fork のエンジン．自作のエンジンのときは nil
+    var azooKey: AzooKeyConverterEngine? { engine as? AzooKeyConverterEngine }
+    /// azooKey の fork のエンジンにしか無い口を使う評価のために，そのエンジンを返す．自作のエンジンなら，分かる文を出して終える
+    var azooKeyOnly: AzooKeyConverterEngine {
+        guard let azooKey else {
+            print("この評価は自作のエンジン(--converter-dictionary)では使えません．--converter-dictionary を外して azooKey のエンジンで動かしてください")
+            exit(1)
+        }
+        return azooKey
+    }
     /// アプリと同じく，打ち間違いの訂正を別の変換器で求めるもの(Zenzai があるときだけ)
     let typoService: ZenzaiTypoService?
     /// --dictionary の辞書の中の専門用語の辞書(R-29)．辞書を渡さないか，--no-terms を付けたときは nil
@@ -85,7 +96,7 @@ struct PlaygroundEngine {
     /// 合議するか(--jinen を渡したか)
     private let hasJinen: Bool
     /// Jinen を渡さなくても，言語モデルなどのデータがあれば，点数を足して選ぶ．Zenzai を渡さずに nihongoKit を渡せば，仲裁役で選び直す
-    var usesFusion: Bool { hasJinen || engine.selectsWithoutOtherModel || engine.arbitrates }
+    var usesFusion: Bool { hasJinen || (azooKey.map { $0.selectsWithoutOtherModel || $0.arbitrates } ?? false) }
     private let memory: URL
 
     /// - Parameters:
@@ -117,7 +128,6 @@ struct PlaygroundEngine {
             try Arguments().value(of: "--nihongokit-sha256").map { try ZenzaiModel.verified(at: URL(fileURLWithPath: path), experimentalSHA256: $0) }
                 ?? ZenzaiModel.NihongoKit.verified(at: URL(fileURLWithPath: path))
         }
-        hasJinen = jinen != nil
         // --ngram <ファイル>: 文字 n-gram の言語モデル(tools/language-model/build.py で作る)
         let languageModelPath = Arguments().value(of: "--ngram")
         // --search-table <ファイル>: 探索の中で使う文字の並びのデータ(試作)．--pair-table <ファイル> と --run-table <ファイル>: 上位の候補を再ランキングする
@@ -143,34 +153,52 @@ struct PlaygroundEngine {
         let readingShares = CommandLine.arguments.contains("--no-reading-shares") ? nil : dictionaryPath.flatMap {
             BundledDictionary.readingShares(at: URL(fileURLWithPath: $0, isDirectory: true).appendingPathComponent(DefaultSettings.readingSharesFileName))
         }
-        engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: "hajime-playground", zenzai: zenzai, fastZenzai: fastZenzai,
-                                            jinen: jinen?.variant == .small ? jinen : nil, fastJinen: jinen?.variant == .xsmall ? jinen : fastJinen, nihongoKit: nihongoKit,
-                                            dictionaryDirectory: dictionaryPath.map { URL(fileURLWithPath: $0, isDirectory: true) },
-                                            languageModel: try languageModelPath.map { try LanguageModelFile.load(at: URL(fileURLWithPath: $0)) },
-                                            searchModel: searchModel, readingIndexFile: readingIndexFile, buildsReadingIndex: !CommandLine.arguments.contains("--no-prediction-index"),
-                                            readingShares: readingShares)
-        // 渡したものだけを既定の設定に入れてエンジンに渡す(jinen は渡した大きさを使い，「自動」の測定をしない)．使うモデルは渡したものだけ
-        // --arbiter-weight <w>・--arbiter-gap <点差．none で点差によらず呼ぶ>・--arbiter-min-length <字数>・--arbiter-count <個数>: 仲裁役の値を替えて測る．
-        // --arbiter-generates on|off: nihongoKit が作った文も比べるか．--arbiter-generation-gap <点差>・--arbiter-generation-min-length <字数>: 文を作らせる条件．
-        // --arbiter-generation-penalty <点>: 作った文の罰．--arbiter-short-length <字数>・--arbiter-short-weight <w>: この字数より短い読みの重み
         let arguments = Arguments()
-        var arbiter = engine.candidateArbiter
-        if let weight = arguments.value(of: "--arbiter-weight").flatMap(Double.init) { arbiter.modelWeight = weight }
-        if let length = arguments.value(of: "--arbiter-short-length").flatMap(Int.init) { arbiter.shortReadingLength = length }
-        if let weight = arguments.value(of: "--arbiter-short-weight").flatMap(Double.init) { arbiter.shortReadingWeight = weight }
-        if let gap = arguments.value(of: "--arbiter-gap") { arbiter.scoreGap = gap == "none" ? .infinity : Double(gap) ?? arbiter.scoreGap }
-        if let length = arguments.value(of: "--arbiter-min-length").flatMap(Int.init) { arbiter.minimumReadingLength = length }
-        if let count = arguments.value(of: "--arbiter-count").flatMap(Int.init) { arbiter.candidateCount = count }
-        if let generates = arguments.value(of: "--arbiter-generates") { arbiter.generates = generates == "on" }
-        if let gap = arguments.value(of: "--arbiter-generation-gap").flatMap(Double.init) { arbiter.generationScoreGap = gap }
-        if let length = arguments.value(of: "--arbiter-generation-min-length").flatMap(Int.init) { arbiter.generationMinimumReadingLength = length }
-        if let penalty = arguments.value(of: "--arbiter-generation-penalty").flatMap(Double.init) { arbiter.generationPenalty = penalty }
-        engine.candidateArbiter = arbiter
         var settings = DefaultSettings.settings.usingPassedModels()
-        settings.userDictionary = Arguments().registeredWords
-        if let zenzaiChoice { settings.zenzaiModel = zenzaiChoice }
-        if let jinen { settings.jinenModel = fastJinen != nil ? .automatic : jinen.variant == .small ? .small : .xsmall }
-        engine.apply(settings)
+        settings.userDictionary = arguments.registeredWords
+        if let converterDictionary = arguments.value(of: "--converter-dictionary") {
+            // 自作のエンジン．探索のデータは --ngram・--search-table などから，語を読む割合と予測の索引は --dictionary のディレクトリから読む
+            let own = try HajimeConverterEngine(dictionaryFile: URL(fileURLWithPath: converterDictionary), readingShares: readingShares,
+                                                memoryDirectory: memory, readingIndexFile: readingIndexFile, versionString: "hajime-playground") { adjusting in
+                // --cost-limit: 経路に使う語のコストの上限をすべての語にかけて測る．--no-cost-limit: 上限をかけずに測る
+                if CommandLine.arguments.contains("--cost-limit") { adjusting.limitsSymbolWordsOnly = false }
+                if CommandLine.arguments.contains("--no-cost-limit") { adjusting.wordCostLimit = .infinity }
+            }
+            if let tables = try ConverterEvaluation.searchTables() { own.useSearchTables(tables) }
+            own.apply(settings)
+            engine = own
+            hasJinen = false
+        } else {
+            let engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: "hajime-playground", zenzai: zenzai, fastZenzai: fastZenzai,
+                                                jinen: jinen?.variant == .small ? jinen : nil, fastJinen: jinen?.variant == .xsmall ? jinen : fastJinen, nihongoKit: nihongoKit,
+                                                dictionaryDirectory: dictionaryPath.map { URL(fileURLWithPath: $0, isDirectory: true) },
+                                                languageModel: try languageModelPath.map { try LanguageModelFile.load(at: URL(fileURLWithPath: $0)) },
+                                                searchModel: searchModel, readingIndexFile: readingIndexFile, buildsReadingIndex: !CommandLine.arguments.contains("--no-prediction-index"),
+                                                readingShares: readingShares)
+            // 渡したものだけを既定の設定に入れてエンジンに渡す(jinen は渡した大きさを使い，「自動」の測定をしない)．使うモデルは渡したものだけ
+            // --arbiter-weight <w>・--arbiter-gap <点差．none で点差によらず呼ぶ>・--arbiter-min-length <字数>・--arbiter-count <個数>: 仲裁役の値を替えて測る．
+            // --arbiter-generates on|off: nihongoKit が作った文も比べるか．--arbiter-generation-gap <点差>・--arbiter-generation-min-length <字数>: 文を作らせる条件．
+            // --arbiter-generation-penalty <点>: 作った文の罰．--arbiter-short-length <字数>・--arbiter-short-weight <w>: この字数より短い読みの重み
+            var arbiter = engine.candidateArbiter
+            if let weight = arguments.value(of: "--arbiter-weight").flatMap(Double.init) { arbiter.modelWeight = weight }
+            if let length = arguments.value(of: "--arbiter-short-length").flatMap(Int.init) { arbiter.shortReadingLength = length }
+            if let weight = arguments.value(of: "--arbiter-short-weight").flatMap(Double.init) { arbiter.shortReadingWeight = weight }
+            if let gap = arguments.value(of: "--arbiter-gap") { arbiter.scoreGap = gap == "none" ? .infinity : Double(gap) ?? arbiter.scoreGap }
+            if let length = arguments.value(of: "--arbiter-min-length").flatMap(Int.init) { arbiter.minimumReadingLength = length }
+            if let count = arguments.value(of: "--arbiter-count").flatMap(Int.init) { arbiter.candidateCount = count }
+            if let generates = arguments.value(of: "--arbiter-generates") { arbiter.generates = generates == "on" }
+            if let gap = arguments.value(of: "--arbiter-generation-gap").flatMap(Double.init) { arbiter.generationScoreGap = gap }
+            if let length = arguments.value(of: "--arbiter-generation-min-length").flatMap(Int.init) { arbiter.generationMinimumReadingLength = length }
+            if let penalty = arguments.value(of: "--arbiter-generation-penalty").flatMap(Double.init) { arbiter.generationPenalty = penalty }
+            engine.candidateArbiter = arbiter
+            settings = DefaultSettings.settings.usingPassedModels()
+            settings.userDictionary = arguments.registeredWords
+            if let zenzaiChoice { settings.zenzaiModel = zenzaiChoice }
+            if let jinen { settings.jinenModel = fastJinen != nil ? .automatic : jinen.variant == .small ? .small : .xsmall }
+            engine.apply(settings)
+            self.engine = engine
+            hasJinen = jinen != nil
+        }
         terms = dictionaryPath.flatMap { path in
             let url = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent(DefaultSettings.termDictionaryFileName)
             return usesTerms && FileManager.default.fileExists(atPath: url.path) ? TermDictionaryStore(url: url) : nil
@@ -229,8 +257,8 @@ enum PlaygroundEmoji {
     static let paletteURL = URL(fileURLWithPath: "data/palette").appendingPathComponent(DefaultSettings.bundledPaletteFileName)
     static let synonymsURL = URL(fileURLWithPath: "data/palette").appendingPathComponent(DefaultSettings.bundledEmojiSynonymsFileName)
 
-    static func lookup(engine: AzooKeyConverterEngine, arguments: Arguments) -> any EmojiLooking {
-        if arguments.value(of: "--emoji-source") == "azookey" { return engine }
+    static func lookup(engine: any ConversionEngine, arguments: Arguments) -> any EmojiLooking {
+        if arguments.value(of: "--emoji-source") == "azookey", let emoji = engine as? any EmojiLooking { return emoji }
         let text = (try? String(contentsOf: paletteURL, encoding: .utf8)) ?? ""
         var catalog = PaletteCatalog(text: text)
         // アプリと同じく，この Mac の書体で描けない新しい絵文字を除く
@@ -272,7 +300,7 @@ final class MemoryPaletteUsage: PaletteUsageStoring {
 
 /// 前の文の計算の使い回しを捨てる．文の順や，一緒に流す文で結果が変わらないように，評価の道具が文ごとに呼ぶ
 @MainActor
-func forgetPreviousInference(engine: AzooKeyConverterEngine, service: ZenzaiTypoService?) {
-    engine.forgetPreviousInference()
+func forgetPreviousInference(engine: any ConversionEngine, service: ZenzaiTypoService?) {
+    (engine as? AzooKeyConverterEngine)?.forgetPreviousInference()
     if let service { waitFor { await service.forgetPreviousInference() } }
 }
