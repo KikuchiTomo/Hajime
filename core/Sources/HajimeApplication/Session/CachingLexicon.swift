@@ -52,6 +52,10 @@ final class CachingLexicon: EnglishLexicon {
         base.hasImpossibleReading(word)
     }
 
+    func vocabularySize(of word: String) -> Int? {
+        base.vocabularySize(of: word)
+    }
+
     /// 覚えた結果を捨てる．英単語の辞書(利用者が足した単語)は変わることがあるので，入力を終えるたびに捨てる
     func forget() {
         words = [:]

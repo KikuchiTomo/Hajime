@@ -61,6 +61,32 @@ struct WordLanguageTests {
         #expect(WordLanguageJudge(settings: WordLanguageSettings(), mode: .englishFirst).decide(evidence("made", english: true, reading: "まで"), context: .afterEnglish) == .english)
     }
 
+    @Test("R-02: ローマ字入力では，前が英語でも，英語の文であまり使わない語で，日本語として読んだほうがはっきりもっともらしい語は日本語にする")
+    func japaneseAfterEnglish() {
+        let judge = WordLanguageJudge(settings: WordLanguageSettings(), mode: .japaneseFirst)
+        func word(_ keys: String, _ reading: String, advantage: Double?, size: Int?) -> WordLanguageJudge.Evidence {
+            var value = evidence(keys, english: true, reading: reading)
+            value.englishAdvantage = advantage
+            value.vocabularySize = size
+            return value
+        }
+        // まれな英単語(size 60)で，日本語として読んだほうがはっきりもっともらしい語(「hello kana」の かな)は日本語．データに無い語もまれな語とみなす
+        #expect(judge.decide(word("kana", "かな", advantage: -4.3, size: 60), context: .afterEnglish) == .japanese)
+        #expect(judge.decide(word("kana", "かな", advantage: -4.3, size: nil), context: .afterEnglish) == .japanese)
+        // よく使う英単語は，日本語の点がはっきり上でも英語(「Let's take」の take，「We are」の are)
+        #expect(judge.decide(word("take", "たけ", advantage: -3.0, size: 35), context: .afterEnglish) == .english)
+        #expect(judge.decide(word("are", "あれ", advantage: -6.2, size: DefaultSettings.commonEnglishVocabularySize), context: .afterEnglish) == .english)
+        // まれな語でも，差が境目までの語と，比べられなかった語は英語
+        #expect(judge.decide(word("kana", "かな", advantage: -DefaultSettings.wholeEnglishWordMargin, size: 60), context: .afterEnglish) == .english)
+        #expect(judge.decide(word("kana", "かな", advantage: nil, size: 60), context: .afterEnglish) == .english)
+        // 前が英語のときだけ．英字入力(自動)と利用者の決まりは今までどおり
+        #expect(judge.decide(word("make", "まけ", advantage: nil, size: 35), context: .afterJapanese) == .japanese)
+        #expect(WordLanguageJudge(settings: WordLanguageSettings(), mode: .englishFirst).decide(word("kana", "かな", advantage: -4.3, size: 60), context: .afterEnglish) == .english)
+        var settings = WordLanguageSettings()
+        settings.rules = [WordLanguageRule(word: "kana", context: .afterEnglish, language: .english)]
+        #expect(WordLanguageJudge(settings: settings, mode: .japaneseFirst).decide(word("kana", "かな", advantage: -4.3, size: 60), context: .afterEnglish) == .english)
+    }
+
     @Test("R-02: 読みが英単語にしない文字数以下の語は，前が英語でなければ日本語にする")
     func shortReading() {
         let judge = WordLanguageJudge(settings: WordLanguageSettings(), mode: .englishFirst, japaneseReadingLength: 2)

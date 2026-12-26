@@ -46,4 +46,22 @@ struct EnglishWordListTests {
         #expect(EnglishWordList(bytes: Array("# 注記だけ\n".utf8)).isEmpty)
         #expect(EnglishWordList(bytes: Array("apple\nbanana".utf8)).contains("banana"))
     }
+
+    @Test("R-02: 語のあとのタブに続く語彙の大きさを引ける．タブの後ろは語に含めず，綴りの誤りも同じに見つける")
+    func vocabularySize() {
+        let sized = EnglishWordList(bytes: Array("# 注記\nGoogle\t35\nkana\t60\nmake\t35\nwindow\t35\nwindows\nzz\t\n".utf8))
+        #expect(sized.vocabularySize(of: "kana") == 60)
+        #expect(sized.vocabularySize(of: "make") == 35)
+        #expect(sized.vocabularySize(of: "Make") == 35)
+        #expect(sized.vocabularySize(of: "GOOGLE") == 35)
+        #expect(sized.vocabularySize(of: "google") == nil)
+        #expect(sized.vocabularySize(of: "windows") == nil)
+        #expect(sized.vocabularySize(of: "zz") == nil)
+        #expect(sized.vocabularySize(of: "kan") == nil)
+        #expect(sized.contains("window"))
+        #expect(!sized.contains("window\t35"))
+        #expect(!sized.contains("kanaa"))
+        #expect(sized.hasCorrection(for: "windwo"))
+        #expect(list.vocabularySize(of: "window") == nil)
+    }
 }

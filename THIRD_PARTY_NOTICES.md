@@ -340,7 +340,7 @@ UNICODE LICENSE V3(全文は azooKey_emoji_dictionary_storage(Unicode の絵文�
 
 https://wordlist.aspell.net
 https://github.com/en-wl/wordlist/releases/tag/rel-2026.02.25
-英単語のデータ(data/english/english-words.txt)は，SCOWL 2026.02.25 の size 60 の語(アメリカとイギリスの綴り)から，英字だけの語を抜き出して並べたもの(tools/english/words.py)
+英単語のデータ(data/english/english-words.txt)は，SCOWL 2026.02.25 の size 60 の語(アメリカとイギリスの綴り)から，英字だけの語を抜き出して並べ，語ごとに SCOWL で初めて入る size を添えたもの(tools/english/words.py)
 
 ```
 Copyright 2000-2026 by Kevin Atkinson

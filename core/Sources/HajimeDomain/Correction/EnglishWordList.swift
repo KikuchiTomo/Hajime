@@ -1,6 +1,7 @@
 /// 同梱の英単語のデータ(data/english/english-words.txt)．英単語かどうかを，OS のスペルチェッカーによらず同じに答える(R-24)．
 ///
-/// データは 1 行に 1 語で，バイトの順に並んでいる(tools/english/update-words.sh が作る)．「#」で始まる行は注記．
+/// データは 1 行に「語，タブ，その語が初めて入る語彙の大きさ(SCOWL の size)」で，語のバイトの順に並んでいる(tools/english/update-words.sh が作る)．
+/// 大きさの無い行(語だけ)も読める．「#」で始まる行は注記．
 /// 語ごとの文字列を作らず，読んだバイトの並びを二分探索で引く(約 9 万語を，起動を遅らせずに持つため)．
 /// 大文字と小文字は Hunspell と同じに扱う．小文字の語(window)は Window・WINDOW でも引け，
 /// 固有名詞(Google)は小文字(google)では引けない
@@ -10,6 +11,7 @@ public struct EnglishWordList: Sendable {
     private let starts: [Int]
 
     private static let newline = UInt8(ascii: "\n")
+    private static let tab = UInt8(ascii: "\t")
     private static let comment = UInt8(ascii: "#")
 
     public init(bytes: [UInt8]) {
@@ -29,18 +31,44 @@ public struct EnglishWordList: Sendable {
 
     /// word がデータの語か．word は英字だけの語
     public func contains(_ word: String) -> Bool {
+        line(of: word) != nil
+    }
+
+    /// word が初めて入る語彙の大きさ(SCOWL の size)．小さいほどよく使う語．データに無い語と，大きさの無い行の語は nil．
+    /// 大文字と小文字は contains と同じに扱う
+    public func vocabularySize(of word: String) -> Int? {
+        guard let index = line(of: word) else { return nil }
+        var position = starts[index]
+        while position < bytes.count, bytes[position] != Self.newline, bytes[position] != Self.tab { position += 1 }
+        guard position < bytes.count, bytes[position] == Self.tab else { return nil }
+        var value = 0
+        var digits = 0
+        position += 1
+        while position < bytes.count, (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(bytes[position]), digits < Self.maximumSizeDigits {
+            value = value * 10 + Int(bytes[position] - UInt8(ascii: "0"))
+            digits += 1
+            position += 1
+        }
+        return digits > 0 ? value : nil
+    }
+
+    /// 大きさの桁の上限(SCOWL の size は 2 桁)．崩れた行で数が大きくなりすぎないようにする
+    private static let maximumSizeDigits = 3
+
+    /// word に当たる行の番号．word は英字だけの語
+    private func line(of word: String) -> Int? {
         let typed = Array(word.utf8)
-        guard typed.count >= DefaultSettings.englishTermLengthRange.lowerBound, typed.allSatisfy(Self.isLetter) else { return false }
-        if containsExactly(typed) { return true }
+        guard typed.count >= DefaultSettings.englishTermLengthRange.lowerBound, typed.allSatisfy(Self.isLetter) else { return nil }
+        if let index = lineExactly(typed) { return index }
         let lowercased = typed.map(Self.lowercased)
-        guard Self.isUppercase(typed[0]) else { return false }
+        guard Self.isUppercase(typed[0]) else { return nil }
         if typed.dropFirst().allSatisfy({ !Self.isUppercase($0) }) {
             // 先頭だけ大文字(Window)は，小文字の語(window)でもよい
-            return containsExactly(lowercased)
+            return lineExactly(lowercased)
         }
-        guard typed.allSatisfy(Self.isUppercase) else { return false }
+        guard typed.allSatisfy(Self.isUppercase) else { return nil }
         // すべて大文字(GOOGLE)は，小文字の語(window)でも固有名詞(Google)でもよい
-        return containsExactly(lowercased) || containsExactly([typed[0]] + lowercased.dropFirst())
+        return lineExactly(lowercased) ?? lineExactly([typed[0]] + lowercased.dropFirst())
     }
 
     /// keys の綴りの誤りを直した語になりうる語(TypoCorrectionRule.accepts)が，データにあるか．
@@ -59,7 +87,7 @@ public struct EnglishWordList: Sendable {
                 // 1 字の打ち間違いで変わる字の数は 2 つまで(取り違え)なので，字の過不足が多い語は比べるまでもない
                 var end = start
                 var shared = 0
-                while end < bytes.count, bytes[end] != Self.newline {
+                while end < bytes.count, bytes[end] != Self.newline, bytes[end] != Self.tab {
                     let letter = Int(Self.lowercased(bytes[end]))
                     if letters[letter] > 0 { shared += 1 }
                     letters[letter] -= 1
@@ -85,26 +113,26 @@ public struct EnglishWordList: Sendable {
         return low
     }
 
-    private func containsExactly(_ word: [UInt8]) -> Bool {
+    private func lineExactly(_ word: [UInt8]) -> Int? {
         var low = 0
         var high = starts.count
         while low < high {
             let middle = (low + high) / 2
             switch compare(lineAt: starts[middle], with: word) {
-            case 0: return true
+            case 0: return middle
             case ..<0: low = middle + 1
             default: high = middle
             }
         }
-        return false
+        return nil
     }
 
-    /// start から始まる行の語と word を比べる．行の語が前なら負，同じなら 0，後ろなら正
+    /// start から始まる行の語(タブの前まで)と word を比べる．行の語が前なら負，同じなら 0，後ろなら正
     private func compare(lineAt start: Int, with word: [UInt8]) -> Int {
         var index = 0
         while true {
             let position = start + index
-            let lineEnded = position >= bytes.count || bytes[position] == Self.newline
+            let lineEnded = position >= bytes.count || bytes[position] == Self.newline || bytes[position] == Self.tab
             let wordEnded = index >= word.count
             if lineEnded || wordEnded { return lineEnded ? (wordEnded ? 0 : -1) : 1 }
             if bytes[position] != word[index] { return bytes[position] < word[index] ? -1 : 1 }

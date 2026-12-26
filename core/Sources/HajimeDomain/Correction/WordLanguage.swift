@@ -148,6 +148,12 @@ public struct WordLanguageJudge: Sendable {
         public var isOffensive: Bool
         /// 読みが，日本語の書き方としてありえないか(「file」→ ふぃぇ)
         public var hasImpossibleReading = false
+        /// 英語の辞書の語を，英単語とみなしたときのもっともらしさが，ローマ字として読んだ日本語を上回る差(対数尤度．英単語を含む文の点と同じ物差し)．
+        /// 前の英字の語から新しく始まる語として読んだときと，前の語に付く語として読んだときの，英単語に近いほう．
+        /// ローマ字入力で前が英語のときだけ求める．英語の辞書にない語と，比べられないときは nil
+        public var englishAdvantage: Double?
+        /// 同梱の英単語のデータで，語が初めて入る語彙の大きさ(SCOWL の size)．小さいほど英語の文でよく使う語．データに無い語は nil
+        public var vocabularySize: Int?
 
         public init(keys: String, isEnglishWord: Bool, reading: String?, plausibilityPerCharacter: Double?, isOffensive: Bool) {
             self.keys = keys
@@ -192,7 +198,8 @@ public struct WordLanguageJudge: Sendable {
     /// 3a. 読みが短い語(設定の英単語にしない文字数以下．「make」→ まけ)は，前が英語でなければ日本語．
     ///     ローマ字入力では，2 文字以下の語と，英字の語のあとによく続く日本語の語(「から」「まで」)は前が英語でも日本語
     /// 4. 英語の辞書にない語は，英字入力(自動)では日本語らしければ日本語(読みのもっともらしさ)，ローマ字入力では日本語
-    /// 5. 英語にも日本語にも読める語(「make」「shine」)は，前の語で見分ける(設定)．前が英語なら英語，前が日本語なら日本語
+    /// 5. 英語にも日本語にも読める語(「make」「shine」)は，前の語で見分ける(設定)．前が英語なら英語，前が日本語なら日本語．
+    ///    ローマ字入力では，前が英語でも，英語の文であまり使わない語で，英単語より日本語として読んだほうがはっきりもっともらしい語(「hello kana」→ かな)は日本語
     /// 6. 手がかりが無ければ，不適切な語(「しね」)は英語にし，ほかは入力方式の主な言語にする
     public func decide(_ evidence: Evidence, context: WordLanguageContext) -> WordLanguage {
         let word = evidence.keys.lowercased()
@@ -227,13 +234,26 @@ public struct WordLanguageJudge: Sendable {
         }
         if settings.usesContext {
             switch context {
-            case .afterEnglish: return .english
+            case .afterEnglish:
+                // ローマ字入力でも，前が英語なら英語にする．ただし日本語を打つのが主なので，英語の文であまり使わない語(「hello kana」の kana)で，
+                // 日本語として読んだほうがはっきりもっともらしい語は日本語にする．日本語の文では英字の語の前後に空白を入れることも多く(「Mac かな」)，
+                // 前が英語であることは，英語の文でよく使う語(「Let's take」の take)でなければ英語の手がかりにならない．
+                // 日本語の点だけでは，よく使う英単語も日本語に見える(take → たけ，are → あれ)ので，英語の文での多さ(語彙の大きさ)を先に見る．
+                // はっきりした差は，前後に何も無い語を英単語にするときの差(DefaultSettings.wholeEnglishWordMargin)と同じ大きさにし，向きだけを逆にする
+                if mode == .japaneseFirst, !Self.isCommonEnglish(evidence), let advantage = evidence.englishAdvantage,
+                   advantage < -DefaultSettings.wholeEnglishWordMargin { return .japanese }
+                return .english
             case .afterJapanese: return .japanese
             case .sentenceStart: break
             }
         }
         if settings.avoidsOffensive, evidence.isOffensive { return .english }
         return mode == .englishFirst ? .english : .japanese
+    }
+
+    /// 英語の文でよく使う語か(同梱の英単語のデータの語彙の大きさが DefaultSettings.commonEnglishVocabularySize 以下)．データに無い語は，size 60 にも入らないまれな語とみなす
+    public static func isCommonEnglish(_ evidence: Evidence) -> Bool {
+        evidence.vocabularySize.map { $0 <= DefaultSettings.commonEnglishVocabularySize } ?? false
     }
 
     /// 英語の辞書の語の読みが，日本語として読めないか．1 文字あたりのもっともらしさか，読み全体のもっともらしさが下限に届かないもの．
