@@ -15,18 +15,39 @@ public final class HajimeConverterEngine {
     public var writesLeadingVerbInKanji = true
     public var onModelLoadFailure: ((_ model: String, _ reason: String) -> Void)?
     public var onFusionActivity: (() -> Void)?
+    /// 学習のファイルを置くディレクトリ(nil なら学習をファイルに書かない)
+    let memoryDirectory: URL?
+    var learning: LearningMemory
+    /// 書き出していない学習があるか
+    var learningChanged = false
+    var learningMode: LearningMode = .enabled
+    let learningRules: LearningMemory.Rules
+    /// 学ぶのを待っている語句と，1 回目の確定で学ばせなかった語句
+    var phraseLearning = PhraseLearning<LearningMemory.Word>()
+    /// ユーザー辞書・リンクした辞書・取り込んだ辞書の語(文の中の語にするもの)
+    var userDictionary: [UserDictionaryEntry] = []
+    var lastUserDictionary: [UserDictionaryEntry] = []
+    var linkedDictionaryEntries: [UserDictionaryEntry] = []
+    var auxiliaryWords: [AuxiliaryWord] = []
+    var expandsTemplates = false
+    /// 格子に足す語(学習を使う変換と使わない変換)．語が変わったら作り直す
+    var extraWithLearning: ExtraWords?
+    var extraWithoutLearning: ExtraWords?
+    /// 足す語が変わった回数(セッションが覚えた変換を捨てるため)
+    var extraGeneration = 0
 
     /// - Parameters:
     ///   - dictionaryFile: 辞書(HJCD)
     ///   - readingShares: 語をその読みで読む割合のデータ(上位の候補の並べ直しで足す)
-    public init(dictionaryFile: URL, readingShares: ReadingShares?) throws {
+    ///   - memoryDirectory: 学習のファイルを置くディレクトリ．自作のエンジンの学習のファイルが無く，今のエンジンの学習のファイルがあれば読んで移す
+    public init(dictionaryFile: URL, readingShares: ReadingShares?, memoryDirectory: URL? = nil) throws {
         let dictionary = try ConverterDictionary(contentsOf: dictionaryFile)
+        let clauses = LatticeConverter.ClauseRules(attachingClasses: DefaultSettings.converterAttachingClasses, suffixClasses: DefaultSettings.converterSuffixClasses,
+                                                   prefixClasses: DefaultSettings.converterPrefixClasses, noMeaning: DefaultSettings.converterNoMeaning)
         var settings = LatticeConverter.Settings(
             beginClass: DefaultSettings.converterBeginClass, endClass: DefaultSettings.converterEndClass,
             unknownClass: DefaultSettings.converterUnknownClass, unknownCost: DefaultSettings.converterUnknownCost,
-            maximumWordsPerSpan: DefaultSettings.converterMaximumWordsPerSpan,
-            clauses: .init(attachingClasses: DefaultSettings.converterAttachingClasses, suffixClasses: DefaultSettings.converterSuffixClasses,
-                           prefixClasses: DefaultSettings.converterPrefixClasses, noMeaning: DefaultSettings.converterNoMeaning))
+            maximumWordsPerSpan: DefaultSettings.converterMaximumWordsPerSpan, clauses: clauses)
         settings.stateCostMargin = DefaultSettings.converterStateCostMargin
         settings.maximumStatesPerPosition = DefaultSettings.converterMaximumStatesPerPosition
         settings.addsEndConnection = DefaultSettings.converterAddsEndConnection
@@ -38,6 +59,13 @@ public final class HajimeConverterEngine {
                                                 phraseEnds: DefaultSettings.singleWordPhraseEnds))
         writing = CandidateWriting(contentClasses: DefaultSettings.converterContentWordClasses, limit: DefaultSettings.maximumRewriteMemoEntries)
         self.readingShares = readingShares
+        self.memoryDirectory = memoryDirectory
+        learningRules = .init(unlearnedClasses: DefaultSettings.converterUnlearnedClasses, clauses: clauses,
+                              noMeaning: DefaultSettings.converterNoMeaning, maximumCount: DefaultSettings.converterLearningMaximumCount)
+        let loaded = memoryDirectory.map { Self.loadLearning(from: $0) }
+        learning = loaded?.memory ?? LearningMemory()
+        // 今のエンジンの学習から移したものは，次に書き出すときに自作のエンジンの形で書く
+        learningChanged = loaded?.migrated ?? false
     }
 
     /// 探索のデータを使う変換に切り替える(次の変換から)
@@ -74,18 +102,7 @@ public final class HajimeConverterEngine {
         HajimeConverterSession(engine: self)
     }
 
-    /// 設定を当てる(学習・ユーザー辞書はまだ持たない)
-    public func apply(_ settings: Settings) {}
-
-    public func setLinkedDictionaryEntries(_ entries: [UserDictionaryEntry]) {}
-
     public func warmUp() {}
-
-    public func flushLearning() {}
-
-    public func flushLearningBeforeExit(within limit: Duration) -> Bool { true }
-
-    public func resetLearning() {}
 
     /// AI のモデルはまだ持たない
     public var modelStatuses: LanguageModelStatuses { .init(main: .missing, second: .missing) }
@@ -146,8 +163,17 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
     private var committedText = ""
     private var cache: [String: Converted] = [:]
     private var plainCache: [String: Converted] = [:]
+    /// 覚えた変換を作ったときの，格子に足す語の世代(学習やユーザー辞書が変わったら捨てる)
+    private var cachedGeneration = -1
     private var engineCandidates: [Int: ConvertedCandidate] = [:]
+    private var lastEngineCandidates: [Int: ConvertedCandidate] = [:]
     private var nextID = 0
+    /// 入力を終えるまで学習を使わず，学ばない(キー設定の表の「学習を使わずに変換」)
+    private var learningSuspended = false
+    /// この入力で学んだ語と，最後に終えた入力で学んだ語(学習の取り消しに使う)
+    private var committedInComposition: [[LearningMemory.Word]] = []
+    private var committedAnyInComposition = false
+    private var lastCommitted: [[LearningMemory.Word]] = []
 
     init(engine: HajimeConverterEngine) {
         self.engine = engine
@@ -191,30 +217,110 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
         invalidate()
     }
 
-    // MARK: 確定と学習(学習はまだ持たない)
+    // MARK: 確定と学習
 
     func didCommit(_ candidate: HajimeDomain.Candidate) {
+        committedAnyInComposition = true
         committedText += candidate.text
+        // つないだ候補は，元の語(エンジンの候補)を学ぶ
+        let parts = engineWords(of: candidate) ?? candidate.learnedParts.compactMap { engineWords(of: $0) }.flatMap { $0 }
+        if !learningSuspended, !parts.isEmpty {
+            engine.learn(parts)
+            committedInComposition.append(parts)
+        }
         invalidate()
     }
 
     func didCommitWithoutLearning(_ candidate: HajimeDomain.Candidate) {
-        didCommit(candidate)
+        committedAnyInComposition = true
+        committedText += candidate.text
+        invalidate()
+    }
+
+    func learnPhrase(_ candidates: [HajimeDomain.Candidate], chosen: Bool) {
+        guard !learningSuspended else { return }
+        let words = candidates.flatMap { candidate -> [ConvertedWord] in
+            if case .engine(let id) = candidate.origin { engineCandidates[id]?.words ?? [] } else { [] }
+        }
+        // 語の並びが候補の読みを覆わなければ(語を持たない候補が混じるとき)，一部だけを覚えないようにやめる
+        let length = words.reduce(0) { $0 + $1.ruby.count }
+        guard let first = words.first, let last = words.last, length == candidates.reduce(0, { $0 + $1.readingCount }),
+              length >= DefaultSettings.minimumLearnedPhraseLength else { return }
+        let phrase = LearningMemory.Word(ruby: words.map(\.ruby).joined(), surface: words.map(\.surface).joined(), leftClass: first.leftClass,
+                                         rightClass: last.rightClass, meaning: last.meaning)
+        engine.awaitPhrase(phrase, words: words, chosen: chosen)
+        committedInComposition.append([phrase])
+        invalidate()
+    }
+
+    func settleLastPhrase(erased: Bool) {
+        guard let discarded = engine.settleLastPhrase(erased: erased) else { return }
+        // 学ばなかった語句は，あとで最後の学習を取り消しても消さない(前に学んだ分を残す)
+        lastCommitted.removeAll { $0 == [discarded] }
     }
 
     func endComposition() {
         committedText = ""
-        invalidate()
+        learningSuspended = false
+        // 学ばなかった入力(学習を使わない変換)も最後の確定にし，その前の入力の学習を取り消さないようにする
+        if committedAnyInComposition { lastCommitted = committedInComposition }
+        committedAnyInComposition = false
+        committedInComposition = []
+        // 候補の id は使い回さないので，前の入力の候補を残しても別の候補と取り違えない
+        if !engineCandidates.isEmpty { lastEngineCandidates = engineCandidates }
         engineCandidates = [:]
+        invalidate()
     }
 
-    func forget(_ candidate: HajimeDomain.Candidate) {}
+    func forget(_ candidate: HajimeDomain.Candidate) {
+        guard let words = engineWords(of: candidate) else { return }
+        engine.forget(words)
+        invalidate()
+    }
 
-    func forgetLastCommit() -> Bool { false }
+    func forget(_ candidate: HajimeDomain.Candidate, readingRange range: Range<Int>) {
+        guard let words = engineWords(of: candidate) else { return }
+        // 読みの range に掛かる語だけを消す(語の読みはカタカナで，字の数はひらがなの読みと同じ)
+        var start = 0
+        let covered = words.filter { word in
+            defer { start += word.ruby.count }
+            return start < range.upperBound && start + word.ruby.count > range.lowerBound
+        }
+        guard !covered.isEmpty else { return }
+        engine.forget(covered)
+        invalidate()
+    }
 
-    func reopenLastCommit() {}
+    func forgetLastCommit() -> Bool {
+        guard !lastCommitted.isEmpty else { return false }
+        // まだ学んでいない語句は，学ぶのをやめるだけにする(前に確定して学んだ分は消さない)
+        settleLastPhrase(erased: true)
+        let targets = lastCommitted
+        lastCommitted = []
+        engine.forget(targets.flatMap { $0 })
+        invalidate()
+        return true
+    }
 
-    func suspendLearningUntilEnd() {}
+    func reopenLastCommit() {
+        engineCandidates.merge(lastEngineCandidates) { current, _ in current }
+    }
+
+    func suspendLearningUntilEnd() {
+        guard !learningSuspended else { return }
+        learningSuspended = true
+        invalidate()
+    }
+
+    func setAuxiliaryWords(_ words: [AuxiliaryWord]) {
+        if engine.setAuxiliaryWords(words) { invalidate() }
+    }
+
+    /// エンジンの候補の語を，学ぶ語の並びにする．エンジンの候補でなければ nil
+    private func engineWords(of candidate: HajimeDomain.Candidate) -> [LearningMemory.Word]? {
+        guard case .engine(let id) = candidate.origin, let found = engineCandidates[id] else { return nil }
+        return found.words.map { LearningMemory.Word(ruby: $0.ruby, surface: $0.surface, leftClass: $0.leftClass, rightClass: $0.rightClass, meaning: $0.meaning) }
+    }
 
     // MARK: 採点と合議(AI のモデルはまだ持たない)
 
@@ -251,16 +357,22 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
     }
 
     private func converted(_ reading: String, usesScorer: Bool = true) -> Converted {
+        if cachedGeneration != engine.extraGeneration {
+            invalidate()
+            cachedGeneration = engine.extraGeneration
+        }
         if let found = (usesScorer ? cache : plainCache)[reading] { return found }
         guard !reading.isEmpty else { return Converted(all: [], clauses: [], sentence: nil) }
         let context = (leftContext ?? "") + committedText
         var scorer = usesScorer ? engine.scorer : nil
+        // 辞書の候補(usesScorer が false)は学習を使わない(今のエンジンと同じ)
+        let extra = engine.extraWords(includesLearning: usesScorer && !learningSuspended)
         let result: ConversionResult
         if var found = scorer {
-            result = engine.whole.convert(reading, context: context, scorer: &found)
+            result = engine.whole.convert(reading, context: context, scorer: &found, extra: extra)
             scorer = found
         } else {
-            result = engine.whole.convert(reading, context: context)
+            result = engine.whole.convert(reading, context: context, extra: extra)
         }
         // 1 語の入力で漢字の語を前に出す処理のあとに書き方を直す(先に直すと，かなで書く読みの語がまた漢字に戻る)
         let main = engine.writing.writing(committedText.isEmpty ? scorer?.preferringKanjiWord(result.main) ?? result.main : result.main,

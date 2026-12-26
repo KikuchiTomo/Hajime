@@ -37,6 +37,8 @@ public struct SearchPathScorer: PathScorer {
 
     let model: SearchLanguageModel
     let languageModel: CharacterNGramModel
+    /// 文字の並びの言語モデル(打ち間違いらしい語句の見分けにも使う)
+    public var characterModel: CharacterNGramModel { languageModel }
     private let weights: Weights
     /// 読みの前後の点を足す語の左の品詞(内容語．辞書ごとの番号)
     private let contentClasses: [ClosedRange<Int>]

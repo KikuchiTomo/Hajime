@@ -35,6 +35,25 @@ enum PartOfSpeechMarks {
         }
     }
 
+    /// 利用者が登録した語の品詞に当たる辞書の品詞の ID．名前の無い ID は本体の辞書の語の ID(サ変名詞は「勉強」，形容動詞は「綺麗」，
+    /// 副詞は「迚も」，感動詞は「ああ」)に合わせた．短縮よみは文の中の語にしないので使わない
+    static func partOfSpeechID(for wordClass: WordClass) -> Int {
+        switch wordClass {
+        case .noun, .abbreviation: commonNounID
+        case .properNoun: properNounID
+        case .personName: 1289
+        case .surname: 1290
+        case .givenName: 1291
+        case .organization: organizationID
+        case .place: placeID
+        case .symbol: 5
+        case .suruNoun: 1283
+        case .adjectivalNoun: 1287
+        case .adverb: 1281
+        case .interjection: 3
+        }
+    }
+
     /// 助詞
     static let particleIDs = 147...368
     /// 助詞(147〜368)と助動詞(369〜554)．かなで書くのがふつうなので，かなのまま残っても語にならなかったとはみなさない

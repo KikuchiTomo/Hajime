@@ -27,27 +27,27 @@ public struct WholeConversion: Sendable {
     }
 
     /// 探索のデータの点を足して変換する
-    public func convert(_ reading: String, context: String, scorer: inout SearchPathScorer) -> ConversionResult {
-        let paths = converter.bestPaths(for: reading, context: context, scorer: &scorer, beamWidth: settings.beamWidth)
+    public func convert(_ reading: String, context: String, scorer: inout SearchPathScorer, extra: ExtraWords = .empty) -> ConversionResult {
+        let paths = converter.bestPaths(for: reading, context: context, scorer: &scorer, beamWidth: settings.beamWidth, extra: extra)
         let values = scorer.rankedValues(paths, reading: reading, context: context) ?? paths.map { -$0.cost }
         var sentences = Array(zip(paths, values)).map { (path: $0.0, value: $0.1) }
         // 1 語だけの入力は，経路の点を足さない候補で選び直す
         if paths.contains(where: { $0.words.count == 1 }) {
             var plainScorer = NoPathScorer()
-            let plain = converter.bestPaths(for: reading, context: context, scorer: &plainScorer, beamWidth: settings.beamWidth)
+            let plain = converter.bestPaths(for: reading, context: context, scorer: &plainScorer, beamWidth: settings.beamWidth, extra: extra)
             if let single = scorer.singleWordValues(searched: paths, plain: plain, context: context, weights: settings.singleWord, phraseEnds: settings.phraseEnds) {
                 sentences = single
             }
         }
         return assembly.assemble(reading: reading, sentences: sentences, paths: paths, clauseLength: converter.firstClauseLength,
-                                 startWords: converter.wordsFromStart(of: reading))
+                                 startWords: converter.wordsFromStart(of: reading, extra: extra))
     }
 
     /// 辞書のコストと接続のコストだけで変換する
-    public func convert(_ reading: String, context: String) -> ConversionResult {
+    public func convert(_ reading: String, context: String, extra: ExtraWords = .empty) -> ConversionResult {
         var scorer = NoPathScorer()
-        let paths = converter.bestPaths(for: reading, context: context, scorer: &scorer, beamWidth: settings.beamWidth)
+        let paths = converter.bestPaths(for: reading, context: context, scorer: &scorer, beamWidth: settings.beamWidth, extra: extra)
         return assembly.assemble(reading: reading, sentences: paths.map { (path: $0, value: -$0.cost) }, paths: paths,
-                                 clauseLength: converter.firstClauseLength, startWords: converter.wordsFromStart(of: reading))
+                                 clauseLength: converter.firstClauseLength, startWords: converter.wordsFromStart(of: reading, extra: extra))
     }
 }

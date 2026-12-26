@@ -499,7 +499,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     private static let learningConfigReading = "あ"
 
     /// 学ぶのを待っている語句と，1 回目の確定で学ばせなかった語句(PhraseLearning)
-    private var phraseLearning = PhraseLearning()
+    private var phraseLearning = PhraseLearning<KanaKanjiConverterModule.Candidate>()
 
     /// 確定した語句を，次の入力が始まるか書き出すまで，学ばせずに待つ
     /// - Parameter chosen: 利用者が選び直した候補か
@@ -510,7 +510,8 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
         // 前に学んだ語句は，打ち間違いかを見ずに学ぶ
         let isTrusted = chosen || words.allSatisfy { $0.metadata.contains(.isLearned) }
             || !typoCheck.looksMistyped(words.map { .init(text: $0.word, reading: KanaWidth.hiragana(from: $0.ruby)) })
-        phraseLearning.wait(for: phrase, judgement: !isTrusted ? .doubtful : phrase.data.contains(where: looksMistyped) ? .confirmed : .plain)
+        phraseLearning.wait(for: phrase, word: phrase.data.first?.word ?? phrase.text, ruby: phrase.data.first?.ruby ?? "",
+                            judgement: !isTrusted ? .doubtful : phrase.data.contains(where: looksMistyped) ? .confirmed : .plain)
     }
 
     /// 待っている語句を学ばせるか，やめる(KanaKanjiConverting.settleLastPhrase)．やめた語句を返す
@@ -536,7 +537,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// 1 回だけ確定して学んだ語句で，打ち間違いらしい所があるか．入力中の予測に出さない(この決まりができる前に学んだものも出さない)
     fileprivate func isDoubtfulHistory(_ data: [DicdataElement]) -> Bool {
-        guard data.count == 1, data[0].metadata.contains(.isLearned), PhraseLearning.wasLearnedOnce(data[0]) else { return false }
+        guard data.count == 1, data[0].metadata.contains(.isLearned), PhraseLearning<KanaKanjiConverterModule.Candidate>.wasLearnedOnce(value: Double(data[0].value()), rubyCount: data[0].ruby.count) else { return false }
         return looksMistyped(data[0])
     }
 
@@ -546,7 +547,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
 
     /// 学んだことをすべて消す
     public func resetLearning() {
-        phraseLearning = PhraseLearning()
+        phraseLearning = PhraseLearning<KanaKanjiConverterModule.Candidate>()
         gate.use { $0.resetMemory() }
     }
 
@@ -656,20 +657,7 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 品詞に当たる変換エンジンの品詞の ID．名前の無い ID は本体の辞書の語の ID(サ変名詞は「勉強」，形容動詞は「綺麗」，
     /// 副詞は「迚も」，感動詞は「ああ」)に合わせた．短縮よみは文の中の語にしないので使わない
     public nonisolated static func partOfSpeechID(for wordClass: WordClass) -> Int {
-        switch wordClass {
-        case .noun, .abbreviation: CIDData.一般名詞.cid
-        case .properNoun: CIDData.固有名詞.cid
-        case .personName: CIDData.人名一般.cid
-        case .surname: CIDData.人名姓.cid
-        case .givenName: CIDData.人名名.cid
-        case .organization: CIDData.固有名詞組織.cid
-        case .place: CIDData.地名一般.cid
-        case .symbol: CIDData.記号.cid
-        case .suruNoun: 1283
-        case .adjectivalNoun: 1287
-        case .adverb: 1281
-        case .interjection: 3
-        }
+        PartOfSpeechMarks.partOfSpeechID(for: wordClass)
     }
 
     fileprivate func withSession<Result>(_ id: KanaKanjiConverter.ConversionSessionID, _ body: (KanaKanjiConverter) -> Result) -> Result? {

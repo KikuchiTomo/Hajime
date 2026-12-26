@@ -336,11 +336,16 @@ enum Evaluation {
     /// 候補を選び直すモデルを，エンジンが実際に出す候補で学ばせるため．AI のモデルを渡さずに動かせば，古典エンジンの候補になる．
     /// 語の区切りは，語の表記と，その語に当たる読みの字数(words の 1 つが [表記, 字数])
     static func dumpRanked(cases: [EvaluationCase], engine: AzooKeyConverterEngine, count: Int) {
+        dumpRanked(cases: cases, makeSession: { engine.makeEvaluationSession() }, count: count)
+    }
+
+    /// dumpRanked と同じ形で，渡したセッションの候補を出す(自作のエンジンと比べるため)
+    static func dumpRanked(cases: [EvaluationCase], makeSession: () -> any KanaKanjiConverting, count: Int) {
         let clock = ContinuousClock()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
         for (index, item) in cases.enumerated() {
-            let session = newSession(engine.makeEvaluationSession(), context: item.leftContext)
+            let session = newSession(makeSession(), context: item.leftContext)
             var found: [Candidate] = []
             let duration = clock.measure { found = session.candidates(for: item.reading) }
             var seen = Set<String>()

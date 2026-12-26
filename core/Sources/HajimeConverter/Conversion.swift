@@ -112,8 +112,11 @@ public struct CandidateAssembly: Sendable {
         let rubies = Self.katakana(reading)
         func converted(_ word: LatticeConverter.Word) -> ConvertedWord {
             let range = word.range.clamped(to: rubies.indices)
-            return ConvertedWord(surface: word.surface, ruby: String(String.UnicodeScalarView(rubies[range])), leftClass: word.leftClass,
-                                 rightClass: word.rightClass, meaning: word.meaning < 0 ? settings.noMeaning : word.meaning, value: -word.cost)
+            var result = ConvertedWord(surface: word.surface, ruby: String(String.UnicodeScalarView(rubies[range])), leftClass: word.leftClass,
+                                       rightClass: word.rightClass, meaning: word.meaning < 0 ? settings.noMeaning : word.meaning, value: -word.cost)
+            result.isLearned = word.extraKind == .learned
+            result.isFromUserDictionary = word.extraKind == .userDictionary
+            return result
         }
         let length = reading.unicodeScalars.count
         // 文全体の候補: 値のよい順に sentenceCount 本(同じ値なら前のもの)

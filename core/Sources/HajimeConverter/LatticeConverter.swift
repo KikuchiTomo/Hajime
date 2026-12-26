@@ -20,6 +20,10 @@ public struct LatticeConverter: Sendable {
         public var maximumStatesPerPosition: Int = .max
         /// 文の終わりにも品詞の接続のコストを足すか(足さなければ，続きを打つ途中の読みとして扱う)
         public var addsEndConnection = true
+        /// 経路に使う辞書の語のコストの上限．表記の字の数で割った wordCostLengthAllowance だけ上限を下げる(短い語ほど厳しい)．
+        /// 上限を超える語は経路に入れない(頭の語の一覧には残す)．辞書に無い 1 字の語(unknownCost)は上限によらず置く
+        public var wordCostLimit: Float = .infinity
+        public var wordCostLengthAllowance: Float = 0
 
         /// 文節の決まりと意味の接続．nil なら意味の接続を足さない
         public var clauses: ClauseRules?
@@ -72,6 +76,8 @@ public struct LatticeConverter: Sendable {
         public var meaning: Int = -1
         /// 経路の頭からこの語までのコスト(接続・点を含む)
         public var total: Float = 0
+        /// 辞書の外から足した語の種類(学習した語・ユーザー辞書の語)．辞書の語なら nil
+        public var extraKind: ExtraWord.Kind?
     }
 
     /// 1 つの経路
@@ -108,21 +114,23 @@ public struct LatticeConverter: Sendable {
         let rightClass: Int
         let cost: Float
         var meaning: Int = -1
+        /// 辞書の外から足した語の表記と種類(辞書の語と，辞書に無い 1 字の語では nil)
+        var extra: (surface: String, kind: ExtraWord.Kind)?
     }
 
     /// 読み全体の最短の経路．読みが空なら nil
-    public func bestPath(for reading: String) -> Path? {
+    public func bestPath(for reading: String, extra: ExtraWords = .empty) -> Path? {
         let scalars = Array(reading.unicodeScalars)
         guard !scalars.isEmpty else { return nil }
         let input = scalars.map { Self.katakanaUnit($0) }
         return dictionary.withView { view in
-            let nodes = lattice(input, view: view)
+            let nodes = lattice(input, view: view, extra: extra)
             return best(nodes, scalars: scalars, length: input.count, view: view)
         }
     }
 
     /// 位置ごとに，そこから始まる節の一覧
-    func lattice(_ input: [UInt16], view: ConverterDictionary.View) -> [[Node]] {
+    func lattice(_ input: [UInt16], view: ConverterDictionary.View, extra: ExtraWords = .empty) -> [[Node]] {
         var starting = [[Node]](repeating: [], count: input.count)
         for start in input.indices {
             for match in view.prefixMatches(input, from: start) {
@@ -131,10 +139,21 @@ public struct LatticeConverter: Sendable {
                 var seen = Set<SpanWord>()
                 for entry in view.entries(ofReading: match.reading) {
                     guard placed < settings.maximumWordsPerSpan else { break }
+                    if settings.wordCostLimit.isFinite {
+                        let count = view.surface(entry).count
+                        guard count > 0, view.cost(entry) <= settings.wordCostLimit - settings.wordCostLengthAllowance / Float(count) else { continue }
+                    }
                     guard seen.insert(SpanWord(surface: view.surface(entry), leftClass: view.leftClass(entry), rightClass: view.rightClass(entry))).inserted else { continue }
                     starting[start].append(Node(start: start, end: start + match.length, entry: entry, leftClass: view.leftClass(entry),
                                                 rightClass: view.rightClass(entry), cost: view.cost(entry), meaning: view.meaning(entry)))
                     placed += 1
+                }
+            }
+            // 学習した語とユーザー辞書の語は，区間ごとの語の数の上限とコストの上限によらず置く
+            for match in extra.matches(input, from: start) {
+                for word in match.words {
+                    starting[start].append(Node(start: start, end: start + match.length, entry: nil, leftClass: word.leftClass, rightClass: word.rightClass,
+                                                cost: -word.value, meaning: word.meaning, extra: (word.surface, word.kind)))
                 }
             }
             starting[start].append(Node(start: start, end: start + 1, entry: nil, leftClass: settings.unknownClass, rightClass: settings.unknownClass,
@@ -194,9 +213,9 @@ public struct LatticeConverter: Sendable {
         var cursor = bestIndex
         while cursor >= 0 {
             let node = flat[cursor]
-            let surface = node.entry.map { view.surface($0) } ?? String(String.UnicodeScalarView(scalars[node.start..<node.end]))
+            let surface = node.extra?.surface ?? node.entry.map { view.surface($0) } ?? String(String.UnicodeScalarView(scalars[node.start..<node.end]))
             words.append(Word(surface: surface, range: node.start..<node.end, leftClass: node.leftClass, rightClass: node.rightClass, cost: node.cost,
-                              meaning: node.meaning, total: total[cursor]))
+                              meaning: node.meaning, total: total[cursor], extraKind: node.extra?.kind))
             cursor = previous[cursor]
         }
         return Path(words: words.reversed(), cost: bestCost)
@@ -209,7 +228,7 @@ public struct LatticeConverter: Sendable {
     /// (終わりの数文字が同じでも文の頭が違う候補を，文全体を見る並べ直しで比べられるようにするため)．格子の語ごとに状態を beamWidth 個まで残す
     /// - Parameter context: 入力位置の前の文字(文頭の経路の履歴の前に付ける)
     public func bestPaths(for reading: String, context: String = "", scorer: inout some PathScorer, beamWidth: Int, variants: Int = 16,
-                          count: Int = 16) -> [Path] {
+                          count: Int = 16, extra: ExtraWords = .empty) -> [Path] {
         let scalars = Array(reading.unicodeScalars)
         guard !scalars.isEmpty, beamWidth > 0, variants > 0, count > 0 else { return [] }
         let input = scalars.map { Self.katakanaUnit($0) }
@@ -218,7 +237,7 @@ public struct LatticeConverter: Sendable {
         return dictionary.withView { view in
             let clock = ContinuousClock()
             let began = clock.now
-            let starting = lattice(input, view: view)
+            let starting = lattice(input, view: view, extra: extra)
             let built = clock.now
             let paths = search(starting, scalars: scalars, characters: readingCharacters, context: context, scorer: &scorer,
                                limits: (beamWidth, variants, count), view: view)
@@ -301,7 +320,7 @@ public struct LatticeConverter: Sendable {
                 groupBest = chosen.map { groupBest[$0] }
             }
             for node in starting[start] {
-                let surface = node.entry.map { view.surface($0) } ?? String(String.UnicodeScalarView(scalars[node.start..<node.end]))
+                let surface = node.extra?.surface ?? node.entry.map { view.surface($0) } ?? String(String.UnicodeScalarView(scalars[node.start..<node.end]))
                 let surfaceScalars = Array(surface.unicodeScalars)
                 let wordScore = scorer.wordScore(of: surface, reading: characters, range: node.start..<node.end, leftClass: node.leftClass)
                 // 次の状態ごとに，まとまる前の状態(groups の番号)と足すコストを集める．経路の一覧は残す状態の分だけ，あとで作る
@@ -409,7 +428,7 @@ public struct LatticeConverter: Sendable {
                 let state = states[variants[cursor].state]
                 guard let node = state.node else { break }
                 words.append(Word(surface: state.surface, range: node.start..<node.end, leftClass: node.leftClass, rightClass: node.rightClass, cost: node.cost,
-                                  meaning: node.meaning, total: variants[cursor].cost))
+                                  meaning: node.meaning, total: variants[cursor].cost, extraKind: node.extra?.kind))
                 cursor = variants[cursor].back
             }
             let path = Path(words: words.reversed(), cost: final.cost, meaningCost: variants[final.variant].meaningCost)
@@ -421,11 +440,17 @@ public struct LatticeConverter: Sendable {
     }
 
     /// 読みの頭から始まる辞書の語をすべて(区間ごとの語の数の上限をかけない)．読みの長い順に，同じ読みの中はコストの小さい順
-    public func wordsFromStart(of reading: String) -> [Word] {
+    public func wordsFromStart(of reading: String, extra: ExtraWords = .empty) -> [Word] {
         let scalars = Array(reading.unicodeScalars)
         guard !scalars.isEmpty else { return [] }
         let input = scalars.map { Self.katakanaUnit($0) }
-        return dictionary.withView { view in
+        let added = extra.matches(input, from: 0).flatMap { match in
+            match.words.map { word in
+                Word(surface: word.surface, range: 0..<match.length, leftClass: word.leftClass, rightClass: word.rightClass, cost: -word.value,
+                     meaning: word.meaning, total: -word.value, extraKind: word.kind)
+            }
+        }
+        return added + dictionary.withView { view in
             view.prefixMatches(input, from: 0).sorted { $0.length > $1.length }.flatMap { match in
                 view.entries(ofReading: match.reading).map { entry in
                     Word(surface: view.surface(entry), range: 0..<match.length, leftClass: view.leftClass(entry), rightClass: view.rightClass(entry),

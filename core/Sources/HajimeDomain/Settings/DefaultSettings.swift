@@ -724,8 +724,16 @@ public enum DefaultSettings {
     public static let converterMaximumStatesPerPosition = 64
     /// 自作のエンジンで，文の終わりにも品詞の接続のコストを足すか(今のエンジンと同じく足さない．足さないほうが 1 語の入力の正解が多い)
     public static let converterAddsEndConnection = false
+    /// 自作のエンジンで経路に使う辞書の語のコストの上限と，表記の字の数で割って上限を下げる量(今のエンジンの足切りと同じ値: 値 −17 と 2 / 字の数)
+    public static let converterWordCostLimit: Float = 17
+    public static let converterWordCostLengthAllowance: Float = 2
     /// 自作のエンジンで，格子の語ごとに残す状態の数
     public static let converterBeamWidth = 8
+    /// 自作のエンジンの学習のファイルの名前(学習のデータのディレクトリに置く)
+    public static let converterLearningFileName = "learning.json"
+    /// 自作のエンジンの学習: 語ごとには覚えない語の左の品詞(助詞・助動詞・接頭詞・接尾の名詞・記号・文の始まりと終わり．今のエンジンと同じ)と，回数の上限
+    public static let converterUnlearnedClasses: [ClosedRange<Int>] = [147...554, 557...560, 1297...1305, 6...9, 0...0, 1316...1316]
+    public static let converterLearningMaximumCount = 255
     /// 自作のエンジンの候補の一覧: 文全体の候補と頭の文節の候補の数，特別な候補を頭の語の並びに入れる位置(今のエンジンと同じ)
     public static let converterSentenceCandidateCount = 5
     public static let converterClauseCandidateCount = 5

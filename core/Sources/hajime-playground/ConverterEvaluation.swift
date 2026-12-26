@@ -30,13 +30,18 @@ enum ConverterEvaluation {
         settings.maximumStatesPerPosition = Arguments().value(of: "--max-states").flatMap(Int.init) ?? DefaultSettings.converterMaximumStatesPerPosition
         // --end-connection: 文の終わりの品詞の接続のコストも足して測る
         settings.addsEndConnection = CommandLine.arguments.contains("--end-connection") || DefaultSettings.converterAddsEndConnection
+        // --no-cost-limit: 経路に使う語のコストに上限をかけずに測る
+        if !CommandLine.arguments.contains("--no-cost-limit") {
+            settings.wordCostLimit = DefaultSettings.converterWordCostLimit
+            settings.wordCostLengthAllowance = DefaultSettings.converterWordCostLengthAllowance
+        }
         var converter = LatticeConverter(dictionary: dictionary, settings: settings)
         let writing = CandidateWriting(contentClasses: DefaultSettings.converterContentWordClasses, limit: DefaultSettings.maximumRewriteMemoEntries)
         converter.debugCounts = CommandLine.arguments.contains("--show-paths")
         var scorer = try searchScorer()
         scorer?.debugPrints = CommandLine.arguments.contains("--show-paths")
         // --converter-beam <本数>: 位置ごとに残す経路の数を替えて測る
-        let beamWidth = Arguments().value(of: "--converter-beam").flatMap(Int.init) ?? DefaultSettings.searchPathCount
+        let beamWidth = Arguments().value(of: "--converter-beam").flatMap(Int.init) ?? DefaultSettings.converterBeamWidth
         print("探索のデータ: \(scorer == nil ? "なし" : "あり")，経路の数: \(beamWidth)")
         let clock = ContinuousClock()
         var correct = 0
@@ -140,6 +145,12 @@ enum ConverterEvaluation {
         let engine = try HajimeConverterEngine(dictionaryFile: URL(fileURLWithPath: dictionaryPath), readingShares: shares)
         if let tables = try searchTables() { engine.useSearchTables(tables) }
         print("自作のエンジンのセッション．探索のデータ: \(engine.hasSearchTables ? "あり" : "なし")")
+        // --dump-ranked: 読み全体の候補を JSON Lines で出す(今のエンジンの --dump-ranked と同じ形)
+        if CommandLine.arguments.contains("--dump-ranked") {
+            Evaluation.dumpRanked(cases: try EvaluationCase.load(from: file), makeSession: { engine.makeSession() },
+                                  count: Arguments().value(of: "--count").flatMap(Int.init) ?? DefaultSettings.candidateTreeCandidateLimit)
+            return
+        }
         Evaluation.conversion(cases: try EvaluationCase.load(from: file), makeSession: { engine.makeSession() })
     }
 

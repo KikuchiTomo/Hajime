@@ -1,4 +1,5 @@
 import Foundation
+import HajimeConverter
 import HajimeDomain
 
 /// 変換器が書き出した学習のファイルから，覚えた語句の一覧を読む．書くことはしない(消すのは変換器に頼む)．
@@ -42,6 +43,37 @@ struct LearnedMemoryFile {
             seen += count
         }
         return entries
+    }
+
+    /// 学習の語を，品詞と意味の番号もつけて読む(自作のエンジンの学習へ移すため)．読みはカタカナのまま
+    func words() -> [LearningMemory.Entry] {
+        guard !FileManager.default.fileExists(atPath: directory.appendingPathComponent(".pause").path),
+              let metadata = read("memory.memorymetadata"), let readingCount = Self.number(metadata, at: 0, bytes: 4) else { return [] }
+        var result: [LearningMemory.Entry] = []
+        var offset = 4
+        var seen = 0
+        for shard in 0... {
+            guard seen < readingCount, let data = read("memory\(shard).loudstxt3"), let count = Self.number(data, at: 0, bytes: 2), count > 0 else { break }
+            for index in 0..<count {
+                guard let words = Self.number(metadata, at: offset, bytes: 1), offset + 1 + words * Self.usageBytes <= metadata.count else { return result }
+                let usage = (0..<words).map { word in
+                    let start = offset + 1 + word * Self.usageBytes
+                    return (day: Self.number(metadata, at: start, bytes: 2) ?? 0, count: Self.number(metadata, at: start + 4, bytes: 1) ?? 0)
+                }
+                offset += 1 + words * Self.usageBytes
+                guard words > 0, let (reading, texts) = Self.phrases(data, index: index, count: count), texts.count == words,
+                      let start = Self.number(data, at: 2 + index * 4, bytes: 4) else { continue }
+                for (number, (text, usage)) in zip(texts, usage).enumerated() {
+                    let base = start + 2 + number * Self.numbersPerWord
+                    guard let leftClass = Self.number(data, at: base, bytes: 2), let rightClass = Self.number(data, at: base + 2, bytes: 2),
+                          let meaning = Self.number(data, at: base + 4, bytes: 2) else { continue }
+                    result.append(LearningMemory.Entry(ruby: reading, surface: text.isEmpty ? reading : text, leftClass: leftClass, rightClass: rightClass,
+                                                       meaning: meaning, count: max(usage.count, 1), lastDay: Self.firstDay + usage.day))
+                }
+            }
+            seen += count
+        }
+        return result
     }
 
     private func read(_ name: String) -> [UInt8]? {
