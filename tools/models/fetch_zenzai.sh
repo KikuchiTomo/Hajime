@@ -6,6 +6,7 @@
 # docs/dev/adr/0006-zenzai.md・0016-reading-aligned-fusion.md を一緒に変える．
 #
 # 使い方: tools/models/fetch_zenzai.sh [置き場所(既定: リポジトリの 1 つ上の models/)]
+#   HAJIME_SKIP_AI_MODELS=1  AI のモデル(Zenzai・Jinen・nihongoKit)は取らず，言語モデルと探索のデータだけを取る(自作のエンジンだけの試し版)
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 destination=${1:-"$root/../models"}
@@ -32,32 +33,34 @@ fetch() {
   echo "確かめました: $destination/$file"
 }
 
-# Miwa-Keita/zenz-v3.2-small-gguf(Apache-2.0．今のモデルカードは CC BY-SA 4.0)
-fetch "zenz-v3.2-small-Q5_K_M.gguf" \
-  "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/c67e03e07d215c869f591b274c1631170d3e11fe/ggml-model-Q5_K_M.gguf" \
-  "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fzenz-v3.2-small-c67e03e/zenz-v3.2-small-Q5_K_M.gguf" \
-  "29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673"
-# Miwa-Keita/zenz-v3.2-xsmall-gguf(Apache-2.0．今のモデルカードは CC BY-SA 4.0)．設定の「Zenzai モデル」で速さを優先するときと併用するときに使う
-fetch "zenz-v3.2-xsmall-Q5_K_M.gguf" \
-  "https://huggingface.co/Miwa-Keita/zenz-v3.2-xsmall-gguf/resolve/4f5423f0fad41a73b1242eb96fe5c12ae4fdca83/ggml-model-Q5_K_M.gguf" \
-  "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fzenz-v3.2-xsmall-4f5423f/zenz-v3.2-xsmall-Q5_K_M.gguf" \
-  "00c64b3d318045a708d0cad5434faccab10f5481a49e6362864551fd0995fa58"
-# togatogah/jinen-v2-small.gguf(CC BY-SA 4.0．国立国会図書館の書誌データを加工して作られている．THIRD_PARTY_NOTICES.md)．合議に使う
-fetch "jinen-v2-small-Q5_K_M.gguf" \
-  "https://huggingface.co/togatogah/jinen-v2-small.gguf/resolve/3461d0573ab447985badde3174165b967d06076c/jinen-v2-small-Q5_K_M.gguf" \
-  "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fjinen-v2-small-3461d05/jinen-v2-small-Q5_K_M.gguf" \
-  "80482707513d6b67dafc31774371cf95d765542abf8d74eebf5f32f92d788bd3"
-# togatogah/jinen-v2-xsmall.gguf(CC BY-SA 4.0)．合議で，遅い環境(GPU の無い PC)に使う
-fetch "jinen-v2-xsmall-Q5_K_M.gguf" \
-  "https://huggingface.co/togatogah/jinen-v2-xsmall.gguf/resolve/3910fd01bf4ba86eca89617f18db9b0c1c5b2283/jinen-v2-xsmall-Q5_K_M.gguf" \
-  "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fjinen-v2-xsmall-3910fd0/jinen-v2-xsmall-Q5_K_M.gguf" \
-  "24ff3af5db712fbbb4aa9254ee28ec4d731207134471ab68b06c1828726284c2"
-# 自前のモデル nihongoKit(Hajime IME のために一から学習した，かな漢字変換の文字ごとのモデル．THIRD_PARTY_NOTICES.md)．
-# Zenzai を使わない変換で，古典エンジンの上位の候補を選び直す(仲裁役)．Hajime の Releases にだけ置くので，予備の取得元は無い
-fetch "nihongoKit-matsu-ema48000-Q4_K_M.gguf" \
-  "https://github.com/KikuchiTomo/Hajime/releases/download/models%2FnihongoKit-matsu-ema48000/nihongoKit-matsu-ema48000-Q4_K_M.gguf" \
-  "" \
-  "7ab14ebbaa3bb5fbfc960d03890e2d66cab80a66ca76471d1ab11ba12e6a276f"
+if [ "${HAJIME_SKIP_AI_MODELS:-0}" != 1 ]; then
+  # Miwa-Keita/zenz-v3.2-small-gguf(Apache-2.0．今のモデルカードは CC BY-SA 4.0)
+  fetch "zenz-v3.2-small-Q5_K_M.gguf" \
+    "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/c67e03e07d215c869f591b274c1631170d3e11fe/ggml-model-Q5_K_M.gguf" \
+    "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fzenz-v3.2-small-c67e03e/zenz-v3.2-small-Q5_K_M.gguf" \
+    "29c223d4c23327b80fd13ebb5ab2555057a46317997d5da391584ffbef0db673"
+  # Miwa-Keita/zenz-v3.2-xsmall-gguf(Apache-2.0．今のモデルカードは CC BY-SA 4.0)．設定の「Zenzai モデル」で速さを優先するときと併用するときに使う
+  fetch "zenz-v3.2-xsmall-Q5_K_M.gguf" \
+    "https://huggingface.co/Miwa-Keita/zenz-v3.2-xsmall-gguf/resolve/4f5423f0fad41a73b1242eb96fe5c12ae4fdca83/ggml-model-Q5_K_M.gguf" \
+    "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fzenz-v3.2-xsmall-4f5423f/zenz-v3.2-xsmall-Q5_K_M.gguf" \
+    "00c64b3d318045a708d0cad5434faccab10f5481a49e6362864551fd0995fa58"
+  # togatogah/jinen-v2-small.gguf(CC BY-SA 4.0．国立国会図書館の書誌データを加工して作られている．THIRD_PARTY_NOTICES.md)．合議に使う
+  fetch "jinen-v2-small-Q5_K_M.gguf" \
+    "https://huggingface.co/togatogah/jinen-v2-small.gguf/resolve/3461d0573ab447985badde3174165b967d06076c/jinen-v2-small-Q5_K_M.gguf" \
+    "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fjinen-v2-small-3461d05/jinen-v2-small-Q5_K_M.gguf" \
+    "80482707513d6b67dafc31774371cf95d765542abf8d74eebf5f32f92d788bd3"
+  # togatogah/jinen-v2-xsmall.gguf(CC BY-SA 4.0)．合議で，遅い環境(GPU の無い PC)に使う
+  fetch "jinen-v2-xsmall-Q5_K_M.gguf" \
+    "https://huggingface.co/togatogah/jinen-v2-xsmall.gguf/resolve/3910fd01bf4ba86eca89617f18db9b0c1c5b2283/jinen-v2-xsmall-Q5_K_M.gguf" \
+    "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fjinen-v2-xsmall-3910fd0/jinen-v2-xsmall-Q5_K_M.gguf" \
+    "24ff3af5db712fbbb4aa9254ee28ec4d731207134471ab68b06c1828726284c2"
+  # 自前のモデル nihongoKit(Hajime IME のために一から学習した，かな漢字変換の文字ごとのモデル．THIRD_PARTY_NOTICES.md)．
+  # Zenzai を使わない変換で，古典エンジンの上位の候補を選び直す(仲裁役)．Hajime の Releases にだけ置くので，予備の取得元は無い
+  fetch "nihongoKit-matsu-ema48000-Q4_K_M.gguf" \
+    "https://github.com/KikuchiTomo/Hajime/releases/download/models%2FnihongoKit-matsu-ema48000/nihongoKit-matsu-ema48000-Q4_K_M.gguf" \
+    "" \
+    "7ab14ebbaa3bb5fbfc960d03890e2d66cab80a66ca76471d1ab11ba12e6a276f"
+fi
 # 文字 n-gram の言語モデル(CC BY-SA 4.0．日本語版 Wikipedia と Tatoeba の文の統計から作った．THIRD_PARTY_NOTICES.md)．
 # Zenzai を使わない変換の並べ直しに使う(R-25)．KikuchiTomo/hajime-dictionary の Releases にだけ置いてあるので，予備の取得元は無い
 fetch "hajime-language-model-0.1.0.bin" \

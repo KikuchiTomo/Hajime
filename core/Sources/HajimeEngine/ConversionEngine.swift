@@ -5,7 +5,7 @@ import HajimeDomain
 /// かな漢字変換のエンジン(azooKey の fork を使う AzooKeyConverterEngine と，自作の HajimeConverterEngine)．
 /// composition root(hajime-engine-host・macOS のアプリ)は，組み立てと設定と学習の書き出しにこの口だけを使う
 @MainActor
-public protocol ConversionEngine: AnyObject, LearnedPhraseStoring {
+public protocol ConversionEngine: AnyObject, Sendable, LearnedPhraseStoring {
     /// 入力欄ごとのセッション．候補を文脈で並べ替える採点と合議も受け持つ
     func makeSession() -> any KanaKanjiConverting & CandidateScoring & CandidateFusing
     /// 変換に効く設定を入れる．設定が変わるたびに呼ぶ

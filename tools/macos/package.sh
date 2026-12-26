@@ -85,9 +85,8 @@ if [ -n "$notary_profile" ]; then
 fi
 
 own=${HAJIME_OWN_ENGINE:-0}
-if [ "$own" != 1 ]; then
-  "$root/tools/models/fetch_zenzai.sh"
-fi
+# 自作のエンジンだけで作るときは，AI のモデルを取らない(言語モデルと探索のデータは取る)
+HAJIME_SKIP_AI_MODELS="$own" "$root/tools/models/fetch_zenzai.sh"
 "$root/tools/dictionary/fetch_dictionary.sh"
 if [ "$own" = 1 ]; then
   "$root/tools/dictionary/fetch_converter_dictionary.sh"
