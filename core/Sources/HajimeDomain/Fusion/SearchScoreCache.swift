@@ -2,7 +2,7 @@ import Foundation
 
 /// 文字の並びの終わりの数文字(capacity 字まで)を，2 つの整数に詰めたもの．
 /// 1 字 21 ビットで，値 + 1 を入れる(0 は空き)．新しい文字ほど下の桁に入り，古い文字は足すたびに押し出される
-public struct ScalarHistory: Sendable, Equatable {
+public struct ScalarHistory: Sendable, Hashable {
     public static let capacity = 6
     private static let half = 3
     private static let slotBits: UInt64 = 21

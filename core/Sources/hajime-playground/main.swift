@@ -10,6 +10,7 @@ import HajimeEngine
 //   hajime-playground --write-reading-index <辞書のディレクトリ>   予測に使う読みの索引(ReadingIndex)を作り，辞書のディレクトリに書く(tools/dictionary/add_reading_index.sh が使う)
 //   hajime-playground --pack-dictionary <辞書のディレクトリ> [--output <ファイル>] 辞書の本文(louds/・cb/・p/)を 1 つのファイルにまとめる(tools/dictionary/pack.sh が使う)
 //   hajime-playground --evaluate <TSV> [--zenzai <モデル>]        評価用の文の正解の割合と変換の時間
+//   hajime-playground --evaluate-converter <TSV> --converter-dictionary <HJCD> [--summary]   自作のかな漢字変換のエンジン(HajimeConverter)で同じように測る(azooKey の変換器は使わない)
 //   hajime-playground --dump-candidates <TSV> [--zenzai <モデル>] [--score]
 //   hajime-playground --score-texts <JSONL> --zenzai <モデル>   1 行 1 つの JSON(reading・context・candidates の text)の表記ごとの log P を JSON Lines で出す(別に求めた値と照らし合わせるため)
 //   hajime-playground --dump-partials <TSV> [--count <数>] [--cuts <数>] [--low 0.3] [--high 0.9] [--short-share <割合>]
@@ -134,6 +135,19 @@ extension ExactWordPlacement {
 
 MainActor.assumeIsolated {
     let arguments = Arguments()
+    if let file = arguments.value(of: "--evaluate-converter") {
+        guard let dictionary = arguments.value(of: "--converter-dictionary") else {
+            print("--converter-dictionary <HJCD のファイル> を付けてください")
+            exit(1)
+        }
+        do {
+            try ConverterEvaluation.run(file: file, dictionaryPath: dictionary, printsRows: !CommandLine.arguments.contains("--summary"))
+        } catch {
+            print("評価用の文を読めません: \(error)")
+            exit(1)
+        }
+        return
+    }
     if let dictionary = arguments.value(of: "--write-reading-index") {
         do {
             let directory = URL(fileURLWithPath: dictionary, isDirectory: true)

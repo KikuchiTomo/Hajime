@@ -1,0 +1,72 @@
+import Foundation
+import HajimeConverter
+import HajimeDomain
+import HajimeEngine
+
+/// 自作のかな漢字変換のエンジン(HajimeConverter)を，評価用の文で測る．azooKey の変換器は使わない．
+/// 出力は --evaluate と同じく，行ごとの ○ / × と，最後の「正解: 数 / 数」．
+/// 探索のデータ(--ngram と --search-table．--reading-table・--split-table もあれば)を渡すと，その点を経路の中で足して探す(今のエンジンの pathScorer と同じ重み)
+enum ConverterEvaluation {
+    static func run(file: String, dictionaryPath: String, printsRows: Bool) throws {
+        let cases = try EvaluationCase.load(from: file)
+        let dictionary: ConverterDictionary
+        do {
+            dictionary = try ConverterDictionary(contentsOf: URL(fileURLWithPath: dictionaryPath))
+        } catch {
+            print("自作のエンジンの辞書を読めません: \(error)")
+            exit(1)
+        }
+        let converter = LatticeConverter(dictionary: dictionary, settings: .init(
+            beginClass: DefaultSettings.converterBeginClass, endClass: DefaultSettings.converterEndClass,
+            unknownClass: DefaultSettings.converterUnknownClass, unknownCost: DefaultSettings.converterUnknownCost))
+        let scorer = try searchScorer()
+        // --converter-beam <本数>: 位置ごとに残す経路の数を替えて測る
+        let beamWidth = Arguments().value(of: "--converter-beam").flatMap(Int.init) ?? DefaultSettings.searchPathCount
+        print("探索のデータ: \(scorer == nil ? "なし" : "あり")，経路の数: \(beamWidth)")
+        let clock = ContinuousClock()
+        var correct = 0
+        var durations: [Duration] = []
+        for item in cases {
+            var text = ""
+            durations.append(clock.measure {
+                if var scorer {
+                    let paths = converter.bestPaths(for: item.reading, context: item.leftContext ?? "", scorer: &scorer,
+                                                    beamWidth: beamWidth)
+                    text = scorer.reranked(paths, reading: item.reading, context: item.leftContext ?? "").first?.text ?? ""
+                } else {
+                    text = converter.bestPath(for: item.reading)?.text ?? ""
+                }
+            })
+            let ok = item.expected.contains(text)
+            if ok { correct += 1 }
+            if printsRows { print("\(ok ? "○" : "×")  \(item.reading)  → \(text)\(ok ? "" : "   期待: \(item.expected.joined(separator: "|"))")") }
+        }
+        let seconds = durations.map { Double($0.components.seconds) + Double($0.components.attoseconds) / 1e18 }.sorted()
+        let median = seconds.isEmpty ? 0 : seconds[seconds.count / 2]
+        let rate = cases.isEmpty ? 0 : Double(correct) / Double(cases.count) * 100
+        print("正解: \(correct) / \(cases.count) (\(String(format: "%.1f", rate))%)  変換の時間 中央値: \(median) seconds")
+    }
+
+    /// 今のエンジンと同じ引数(--ngram・--search-table・--reading-table・--split-table)から探索のデータの点の部品を作る．--search-table が無ければ nil
+    private static func searchScorer() throws -> SearchPathScorer? {
+        let arguments = Arguments()
+        guard let sequencesPath = arguments.value(of: "--search-table"), let languagePath = arguments.value(of: "--ngram") else { return nil }
+        func table(_ name: String) throws -> FingerprintTable? {
+            try arguments.value(of: name).map { try FingerprintTable(data: try Data(contentsOf: URL(fileURLWithPath: $0), options: .alwaysMapped)) }
+        }
+        let model = try SearchLanguageModel(sequences: SequenceTable(data: Data(contentsOf: URL(fileURLWithPath: sequencesPath), options: .alwaysMapped)),
+                                            pairs: try table("--pair-table"), runs: try table("--run-table"),
+                                            readingContext: try table("--reading-table"),
+                                            wordSplits: try table("--split-table").map { try WordSplitTable(table: $0) },
+                                            ranking: try arguments.value(of: "--ranking-table").map {
+                                                try SentenceRankingWeights(data: try Data(contentsOf: URL(fileURLWithPath: $0), options: .alwaysMapped))
+                                            },
+                                            alwaysCountsEnd: arguments.value(of: "--search-end") == "always")
+        let languageModel = try LanguageModelFile.load(at: URL(fileURLWithPath: languagePath))
+        return SearchPathScorer(model: model, languageModel: languageModel,
+                                weights: .init(bundled: DefaultSettings.searchBundledWeight, table: DefaultSettings.searchTableWeight,
+                                               readingContext: DefaultSettings.readingContextWeight, readingPrior: DefaultSettings.readingPriorWeight),
+                                contentClasses: DefaultSettings.converterContentWordClasses,
+                                sentenceEnds: Set(DefaultSettings.languageModelSentenceEnds.flatMap(\.unicodeScalars)))
+    }
+}

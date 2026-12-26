@@ -710,6 +710,15 @@ public enum DefaultSettings {
     public static let fusionMargin = 2.0
     /// 合議で 2 つの表記をメインのモデル(Zenzai)で比べるときの，検証木のトークンの数の上限．長い文の 2 つの表記が入る数にする
     public static let fusionScoringTokenLimit = 256
+    /// 自作のかな漢字変換のエンジン(HajimeConverter)の値．いまの辞書(0.6.2 の中身)の品詞の番号に合わせた値
+    /// 文頭と文末の品詞の番号
+    public static let converterBeginClass = 0
+    public static let converterEndClass = 1316
+    /// 辞書に無い 1 字(未知語)の品詞(一般名詞)とコスト．辞書の語より十分大きくし，辞書の語でつなげない所だけで使う
+    public static let converterUnknownClass = 1285
+    public static let converterUnknownCost: Float = 40
+    /// 読みの前後の点を足す内容語の左の品詞(助詞・助動詞・記号でない語．今のエンジンの AzooKeyConverterAdapter.contentWordClasses と同じ範囲)
+    public static let converterContentWordClasses: [ClosedRange<Int>] = [1...3, 10...146, 555...1315]
     /// 仲裁役(CandidateArbiter)の値．Zenzai を使わない変換で，古典エンジンの上位の候補を nihongoKit の点数で選び直す．
     /// 4 つとも，nihongoKit を学習した側が決めた値．モデルを替えたら，学習した側の値に替える
     /// 選び直す読みの字数の下限(n)．学習した側が開発用の途中までの読み 21,381 行で測ると，仲裁役は全体で +1.02 ポイント伸びたが，

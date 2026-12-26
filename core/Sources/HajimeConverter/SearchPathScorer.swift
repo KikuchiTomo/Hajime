@@ -1,0 +1,116 @@
+import Foundation
+import HajimeDomain
+
+/// 経路の探索の中で足す点(大きいほど良い)．エンジンはこの口だけを知り，どの点を足すかは組み立てる側が決める(点数は独立した部品にする)
+public protocol PathScorer {
+    /// 経路の終わりの数文字(history)のあとに語(nil なら文の終わり)を足したときの点
+    mutating func sequenceScore(of word: String?, after history: ScalarHistory, startsSentence: Bool) -> Float
+    /// 語そのものの点(読みの前後など)．reading は読み全体，range はその語の読みの位置
+    mutating func wordScore(of word: String, reading: [Character], range: Range<Int>, leftClass: Int) -> Float
+    /// 履歴として見る文字の数(ScalarHistory.capacity 未満)
+    var historyCount: Int { get }
+}
+
+/// 何も足さない(辞書のコストと接続のコストだけで探す)
+public struct NoPathScorer: PathScorer {
+    public init() {}
+    public func sequenceScore(of word: String?, after history: ScalarHistory, startsSentence: Bool) -> Float { 0 }
+    public func wordScore(of word: String, reading: [Character], range: Range<Int>, leftClass: Int) -> Float { 0 }
+    public var historyCount: Int { 0 }
+}
+
+/// 自前の探索のデータ(文字 n-gram・語の並び・読みの前後)の点を足す．重みは今のエンジン(DefaultSettings の search… と reading…)と同じ
+public struct SearchPathScorer: PathScorer {
+    public struct Weights: Sendable, Equatable {
+        public var bundled: Float
+        public var table: Float
+        public var readingContext: Double
+        public var readingPrior: Double
+
+        public init(bundled: Float, table: Float, readingContext: Double, readingPrior: Double) {
+            self.bundled = bundled
+            self.table = table
+            self.readingContext = readingContext
+            self.readingPrior = readingPrior
+        }
+    }
+
+    let model: SearchLanguageModel
+    let languageModel: CharacterNGramModel
+    private let weights: Weights
+    /// 読みの前後の点を足す語の左の品詞(内容語．辞書ごとの番号)
+    private let contentClasses: [ClosedRange<Int>]
+    /// 文の終わりとみなす字．経路の終わりがこれでなければ，文の終わりの点を足さない
+    let sentenceEnds: Set<Unicode.Scalar>
+    public let historyCount: Int
+    var sequences = SequenceScoreCache(count: DefaultSettings.searchScoreCacheCount)
+    private var readings = ReadingContextCache()
+
+    public init(model: SearchLanguageModel, languageModel: CharacterNGramModel, weights: Weights, contentClasses: [ClosedRange<Int>],
+                sentenceEnds: Set<Unicode.Scalar>) {
+        self.model = model
+        self.languageModel = languageModel
+        self.weights = weights
+        self.contentClasses = contentClasses
+        self.sentenceEnds = sentenceEnds
+        historyCount = min(ScalarHistory.capacity - 1, max(model.sequences.order, languageModel.order) - 1)
+    }
+
+    public mutating func sequenceScore(of word: String?, after history: ScalarHistory, startsSentence: Bool) -> Float {
+        if word == nil, !model.alwaysCountsEnd, !(history.last.map(sentenceEnds.contains) ?? false) { return 0 }
+        let scores = model.sequenceScores(of: word, after: history, startsSentence: startsSentence, bundled: languageModel, cache: &sequences)
+        return weights.bundled * scores.bundled + weights.table * scores.table
+    }
+
+    /// 上位の候補(よい順)を，学習した並べ直しの重み(SearchLanguageModel.ranked)で並べ直す．重みか共起のデータが無ければそのまま返す．
+    /// 候補ごとの点の内訳(言語モデル・語の並び・読みの文脈・表記の出やすさ)は，探索の中で足したのと同じ計算を候補の語の並びでやり直して求める(今のエンジンと同じ)
+    public mutating func reranked(_ paths: [LatticeConverter.Path], reading: String, context: String) -> [LatticeConverter.Path] {
+        guard paths.count > 1, model.ranking != nil, model.pairs != nil else { return paths }
+        let characters = Array(reading)
+        var contextHistory = ScalarHistory()
+        let contextScalars = Array(context.unicodeScalars.suffix(historyCount))
+        for scalar in contextScalars { contextHistory.append(scalar) }
+        var described: [SentenceRankingCandidate] = []
+        for path in paths {
+            var written: [Unicode.Scalar] = []
+            var bundled: Float = 0, table: Float = 0
+            var contextScore = 0.0, prior = 0.0
+            var words: [SentenceRankingCandidate.Word] = []
+            for word in path.words + [nil] as [LatticeConverter.Word?] {
+                let scores = sequenceParts(of: word?.surface, written: written, contextHistory: contextHistory, startsWithoutContext: contextScalars.isEmpty)
+                bundled += scores.bundled
+                table += scores.table
+                guard let word else { break }
+                written.append(contentsOf: word.surface.unicodeScalars)
+                let wordScores = model.wordScores(of: word.surface, reading: characters, range: word.range,
+                                                  isContent: contentClasses.contains { $0.contains(word.leftClass) }, cache: &readings)
+                contextScore += wordScores.context
+                prior += wordScores.prior
+                words.append(.init(surface: word.surface, range: word.range, leftClass: word.leftClass, rightClass: word.rightClass, value: -word.cost))
+            }
+            described.append(SentenceRankingCandidate(text: path.text, words: words, total: -path.cost, bundled: bundled, table: table,
+                                                      context: Float(contextScore), prior: Float(prior), connection: 0))
+        }
+        guard let ranked = model.ranked(described, reading: reading) else { return paths }
+        return paths.indices.sorted { ranked.values[$0] != ranked.values[$1] ? ranked.values[$0] > ranked.values[$1] : $0 < $1 }.map { paths[$0] }
+    }
+
+    /// 書いた字(written)のあとに語(nil なら文の終わり)を足したときの，重みを掛ける前の点(探索の中と同じ履歴の作り方)
+    private mutating func sequenceParts(of word: String?, written: [Unicode.Scalar], contextHistory: ScalarHistory,
+                                        startsWithoutContext: Bool) -> (bundled: Float, table: Float) {
+        let isWhole = written.count <= historyCount
+        var recent = isWhole ? contextHistory : ScalarHistory()
+        for scalar in written.suffix(historyCount) { recent.append(scalar) }
+        recent.keep(last: historyCount)
+        if word == nil, !model.alwaysCountsEnd, !(recent.last.map(sentenceEnds.contains) ?? false) { return (0, 0) }
+        return model.sequenceScores(of: word, after: recent, startsSentence: isWhole && startsWithoutContext, bundled: languageModel, cache: &sequences)
+    }
+
+    public mutating func wordScore(of word: String, reading: [Character], range: Range<Int>, leftClass: Int) -> Float {
+        guard model.readingContext != nil else { return 0 }
+        let isContent = contentClasses.contains { $0.contains(leftClass) }
+        guard isContent || model.wordSplits != nil else { return 0 }
+        let scores = model.wordScores(of: word, reading: reading, range: range, isContent: isContent, cache: &readings)
+        return Float(weights.readingContext * scores.context + weights.readingPrior * scores.prior)
+    }
+}

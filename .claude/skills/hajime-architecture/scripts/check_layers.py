@@ -16,6 +16,8 @@ from pathlib import Path
 ALLOWED: dict[str, set[str]] = {
     "HajimeDomain": {"Foundation"},
     "HajimeApplication": {"Foundation", "HajimeDomain"},
+    # 自作のかな漢字変換のエンジン．azooKey も OS の API も使わない
+    "HajimeConverter": {"Foundation", "HajimeDomain"},
     "HajimeEngine": {
         "Foundation",
         "HajimeDomain",
@@ -40,7 +42,7 @@ ALLOWED: dict[str, set[str]] = {
     "CWindowsHash": set(),
     "CWindowsProcess": set(),
     "CWindowsControl": set(),
-    "hajime-playground": {"Foundation", "HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence"},
+    "hajime-playground": {"Foundation", "HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeConverter"},
     # ほかの道具から操作するコマンド．動いているエンジンに頼むだけで，変換はしない
     "hajime-ime": {"Foundation", "HajimeDomain", "HajimeApplication", "HajimePersistence", "HajimeIPC"},
     "hajime-engine-host": {

@@ -10,6 +10,7 @@ let package = Package(
         .library(name: "HajimeDomain", targets: ["HajimeDomain"]),
         .library(name: "HajimeApplication", targets: ["HajimeApplication"]),
         .library(name: "HajimeEngine", targets: ["HajimeEngine"]),
+        .library(name: "HajimeConverter", targets: ["HajimeConverter"]),
         .library(name: "HajimePersistence", targets: ["HajimePersistence"]),
     ],
     traits: [
@@ -27,6 +28,8 @@ let package = Package(
     targets: [
         .target(name: "HajimeDomain"),
         .target(name: "HajimeApplication", dependencies: ["HajimeDomain"]),
+        // 自作のかな漢字変換のエンジン(azooKey の変換器の代わり．辞書を読むだけの写しで，格子と最短経路を求める)
+        .target(name: "HajimeConverter", dependencies: ["HajimeDomain"]),
         .target(
             name: "HajimeEngine",
             dependencies: [
@@ -73,11 +76,12 @@ let package = Package(
         // 入れずに変換を試す道具(make try)
         .executableTarget(
             name: "hajime-playground",
-            dependencies: ["HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence"],
+            dependencies: ["HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeConverter"],
             swiftSettings: [.interoperabilityMode(.Cxx, .when(traits: ["Zenzai"]))]
         ),
         .target(name: "HajimeTestSupport", dependencies: ["HajimeDomain", "HajimeApplication"], path: "Tests/Support"),
         .testTarget(name: "HajimeDomainTests", dependencies: ["HajimeDomain"]),
+        .testTarget(name: "HajimeConverterTests", dependencies: ["HajimeDomain", "HajimeConverter"]),
         .testTarget(name: "HajimeIPCTests", dependencies: ["HajimeDomain", "HajimeApplication", "HajimeIPC", "HajimeTestSupport"]),
         .testTarget(name: "HajimeApplicationTests", dependencies: ["HajimeDomain", "HajimeApplication", "HajimeTestSupport"]),
         // Fixtures は #filePath から読む(古いバージョンの設定のファイル)．リソースとして入れない
