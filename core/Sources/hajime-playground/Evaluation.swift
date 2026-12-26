@@ -120,6 +120,15 @@ enum Evaluation {
             var text: String
             var score: Double
             var model: Double?
+
+            private enum CodingKeys: String, CodingKey { case text, score, model }
+
+            func encode(to encoder: any Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(text, forKey: .text)
+                try container.encode(score, forKey: .score)
+                try container.encode(model, forKey: .model)
+            }
         }
 
         var set: String
@@ -135,6 +144,26 @@ enum Evaluation {
         var output: String
         /// 合議(仲裁役)と変換の時間(ミリ秒)．--evaluate の 1 行の時間と同じ測り方
         var milliseconds: Double
+
+        private enum CodingKeys: String, CodingKey {
+            case set, id, readingLength, called, listed, generationTried, generatedText, generated, choice, output, milliseconds
+        }
+
+        // 無い値も null として書く(読む側が，項目の有無で分けなくてよいように)
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(set, forKey: .set)
+            try container.encode(id, forKey: .id)
+            try container.encode(readingLength, forKey: .readingLength)
+            try container.encode(called, forKey: .called)
+            try container.encode(listed, forKey: .listed)
+            try container.encode(generationTried, forKey: .generationTried)
+            try container.encode(generatedText, forKey: .generatedText)
+            try container.encode(generated, forKey: .generated)
+            try container.encode(choice, forKey: .choice)
+            try container.encode(output, forKey: .output)
+            try container.encode(milliseconds, forKey: .milliseconds)
+        }
     }
 
     /// 評価用の文を --evaluate と同じ流れで変換し，仲裁役で比べた候補と点数と，作った文を JSON Lines で出す(--dump-arbiter)．
