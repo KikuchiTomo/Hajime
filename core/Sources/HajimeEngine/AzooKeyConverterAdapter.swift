@@ -212,6 +212,9 @@ public final class AzooKeyConverterEngine: LearnedPhraseStoring {
     /// 言語モデルの結果を必ず待つ(マシンの負荷で評価の結果が変わらないように)．アプリでは使わない
     public var waitsForModels = false
 
+    /// 評価の道具で，仲裁役で比べた候補と点数を読みごとに残す(ArbiterReporting)．アプリでは使わない
+    public var recordsArbiterReports = false
+
     /// 辞書の語の読みの前方一致の索引(履歴が無くても，打った読みの続きを予測するため)．辞書のディレクトリを渡したときに，起動のあとで裏で作る
     let readingIndex = ReadingIndexBox()
 
@@ -1147,6 +1150,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private var fusionCache: [String: Fusion] = [:]
     /// 第 1 候補を早く決めた読みの，そこまでの点で並べた結果．第 1 候補は替えず，別のモデルの文は，打鍵の合間に求めて 2 番目から後ろに足す(fusionCache)
     private var earlyFusions: [String: Fusion] = [:]
+    /// 仲裁役で比べた候補と点数(engine.recordsArbiterReports のときだけ残す)．読みがキー
+    private var arbiterReports: [String: ArbiterReport] = [:]
     /// 並びを求め終える前に決まった第 1 候補(CombinedSelectionJob.decidedFirst)．読みがキー
     private var decidedFirsts: [String: HajimeDomain.Candidate] = [:]
     /// 合議の前に，文がここで終わる見込みを混ぜて決めた第 1 候補(mixingSentenceEnd)．読みがキー
@@ -2300,6 +2305,8 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         var generationSteps = 0
         /// 一緒に比べる候補(converting で求めた，メインのモデルの文)
         var compared: [HajimeDomain.Candidate] = []
+        /// 仲裁役で nihongoKit が作った文の表記(古典の上位の候補と同じでも入れる．ArbiterReport 用)
+        var arbiterGeneratedText: String?
         /// 始めたときに読み込んでいた別のモデル(ConversionModelSlot.generation)．替わったら始め直す
         var generation: Int
     }
@@ -2510,6 +2517,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             // 変換器は，文全体の候補のよいもの(Zenzai の変換ではモデルが作った文)を先頭に返す
             let generated = found.first { Self.readingCount($0.composingCount, readingLength: reading.count) == reading.count }
                 .map { register(Self.rewritten($0, memo: rewriteMemo, startsSentence: startsSentence) ?? $0, readingLength: reading.count) }
+            job.arbiterGeneratedText = generated?.text
             // 古典の上位の候補にある文なら足さない
             if let generated, !listed.contains(where: { $0.text == generated.text }) {
                 job.stage = .arbiterAligning(listed, generated: generated)
@@ -2524,9 +2532,11 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
             let compared = listed + (generated.map { [$0.candidate] } ?? [])
             guard let scores = arbiterLogProbabilities(of: compared.map(\.text), reading: reading) else { return false }
             // 1 番を採点できなければ，古典の 1 番のまま
+            let index = scores.first.flatMap({ $0 }) == nil ? 0
+                : engine.candidateArbiter.choice(readingLength: reading.count, scores: listed.map(\.score),
+                                                 generatedScores: generated.map { [$0.score] } ?? [], logProbabilities: scores)
+            recordArbiter(reading, listed: listed, models: scores, generated: generated, job: job, choice: index)
             guard scores.first.flatMap({ $0 }) != nil else { return finishFusion(reading, .empty(.failed)) }
-            let index = engine.candidateArbiter.choice(readingLength: reading.count, scores: listed.map(\.score),
-                                                       generatedScores: generated.map { [$0.score] } ?? [], logProbabilities: scores)
             guard index != 0 else { return finishFusion(reading, .empty(.agreed)) }
             // 選んだ候補を一覧の先頭に出す(ほかの順は変えない)．見えている文を替えない Space では 2 番目に置く
             let chosen = compared[index], first = !keepsFusionFirst
@@ -2789,6 +2799,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
     private func startArbitration(_ reading: String) -> FusionJob? {
         let listed = arbiterCandidates(for: reading)
         guard let current = listed.first, engine.candidateArbiter.calls(readingLength: reading.count, scores: listed.map(\.score)) else {
+            recordArbiter(reading, listed: listed, models: [], generated: nil, job: nil, choice: 0)
             _ = finishFusion(reading, .empty(listed.isEmpty ? .failed : .agreed))
             return nil
         }
@@ -2823,6 +2834,26 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
 
     func hasDecidedFirst(for reading: String) -> Bool {
         fusionCache[reading] != nil || decidedFirsts[reading] != nil || isSettled(reading)
+    }
+
+    /// 仲裁役で比べた候補と点数を残す(engine.recordsArbiterReports のときだけ)．listed は古典の上位の候補(そろえる前の点)，
+    /// models は比べた並び(上位の候補のあとに作った文)のモデルの対数確率(採点しなかったときは空)
+    private func recordArbiter(_ reading: String, listed: [HajimeDomain.Candidate], models: [Double?], generated: FusionJob.ArbiterGenerated?,
+                               job: FusionJob?, choice: Int) {
+        guard engine.recordsArbiterReports else { return }
+        let ordered = CandidateArbiter.monotone(listed.map(\.score))
+        let scored = listed.indices.map { index in
+            ArbiterReport.Scored(text: listed[index].text, score: ordered[index], model: models.indices.contains(index) ? models[index] : nil)
+        }
+        let generatedModel = models.indices.contains(listed.count) ? models[listed.count] : nil
+        let made = generated.map { ArbiterReport.Scored(text: $0.candidate.text, score: $0.score, model: generatedModel) }
+        let tried = job != nil && engine.candidateArbiter.generates(readingLength: reading.count, scores: listed.map(\.score))
+        arbiterReports[reading] = ArbiterReport(called: job != nil, listed: scored, generationTried: tried, generatedText: job?.arbiterGeneratedText,
+                                                generated: made, choice: choice)
+    }
+
+    func arbiterReport(for reading: String) -> ArbiterReport? {
+        arbiterReports[reading]
     }
 
     func hasFusion(for reading: String) -> Bool {
@@ -2929,6 +2960,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         scoreCache = [:]
         fusionCache = [:]
         earlyFusions = [:]
+        arbiterReports = [:]
         decidedFirsts = [:]
         mixedFirsts = [:]
         sentenceEndings = [:]
@@ -3096,6 +3128,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         scoreCache = [:]
         fusionCache = [:]
         earlyFusions = [:]
+        arbiterReports = [:]
         decidedFirsts = [:]
         mixedFirsts = [:]
         sentenceEndings = [:]
@@ -3138,6 +3171,7 @@ final class AzooKeyConverterSession: KanaKanjiConverting, CandidateScoring, Cand
         scoreCache = [:]
         fusionCache = [:]
         earlyFusions = [:]
+        arbiterReports = [:]
         decidedFirsts = [:]
         mixedFirsts = [:]
         sentenceEndings = [:]

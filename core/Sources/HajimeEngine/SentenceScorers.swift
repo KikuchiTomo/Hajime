@@ -39,3 +39,4 @@ final class ConversionModelScorer: SentenceScoring {
 }
 
 extension AzooKeyConverterSession: CombinedSelectionReporting {}
+extension AzooKeyConverterSession: ArbiterReporting {}

@@ -196,6 +196,28 @@ struct CandidateArbiterTests {
         }
     }
 
+    @Test("評価の道具が頼んだときだけ，仲裁役で比べた候補と，上から下がるようにそろえた古典の点を残す")
+    func recordsReportsOnlyWhenAsked() throws {
+        let directory = temporaryDirectory()
+        let engine = try AzooKeyConverterEngine(memoryDirectory: directory, versionString: "arbiter",
+                                                nihongoKit: ZenzaiModel(url: directory.appendingPathComponent(ZenzaiModel.NihongoKit.fileName)))
+        engine.apply(DefaultSettings.settings)
+        engine.waitsForModels = true
+        let reading = Self.readings[0]
+        let quiet = engine.makeSession()
+        quiet.prepareFusion(for: reading)
+        #expect((quiet as? any ArbiterReporting)?.arbiterReport(for: reading) == nil)
+        engine.recordsArbiterReports = true
+        let session = engine.makeSession()
+        session.prepareFusion(for: reading)
+        let report = try #require((session as? any ArbiterReporting)?.arbiterReport(for: reading))
+        #expect(!report.listed.isEmpty)
+        #expect(report.listed.map(\.score) == CandidateArbiter.monotone(report.listed.map(\.score)))
+        // ファイルが読めず採点できないので，古典の 1 番のまま
+        #expect(report.choice == 0)
+        #expect(report.generated == nil)
+    }
+
     @Test("本物の nihongoKit で選び直しても，選んだ候補のほかの順は変わらない",
           .enabled(if: nihongoKitPath != nil))
     func arbitratesWithModel() throws {

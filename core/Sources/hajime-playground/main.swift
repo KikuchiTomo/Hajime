@@ -14,6 +14,8 @@ import HajimeEngine
 //   hajime-playground --score-texts <JSONL> --zenzai <モデル>   1 行 1 つの JSON(reading・context・candidates の text)の表記ごとの log P を JSON Lines で出す(別に求めた値と照らし合わせるため)
 //   hajime-playground --dump-partials <TSV> [--count <数>] [--cuts <数>] [--low 0.3] [--high 0.9] [--short-share <割合>]
 //                                                                正解を語に切り，語の切れ目で切った途中までの読みの候補と正解の前半を JSON Lines に出す(打ちかけの読みの学習と評価用)
+//   hajime-playground --dump-arbiter <TSV> --nihongokit <モデル>   仲裁役で比べた候補(表記・そろえた古典の点・モデルの点)と，作った文と，1 行の時間を JSON Lines で出す
+//                                                                (モデルを学習した側が，仲裁役の値を開発用の文で選ぶため)．組は TSV のファイル名，id は読めた行の 0 始まり
 //   hajime-playground --dump-ranked <TSV> [--count <数>]   読み全体の候補を，語の区切り([表記, 読みの字数])とエンジンの点数つきで JSON Lines に出す(選び直しのモデルの学習用)
 //                                                                文ごとの候補(上位 20)と時間を JSON Lines で出す(tools/evaluation/complementarity.py が読む)．
 //                                                                --score を付けると，Zenzai を使わない変換の候補も合わせて検証木で採点した点数も出す
@@ -394,6 +396,9 @@ MainActor.assumeIsolated {
                                     low: arguments.value(of: "--low").flatMap(Double.init) ?? 0.3,
                                     high: arguments.value(of: "--high").flatMap(Double.init) ?? 0.9,
                                     shortShare: arguments.value(of: "--short-share").flatMap(Double.init) ?? 0)
+        } else if let file = arguments.value(of: "--dump-arbiter") {
+            Evaluation.dumpArbiter(cases: try EvaluationCase.load(from: file), set: URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent,
+                                   engine: playground.engine, terms: playground.terms)
         } else if let file = arguments.value(of: "--dump-swaps") {
             Evaluation.dumpSwaps(cases: try EvaluationCase.load(from: file), engine: playground.engine,
                                  count: arguments.value(of: "--count").flatMap(Int.init) ?? DefaultSettings.candidateTreeCandidateLimit,

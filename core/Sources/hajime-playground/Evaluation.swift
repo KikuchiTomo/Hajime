@@ -114,6 +114,58 @@ enum Evaluation {
         }
     }
 
+    /// 仲裁役の 1 行(--dump-arbiter)．点の意味は ArbiterReport と同じ
+    private struct ArbiterRecord: Encodable {
+        struct Scored: Encodable {
+            var text: String
+            var score: Double
+            var model: Double?
+        }
+
+        var set: String
+        var id: Int
+        var readingLength: Int
+        var called: Bool
+        var listed: [Scored]
+        var generationTried: Bool
+        var generatedText: String?
+        var generated: Scored?
+        var choice: Int
+        /// 変換の第 1 候補(仲裁役のあと)
+        var output: String
+        /// 合議(仲裁役)と変換の時間(ミリ秒)．--evaluate の 1 行の時間と同じ測り方
+        var milliseconds: Double
+    }
+
+    /// 評価用の文を --evaluate と同じ流れで変換し，仲裁役で比べた候補と点数と，作った文を JSON Lines で出す(--dump-arbiter)．
+    /// モデルを学習した側が，仲裁役の値(文を作らせる読みの字数・罰など)を開発用の文で選ぶため
+    static func dumpArbiter(cases: [EvaluationCase], set: String, engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)?) {
+        engine.recordsArbiterReports = true
+        let clock = ContinuousClock()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        func scored(_ item: ArbiterReport.Scored) -> ArbiterRecord.Scored { ArbiterRecord.Scored(text: item.text, score: item.score, model: item.model) }
+        for (index, item) in cases.enumerated() {
+            // 文ごとに新しいセッションにして，前の文の変換や学習の影響を受けないようにする
+            let base = engine.makeEvaluationSession()
+            let session = newSession(base, context: item.leftContext, terms: terms)
+            var candidates: [String] = []
+            let duration = clock.measure {
+                base.prepareFusion(for: item.reading)
+                candidates = wholeCandidates(session, item.reading)
+            }
+            let report = (base as? any ArbiterReporting)?.arbiterReport(for: item.reading)
+            let record = ArbiterRecord(set: set, id: index, readingLength: item.reading.count, called: report?.called ?? false,
+                                       listed: (report?.listed ?? []).map(scored), generationTried: report?.generationTried ?? false,
+                                       generatedText: report?.generatedText, generated: report?.generated.map(scored), choice: report?.choice ?? 0,
+                                       output: candidates.first ?? item.reading, milliseconds: milliseconds(duration))
+            guard let line = try? encoder.encode(record) else { continue }
+            print(String(decoding: line, as: UTF8.self))
+        }
+    }
+
     /// 古典エンジンの候補の 1 つ(表記・語の区切り(表記と読みの字数の組)・エンジンの点数)
     private struct RankedCandidate: Encodable {
         var text: String
