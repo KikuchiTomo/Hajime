@@ -209,9 +209,14 @@ public struct LatticeConverter: Sendable {
         let characters = Array(reading)
         let readingCharacters = characters.count == scalars.count ? characters : scalars.map { Character($0) }
         return dictionary.withView { view in
+            let clock = ContinuousClock()
+            let began = clock.now
             let starting = lattice(input, view: view)
-            return search(starting, scalars: scalars, characters: readingCharacters, context: context, scorer: &scorer,
-                          limits: (beamWidth, variants, count), view: view)
+            let built = clock.now
+            let paths = search(starting, scalars: scalars, characters: readingCharacters, context: context, scorer: &scorer,
+                               limits: (beamWidth, variants, count), view: view)
+            if debugCounts { print("    時間: 格子 \(built - began)，探索 \(clock.now - built)") }
+            return paths
         }
     }
 
@@ -227,8 +232,9 @@ public struct LatticeConverter: Sendable {
         /// この状態に着いた語(文頭は nil)と，その表記
         var node: Node?
         var surface: String
-        /// この状態にまとまった経路(Variant の番号．コストの小さい順)
-        var variants: [Int]
+        /// この状態にまとまった経路(Variant の番号 firstVariant から variantCount 本．コストの小さい順に続けて置く)
+        var firstVariant: Int
+        var variantCount: Int
     }
 
     /// 1 本の経路．最後の語は state の語で，その前は back の経路
@@ -262,10 +268,12 @@ public struct LatticeConverter: Sendable {
         let startsWithoutContext = contextScalars.isEmpty
         let noMeaning = settings.clauses?.noMeaning ?? -1
         var states = [State(rightClass: settings.beginClass, history: contextHistory, length: 0, lastMeaning: noMeaning, clauseMeaning: noMeaning,
-                            node: nil, surface: "", variants: [0])]
+                            node: nil, surface: "", firstVariant: 0, variantCount: 1)]
         var variants = [Variant(cost: 0, meaningCost: 0, state: 0, back: -1)]
         var atPosition = [[Int]](repeating: [], count: length + 1)
         atPosition[0] = [0]
+        // 経路を小さい順に取り出すときの，まとまる前の状態ごとの並び(次に見る経路・終わり・足すコスト・足す意味のコスト)．使い回して確保を減らす
+        var lanes: [(next: Int, end: Int, delta: Float, meaning: Float)] = []
         for start in 0..<length {
             guard !atPosition[start].isEmpty else { continue }
             // この位置で終わる状態を，同じ状態どうしまとめる(このあと足すコストが同じなので，計算は 1 回で済む)
@@ -276,7 +284,9 @@ public struct LatticeConverter: Sendable {
                 if let found = groupIndex[stateKey] { groups[found].append(index) } else { groupIndex[stateKey] = groups.count; groups.append([index]) }
             }
             // まとめた状態ごとの，いちばんよい経路のコスト．よいほうから，差と数の上限の中の状態だけを先に進める
-            var groupBest = groups.map { group in group.compactMap { states[$0].variants.first.map { variants[$0].cost } }.min() ?? .infinity }
+            var groupBest = groups.map { group in
+                group.compactMap { states[$0].variantCount > 0 ? variants[states[$0].firstVariant].cost : nil }.min() ?? .infinity
+            }
             if let bestCost = groupBest.min(), groups.count > 1 {
                 let order = groupBest.indices.sorted { groupBest[$0] < groupBest[$1] }
                 let chosen = order.prefix(settings.maximumStatesPerPosition).filter { groupBest[$0] <= bestCost + settings.stateCostMargin }
@@ -330,7 +340,7 @@ public struct LatticeConverter: Sendable {
                     } else {
                         nextIndex[nextKey] = nexts.count
                         let next = State(rightClass: node.rightClass, history: history, length: previous.length + surfaceScalars.count, lastMeaning: lastMeaning,
-                                         clauseMeaning: clauseMeaning, node: node, surface: surface, variants: [])
+                                         clauseMeaning: clauseMeaning, node: node, surface: surface, firstVariant: 0, variantCount: 0)
                         nexts.append((next, [(groupNumber, delta, meaningDelta)], best))
                     }
                 }
@@ -338,18 +348,33 @@ public struct LatticeConverter: Sendable {
                 let kept = nexts.indices.sorted { nexts[$0].best < nexts[$1].best }.prefix(limits.states)
                 for index in kept {
                     let next = nexts[index]
-                    var candidates: [(variant: Int, cost: Float, meaning: Float)] = []
+                    // まとまる前の状態ごとの経路はコストの小さい順に並んでいるので，先頭どうしを比べて小さい順に limits.variants 本まで取る
+                    // (同じコストなら前の並びのものを先に取る．全部を集めて安定に並べ替えたときと同じ順になる)
+                    lanes.removeAll(keepingCapacity: true)
                     for source in next.sources {
-                        for member in groups[source.group] {
-                            for variant in states[member].variants { candidates.append((variant, variants[variant].cost + source.delta, source.meaning)) }
+                        for member in groups[source.group] where states[member].variantCount > 0 {
+                            let first = states[member].firstVariant
+                            lanes.append((first, first + states[member].variantCount, source.delta, source.meaning))
                         }
                     }
-                    candidates.sort { $0.cost < $1.cost }
                     let stateIndex = states.count
                     var state = next.state
-                    for item in candidates.prefix(limits.variants) {
-                        state.variants.append(variants.count)
-                        variants.append(Variant(cost: item.cost, meaningCost: variants[item.variant].meaningCost + item.meaning, state: stateIndex, back: item.variant))
+                    state.firstVariant = variants.count
+                    while state.variantCount < limits.variants {
+                        var chosen = -1
+                        var chosenCost = Float.infinity
+                        for (lane, item) in lanes.enumerated() where item.next < item.end {
+                            let cost = variants[item.next].cost + item.delta
+                            if chosen < 0 || cost < chosenCost {
+                                chosen = lane
+                                chosenCost = cost
+                            }
+                        }
+                        guard chosen >= 0 else { break }
+                        let from = lanes[chosen].next
+                        lanes[chosen].next += 1
+                        variants.append(Variant(cost: chosenCost, meaningCost: variants[from].meaningCost + lanes[chosen].meaning, state: stateIndex, back: from))
+                        state.variantCount += 1
                     }
                     states.append(state)
                     atPosition[node.end].append(stateIndex)
@@ -365,7 +390,7 @@ public struct LatticeConverter: Sendable {
             let state = states[index]
             let end = scorer.sequenceScore(of: nil, after: state.history, startsSentence: startsWithoutContext && state.length <= historyCount)
             let endCost = view.connectionCost(state.rightClass, settings.endClass) - end
-            for variant in state.variants { finals.append((variants[variant].cost + endCost, variant)) }
+            for variant in state.firstVariant..<(state.firstVariant + state.variantCount) { finals.append((variants[variant].cost + endCost, variant)) }
         }
         finals.sort { $0.cost < $1.cost }
         var paths: [Path] = []

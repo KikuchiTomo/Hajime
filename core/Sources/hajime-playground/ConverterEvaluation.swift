@@ -38,13 +38,44 @@ enum ConverterEvaluation {
         let clock = ContinuousClock()
         var correct = 0
         var durations: [Duration] = []
+        // --profile: 段ごとの時間の合計を最後に出す(調べるため)
+        let profiles = CommandLine.arguments.contains("--profile")
+        var profile: [String: Duration] = [:]
         for item in cases {
             var text = ""
             durations.append(clock.measure {
                 if var scorer {
-                    let paths = converter.bestPaths(for: item.reading, context: item.leftContext ?? "", scorer: &scorer,
-                                                    beamWidth: beamWidth)
-                    let ranked = scorer.reranked(paths, reading: item.reading, context: item.leftContext ?? "")
+                    let began = clock.now
+                    let paths: [LatticeConverter.Path]
+                    if profiles {
+                        var timed = TimedPathScorer(scorer)
+                        paths = converter.bestPaths(for: item.reading, context: item.leftContext ?? "", scorer: &timed, beamWidth: beamWidth)
+                        scorer = timed.base
+                        profile["探索の中の語の並びの点", default: .zero] += timed.sequenceTime
+                        profile["探索の中の語の点", default: .zero] += timed.wordTime
+                        profile["語の並びの点の回数(千)", default: .zero] += .milliseconds(timed.sequenceCalls)
+                    } else {
+                        paths = converter.bestPaths(for: item.reading, context: item.leftContext ?? "", scorer: &scorer, beamWidth: beamWidth)
+                    }
+                    let searched = clock.now
+                    profile["探索", default: .zero] += searched - began
+                    var ranked = scorer.reranked(paths, reading: item.reading, context: item.leftContext ?? "")
+                    let reranked = clock.now
+                    profile["並べ直し", default: .zero] += reranked - searched
+                    defer { profile["1 語の選び直しと漢字", default: .zero] += clock.now - reranked }
+                    // 1 語だけの入力は，経路の点を足さない候補で選び直す(今のエンジンと同じ)．--no-single-word で外して測る
+                    if !CommandLine.arguments.contains("--no-single-word"), paths.contains(where: { $0.words.count == 1 }) {
+                        var plainScorer = NoPathScorer()
+                        let plain = converter.bestPaths(for: item.reading, context: item.leftContext ?? "", scorer: &plainScorer, beamWidth: beamWidth)
+                        if let single = scorer.singleWordChoice(searched: paths, plain: plain, context: item.leftContext ?? "",
+                                                                weights: (DefaultSettings.languageModelWeight, DefaultSettings.singleWordLanguageModelWeight,
+                                                                          DefaultSettings.singleWordPhraseEndWeight),
+                                                                phraseEnds: DefaultSettings.singleWordPhraseEnds) {
+                            ranked = single
+                        }
+                    }
+                    // 1 番目がひらがなだけの 1 語なら，よく書かれる漢字の語を前に出す(今のエンジンと同じ)
+                    ranked = scorer.preferringKanjiWord(ranked, reading: item.reading)
                     text = ranked.first?.text ?? ""
                     // --show-paths: 上位の候補(並べ直す前のコストの順)と語の区切りを出す(調べるため)
                     if CommandLine.arguments.contains("--show-paths") {
@@ -64,6 +95,9 @@ enum ConverterEvaluation {
         let seconds = durations.map { Double($0.components.seconds) + Double($0.components.attoseconds) / 1e18 }.sorted()
         let median = seconds.isEmpty ? 0 : seconds[seconds.count / 2]
         let rate = cases.isEmpty ? 0 : Double(correct) / Double(cases.count) * 100
+        if profiles {
+            for (name, total) in profile.sorted(by: { $0.key < $1.key }) { print("段の時間 \(name): \(total)") }
+        }
         print("正解: \(correct) / \(cases.count) (\(String(format: "%.1f", rate))%)  変換の時間 中央値: \(median) seconds")
     }
 

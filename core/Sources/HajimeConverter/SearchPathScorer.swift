@@ -125,6 +125,52 @@ public struct SearchPathScorer: PathScorer {
         return paths.indices.sorted { ranked.values[$0] != ranked.values[$1] ? ranked.values[$0] > ranked.values[$1] : $0 < $1 }.map { paths[$0] }
     }
 
+    /// 1 語だけの入力の選び直し(「つくる」が「作」に，「まなぶ」が「学」にならないように)．
+    /// 経路の点は 1 語だけの入力を 2 語に分けることがあるので，1 語だけの入力かどうかは，経路の点を足さない候補(plain．辞書のコストと接続だけ)を
+    /// 「辞書の値 + 言語モデルの点」で並べたときの 1 番目が 1 語かで決める．1 語なら，plain を「辞書の値 + 弱めた言語モデルの点 + 候補のすぐあとで句が終わる見込み」で並べ直して返す．
+    /// 1 語だけの入力でなければ nil(経路の点を足した候補をそのまま使う)
+    public func singleWordChoice(searched: [LatticeConverter.Path], plain: [LatticeConverter.Path], context: String,
+                                 weights: (languageModel: Float, singleWord: Float, phraseEnd: Float), phraseEnds: [Character]) -> [LatticeConverter.Path]? {
+        guard searched.contains(where: { $0.words.count == 1 }), plain.count > 1 else { return nil }
+        let sentenceEnds = DefaultSettings.languageModelSentenceEnds
+        func sentence(_ text: String) -> (score: Float, ends: Bool) {
+            let ends = text.last.map(sentenceEnds.contains) ?? false
+            return (languageModel.logProbability(of: text, after: context, countsEnd: ends), ends)
+        }
+        let detected = plain.max { -$0.cost + weights.languageModel * sentence($0.text).score < -$1.cost + weights.languageModel * sentence($1.text).score }
+        guard let detected, detected.words.count == 1 else { return nil }
+        let scored = plain.map { path -> (path: LatticeConverter.Path, value: Float) in
+            let (score, ends) = sentence(path.text)
+            var value = -path.cost + weights.singleWord * score
+            if !ends { value += weights.phraseEnd * languageModel.logProbability(ofAny: phraseEnds, after: context + path.text) }
+            return (path, value)
+        }
+        return scored.enumerated().sorted { $0.element.value != $1.element.value ? $0.element.value > $1.element.value : $0.offset < $1.offset }.map(\.element.path)
+    }
+
+    /// 1 番目がひらがなだけの 1 語のとき(「まつ」「つらい」)，同じ読みで同じ品詞の漢字の語が，実際の文で同じかそれ以上によく書かれる表記なら，
+    /// それを 1 番目にする(待つ，辛い)．どちらがよく書かれるかは読みの文脈のデータで決め，データが無いか知らない書き方なら，
+    /// 漢字とかなの書き方の方針の一覧(KanjiPreferredWords)にある漢字の語を前に出す(今のエンジンと同じ決まり)
+    public func preferringKanjiWord(_ paths: [LatticeConverter.Path], reading: String) -> [LatticeConverter.Path] {
+        guard let first = paths.first, first.words.count == 1, let kana = first.words.first, EmojiRelevance.isHiragana(first.text) else { return paths }
+        let ruby = String(String.UnicodeScalarView(reading.unicodeScalars.map { scalar in
+            (0x3041...0x3096).contains(scalar.value) ? Unicode.Scalar(scalar.value + 0x60) ?? scalar : scalar
+        }))
+        let kanaLikelihood = model.spellingLikelihood(of: first.text, ruby: ruby)
+        let hiragana = KanaWidth.hiragana(from: ruby)
+        let index = paths.firstIndex { path in
+            guard path.words.count == 1, let word = path.words.first, word.range == kana.range, EmojiRelevance.containsKanji(path.text) else { return false }
+            if let kanaLikelihood, let likelihood = model.spellingLikelihood(of: path.text, ruby: ruby) {
+                return word.leftClass == kana.leftClass && likelihood >= kanaLikelihood
+            }
+            return KanjiPreferredWords.contains(reading: hiragana, written: path.text)
+        }
+        guard let index else { return paths }
+        var result = paths
+        result.insert(result.remove(at: index), at: 0)
+        return result
+    }
+
     /// 語をその読みで読む割合の点(今のエンジンの選び直しと同じく，1 語で立つ体言は数えない)
     private func share(of path: LatticeConverter.Path, reading: [Character]) -> Float {
         guard let readingShares else { return 0 }
@@ -160,4 +206,30 @@ public struct SearchPathScorer: PathScorer {
         let scores = model.wordScores(of: word, reading: reading, range: range, isContent: isContent, cache: &readings)
         return Float(weights.readingContext * scores.context + weights.readingPrior * scores.prior)
     }
+}
+
+/// 調べ用: 包んだ部品の呼ばれた回数とかかった時間を数える
+public struct TimedPathScorer<Base: PathScorer>: PathScorer {
+    public var base: Base
+    public private(set) var sequenceCalls = 0
+    public private(set) var wordCalls = 0
+    public private(set) var sequenceTime: Duration = .zero
+    public private(set) var wordTime: Duration = .zero
+    private let clock = ContinuousClock()
+
+    public init(_ base: Base) { self.base = base }
+
+    public mutating func sequenceScore(of word: String?, after history: ScalarHistory, startsSentence: Bool) -> Float {
+        let began = clock.now
+        defer { sequenceCalls += 1; sequenceTime += clock.now - began }
+        return base.sequenceScore(of: word, after: history, startsSentence: startsSentence)
+    }
+
+    public mutating func wordScore(of word: String, reading: [Character], range: Range<Int>, leftClass: Int) -> Float {
+        let began = clock.now
+        defer { wordCalls += 1; wordTime += clock.now - began }
+        return base.wordScore(of: word, reading: reading, range: range, leftClass: leftClass)
+    }
+
+    public var historyCount: Int { base.historyCount }
 }
