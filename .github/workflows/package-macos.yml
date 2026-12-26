@@ -26,6 +26,11 @@ on:
       MACOS_NOTARY_ISSUER_ID:
         required: false
   workflow_dispatch:
+    inputs:
+      own-engine:
+        description: azooKey の fork と AI のモデルを組み込まず，自作のかな漢字変換のエンジンだけで作る(試し版)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,7 +56,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/../models
-          key: models-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_dictionary.sh') }}
+          key: models-${{ inputs.own-engine && 'own-' || '' }}${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_dictionary.sh', 'tools/dictionary/fetch_converter_dictionary.sh') }}
       # 証明書と公証の資格情報を使い捨てのキーチェーンに入れる．Secrets は使うこの手順にだけ渡す
       - name: 署名と公証の準備
         env:
@@ -71,6 +76,8 @@ jobs:
             echo "Developer ID の証明書が Secrets に無いので，アドホック署名で作ります"
           fi
       - run: make package-macos
+        env:
+          HAJIME_OWN_ENGINE: ${{ inputs.own-engine && '1' || '0' }}
       # 成否に関係なく，キーチェーンと鍵のファイルを消す
       - name: 署名の後片付け
         if: always()

@@ -9,6 +9,11 @@ if [ -f "$dictionary/SHA256SUMS" ]; then
   mkdir -p "$destination"
   cp -R "$dictionary/" "$destination/"
   echo "かな漢字変換の辞書を入れました"
+  # 自作のかな漢字変換のエンジンだけで組むとき(tools/macos/package.sh の HAJIME_OWN_ENGINE)は，その辞書(HJCD)も入れる
+  if [ "${HAJIME_OWN_ENGINE:-0}" = 1 ]; then
+    cp "${SRCROOT}/../../../models/hajime-converter-dictionary-0.6.2/dictionary.hjcd" "$destination/dictionary.hjcd"
+    echo "自作のエンジンの辞書を入れました"
+  fi
 else
   rm -rf "$destination"
   echo "warning: かな漢字変換の辞書がありません．tools/dictionary/fetch_dictionary.sh で取得すると Mozc の語を足した辞書を使います"

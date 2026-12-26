@@ -15,6 +15,10 @@ on:
         description: ビルドするコミット(タグ)．省けば，動かしたブランチ
         required: false
         type: string
+      own-engine:
+        description: azooKey の fork と llama.cpp と AI のモデルを組み込まず，自作のかな漢字変換のエンジンだけで作る(試し版)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,8 +36,10 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/../models
-          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_dictionary.sh') }}
+          key: zenzai-${{ inputs.own-engine && 'own-' || '' }}${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_dictionary.sh', 'tools/dictionary/fetch_converter_dictionary.sh') }}
       - run: tools/linux/package-in-docker.sh dist
+        env:
+          HAJIME_OWN_ENGINE: ${{ inputs.own-engine && '1' || '0' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-linux

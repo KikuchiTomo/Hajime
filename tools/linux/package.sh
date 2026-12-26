@@ -47,6 +47,9 @@ if [ "$own" != 1 ]; then
   "$root/tools/models/fetch_zenzai.sh" "$models"
 fi
 "$root/tools/dictionary/fetch_dictionary.sh" "$models"
+if [ "$own" = 1 ]; then
+  "$root/tools/dictionary/fetch_converter_dictionary.sh" "$models"
+fi
 
 # 2. エンジン．Swift のランタイムは実行ファイルに入れ，入れた先に Swift が無くても動くようにする
 # C++ との相互運用のライブラリ(libswiftCxx.a・libswiftCxxStdlib.a)は，静的なライブラリの場所ではなく，ふつうのライブラリの場所にだけある．
