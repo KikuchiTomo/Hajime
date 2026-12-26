@@ -141,6 +141,11 @@ MainActor.assumeIsolated {
             exit(1)
         }
         do {
+            // --sessions: 自作のエンジンのセッションを，今のエンジンと同じ評価(--evaluate の物差し)で測る
+            if CommandLine.arguments.contains("--sessions") {
+                try ConverterEvaluation.runSessions(file: file, dictionaryPath: dictionary)
+                exit(0)
+            }
             try ConverterEvaluation.run(file: file, dictionaryPath: dictionary, printsRows: !CommandLine.arguments.contains("--summary"))
         } catch {
             print("評価用の文を読めません: \(error)")

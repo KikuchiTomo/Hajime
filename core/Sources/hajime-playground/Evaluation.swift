@@ -43,6 +43,12 @@ enum Evaluation {
     /// 評価用の文を変換して，期待どおりになった割合・上位の候補に正解が入った割合・1 回の変換の時間を出す
     /// fusion なら，Space と同じく変換の前に合議を求める(ADR 0016 の案 2)．時間には合議の分も含める
     static func conversion(cases: [EvaluationCase], engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)? = nil, fusion: Bool = false) {
+        conversion(cases: cases, makeSession: { engine.makeEvaluationSession() }, terms: terms, fusion: fusion)
+    }
+
+    /// conversion と同じ評価を，渡したセッションで行う(自作のエンジンのセッションも同じ物差しで測る)
+    static func conversion(cases: [EvaluationCase], makeSession: () -> any KanaKanjiConverting & CandidateFusing, terms: (any TermDictionaryLookup)? = nil,
+                           fusion: Bool = false) {
         let clock = ContinuousClock()
         var passed = 0
         var listed = 0
@@ -50,7 +56,7 @@ enum Evaluation {
         var durations: [Duration] = []
         for item in cases {
             // 文ごとに新しいセッションにして，前の文の変換や学習の影響を受けないようにする
-            let base = engine.makeEvaluationSession()
+            let base = makeSession()
             let session = newSession(base, context: item.leftContext, terms: terms)
             var candidates: [String] = []
             durations.append(clock.measure {

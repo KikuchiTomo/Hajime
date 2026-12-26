@@ -724,6 +724,8 @@ public enum DefaultSettings {
     public static let converterMaximumStatesPerPosition = 64
     /// 自作のエンジンで，文の終わりにも品詞の接続のコストを足すか(今のエンジンと同じく足さない．足さないほうが 1 語の入力の正解が多い)
     public static let converterAddsEndConnection = false
+    /// 自作のエンジンで，格子の語ごとに残す状態の数
+    public static let converterBeamWidth = 8
     /// 自作のエンジンの候補の一覧: 文全体の候補と頭の文節の候補の数，特別な候補を頭の語の並びに入れる位置(今のエンジンと同じ)
     public static let converterSentenceCandidateCount = 5
     public static let converterClauseCandidateCount = 5

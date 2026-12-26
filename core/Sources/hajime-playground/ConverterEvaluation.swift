@@ -132,6 +132,35 @@ enum ConverterEvaluation {
         print("正解: \(correct) / \(cases.count) (\(String(format: "%.1f", rate))%)  変換の時間 中央値: \(median) seconds")
     }
 
+    /// 自作のエンジンのセッション(HajimeConverterEngine)を，今のエンジンと同じ評価(--evaluate と同じ物差し．SupplementedConverter も通す)で測る．
+    /// 探索のデータは --ngram・--search-table などから読み，--reading-shares があれば並べ直しで足す
+    @MainActor
+    static func runSessions(file: String, dictionaryPath: String) throws {
+        let shares = try Arguments().value(of: "--reading-shares").map { try ReadingShares(text: String(contentsOfFile: $0, encoding: .utf8)) }
+        let engine = try HajimeConverterEngine(dictionaryFile: URL(fileURLWithPath: dictionaryPath), readingShares: shares)
+        if let tables = try searchTables() { engine.useSearchTables(tables) }
+        print("自作のエンジンのセッション．探索のデータ: \(engine.hasSearchTables ? "あり" : "なし")")
+        Evaluation.conversion(cases: try EvaluationCase.load(from: file), makeSession: { engine.makeSession() })
+    }
+
+    /// --ngram・--search-table などから探索のデータの組を読む．--search-table が無ければ nil
+    private static func searchTables() throws -> SearchTables? {
+        let arguments = Arguments()
+        guard let sequencesPath = arguments.value(of: "--search-table"), let languagePath = arguments.value(of: "--ngram") else { return nil }
+        func table(_ name: String) throws -> FingerprintTable? {
+            try arguments.value(of: name).map { try FingerprintTable(data: try Data(contentsOf: URL(fileURLWithPath: $0), options: .alwaysMapped)) }
+        }
+        let model = try SearchLanguageModel(sequences: SequenceTable(data: Data(contentsOf: URL(fileURLWithPath: sequencesPath), options: .alwaysMapped)),
+                                            pairs: try table("--pair-table"), runs: try table("--run-table"),
+                                            readingContext: try table("--reading-table"),
+                                            wordSplits: try table("--split-table").map { try WordSplitTable(table: $0) },
+                                            ranking: try arguments.value(of: "--ranking-table").map {
+                                                try SentenceRankingWeights(data: try Data(contentsOf: URL(fileURLWithPath: $0), options: .alwaysMapped))
+                                            },
+                                            alwaysCountsEnd: arguments.value(of: "--search-end") == "always")
+        return SearchTables(model: model, languageModel: try LanguageModelFile.load(at: URL(fileURLWithPath: languagePath)))
+    }
+
     /// 候補の一覧の組み立ての設定(既定値)
     static func assemblySettings() -> CandidateAssembly.Settings {
         .init(sentenceCount: DefaultSettings.converterSentenceCandidateCount, clauseCount: DefaultSettings.converterClauseCandidateCount,

@@ -22,6 +22,8 @@ ALLOWED: dict[str, set[str]] = {
         "Foundation",
         "HajimeDomain",
         "HajimeApplication",
+        # 自作のかな漢字変換のエンジン(azooKey の fork の代わり)
+        "HajimeConverter",
         "KanaKanjiConverterModule",
         "KanaKanjiConverterModuleWithDefaultDictionary",
         "SwiftUtils",
