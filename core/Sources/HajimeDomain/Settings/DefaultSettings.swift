@@ -719,17 +719,20 @@ public enum DefaultSettings {
     public static let arbiterScoreGap = 15.0
     /// 比べる古典エンジンの候補の数(K)
     public static let arbiterCandidateCount = 5
-    /// 選ぶときに nihongoKit の対数確率にかける重み(w)．古典エンジンの点数には重みをかけない
-    public static let arbiterModelWeight = 1.0
+    /// 選ぶときに nihongoKit の対数確率にかける重み(w)．古典エンジンの点数には重みをかけない．
+    /// 読みの字数で 2 つに分ける(短い読みは arbiterShortReadingWeight)．学習した側が開発用の 7 組 15,088 行で選んだ値(松 72,000 歩で古典だけより +1.32 ポイント．
+    /// 分けずに w 1 だと +0.76 で，19 字以下の読みで選び直して崩す行が増えた)．公開のときの 27 項目でも，松 48k は分けたほうが分けないより上だった(Q4_K_M で 88.50% と 88.41%)
+    public static let arbiterModelWeight = 2.0
     /// 読みがこの字数より短いときは，nihongoKit の対数確率に arbiterShortReadingWeight をかける(0 なら分けず，どの読みも arbiterModelWeight)
-    public static let arbiterShortReadingLength = 0
+    public static let arbiterShortReadingLength = 8
     /// 短い読み(arbiterShortReadingLength 字より短い)で，nihongoKit の対数確率にかける重み
-    public static let arbiterShortReadingWeight = arbiterModelWeight
+    public static let arbiterShortReadingWeight = 0.5
     /// 仲裁役で候補を nihongoKit で採点する(検証木)ときの，トークンの数の上限．比べる候補(arbiterCandidateCount 個)がどれも入る数にする．
     /// 文節の採点の上限(candidateTreeTokenLimit)では，長い読みで下の候補が入らず，比べずに終わることがあった(学習した側の試験の文で，選び直した 32 行のうち 3 行)
     public static let arbiterTreeTokenLimit = 512
     /// 仲裁役で，nihongoKit が読みに沿って作った文(Zenzai と同じ，格子で許される字だけで 1 字ずつ作る変換の 1 位)も 1 つ比べるか．
-    /// 竹(take-tv2s1000)では評価の 1,063 問で，作らないとき 920 問，作ると 912 問(罰 0)・921 問(罰 −6)で，CPU は 1.5 倍になったので，既定では作らない
+    /// 竹(take-tv2s1000)では評価の 1,063 問で，作らないとき 920 問，作ると 912 問(罰 0)・921 問(罰 −6)で，CPU は 1.5 倍になった．
+    /// 松 48k でも，学習した側が開発用の 7 組で選んだ一番よい条件(読み 60 字以上だけ作る，罰 0)で +2 行，時間は +7.1% だったので，既定では作らない
     public static let arbiterGenerates = false
     /// 仲裁役で nihongoKit が作った文の古典の点に足す点(罰)
     public static let arbiterGenerationPenalty = 0.0
