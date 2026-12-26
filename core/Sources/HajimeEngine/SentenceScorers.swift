@@ -1,3 +1,5 @@
+// azooKey の fork を組み込むときだけ(Package.swift の trait AzooKey)
+#if AzooKey
 import HajimeApplication
 import HajimeDomain
 import KanaKanjiConverterModuleWithDefaultDictionary
@@ -40,3 +42,4 @@ final class ConversionModelScorer: SentenceScoring {
 
 extension AzooKeyConverterSession: CombinedSelectionReporting {}
 extension AzooKeyConverterSession: ArbiterReporting {}
+#endif

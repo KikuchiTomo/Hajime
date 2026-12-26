@@ -30,6 +30,9 @@ public final class HajimeConverterEngine {
     var linkedDictionaryEntries: [UserDictionaryEntry] = []
     var auxiliaryWords: [AuxiliaryWord] = []
     var expandsTemplates = false
+    /// 予測に使う辞書の読みの索引(同梱の辞書の reading-index.bin)．無ければ学習した語だけで予測する
+    let readingIndex: ReadingIndex?
+    public var predictionTuning = PredictionTuning.standard
     /// 格子に足す語(学習を使う変換と使わない変換)．語が変わったら作り直す
     var extraWithLearning: ExtraWords?
     var extraWithoutLearning: ExtraWords?
@@ -40,7 +43,10 @@ public final class HajimeConverterEngine {
     ///   - dictionaryFile: 辞書(HJCD)
     ///   - readingShares: 語をその読みで読む割合のデータ(上位の候補の並べ直しで足す)
     ///   - memoryDirectory: 学習のファイルを置くディレクトリ．自作のエンジンの学習のファイルが無く，今のエンジンの学習のファイルがあれば読んで移す
-    public init(dictionaryFile: URL, readingShares: ReadingShares?, memoryDirectory: URL? = nil) throws {
+    ///   - adjusting: 格子の設定を変えて測るとき(評価の道具)に，既定値を直す
+    ///   - readingIndexFile: 予測に使う辞書の読みの索引
+    public init(dictionaryFile: URL, readingShares: ReadingShares?, memoryDirectory: URL? = nil, readingIndexFile: URL? = nil,
+                adjusting: (inout LatticeConverter.Settings) -> Void = { _ in }) throws {
         let dictionary = try ConverterDictionary(contentsOf: dictionaryFile)
         let clauses = LatticeConverter.ClauseRules(attachingClasses: DefaultSettings.converterAttachingClasses, suffixClasses: DefaultSettings.converterSuffixClasses,
                                                    prefixClasses: DefaultSettings.converterPrefixClasses, noMeaning: DefaultSettings.converterNoMeaning)
@@ -51,6 +57,10 @@ public final class HajimeConverterEngine {
         settings.stateCostMargin = DefaultSettings.converterStateCostMargin
         settings.maximumStatesPerPosition = DefaultSettings.converterMaximumStatesPerPosition
         settings.addsEndConnection = DefaultSettings.converterAddsEndConnection
+        settings.wordCostLimit = DefaultSettings.converterWordCostLimit
+        settings.wordCostLengthAllowance = DefaultSettings.converterWordCostLengthAllowance
+        settings.limitsSymbolWordsOnly = DefaultSettings.converterLimitsSymbolWordsOnly
+        adjusting(&settings)
         whole = WholeConversion(converter: LatticeConverter(dictionary: dictionary, settings: settings),
                                 assembly: CandidateAssembly(settings: .standard),
                                 settings: .init(beamWidth: DefaultSettings.converterBeamWidth,
@@ -60,6 +70,7 @@ public final class HajimeConverterEngine {
         writing = CandidateWriting(contentClasses: DefaultSettings.converterContentWordClasses, limit: DefaultSettings.maximumRewriteMemoEntries)
         self.readingShares = readingShares
         self.memoryDirectory = memoryDirectory
+        readingIndex = readingIndexFile.flatMap { try? Data(contentsOf: $0, options: LanguageModelFile.readingOptions) }.flatMap { ReadingIndex(data: $0) }
         learningRules = .init(unlearnedClasses: DefaultSettings.converterUnlearnedClasses, clauses: clauses,
                               noMeaning: DefaultSettings.converterNoMeaning, maximumCount: DefaultSettings.converterLearningMaximumCount)
         let loaded = memoryDirectory.map { Self.loadLearning(from: $0) }
@@ -163,6 +174,7 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
     private var committedText = ""
     private var cache: [String: Converted] = [:]
     private var plainCache: [String: Converted] = [:]
+    private var predictionCache: [String: [HajimeDomain.Candidate]] = [:]
     /// 覚えた変換を作ったときの，格子に足す語の世代(学習やユーザー辞書が変わったら捨てる)
     private var cachedGeneration = -1
     private var engineCandidates: [Int: ConvertedCandidate] = [:]
@@ -205,6 +217,28 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
     func segmentationWords(for reading: String) -> [HajimeDomain.Candidate.Word] {
         guard let sentence = converted(reading).sentence else { return [] }
         return Self.words(of: sentence)
+    }
+
+    func predictions(for reading: String) -> [HajimeDomain.Candidate] {
+        guard !reading.isEmpty else { return [] }
+        if cachedGeneration != engine.extraGeneration {
+            invalidate()
+            cachedGeneration = engine.extraGeneration
+        }
+        if let cached = predictionCache[reading] { return cached }
+        let learned = learningSuspended || engine.learningMode == .disabled ? [] : engine.learning.all
+        let entries = predictionEntries(for: reading, best: converted(reading).sentence, tuning: engine.predictionTuning, learned: learned,
+                                        index: engine.readingIndex, typoCheck: PhraseTypoCheck(model: engine.scorer?.characterModel))
+        let predictions = entries.prefix(DefaultSettings.suggestionCount).map { entry -> HajimeDomain.Candidate in
+            // 予測は打った読み全体を置き換える
+            var prediction = register(entry.candidate, readingLength: reading.count)
+            prediction.isLearned = entry.isLearned || entry.candidate.words.last?.isLearned == true
+            // 語句全体の読み．予測を選んで読みを補うのに使う
+            prediction.reading = KanaWidth.hiragana(from: entry.candidate.words.map(\.ruby).joined())
+            return prediction
+        }
+        predictionCache[reading] = predictions
+        return predictions
     }
 
     func typoCorrections(forKeys keys: String) -> [ReadingCorrection] { [] }
@@ -347,6 +381,7 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
     private func invalidate() {
         cache = [:]
         plainCache = [:]
+        predictionCache = [:]
     }
 
     /// 入力の最初の語が文の頭か．入力位置の前に文字が無いか，前の文が句点などで終わっている(今のエンジンと同じ)
@@ -394,7 +429,7 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
         return value
     }
 
-    private func register(_ candidate: ConvertedCandidate, readingLength: Int) -> HajimeDomain.Candidate {
+    func register(_ candidate: ConvertedCandidate, readingLength: Int) -> HajimeDomain.Candidate {
         let id = nextID
         nextID += 1
         engineCandidates[id] = candidate

@@ -727,10 +727,16 @@ public enum DefaultSettings {
     /// 自作のエンジンで経路に使う辞書の語のコストの上限と，表記の字の数で割って上限を下げる量(今のエンジンの足切りと同じ値: 値 −17 と 2 / 字の数)
     public static let converterWordCostLimit: Float = 17
     public static let converterWordCostLengthAllowance: Float = 2
+    /// 上の上限を，記号だけで書く語(「。」の言い換えの「…」など)にだけかけるか．すべての語にかけると，めずらしい固有名詞が経路に入らず正解が減る(開発用で確かめた)
+    public static let converterLimitsSymbolWordsOnly = true
     /// 自作のエンジンで，格子の語ごとに残す状態の数
     public static let converterBeamWidth = 8
     /// 自作のエンジンの学習のファイルの名前(学習のデータのディレクトリに置く)
     public static let converterLearningFileName = "learning.json"
+    /// 自作のエンジンの辞書(HJCD)のファイルの名前(同梱の辞書のディレクトリに置く)
+    public static let converterDictionaryFileName = "dictionary.hjcd"
+    /// 同梱の辞書の本文を 1 つにまとめたファイルの名前(azooKey の fork の DictionaryPackBuilder.fileName と同じ)
+    public static let dictionaryPackFileName = "dictionary.pack"
     /// 自作のエンジンの学習: 語ごとには覚えない語の左の品詞(助詞・助動詞・接頭詞・接尾の名詞・記号・文の始まりと終わり．今のエンジンと同じ)と，回数の上限
     public static let converterUnlearnedClasses: [ClosedRange<Int>] = [147...554, 557...560, 1297...1305, 6...9, 0...0, 1316...1316]
     public static let converterLearningMaximumCount = 255

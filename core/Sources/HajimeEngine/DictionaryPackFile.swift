@@ -1,3 +1,5 @@
+// azooKey の fork を組み込むときだけ(Package.swift の trait AzooKey)
+#if AzooKey
 import Foundation
 import KanaKanjiConverterModuleWithDefaultDictionary
 
@@ -14,3 +16,4 @@ public enum DictionaryPackFile {
         return (checked.nodes, checked.words, data.count)
     }
 }
+#endif

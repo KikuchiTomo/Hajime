@@ -15,7 +15,9 @@ let package = Package(
     ],
     traits: [
         .trait(name: "Zenzai", description: "Zenzai でかな漢字変換する．llama.cpp が要る"),
-        .default(enabledTraits: ["Zenzai"]),
+        // 切ると azooKey の fork を組み込まず，自作のかな漢字変換のエンジン(HajimeConverter)だけで組む(--disable-default-traits)
+        .trait(name: "AzooKey", description: "azooKey の fork のかな漢字変換を使う"),
+        .default(enabledTraits: ["Zenzai", "AzooKey"]),
     ],
     dependencies: [
         // fork を revision で固定する(docs/dev/UPSTREAM.md)．
@@ -35,7 +37,8 @@ let package = Package(
             dependencies: [
                 "HajimeDomain",
                 "HajimeApplication",
-                .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter"),
+                "HajimeConverter",
+                .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter", condition: .when(traits: ["AzooKey"])),
                 .target(name: "CWindowsHash", condition: .when(platforms: [.windows])),
                 .target(name: "CWindowsProcess", condition: .when(platforms: [.windows])),
             ],
@@ -90,7 +93,7 @@ let package = Package(
             name: "HajimeEngineTests",
             // 品詞の ID を本体の辞書の語と比べるため，エンジンのモジュールも直接使う
             dependencies: ["HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeTestSupport",
-                           .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter")],
+                           .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter", condition: .when(traits: ["AzooKey"]))],
             swiftSettings: [.interoperabilityMode(.Cxx, .when(traits: ["Zenzai"]))]
         ),
     ],

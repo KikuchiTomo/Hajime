@@ -1,3 +1,5 @@
+// azooKey の fork を組み込むときだけ(Package.swift の trait AzooKey)
+#if AzooKey
 import Foundation
 import HajimeApplication
 
@@ -35,3 +37,4 @@ private final class EngineReference: @unchecked Sendable {
     let value: AzooKeyConverterEngine
     init(_ value: AzooKeyConverterEngine) { self.value = value }
 }
+#endif

@@ -24,6 +24,9 @@ public struct LatticeConverter: Sendable {
         /// 上限を超える語は経路に入れない(頭の語の一覧には残す)．辞書に無い 1 字の語(unknownCost)は上限によらず置く
         public var wordCostLimit: Float = .infinity
         public var wordCostLengthAllowance: Float = 0
+        /// コストの上限を，記号だけで書く語(文字も数字も含まない表記)にだけかけるか．辞書の記号の言い換え(「。」の「…」)が
+        /// 文の候補の枠を取らないようにし，めずらしい固有名詞は残す
+        public var limitsSymbolWordsOnly = false
 
         /// 文節の決まりと意味の接続．nil なら意味の接続を足さない
         public var clauses: ClauseRules?
@@ -140,8 +143,11 @@ public struct LatticeConverter: Sendable {
                 for entry in view.entries(ofReading: match.reading) {
                     guard placed < settings.maximumWordsPerSpan else { break }
                     if settings.wordCostLimit.isFinite {
-                        let count = view.surface(entry).count
-                        guard count > 0, view.cost(entry) <= settings.wordCostLimit - settings.wordCostLengthAllowance / Float(count) else { continue }
+                        let surface = view.surface(entry)
+                        let count = surface.count
+                        let limited = !settings.limitsSymbolWordsOnly
+                            || !surface.unicodeScalars.contains { $0.properties.isAlphabetic || $0.properties.numericType != nil }
+                        guard count > 0, !limited || view.cost(entry) <= settings.wordCostLimit - settings.wordCostLengthAllowance / Float(count) else { continue }
                     }
                     guard seen.insert(SpanWord(surface: view.surface(entry), leftClass: view.leftClass(entry), rightClass: view.rightClass(entry))).inserted else { continue }
                     starting[start].append(Node(start: start, end: start + match.length, entry: entry, leftClass: view.leftClass(entry),

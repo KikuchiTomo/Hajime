@@ -1,3 +1,5 @@
+// azooKey の fork を組み込むときだけ(Package.swift の trait AzooKey)
+#if AzooKey
 import Foundation
 import HajimeDomain
 import KanaKanjiConverterModule
@@ -37,3 +39,4 @@ public final class JinenConversionModel: ConversionModel {
         jinen.preload(leftContext: leftContext, maximumLeftContextLength: DefaultSettings.maximumLeftContextLength, shouldStop: shouldStop)
     }
 }
+#endif

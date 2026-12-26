@@ -1,3 +1,5 @@
+// azooKey の fork を組み込むときだけ(Package.swift の trait AzooKey)
+#if AzooKey
 import Foundation
 import KanaKanjiConverterModuleWithDefaultDictionary
 import HajimeApplication
@@ -3929,3 +3931,6 @@ final class WarmUpSchedule: @unchecked Sendable {
         }
     }
 }
+
+extension AzooKeyConverterEngine: ConversionEngine {}
+#endif

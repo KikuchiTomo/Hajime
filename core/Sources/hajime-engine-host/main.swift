@@ -237,7 +237,7 @@ private func makeMemoryReturn() -> IdleAction {
 /// エンジンへの要求が長く来なくなったら，合議の相手のモデル(jinen)を手放して常駐メモリーを減らすもの．
 /// 手放しても変換の結果は変わらない(次の合議で読み直す)．空いたメモリーは，Linux では OS にも返す
 @MainActor
-private func makeJinenRelease(_ engine: AzooKeyConverterEngine) -> IdleAction {
+private func makeJinenRelease(_ engine: any ConversionEngine) -> IdleAction {
     let schedule: IdleAction.Schedule = { seconds, body in
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { body() } }
     }
@@ -375,14 +375,22 @@ func run() -> Int32 {
     settings.prepareFirstUse(hasUsedBefore: FileManager.default.fileExists(atPath: memory.path))
     var resources = loadStartupResources()
     let zenzai = resources.zenzai
-    let engine: AzooKeyConverterEngine
+    let engine: any ConversionEngine
     do {
+        #if AzooKey
         engine = try AzooKeyConverterEngine(memoryDirectory: memory, versionString: HostPaths.versionString, zenzai: zenzai,
                                             fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
                                             nihongoKit: resources.nihongoKit,
                                             dictionaryDirectory: resources.dictionary?.url, languageModel: resources.languageModel,
                                             searchModel: nil, readingIndexFile: resources.dictionary?.readingIndexURL,
                                             readingShares: resources.dictionary?.readingShares)
+        #else
+        // 自作のかな漢字変換のエンジン(azooKey の fork を組み込まない形)．辞書は同梱の辞書のディレクトリの HJCD を読む
+        let dictionaryDirectory = resources.dictionary?.url ?? HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true)
+        engine = try HajimeConverterEngine(dictionaryFile: dictionaryDirectory.appendingPathComponent(DefaultSettings.converterDictionaryFileName),
+                                           readingShares: resources.dictionary?.readingShares, memoryDirectory: memory,
+                                           readingIndexFile: resources.dictionary?.readingIndexURL)
+        #endif
     } catch {
         FileHandle.standardError.write(Data("変換エンジンを用意できません: \(error)\n".utf8))
         // 先に起動した候補ウィンドウは，つなぐ相手が無いまま残らないよう終える
@@ -401,11 +409,13 @@ func run() -> Int32 {
         FileHandle.standardError.write(Data("探索のデータを使いません: \(error)\n".utf8))
     }
     // 同梱の辞書が合わずに起動したら，しばらくして確かめ直し，合えば切り替える(更新の途中で起動したとき)
-    engine.retryDictionaryInBackground(at: HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
+    #if AzooKey
+    (engine as? AzooKeyConverterEngine)?.retryDictionaryInBackground(at: HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
                                        after: resources.dictionaryFailure, records: resources.searchTables.records,
                                        appVersion: resources.searchTables.appVersion) { result in
         FileHandle.standardError.write(Data("同梱の辞書を確かめ直しました: \(result)\n".utf8))
     }
+    #endif
     // リンクした辞書．一覧はこの端末だけのもの(パスは端末ごとに違う)なので Local に置く．
     // ファイルは起動を待たせないようメインスレッドの外で読み，読めた単語が届いたら変換エンジンに渡す
     let linkedDictionaries = LinkedDictionaries(
@@ -452,7 +462,12 @@ func run() -> Int32 {
     let englishFrequencies = EnglishWordFrequencyFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledEnglishWordFrequencyFileName))
     let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: englishWords, frequencies: englishFrequencies), terms: englishTerms)
     // 打ち間違いの訂正は時間がかかるので，別の変換器で裏で求める(nihongoKit か Zenzai があるときだけ．nihongoKit を先に使う．macOS の CompositionRoot と同じ)
-    let typoService = (resources.nihongoKit ?? zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: HostPaths.versionString) }
+    #if AzooKey
+    let typoService: (any TypoCorrecting)? = (resources.nihongoKit ?? zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memory, versionString: HostPaths.versionString) }
+    #else
+    // 自作のエンジンの打ち間違いの訂正(自作の推論)はまだ無い
+    let typoService: (any TypoCorrecting)? = nil
+    #endif
     // 直した変換の記録(文脈学習．R-33)．学習データと同じフォルダに置く
     let corrections = FileCorrectionLedgerStore(fileURL: memory.appendingPathComponent(DefaultSettings.correctionLedgerFileName), settings: settings)
     // 候補の指示は候補ウィンドウ(hajime-candidate-ui)が受け取る．Linux では，候補のウィンドウを入力位置に置けない入力欄(Wayland)の
@@ -503,9 +518,14 @@ func run() -> Int32 {
     // Fcitx 5 の候補の一覧に出すセッション(drawsBranches が false)では
     // どちらも描けないので使わない(区切ると文節へ移るキーが見えている並びとずれ，丸を出すと見えない丸に入る)．パレットも候補ウィンドウのウィンドウなので渡さない
     // 再変換で，OS が読みを教えない文字の読みを求めるもの．表記の索引の無い古い辞書では使わない
-    let surfaceReadings = resources.dictionary.flatMap { dictionary in
+    #if AzooKey
+    let surfaceReadings: (any SurfaceReadingLookup)? = resources.dictionary.flatMap { dictionary in
         dictionary.surfaceIndexURL.flatMap { SurfaceReader(indexFile: $0, dictionaryDirectory: dictionary.url) }
     }
+    #else
+    // 再変換で読みを求めるもの(表記の索引)は，自作のエンジンではまだ無い
+    let surfaceReadings: (any SurfaceReadingLookup)? = nil
+    #endif
     let makeInputSession: (_ drawsBranches: Bool) -> InputSession = { drawsBranches in
         // エンジンのセッションは，候補を文脈で並べ替える採点(検証木)も受け持つ．合議はこのプロセスの中で行う(ADR 0016)
         let engineSession = engine.makeSession()

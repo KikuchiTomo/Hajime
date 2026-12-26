@@ -31,7 +31,7 @@ public struct BundledDictionary: Sendable, Equatable {
     static let manifestName = "SHA256SUMS"
     /// azooKey のエンジンが辞書として読むのに要るファイル．一覧にこのどれかが無ければ辞書として使わない．
     /// 本文を 1 つのファイルにまとめた形(DictionaryPackFile)と，まとめる前の形の両方を読む
-    static let requiredFiles = [DictionaryPackFile.name, "louds/charID.chid"]
+    static let requiredFiles = [DefaultSettings.dictionaryPackFileName, "louds/charID.chid"]
 
     public let url: URL
     /// 専門用語の辞書(R-29)のファイル．一覧にあって確かめたときだけ持つ(v0.5.0 より前の辞書には無い)

@@ -1,3 +1,5 @@
+// azooKey の fork を組み込むときだけ(Package.swift の trait AzooKey)
+#if AzooKey
 import Foundation
 import HajimeDomain
 import KanaKanjiConverterModuleWithDefaultDictionary
@@ -277,3 +279,4 @@ public enum SurfaceIndexFile {
         return (index.count, index.data.count)
     }
 }
+#endif

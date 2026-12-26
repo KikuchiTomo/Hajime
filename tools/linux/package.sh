@@ -7,6 +7,8 @@
 # 使い方: tools/linux/package.sh <出力の場所>
 #   MODELS_DIR  Zenzai のモデルと辞書の置き場所(無ければ取得する．既定: リポジトリの 1 つ上の models/)
 #   WORK_DIR    ビルドの作業の場所(既定: build/linux-package)
+#   HAJIME_OWN_ENGINE=1  azooKey の fork と llama.cpp を組み込まず，自作のかな漢字変換のエンジンだけで作る(試し版)．
+#                        辞書(HJCD)は CONVERTER_DICTIONARY(既定: MODELS_DIR/hajime-converter-dictionary-0.6.2/dictionary.hjcd)
 #
 # バージョン(tools/release/version.sh linux)がリリース候補(0.5.0-rc1)のときは，パッケージの道具が正式版 0.5.0 より前と比べる形にする:
 #   .deb・.rpm の Version  0.5.0~rc1(dpkg と rpm は「~」を何よりも前に並べる)
@@ -33,14 +35,17 @@ case "$(uname -m)" in
   *) echo "この CPU の配布物はまだ作れません: $(uname -m)" >&2; exit 1 ;;
 esac
 
-# 1. llama.cpp とモデルと辞書
-# 前に作ったものは，作り方と差分が同じときだけ使う(差分を足したのに，古いライブラリを配らないように)
-llama_recipe=$(cat "$root/tools/linux/build_llama.sh" "$root"/tools/llama/patches/*.patch | sha256sum | cut -d' ' -f1)
-if [ ! -e "$work/llama/libllama.so" ] || [ "$(cat "$work/llama/recipe.sha256" 2>/dev/null)" != "$llama_recipe" ]; then
-  "$root/tools/linux/build_llama.sh" "$work/llama"
-  echo "$llama_recipe" > "$work/llama/recipe.sha256"
+own=${HAJIME_OWN_ENGINE:-0}
+# 1. llama.cpp とモデルと辞書(自作のエンジンだけで作るときは llama.cpp と AI のモデルを使わない)
+if [ "$own" != 1 ]; then
+  # 前に作ったものは，作り方と差分が同じときだけ使う(差分を足したのに，古いライブラリを配らないように)
+  llama_recipe=$(cat "$root/tools/linux/build_llama.sh" "$root"/tools/llama/patches/*.patch | sha256sum | cut -d' ' -f1)
+  if [ ! -e "$work/llama/libllama.so" ] || [ "$(cat "$work/llama/recipe.sha256" 2>/dev/null)" != "$llama_recipe" ]; then
+    "$root/tools/linux/build_llama.sh" "$work/llama"
+    echo "$llama_recipe" > "$work/llama/recipe.sha256"
+  fi
+  "$root/tools/models/fetch_zenzai.sh" "$models"
 fi
-"$root/tools/models/fetch_zenzai.sh" "$models"
 "$root/tools/dictionary/fetch_dictionary.sh" "$models"
 
 # 2. エンジン．Swift のランタイムは実行ファイルに入れ，入れた先に Swift が無くても動くようにする
@@ -48,11 +53,21 @@ fi
 # その場所も探させる(ほかのライブラリは，先に探す静的なライブラリの場所で見つかる)
 swift_lib=$(dirname "$(dirname "$(command -v swift)")")/lib/swift/linux
 # エンジンと，ほかの道具から操作するコマンド(R-40)
+if [ "$own" = 1 ]; then
+  # azooKey の fork を組み込まない(Package.swift の trait AzooKey と Zenzai を切る)
+  traits=--disable-default-traits
+  llama_flags=
+else
+  traits=
+  llama_flags="-Xlinker -L$work/llama"
+fi
 for product in hajime-engine-host hajime-ime; do
-  swift build --package-path "$root/core" --scratch-path "$work/swift" -c release --static-swift-stdlib \
-    --product "$product" -Xlinker "-L$work/llama" -Xlinker "-L$swift_lib"
+  # shellcheck disable=SC2086 # traits と llama_flags は空か，分けて渡す引数
+  swift build --package-path "$root/core" --scratch-path "$work/swift" -c release --static-swift-stdlib $traits \
+    --product "$product" $llama_flags -Xlinker "-L$swift_lib"
 done
-swift_bin=$(swift build --package-path "$root/core" --scratch-path "$work/swift" -c release --show-bin-path)
+# shellcheck disable=SC2086
+swift_bin=$(swift build --package-path "$root/core" --scratch-path "$work/swift" -c release $traits --show-bin-path)
 
 # 3. 候補ウィンドウ・設定の画面と，Fcitx 5 のアドオン・IBus のエンジン
 (cd "$root/apps/windows" && CARGO_TARGET_DIR="$work/target" cargo build --locked --release -p candidate-ui -p settings)
@@ -65,7 +80,7 @@ cmake -S "$root/apps/linux/ibus" -B "$work/ibus" -DCMAKE_BUILD_TYPE=Release -DCM
 cmake --build "$work/ibus"
 
 # 4. 配布物の中身を集める
-LLAMA_DIR="$work/llama" MODELS_DIR="$models" RUST_TARGET_DIR="$work/target" SWIFT_BIN_DIR="$swift_bin" \
+HAJIME_OWN_ENGINE="$own" LLAMA_DIR="$work/llama" MODELS_DIR="$models" RUST_TARGET_DIR="$work/target" SWIFT_BIN_DIR="$swift_bin" \
   "$root/tools/linux/stage.sh" "$work/stage"
 strip --strip-unneeded "$work/stage/hajime-candidate-ui" "$work/stage/hajime-settings" "$work/stage/hajime-engine-host" "$work/stage/hajime-ime"
 addon=$work/fcitx5/hajime.so

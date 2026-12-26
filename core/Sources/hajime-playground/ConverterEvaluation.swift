@@ -30,7 +30,8 @@ enum ConverterEvaluation {
         settings.maximumStatesPerPosition = Arguments().value(of: "--max-states").flatMap(Int.init) ?? DefaultSettings.converterMaximumStatesPerPosition
         // --end-connection: 文の終わりの品詞の接続のコストも足して測る
         settings.addsEndConnection = CommandLine.arguments.contains("--end-connection") || DefaultSettings.converterAddsEndConnection
-        // --no-cost-limit: 経路に使う語のコストに上限をかけずに測る
+        // 経路に使う語のコストの上限(既定は記号だけの語に)．--cost-limit ならすべての語に，--no-cost-limit なら上限をかけない
+        settings.limitsSymbolWordsOnly = !CommandLine.arguments.contains("--cost-limit") && DefaultSettings.converterLimitsSymbolWordsOnly
         if !CommandLine.arguments.contains("--no-cost-limit") {
             settings.wordCostLimit = DefaultSettings.converterWordCostLimit
             settings.wordCostLengthAllowance = DefaultSettings.converterWordCostLengthAllowance
@@ -142,7 +143,11 @@ enum ConverterEvaluation {
     @MainActor
     static func runSessions(file: String, dictionaryPath: String) throws {
         let shares = try Arguments().value(of: "--reading-shares").map { try ReadingShares(text: String(contentsOfFile: $0, encoding: .utf8)) }
-        let engine = try HajimeConverterEngine(dictionaryFile: URL(fileURLWithPath: dictionaryPath), readingShares: shares)
+        let engine = try HajimeConverterEngine(dictionaryFile: URL(fileURLWithPath: dictionaryPath), readingShares: shares) { settings in
+            // --cost-limit: 経路に使う語のコストの上限をすべての語にかけて測る．--no-cost-limit: 上限をかけずに測る
+            if CommandLine.arguments.contains("--cost-limit") { settings.limitsSymbolWordsOnly = false }
+            if CommandLine.arguments.contains("--no-cost-limit") { settings.wordCostLimit = .infinity }
+        }
         if let tables = try searchTables() { engine.useSearchTables(tables) }
         print("自作のエンジンのセッション．探索のデータ: \(engine.hasSearchTables ? "あり" : "なし")")
         // --dump-ranked: 読み全体の候補を JSON Lines で出す(今のエンジンの --dump-ranked と同じ形)

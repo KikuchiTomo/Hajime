@@ -1,3 +1,5 @@
+// azooKey の fork を組み込むときだけ(Package.swift の trait AzooKey)
+#if AzooKey
 import Foundation
 import HajimeApplication
 import HajimeDomain
@@ -86,3 +88,4 @@ private final class WeakEngine: @unchecked Sendable {
     private(set) weak var value: AzooKeyConverterEngine?
     init(value: AzooKeyConverterEngine) { self.value = value }
 }
+#endif

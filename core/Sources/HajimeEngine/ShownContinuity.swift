@@ -1,3 +1,5 @@
+// azooKey の fork を組み込むときだけ(Package.swift の trait AzooKey)
+#if AzooKey
 import HajimeDomain
 import KanaKanjiConverterModule
 
@@ -120,3 +122,4 @@ struct ShownContinuity {
         return end == reading.count ? ends : nil
     }
 }
+#endif

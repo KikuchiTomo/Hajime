@@ -1,3 +1,5 @@
+// azooKey の fork を組み込むときだけ(Package.swift の trait AzooKey)
+#if AzooKey
 import Foundation
 import KanaKanjiConverterModule
 
@@ -62,3 +64,4 @@ final class FusionInference: @unchecked Sendable {
         done.wait()
     }
 }
+#endif
