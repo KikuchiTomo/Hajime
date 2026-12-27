@@ -37,6 +37,9 @@ public actor NihongoKitTypoService: TypoCorrecting {
         try self.init(file: file, converter: engine.whole.converter, marks: engine.marks)
     }
 
+    /// 末尾の打ちかけのローマ字は，続きうるかなの確率の和で読みの確率を求める(NihongoKitReadingModel)
+    public nonisolated var scoresPendingRomaji: Bool { true }
+
     /// 求めているあいだに呼んだ側が取り消したら(次のキーが来た，Space で待ちきれなかった)，途中でやめて空を返す．
     /// 求め終わった並びの候補は覚えておき，次に同じ並びを求めるときに使う
     public func corrections(forKeys keys: [String], leftContext: String?) async -> [String: [ReadingCorrection]] {

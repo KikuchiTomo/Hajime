@@ -396,7 +396,8 @@ public final class InputSession {
         self.associationFinder = AssociationFinder(lookup: associations, settings: settings, calendar: calendar)
         let classifier = WordLanguageClassifier(lexicon: lexicon, converter: converter, settings: settings)
         self.corrector = EnglishWordCorrector(lexicon: lexicon, settings: settings, converter: converter, classifier: classifier)
-        self.readingCorrector = ReadingCorrector(converter: converter, settings: settings, usesProvidedCorrections: typoService != nil)
+        self.readingCorrector = ReadingCorrector(converter: converter, settings: settings, usesProvidedCorrections: typoService != nil,
+                                                reviewsPendingRomaji: typoService?.scoresPendingRomaji ?? false)
         self.styleHandlers = [
             .english: EnglishInput(converter: converter, classifier: classifier, settings: settings, behavior: .manual),
             .englishAuto: EnglishInput(converter: converter, classifier: classifier, settings: settings, behavior: .automatic),

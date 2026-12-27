@@ -13,10 +13,14 @@ public protocol TypoCorrecting: Sendable {
     /// 打っているあいだに，同じ並びの訂正を前もって求めておく(打鍵が止まって見直すときに待たせないため)．
     /// 求めた結果は corrections と同じになる．取り消されたら途中でやめ，そこまでの分を次に使う
     func prefetch(forKeys keys: [String], leftContext: String?) async
+    /// 末尾に打ちかけのローマ字(「…ましょうak」の k)が残る並びも，打ちかけとして読みの確率を求められるか．
+    /// できるなら，打鍵が止まったときも末尾の打ちかけを含めて見直す(「ak」の入れ替えなど，末尾の打ち間違いを直す)
+    var scoresPendingRomaji: Bool { get }
 }
 
 extension TypoCorrecting {
     public func prefetch(forKeys keys: [String], leftContext: String?) async {}
+    public var scoresPendingRomaji: Bool { false }
 }
 
 @MainActor

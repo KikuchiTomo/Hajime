@@ -37,10 +37,14 @@ final class ReadingCorrector {
     /// 訂正を別のところで求めるか．true なら，求め終わっていないキーは見直さない(入力の処理を待たせない)
     private let usesProvidedCorrections: Bool
 
-    init(converter: any KanaKanjiConverting, settings: any SettingsReading, usesProvidedCorrections: Bool = false) {
+    /// 打鍵が止まったときも，末尾の打ちかけのローマ字を含めて見直すか(訂正を求める側が打ちかけの確率を求められるとき．TypoCorrecting.scoresPendingRomaji)
+    private let reviewsPendingRomaji: Bool
+
+    init(converter: any KanaKanjiConverting, settings: any SettingsReading, usesProvidedCorrections: Bool = false, reviewsPendingRomaji: Bool = false) {
         self.converter = converter
         self.settings = settings
         self.usesProvidedCorrections = usesProvidedCorrections
+        self.reviewsPendingRomaji = reviewsPendingRomaji
     }
 
     /// 見直しに要るのに，まだ求めていないキーの並び(打ったままのキー・重なりを 1 回にした並び)．要らなければ nil
@@ -72,11 +76,11 @@ final class ReadingCorrector {
 
     /// 見直せる部分．キーが英小文字と「-」だけで，戻した並びで始まらず，長すぎないもの．
     /// 打っている途中は，かなになり切っていないローマ字が末尾にあれば見直さない(打ちかけの「k」を余分な 1 打として消さない)．
-    /// 打ち終えたとき(final)は，それも打ち間違いとして見直す
+    /// 打ち終えたとき(final)と，訂正を求める側が打ちかけの確率を求められるとき(reviewsPendingRomaji)は，それも含めて見直す
     private func reviewableRegion(of typed: Composition, final: Bool = false, ignoresDismissal: Bool = false) -> Region? {
         // 記号を含む読みは見直さない
         guard !typed.containsSymbols, let all = typed.rawKeys, let boundary = typed.boundaryAfterEnglish,
-            final || typed.isSettled,
+            final || typed.isSettled || reviewsPendingRomaji,
             ignoresDismissal || !(dismissedKeys.map(all.hasPrefix) ?? false) else { return nil }
         // 表だけで決めるローマ字の表(RomajiTable.Resolution.tableDriven)では nil になるので，見直さない
         // (訂正は標準の綴りでキーを読むので，標準と違う綴りの表では打ったままの読みと比べられない)
