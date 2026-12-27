@@ -6,39 +6,54 @@ import Foundation
 /// 珍しい語を正しく打った文(このタイポは)が，よくある語(タイプ)に負ける．打ち間違いはまれにしか起きないので，その確率も掛けて比べる(ReadingCorrectionRule)．
 ///
 /// 確率は 2 つの誤りの和:
-/// - キーの打ち間違い: 1 打ごとに一定の割合で起き，抜け・余分・取り違え・入れ替えに分かれる
+/// - キーの打ち間違い: 抜け・余分・取り違え・入れ替えの種類ごとの重さ(Weights)で決める
 /// - 綴りの覚え違い: 音の同じかなの書き分け(見ずらい)や，言い方のとおりの綴り(ゆう)．書く人は間違えたと思っていないので，打ち間違いよりずっと多い
 public struct TypingErrorModel: Sendable {
     /// 打ち間違いの割合．値と出どころは DefaultSettings.typingErrorRates
     public struct Rates: Sendable, Equatable {
-        /// 1 打あたりの，直されずに残った打ち間違いの割合
+        /// 1 打あたりの，直されずに残った打ち間違いの割合(打ったとおりに打つ確率 1 - perKey の分)
         public var perKey: Double
-        /// 打ち間違いのうち，抜け・余分・取り違え・隣との入れ替えの割合
-        public var omission: Double
-        public var insertion: Double
-        public var substitution: Double
-        public var transposition: Double
-        /// 取り違えと余分のうち，隣のキー(余分は同じキーも)が占める割合
-        public var neighbor: Double
         /// 母音・y・な行の前の「ん」(nn)を，n 1 つで打つ割合(金融を kinyuu)．子音の前の「ん」は n 1 つでよいので，同じつもりで打つ
         public var singleNasal: Double
 
-        public init(perKey: Double, omission: Double, insertion: Double, substitution: Double, transposition: Double, neighbor: Double, singleNasal: Double) {
-            self.singleNasal = singleNasal
+        public init(perKey: Double, singleNasal: Double) {
             self.perKey = perKey
-            self.omission = omission
-            self.insertion = insertion
+            self.singleNasal = singleNasal
+        }
+    }
+
+    /// 打ち間違いの種類ごとの重さ(1 か所の打ち間違いが起きる確率の，打ったとおりに打つ確率に対する比の対数の符号を変えたもの．自然対数)．
+    /// 直すのは，読みの言語モデルの点の差がこの重さを越えるとき(ReadingCorrectionRule)．値と決めた根拠は DefaultSettings.typingErrorWeights
+    public struct Weights: Sendable, Equatable {
+        /// 取り違え: 隣のキー / 離れたキー
+        public var neighborSubstitution: Double
+        public var substitution: Double
+        /// 抜け(同じキーの続きを短く打ったものも 1 つの抜け)
+        public var omission: Double
+        /// 余分: 前後のキーかその隣のキー(同じキーを 2 度も) / 離れたキー
+        public var neighborInsertion: Double
+        public var insertion: Double
+        /// 隣どうしの入れ替え
+        public var transposition: Double
+
+        public init(neighborSubstitution: Double, substitution: Double, omission: Double, neighborInsertion: Double, insertion: Double, transposition: Double) {
+            self.neighborSubstitution = neighborSubstitution
             self.substitution = substitution
+            self.omission = omission
+            self.neighborInsertion = neighborInsertion
+            self.insertion = insertion
             self.transposition = transposition
-            self.neighbor = neighbor
         }
     }
 
     private let rates: Rates
+    private let weights: Weights
     private let spelling: SpellingHabits
 
-    public init(rates: Rates = DefaultSettings.typingErrorRates, spelling: SpellingHabits = SpellingHabits()) {
+    public init(rates: Rates = DefaultSettings.typingErrorRates, weights: Weights = DefaultSettings.typingErrorWeights,
+                spelling: SpellingHabits = SpellingHabits()) {
         self.rates = rates
+        self.weights = weights
         self.spelling = spelling
     }
 
@@ -67,28 +82,31 @@ public struct TypingErrorModel: Sendable {
         }
     }
 
-    /// 1 か所の打ち間違いで intended が typed になる確率
+    /// 1 か所の打ち間違いで intended が typed になる確率(打ったとおりに打つ確率に対する比)
     private func singleSlip(from intended: [Character], to typed: [Character]) -> Double {
         guard intended != typed else { return 0 }
         if Self.dropsNasal(from: intended, to: typed) { return rates.singleNasal }
-        if let run = shortenedRun(from: intended, to: typed) { return rates.perKey * rates.omission * Double(run) }
+        if let run = shortenedRun(from: intended, to: typed) { return exp(-weights.omission) * Double(run) }
         guard abs(intended.count - typed.count) <= 1 else { return 0 }
         let prefix = zip(intended, typed).prefix { $0 == $1 }.count
         let suffix = zip(intended.reversed(), typed.reversed()).prefix { $0 == $1 }.count
         switch typed.count - intended.count {
         case 0:
-            if prefix + suffix == typed.count - 1 { return rates.perKey * rates.substitution * substitution(of: typed[prefix], for: intended[prefix]) }
+            if prefix + suffix == typed.count - 1 {
+                return exp(-(KeyAdjacency.areNeighbors(typed[prefix], intended[prefix]) ? weights.neighborSubstitution : weights.substitution))
+            }
             guard prefix + suffix == typed.count - 2, typed[prefix] == intended[prefix + 1], typed[prefix + 1] == intended[prefix] else { return 0 }
-            return rates.perKey * rates.transposition
+            return exp(-weights.transposition)
         case -1:
             // 同じキーが続くところは，どれを抜かしても同じ並びになる
             guard prefix + suffix >= typed.count else { return 0 }
-            return rates.perKey * rates.omission * Double(prefix + suffix - typed.count + 1)
+            return exp(-weights.omission) * Double(prefix + suffix - typed.count + 1)
         default:
             guard prefix + suffix >= intended.count else { return 0 }
             return (intended.count - suffix...prefix).reduce(0) { sum, index in
                 let around = [index > 0 ? typed[index - 1] : nil, index + 1 < typed.count ? typed[index + 1] : nil].compactMap { $0 }
-                return sum + rates.perKey * rates.insertion * insertion(of: typed[index], around: around)
+                let near = around.contains(typed[index]) || around.contains { KeyAdjacency.areNeighbors($0, typed[index]) }
+                return sum + exp(-(near ? weights.neighborInsertion : weights.insertion))
             }
         }
     }
@@ -119,19 +137,6 @@ public struct TypingErrorModel: Sendable {
         let start = intended[..<prefix].lastIndex { $0 != key }.map { $0 + 1 } ?? 0
         let end = intended[prefix...].firstIndex { $0 != key } ?? intended.count
         return end - start
-    }
-
-    private func substitution(of typed: Character, for intended: Character) -> Double {
-        let neighbors = KeyAdjacency.neighbors(of: intended)
-        let others = Double(KeyEditSearch.alphabet.count - 1 - neighbors.count)
-        guard !neighbors.isEmpty else { return 1 / others }
-        return neighbors.contains(typed) ? rates.neighbor / Double(neighbors.count) : (1 - rates.neighbor) / others
-    }
-
-    private func insertion(of typed: Character, around: [Character]) -> Double {
-        let near = around.flatMap { [$0] + KeyAdjacency.neighbors(of: $0) }
-        guard near.contains(typed) else { return (1 - rates.neighbor) / Double(KeyEditSearch.alphabet.count) }
-        return rates.neighbor / Double(near.count)
     }
 
     /// intended の，typed と違い始めるところの近くを 1 か所だけ打ち間違えた形
