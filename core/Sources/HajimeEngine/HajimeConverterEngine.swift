@@ -7,14 +7,16 @@ import HajimeDomain
 /// 探索のデータは起動のあとで裏で読み，読み終えたら次の変換から使う(それまでは辞書のコストと接続のコストだけで変換する)
 @MainActor
 public final class HajimeConverterEngine {
-    let whole: WholeConversion
+    /// 辞書の格子と組み立て．同梱の辞書を確かめ直して切り替えたら(useDictionary)作り直す
+    private(set) var whole: WholeConversion
     let writing: CandidateWriting
     private let scorers = ScorerBox()
-    private let readingShares: ReadingShares?
+    private var readingShares: ReadingShares?
+    /// 格子の設定(辞書を切り替えるときに同じ設定で作り直す)
+    private let latticeSettings: LatticeConverter.Settings
     /// 入力の最初の動詞などを漢字で書くか(書き方の決まりの「文の頭」．今のエンジンと同じ)
     public var writesLeadingVerbInKanji = true
     public var onModelLoadFailure: ((_ model: String, _ reason: String) -> Void)?
-    public var onFusionActivity: (() -> Void)?
     /// 学習のファイルを置くディレクトリ(nil なら学習をファイルに書かない)
     let memoryDirectory: URL?
     var learning: LearningMemory
@@ -31,7 +33,7 @@ public final class HajimeConverterEngine {
     var auxiliaryWords: [AuxiliaryWord] = []
     var expandsTemplates = false
     /// 予測に使う辞書の読みの索引(同梱の辞書の reading-index.bin)．無ければ学習した語だけで予測する
-    let readingIndex: ReadingIndex?
+    private(set) var readingIndex: ReadingIndex?
     /// 辞書の品詞の表と，それで付ける候補の語の印
     public let classes: PartOfSpeechTable
     let marks: PartOfSpeechMarks
@@ -46,6 +48,8 @@ public final class HajimeConverterEngine {
     let inferenceQueue = DispatchQueue(label: "HajimeConverterEngine.inference", qos: .userInitiated)
     /// 推論の終わりを待つか(評価の道具だけ．アプリは打鍵を待たせないよう待たない)
     public var waitsForInference = false
+    /// 仲裁役で比べた候補と点数を，セッションが読みごとに覚えるか(評価の道具の --dump-arbiter だけ)
+    public var recordsArbiterReports = false
     public var predictionTuning = PredictionTuning.standard
     /// 格子に足す語(学習を使う変換と使わない変換)．語が変わったら作り直す
     var extraWithLearning: ExtraWords?
@@ -81,6 +85,7 @@ public final class HajimeConverterEngine {
         settings.limitsSymbolWordsOnly = DefaultSettings.converterLimitsSymbolWordsOnly
         settings.keepsDistinctTexts = DefaultSettings.converterKeepsDistinctTexts
         adjusting(&settings)
+        latticeSettings = settings
         whole = WholeConversion(converter: LatticeConverter(dictionary: dictionary, settings: settings),
                                 assembly: CandidateAssembly(settings: .standard(classes: classes)),
                                 settings: .init(beamWidth: DefaultSettings.converterBeamWidth,
@@ -98,6 +103,7 @@ public final class HajimeConverterEngine {
         learning = loaded?.memory ?? LearningMemory()
         // 今のエンジンの学習から移したものは，次に書き出すときに自作のエンジンの形で書く
         learningChanged = loaded?.migrated ?? false
+        scorers.update(shares: .some(readingShares), build: makeScorer)
     }
 
     /// 仲裁役を使うか(モデルを読んだか)
@@ -147,7 +153,26 @@ public final class HajimeConverterEngine {
 
     /// 探索のデータを使う変換に切り替える(次の変換から)
     public nonisolated func useSearchTables(_ tables: SearchTables) {
-        scorers.set(SearchPathScorer.standard(model: tables.model, languageModel: tables.languageModel, readingShares: readingShares, classes: classes))
+        scorers.update(tables: tables, build: makeScorer)
+    }
+
+    private nonisolated func makeScorer(_ tables: SearchTables, _ shares: ReadingShares?) -> SearchPathScorer {
+        SearchPathScorer.standard(model: tables.model, languageModel: tables.languageModel, readingShares: shares, classes: classes)
+    }
+
+    /// 同梱の辞書を，確かめ直して合った辞書に切り替える(次の変換から)．品詞の表が今の辞書と違えば切り替えない(学習の品詞の番号が合わなくなるため．次の起動から使う)．
+    /// 切り替えたら true
+    func useDictionary(_ dictionary: ConverterDictionary, readingShares: ReadingShares?, readingIndex: ReadingIndex?) -> Bool {
+        let table = (try? dictionary.partOfSpeechText.map { text throws(PartOfSpeechTable.ParseError) in try PartOfSpeechTable(text: text) }) ?? .azooKey
+        guard table == classes else { return false }
+        whole = WholeConversion(converter: LatticeConverter(dictionary: dictionary, settings: latticeSettings), assembly: whole.assembly,
+                                settings: whole.settings, special: whole.special)
+        self.readingShares = readingShares
+        self.readingIndex = readingIndex
+        scorers.update(shares: .some(readingShares), build: makeScorer)
+        // セッションが覚えた変換を捨てさせる
+        extraGeneration += 1
+        return true
     }
 
     /// 今の探索のデータの点の部品(セッションが写して使う)．無ければ nil
@@ -181,7 +206,6 @@ public final class HajimeConverterEngine {
 
     public func warmUp() {}
 
-    /// AI のモデルはまだ持たない
     /// 変換に使うモデルは nihongoKit(仲裁役)．合議の相手のモデルは持たない
     public var modelStatuses: LanguageModelStatuses {
         let main: LanguageModelStatus = loadedArbiter == nil ? .missing : arbiter == nil ? .unused : .available
@@ -196,8 +220,19 @@ private final class ScorerBox: @unchecked Sendable {
     // @unchecked Sendable: 中身は NSLock で守る(入れるのは裏のスレッド，読むのはメインのスレッド)
     private let lock = NSLock()
     private var scorer: SearchPathScorer?
+    private var loadedTables: SearchTables?
+    private var shares: ReadingShares?
 
-    func set(_ scorer: SearchPathScorer) { lock.withLock { self.scorer = scorer } }
+    /// 探索のデータか，語をその読みで読む割合(辞書と一緒に替わる)を入れ替え，探索のデータがあれば点の部品を作り直す．
+    /// 入れ替えと作り直しを同じ鍵の中で行い，裏で読み終えた探索のデータと辞書の切り替えが重なっても，新しいほうの組で作る
+    func update(tables newTables: SearchTables? = nil, shares newShares: ReadingShares?? = nil,
+                build: (SearchTables, ReadingShares?) -> SearchPathScorer) {
+        lock.withLock {
+            if let newTables { loadedTables = newTables }
+            if let newShares { shares = newShares }
+            if let loadedTables { scorer = build(loadedTables, shares) }
+        }
+    }
 
     func get() -> SearchPathScorer? { lock.withLock { scorer } }
 }
@@ -271,6 +306,8 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
     var arbiterChoices: [String: ArbiterChoice] = [:]
     var arbiterRun: ArbiterInference?
     var arbiterKeepsFirst = false
+    /// 仲裁役で比べた候補と点数(engine.recordsArbiterReports のときだけ．読みごと)
+    var arbiterReports: [String: ArbiterReport] = [:]
     /// 覚えた変換を作ったときの，格子に足す語の世代(学習やユーザー辞書が変わったら捨てる)
     private var cachedGeneration = -1
     private var engineCandidates: [Int: ConvertedCandidate] = [:]

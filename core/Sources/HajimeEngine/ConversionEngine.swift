@@ -2,8 +2,8 @@ import Foundation
 import HajimeApplication
 import HajimeDomain
 
-/// かな漢字変換のエンジン(azooKey の fork を使う AzooKeyConverterEngine と，自作の HajimeConverterEngine)．
-/// composition root(hajime-engine-host・macOS のアプリ)は，組み立てと設定と学習の書き出しにこの口だけを使う
+/// かな漢字変換のエンジン(自作の HajimeConverterEngine)の口．
+/// 評価の道具(hajime-playground)と設定の画面に渡す部品は，組み立てと設定と学習の書き出しにこの口だけを使う
 @MainActor
 public protocol ConversionEngine: AnyObject, Sendable, LearnedPhraseStoring {
     /// 入力欄ごとのセッション．候補を文脈で並べ替える採点と合議も受け持つ
@@ -22,19 +22,12 @@ public protocol ConversionEngine: AnyObject, Sendable, LearnedPhraseStoring {
     func resetLearning()
     /// AI のモデルの状態(設定の「情報」)
     var modelStatuses: LanguageModelStatuses { get }
-    /// 自動で選んだ合議の相手のモデル
+    /// 自動で選んだ合議の相手のモデル(設定の画面の「Jinen モデルの大きさ」の「自動」に添える．今のエンジンは合議の相手のモデルを持たないので nil)
     var automaticJinenModel: JinenModelChoice? { get }
     var onModelLoadFailure: ((_ model: String, _ reason: String) -> Void)? { get set }
-    /// 裏で合議が進んだとき
-    var onFusionActivity: (() -> Void)? { get set }
     /// 組み立てのときに入れた探索のデータを裏で読み，読み終えたら次の変換から使う
     func loadSearchTablesInBackground(at directory: URL, records: (any VerificationRecordStoring)?, appVersion: String,
                                       completion: @escaping @Sendable (SearchTables.LoadError) -> Void)
-    /// 長く使われていなければ，合議の相手のモデルを手放す．手放したら true
-    func releaseIdleOtherModel(after idle: Duration) -> Bool
 }
 
-extension HajimeConverterEngine: ConversionEngine {
-    /// 合議の相手のモデルはまだ持たない
-    public func releaseIdleOtherModel(after idle: Duration) -> Bool { false }
-}
+extension HajimeConverterEngine: ConversionEngine {}

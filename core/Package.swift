@@ -14,20 +14,8 @@ let package = Package(
         .library(name: "HajimeInference", targets: ["HajimeInference"]),
         .library(name: "HajimePersistence", targets: ["HajimePersistence"]),
     ],
-    traits: [
-        .trait(name: "Zenzai", description: "Zenzai でかな漢字変換する．llama.cpp が要る"),
-        // 切ると azooKey の fork を組み込まず，自作のかな漢字変換のエンジン(HajimeConverter)だけで組む(--disable-default-traits)
-        .trait(name: "AzooKey", description: "azooKey の fork のかな漢字変換を使う"),
-        .default(enabledTraits: ["Zenzai", "AzooKey"]),
-    ],
-    dependencies: [
-        // fork を revision で固定する(docs/dev/UPSTREAM.md)．
-        .package(
-            url: "https://github.com/KikuchiTomo/AzooKeyKanaKanjiConverter",
-            revision: "959ebd1baa1b6801b65b036074d3567e5353456c",
-            traits: [.trait(name: "Zenzai", condition: .when(traits: ["Zenzai"]))]
-        ),
-    ],
+    // 外のパッケージには頼らない．かな漢字変換は自作のエンジン(HajimeConverter)，AI のモデルは自作の推論エンジン(HajimeInference)で動かす
+    dependencies: [],
     targets: [
         .target(name: "HajimeDomain"),
         .target(name: "HajimeApplication", dependencies: ["HajimeDomain"]),
@@ -44,12 +32,9 @@ let package = Package(
                 "HajimeApplication",
                 "HajimeConverter",
                 "HajimeInference",
-                .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter", condition: .when(traits: ["AzooKey"])),
                 .target(name: "CWindowsHash", condition: .when(platforms: [.windows])),
                 .target(name: "CWindowsProcess", condition: .when(platforms: [.windows])),
-            ],
-            // Zenzai は llama.cpp(C++)を使うので，エンジンを読み込むターゲットは C++ との相互運用を有効にする
-            swiftSettings: [.interoperabilityMode(.Cxx, .when(traits: ["Zenzai"]))]
+            ]
         ),
         // Windows の CNG(BCrypt)で SHA-256 を求め，ファイルの属性を読む C のラッパー(同梱の辞書とモデルの確認と，その記録．ADR 0017)．Windows のほかでは何もしない
         .target(name: "CWindowsHash", linkerSettings: [.linkedLibrary("bcrypt", .when(platforms: [.windows])), .linkedLibrary("advapi32", .when(platforms: [.windows]))]),
@@ -75,7 +60,6 @@ let package = Package(
         .executableTarget(
             name: "hajime-engine-host",
             dependencies: ["HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeIPC"],
-            swiftSettings: [.interoperabilityMode(.Cxx, .when(traits: ["Zenzai"]))],
             // Windows ではウィンドウを持たないプログラムにする．コンソールのプログラムだと，インストーラーやサインインのときの起動で
             // 黒いコンソールのウィンドウが出る(main.swift を使うので入り口は C ランタイムの mainCRTStartup のまま)
             linkerSettings: [.unsafeFlags(["-Xlinker", "/SUBSYSTEM:WINDOWS", "-Xlinker", "/ENTRY:mainCRTStartup"], .when(platforms: [.windows]))]
@@ -85,8 +69,7 @@ let package = Package(
         // 入れずに変換を試す道具(make try)
         .executableTarget(
             name: "hajime-playground",
-            dependencies: ["HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeConverter", "HajimeInference"],
-            swiftSettings: [.interoperabilityMode(.Cxx, .when(traits: ["Zenzai"]))]
+            dependencies: ["HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeConverter", "HajimeInference"]
         ),
         .target(name: "HajimeTestSupport", dependencies: ["HajimeDomain", "HajimeApplication"], path: "Tests/Support"),
         .testTarget(name: "HajimeDomainTests", dependencies: ["HajimeDomain"]),
@@ -98,10 +81,7 @@ let package = Package(
         .testTarget(name: "HajimePersistenceTests", dependencies: ["HajimeDomain", "HajimePersistence"], exclude: ["Fixtures"]),
         .testTarget(
             name: "HajimeEngineTests",
-            // 品詞の ID を本体の辞書の語と比べるため，エンジンのモジュールも直接使う
-            dependencies: ["HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeTestSupport",
-                           .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter", condition: .when(traits: ["AzooKey"]))],
-            swiftSettings: [.interoperabilityMode(.Cxx, .when(traits: ["Zenzai"]))]
+            dependencies: ["HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeTestSupport"]
         ),
     ],
     swiftLanguageModes: [.v6]

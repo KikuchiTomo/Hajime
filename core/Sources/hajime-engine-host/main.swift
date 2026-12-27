@@ -34,7 +34,7 @@ enum HostPaths {
         return base.appendingPathComponent("haji.men", isDirectory: true).appendingPathComponent("IME", isDirectory: true)
     }
 
-    /// 実行ファイルと一緒に置いたもの(Zenzai モデル・かな漢字変換の辞書・連想の辞書・郵便番号のデータ)
+    /// 実行ファイルと一緒に置いたもの(AI のモデル・かな漢字変換の辞書・連想の辞書・郵便番号のデータ)
     static var installation: URL {
         URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     }
@@ -49,16 +49,13 @@ final class UnavailableEnglishLexicon: EnglishLexicon {
     func suggestions(for text: String) -> [String] { [] }
 }
 
-/// インストール先に置いた Zenzai モデルと Jinen モデル(Zenzai\・Jinen\)とかな漢字変換の辞書(Dictionary\)と言語モデル(LanguageModel\)と探索のデータ(SearchTables\)を，同時に確かめて読む．
-/// 無いか，大きさとハッシュが合わないものは使わずに動く(モデルが無ければ Zenzai なし・合議なし，辞書が無ければ azooKey に同梱の辞書，言語モデルが無ければ並べ直しなし)
+/// インストール先に置いた AI のモデル(NihongoKit\)とかな漢字変換の辞書(Dictionary\)を同時に確かめて読み，探索のデータ(SearchTables\)の場所を決める．
+/// 無いか，大きさとハッシュが合わないものは使わずに動く(モデルが無ければ AI なし．辞書が合わなければ，しばらくして確かめ直す)
 @MainActor
 func loadStartupResources()
-    -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, nihongoKit: ZenzaiModel?, dictionary: BundledDictionary?,
-        dictionaryFailure: BundledDictionary.VerificationError?,
-        languageModel: CharacterNGramModel?, searchTables: (directory: URL, records: (any VerificationRecordStoring)?, appVersion: String),
+    -> (nihongoKit: NihongoKitModel?, dictionary: BundledDictionary?, dictionaryFailure: BundledDictionary.VerificationError?,
+        searchTables: (directory: URL, records: (any VerificationRecordStoring)?, appVersion: String),
         extraVocabulary: ExtraVocabulary) {
-    let models = HostPaths.layout.data("Zenzai")
-    let jinen = HostPaths.layout.data("Jinen")
     // 前回確かめて合ったファイルが変わっていなければ，ハッシュを求め直さない(ADR 0017)．記録はこの PC の本人だけの場所に置く．
     // エンジンはアプリのバージョンを持たないので，実行ファイル自身を見分ける値を使う(入れ直せば変わる)．読めなければ記録を使わない
     let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
@@ -80,22 +77,13 @@ func loadStartupResources()
     vocabulary.discardUnused()
     let tablesDirectory = HostPaths.layout.data(SearchTables.directoryName)
     let resources = StartupResources.verified(
-        zenzai: models.appendingPathComponent(ZenzaiModel.Variant.small.fileName),
-        fastZenzai: models.appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
-        jinen: jinen.appendingPathComponent(JinenModel.Variant.small.fileName),
-        fastJinen: jinen.appendingPathComponent(JinenModel.Variant.xsmall.fileName),
-        nihongoKit: HostPaths.layout.data(ZenzaiModel.NihongoKit.directoryName).appendingPathComponent(ZenzaiModel.NihongoKit.fileName),
+        nihongoKit: HostPaths.layout.data(NihongoKitModel.directoryName).appendingPathComponent(NihongoKitModel.fileName),
         dictionary: HostPaths.layout.data(BundledDictionary.directoryName),
-        languageModel: HostPaths.layout.data(LanguageModelFile.directoryName)
-            .appendingPathComponent(LanguageModelFile.fileName),
         extraVocabulary: vocabulary,
         records: records,
         appVersion: version ?? "")
-    return (accepted(resources.zenzai, name: "Zenzai(small)"), accepted(resources.fastZenzai, name: "Zenzai(xsmall)"),
-            accepted(resources.jinen, name: "jinen(small)"), accepted(resources.fastJinen, name: "jinen(xsmall)"),
-            accepted(resources.nihongoKit, name: "nihongoKit"),
+    return (accepted(resources.nihongoKit, name: "nihongoKit"),
             accepted(resources.dictionary, name: "同梱の辞書"), resources.dictionaryFailure,
-            accepted(resources.languageModel, name: "言語モデル"),
             // 探索のデータは合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかる．起動を待たせないよう，ここでは確かめず，
             // エンジンを作ったあとに裏で確かめて読み，読み終えたら切り替える(loadSearchTablesInBackground)
             (tablesDirectory, records, version ?? ""),
@@ -235,19 +223,6 @@ private func makeMemoryReturn() -> IdleAction {
     }
 }
 
-/// エンジンへの要求が長く来なくなったら，合議の相手のモデル(jinen)を手放して常駐メモリーを減らすもの．
-/// 手放しても変換の結果は変わらない(次の合議で読み直す)．空いたメモリーは，Linux では OS にも返す
-@MainActor
-private func makeJinenRelease(_ engine: any ConversionEngine) -> IdleAction {
-    let schedule: IdleAction.Schedule = { seconds, body in
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { body() } }
-    }
-    return IdleAction(delay: DefaultSettings.jinenReleaseDelay, schedule: schedule) { [weak engine] in
-        guard engine?.releaseIdleOtherModel(after: .seconds(DefaultSettings.jinenReleaseDelay)) == true, FreedMemory.isSupported else { return }
-        DispatchQueue.global(qos: .utility).async { FreedMemory.returnToSystem() }
-    }
-}
-
 #if os(Linux) || os(Windows)
 /// 入れる処理(Linux のパッケージは root，Windows のインストーラーは SYSTEM)から呼ぶ引数．同梱のモデルと辞書と探索のデータを確かめ，結果をインストール先に書いて終わる．
 /// 利用者の初めての起動が，数百 MB を確かめ終えるまで待たされないようにする．書けなくても，起動のときに確かめるだけで入力はできる
@@ -257,18 +232,10 @@ private func verifyInstallation() -> Int32 {
     let executable = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
     guard let version = StartupResources.executableIdentity(at: executable) else { return 1 }
     let installation = HostPaths.installation
-    let models = HostPaths.layout.data("Zenzai")
-    let jinen = HostPaths.layout.data("Jinen")
     let collected = CollectedVerificationRecord()
     _ = StartupResources.verified(
-        zenzai: models.appendingPathComponent(ZenzaiModel.Variant.small.fileName),
-        fastZenzai: models.appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
-        jinen: jinen.appendingPathComponent(JinenModel.Variant.small.fileName),
-        fastJinen: jinen.appendingPathComponent(JinenModel.Variant.xsmall.fileName),
-        nihongoKit: HostPaths.layout.data(ZenzaiModel.NihongoKit.directoryName).appendingPathComponent(ZenzaiModel.NihongoKit.fileName),
+        nihongoKit: HostPaths.layout.data(NihongoKitModel.directoryName).appendingPathComponent(NihongoKitModel.fileName),
         dictionary: HostPaths.layout.data(BundledDictionary.directoryName),
-        languageModel: HostPaths.layout.data(LanguageModelFile.directoryName)
-            .appendingPathComponent(LanguageModelFile.fileName),
         searchTables: HostPaths.layout.data(SearchTables.directoryName),
         records: collected, appVersion: version)
     guard let record = collected.load(), !record.entries.isEmpty else { return 1 }
@@ -374,10 +341,9 @@ func run() -> Int32 {
     let memory = HostPaths.local.appendingPathComponent("memory", isDirectory: true)
     // 学習のデータの場所は変換エンジンを用意するときに必ず作るので，もうあれば前から使っている人
     settings.prepareFirstUse(hasUsedBefore: FileManager.default.fileExists(atPath: memory.path))
-    var resources = loadStartupResources()
-    var loaded = EngineAssembly.Loaded(zenzai: resources.zenzai, fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
-                                       nihongoKit: resources.nihongoKit, dictionary: resources.dictionary, languageModel: resources.languageModel)
-    let engine: any ConversionEngine
+    let resources = loadStartupResources()
+    let loaded = EngineAssembly.Loaded(nihongoKit: resources.nihongoKit, dictionary: resources.dictionary)
+    let engine: HajimeConverterEngine
     do {
         engine = try EngineAssembly.makeEngine(memoryDirectory: memory, versionString: HostPaths.versionString, loaded: loaded,
                                                bundledDictionaryDirectory: HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true))
@@ -387,9 +353,6 @@ func run() -> Int32 {
         candidateProcess?.terminate()
         return 1
     }
-    // エンジンに渡したので，ここでは持たない．探索のデータに切り替わったときに，使わなくなった言語モデルを手放せるようにする
-    resources.languageModel = nil
-    loaded.languageModel = nil
     engine.onModelLoadFailure = { model, reason in
         FileHandle.standardError.write(Data("\(model)を読み込めません: \(reason)\n".utf8))
     }
@@ -400,9 +363,9 @@ func run() -> Int32 {
         FileHandle.standardError.write(Data("探索のデータを使いません: \(error)\n".utf8))
     }
     // 同梱の辞書が合わずに起動したら，しばらくして確かめ直し，合えば切り替える(更新の途中で起動したとき)
-    EngineAssembly.retryDictionaryInBackground(engine: engine, at: HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
-                                               after: resources.dictionaryFailure, records: resources.searchTables.records,
-                                               appVersion: resources.searchTables.appVersion) { result in
+    engine.retryDictionaryInBackground(at: HostPaths.installation.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
+                                       after: resources.dictionaryFailure, records: resources.searchTables.records,
+                                       appVersion: resources.searchTables.appVersion) { result in
         FileHandle.standardError.write(Data("同梱の辞書を確かめ直しました: \(result)\n".utf8))
     }
     // リンクした辞書．一覧はこの端末だけのもの(パスは端末ごとに違う)なので Local に置く．
@@ -450,8 +413,8 @@ func run() -> Int32 {
     let englishWords = EnglishWordFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledEnglishWordFileName))
     let englishFrequencies = EnglishWordFrequencyFile(url: HostPaths.installation.appendingPathComponent(DefaultSettings.bundledEnglishWordFrequencyFileName))
     let lexicon = EnglishTermLexicon(EnglishWordListLexicon(spellChecker, words: englishWords, frequencies: englishFrequencies), terms: englishTerms)
-    // 打ち間違いの訂正は時間がかかるので，別の変換器で裏で求める(nihongoKit か Zenzai があるときだけ．nihongoKit を先に使う．macOS の CompositionRoot と同じ)
-    let typoService = EngineAssembly.makeTypoService(engine: engine, loaded: loaded, memoryDirectory: memory, versionString: HostPaths.versionString)
+    // 打ち間違いの訂正は時間がかかるので，別の変換器で裏で求める(nihongoKit があるときだけ．macOS の CompositionRoot と同じ)
+    let typoService = EngineAssembly.makeTypoService(engine: engine, loaded: loaded)
     // 直した変換の記録(文脈学習．R-33)．学習データと同じフォルダに置く
     let corrections = FileCorrectionLedgerStore(fileURL: memory.appendingPathComponent(DefaultSettings.correctionLedgerFileName), settings: settings)
     // 候補の指示は候補ウィンドウ(hajime-candidate-ui)が受け取る．Linux では，候補のウィンドウを入力位置に置けない入力欄(Wayland)の
@@ -626,13 +589,9 @@ func run() -> Int32 {
     window.start(listener: windowListener, expectedImagePath: candidateWindow.path) {
         [.hello(protocolVersion: WireProtocol.version), .setPresentation(presentation: presentation)]
     }
-    let jinenRelease = makeJinenRelease(engine)
-    // 要求のあとに裏で合議が進んでも，そこから数え直す(数え直さないと，手放さないまま残ることがある)
-    engine.onFusionActivity = { jinenRelease.noteActivity() }
-    jinenRelease.noteActivity()
     EnginePipeServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
                            commandPath: HostPaths.installation.appendingPathComponent("hajime-ime.exe").path,
-                           noteActivity: { jinenRelease.noteActivity() })
+                           noteActivity: {})
     #else
     let presentation = service.presentation
     window.start(listener: windowListener, expectedExecutable: candidateWindow.path) {
@@ -644,13 +603,9 @@ func run() -> Int32 {
     // 打鍵が短く止まるたびに，使い終わったメモリーを OS に返す(Linux)．起動のときに辞書やモデルを読み込んだあとの空きも返す
     let memoryReturn = FreedMemory.isSupported ? makeMemoryReturn() : nil
     memoryReturn?.noteActivity()
-    let jinenRelease = makeJinenRelease(engine)
-    // 要求のあとに裏で合議が進んでも，そこから数え直す(数え直さないと，手放さないまま残ることがある)
-    engine.onFusionActivity = { jinenRelease.noteActivity() }
-    jinenRelease.noteActivity()
     EngineSocketServer.start(listener: engineListener, service: service, candidateWindowPath: candidateWindow.path, settingsAppPath: settingsApp.path,
                              commandPath: HostPaths.installation.appendingPathComponent("hajime-ime").path,
-                             noteActivity: { memoryReturn?.noteActivity(); jinenRelease.noteActivity() })
+                             noteActivity: { memoryReturn?.noteActivity() })
     #endif
     #if os(Windows)
     withExtendedLifetime((watcher, linkedDictionaryWatcher, updateAutoCheck, engineListener, windowListener, termination)) { dispatchMain() }

@@ -12,7 +12,7 @@ public struct SearchTables: Sendable {
         /// 組み立てのときに入れていない(1 つも無い)
         case notInstalled
         /// 大きさかハッシュが合わないか，一部が無い
-        case unverified(Kind, ZenzaiModel.VerificationError)
+        case unverified(Kind, ModelFileError)
         /// ハッシュは合うが，データとして読めない
         case invalid
     }
@@ -63,8 +63,8 @@ public struct SearchTables: Sendable {
         if record == nil || record != previous {
             // 大きいデータが終わるまでに，ほかのデータを確かめ終える．理由は一覧の順で最初に見つかったものにする(並べ方で変わらないように)
             let failures = ConcurrentWork.map(items) { item -> LoadError? in
-                do throws(ZenzaiModel.VerificationError) {
-                    _ = try ZenzaiModel.check(item.url, expectedSize: item.size, expectedSHA256: item.sha256, previous: nil)
+                do throws(ModelFileError) {
+                    _ = try ModelFileCheck.check(item.url, expectedSize: item.size, expectedSHA256: item.sha256, previous: nil)
                     return nil
                 } catch {
                     return .unverified(item.kind, error)

@@ -84,6 +84,9 @@ extension HajimeConverterSession {
         let listed = arbiterCandidates(for: reading, count: arbiter.rule.candidateCount)
         guard listed.count >= 2, arbiter.rule.calls(readingLength: reading.count, scores: listed.map(\.score)) else {
             arbiterChoices[reading] = ArbiterChoice(chosen: nil, outcome: listed.isEmpty ? .failed : .agreed, keepsFirst: keepingFirst)
+            if engine.recordsArbiterReports {
+                arbiterReports[reading] = ArbiterReport(called: false, listed: Self.scored(listed.map(\.text), scores: listed.map(\.score), model: []))
+            }
             return
         }
         let run = ArbiterInference(reading: reading, listed: listed, generation: generation)
@@ -157,6 +160,12 @@ extension HajimeConverterSession {
         // 足した文の点は，一覧の候補のあとに続ける(仲裁役が上から順に下がるようにそろえるので，一覧の候補より上には来ない)
         let index = arbiter.rule.choice(readingLength: run.reading.count, scores: run.listed.map(\.score) + extra.map { Double($0.value) },
                                         logProbabilities: scores)
+        if engine.recordsArbiterReports {
+            arbiterReports[run.reading] = ArbiterReport(called: true, listed: Self.scored(run.listed.map(\.text) + extra.map(\.text),
+                                                                                          scores: run.listed.map(\.score) + extra.map { Double($0.value) },
+                                                                                          model: scores),
+                                                        choice: index)
+        }
         guard index > 0 else {
             arbiterChoices[run.reading] = ArbiterChoice(chosen: nil, outcome: .agreed, keepsFirst: arbiterKeepsFirst)
             return
@@ -166,6 +175,13 @@ extension HajimeConverterSession {
         arbiterChoices[run.reading] = ArbiterChoice(
             chosen: challenger.text, added: added,
             outcome: .differs(challenger: challenger, current: run.listed[0], adopted: !arbiterKeepsFirst, margin: nil), keepsFirst: arbiterKeepsFirst)
+    }
+
+    /// 記録に書く候補．点は仲裁役と同じく上から下がるようにそろえる
+    private nonisolated static func scored(_ texts: [String], scores: [Double], model: [Double?]) -> [ArbiterReport.Scored] {
+        zip(texts, CandidateArbiter.monotone(scores)).enumerated().map { index, item in
+            ArbiterReport.Scored(text: item.0, score: item.1, model: index < model.count ? model[index] : nil)
+        }
     }
 
     /// 深い候補の歯止め．一覧の候補の点のあとに足した文の点を続けて，上から順にそれまでの一番低い点に置き換え(そろえた点)，
@@ -203,4 +219,8 @@ extension HajimeConverterSession {
         result.insert(candidate, at: min(choice.keepsFirst ? 1 : 0, result.count))
         return result
     }
+}
+
+extension HajimeConverterSession: ArbiterReporting {
+    func arbiterReport(for reading: String) -> ArbiterReport? { arbiterReports[reading] }
 }

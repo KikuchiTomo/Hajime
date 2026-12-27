@@ -4,7 +4,7 @@ import HajimeDomain
 
 /// 辞書の語を，表記から引く索引(再変換で，確定済みの文字の読みを求めるため)．
 ///
-/// 同梱の辞書の語ごとのファイル(louds/*.loudstxt3)から，漢字を含む語・ひらがなの語・句読点などの記号を集め，表記の順に並べる．
+/// 同梱の辞書(HJCD)の語から，漢字を含む語・ひらがなの語・句読点などの記号を集め，表記の順に並べる．
 /// 値の低い語は入れない(DefaultSettings.surfaceIndexMinimumValue)．漢字 1 字の語だけは，どの字も読めるように値によらず入れる．
 /// カタカナ・英字・数字の続きは読みが字から決まるので入れない(SurfaceReader が 1 語とみなす)．
 /// 作るには辞書の本文をすべて読むので，辞書を作るときに一緒に作ってファイルにしておき(DefaultSettings.surfaceIndexFileName)，
@@ -203,14 +203,6 @@ struct SurfaceIndex: Sendable {
         character == "々" || character == "〆" || character == "ヶ" || character.unicodeScalars.contains(where: \.properties.isIdeographic)
     }
 
-    /// 辞書のディレクトリ(louds/ を持つ)から作る．ファイルが読めなければ nil
-    static func build(dictionaryDirectory: URL) -> SurfaceIndex? {
-        let louds = dictionaryDirectory.appendingPathComponent("louds", isDirectory: true)
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: louds.path) else { return nil }
-        let files = names.filter { $0.hasSuffix(".loudstxt3") }.sorted().map { louds.appendingPathComponent($0, isDirectory: false) }
-        return SurfaceIndex(words: ConcurrentWork.map(files) { words(contentsOf: $0) }.flatMap(\.self))
-    }
-
     /// 自作のエンジンの辞書(HJCD)の語から作る．語の値は辞書のコストの符号を変えたもの(azooKey の形の辞書の値と同じ目盛り)
     static func build(dictionary: ConverterDictionary) -> SurfaceIndex? {
         var result: [Word] = []
@@ -228,57 +220,6 @@ struct SurfaceIndex: Sendable {
         }
         return SurfaceIndex(words: result)
     }
-
-    private static func words(contentsOf url: URL) -> [Word] {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return [] }
-        return data.withUnsafeBytes { raw in
-            var result: [Word] = []
-            DictionaryText.forEachSection(of: raw) { section in
-                DictionaryText.forEachWord(in: section) { reading, surface, row in
-                    // 値の低い語(ほとんどの語)は，文字列にする前に除く(漢字 1 字の語は UTF-8 で 4 バイトまで)
-                    guard row.value >= DefaultSettings.surfaceIndexMinimumValue || surface.count <= 4 else { return }
-                    let reading = String(decoding: reading, as: UTF8.self)
-                    let surface = surface.isEmpty ? reading : String(decoding: surface, as: UTF8.self)
-                    guard accepts(surface: surface, reading: reading, value: row.value) else { return }
-                    result.append(Word(surface: surface, reading: reading, value: row.value, leftID: row.leftID, rightID: row.rightID))
-                }
-            }
-            return result
-        }
-    }
-}
-
-/// 辞書の本文のファイル(loudstxt3)の読み方．先頭は区画の数(UInt16)と区画ごとの開始位置(UInt32)，区画は 語の数(UInt16)・語ごとの 10 バイト
-/// (左・右・中の品詞の番号と値)・「読み・表記・表記…」をタブで区切った文字列(表記が空なら読みと同じ)
-enum DictionaryText {
-    static func forEachSection(of raw: UnsafeRawBufferPointer, _ body: (UnsafeRawBufferPointer) -> Void) {
-        guard raw.count >= 2 else { return }
-        let sections = Int(raw.loadUnaligned(fromByteOffset: 0, as: UInt16.self).littleEndian)
-        guard sections <= (raw.count - 2) / 4 else { return }
-        for index in 0..<sections {
-            let start = Int(raw.loadUnaligned(fromByteOffset: 2 + index * 4, as: UInt32.self).littleEndian)
-            let end = index == sections - 1 ? raw.count : Int(raw.loadUnaligned(fromByteOffset: 2 + (index + 1) * 4, as: UInt32.self).littleEndian)
-            guard start >= 2 + sections * 4, start + 2 <= end, end <= raw.count else { continue }
-            body(UnsafeRawBufferPointer(rebasing: raw[start..<end]))
-        }
-    }
-
-    static func forEachWord(in section: UnsafeRawBufferPointer,
-                            _ body: (_ reading: Slice<UnsafeRawBufferPointer>, _ surface: Slice<UnsafeRawBufferPointer>, _ row: (leftID: UInt16, rightID: UInt16, value: Float)) -> Void) {
-        let count = Int(section.loadUnaligned(fromByteOffset: 0, as: UInt16.self).littleEndian)
-        let textStart = 2 + count * 10
-        guard count > 0, textStart <= section.count else { return }
-        let fields = section[textStart...].split(separator: 0x09, omittingEmptySubsequences: false)
-        // タブの数が語の数と合わない区画は使わない
-        guard fields.count == count + 1 else { return }
-        for row in 0..<count {
-            let base = 2 + row * 10
-            body(fields[0], fields[row + 1], (
-                section.loadUnaligned(fromByteOffset: base, as: UInt16.self).littleEndian,
-                section.loadUnaligned(fromByteOffset: base + 2, as: UInt16.self).littleEndian,
-                Float(bitPattern: section.loadUnaligned(fromByteOffset: base + 6, as: UInt32.self).littleEndian)))
-        }
-    }
 }
 
 /// 辞書と一緒に配る索引のファイル(DefaultSettings.surfaceIndexFileName)を作る(辞書を作る道具が使う)
@@ -294,14 +235,6 @@ public enum SurfaceIndexFile {
             throw WriteError.unreadableDictionary
         }
         try index.data.write(to: output, options: .atomic)
-        return (index.count, index.data.count)
-    }
-
-    /// 辞書のディレクトリ(louds/ を持つ)の本文から作って書く．同じ辞書からは同じ中身になる
-    /// - Returns: 索引の語の数とバイト数
-    public static func write(dictionaryDirectory: URL, to file: URL) throws -> (words: Int, bytes: Int) {
-        guard let index = SurfaceIndex.build(dictionaryDirectory: dictionaryDirectory) else { throw WriteError.unreadableDictionary }
-        try index.data.write(to: file, options: .atomic)
         return (index.count, index.data.count)
     }
 }

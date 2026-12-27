@@ -2,9 +2,6 @@ import Foundation
 import HajimeApplication
 import HajimeConverter
 import HajimeDomain
-#if AzooKey
-import KanaKanjiConverterModuleWithDefaultDictionary
-#endif
 
 /// 確定済みの文字の読みを，同梱の辞書から求める(再変換．OS が読みを教えない Linux と，MS-IME の日本語の解析が使えない Windows)．
 ///
@@ -35,18 +32,6 @@ public final class SurfaceReader: SurfaceReadingLookup {
         self.marks = marks
     }
 
-    #if AzooKey
-    /// 語のつながりの値を azooKey の形の辞書から引く．変換のスレッドと分けるため，変換器とは別に持つ(使った品詞の行だけを読む)
-    public convenience init?(indexFile: URL, dictionaryDirectory: URL) {
-        let store = DicdataStore(dictionaryURL: dictionaryDirectory)
-        self.init(indexFile: indexFile, connection: { Float(store.getCCValue($0, $1)) }, marks: .azooKey)
-    }
-
-    convenience init(index: SurfaceIndex, dictionaryDirectory: URL) {
-        let store = DicdataStore(dictionaryURL: dictionaryDirectory)
-        self.init(index: index, connection: { Float(store.getCCValue($0, $1)) }, marks: .azooKey)
-    }
-    #endif
 
     public func readings(of text: String, after preceding: String) -> [SurfaceReading] {
         let limit = DefaultSettings.surfaceReadingLimit

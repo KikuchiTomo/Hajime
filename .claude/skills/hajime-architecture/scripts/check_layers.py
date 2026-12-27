@@ -16,9 +16,9 @@ from pathlib import Path
 ALLOWED: dict[str, set[str]] = {
     "HajimeDomain": {"Foundation"},
     "HajimeApplication": {"Foundation", "HajimeDomain"},
-    # 自作のかな漢字変換のエンジン．azooKey も OS の API も使わない
+    # 自作のかな漢字変換のエンジン．OS の API を使わない
     "HajimeConverter": {"Foundation", "HajimeDomain"},
-    # 自作の推論エンジン(GGUF を読み，llama の形のモデルを CPU で動かす)．llama.cpp も azooKey も使わない
+    # 自作の推論エンジン(GGUF を読み，llama の形のモデルを CPU で動かす)．外のライブラリを使わない
     "HajimeInference": {"Foundation", "CInferenceKernels"},
     # 自作の推論エンジンの計算の芯(C)．このリポジトリのモジュールを使わない
     "CInferenceKernels": set(),
@@ -26,14 +26,11 @@ ALLOWED: dict[str, set[str]] = {
         "Foundation",
         "HajimeDomain",
         "HajimeApplication",
-        # 自作のかな漢字変換のエンジン(azooKey の fork の代わり)
+        # 自作のかな漢字変換のエンジン
         "HajimeConverter",
-        # 自作の推論エンジン(llama.cpp の代わり．nihongoKit を動かす)
+        # 自作の推論エンジン(nihongoKit を動かす)
         "HajimeInference",
-        "KanaKanjiConverterModule",
-        "KanaKanjiConverterModuleWithDefaultDictionary",
-        "SwiftUtils",
-        # Zenzai モデルと同梱の辞書のハッシュを確かめるため(OS の標準のライブラリ)．Windows は CNG を呼ぶ C のラッパー
+        # AI のモデルと同梱の辞書のハッシュを確かめるため(OS の標準のライブラリ)．Windows は CNG を呼ぶ C のラッパー
         "CryptoKit",
         "CWindowsHash",
         "CWindowsProcess",
@@ -50,8 +47,7 @@ ALLOWED: dict[str, set[str]] = {
     "CWindowsHash": set(),
     "CWindowsProcess": set(),
     "CWindowsControl": set(),
-    # llama は自作の推論エンジンを llama.cpp と比べる確かめ(--inference-check)だけに使う
-    "hajime-playground": {"Foundation", "HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeConverter", "HajimeInference", "llama"},
+    "hajime-playground": {"Foundation", "HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeConverter", "HajimeInference"},
     # ほかの道具から操作するコマンド．動いているエンジンに頼むだけで，変換はしない
     "hajime-ime": {"Foundation", "HajimeDomain", "HajimeApplication", "HajimePersistence", "HajimeIPC"},
     "hajime-engine-host": {

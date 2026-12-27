@@ -16,7 +16,7 @@ final class CompositionRoot {
     private(set) static var installed: CompositionRoot?
 
     let settings: FileSettingsStore
-    let engine: any ConversionEngine
+    let engine: HajimeConverterEngine
     let usage: FileUsageStore
     /// 直した変換の記録(文脈学習．R-33)．学習データと同じフォルダに置く
     let corrections: FileCorrectionLedgerStore
@@ -53,7 +53,7 @@ final class CompositionRoot {
     private let updateAutoCheck: UpdateAutoCheckScheduler
     private let updateAutoCheckTimer: Timer
 
-    /// 打ち間違いの訂正を別に求めるもの．Zenzai が無ければ nil
+    /// 打ち間違いの訂正を別に求めるもの．nihongoKit が無ければ nil
     let typoService: (any TypoCorrecting)?
     /// 再変換で確定済みの文字の読みを求める(OS の日本語の解析)
     let transcriber = SystemReadingTranscriber()
@@ -64,14 +64,7 @@ final class CompositionRoot {
     /// 入力ソースから外れたときに登録し直す．入力欄ごとのコントローラーで共有し，確かめる間隔を空ける
     let inputSourceRegistration = InputSourceRegistration()
 
-    /// 要求(キー)が長く来なくなったら，合議の相手のモデル(jinen)を手放して常駐メモリーを減らす．
-    /// 手放しても変換の結果は変わらず，次の合議で読み直す(Windows・Linux のエンジンと同じ．DefaultSettings.jinenReleaseDelay)
-    private let jinenRelease: IdleAction
-
-    /// 入力欄へのキーが届いたことを知らせる(jinen を手放す待ち時間を数え直す)
-    func noteInputActivity() { jinenRelease.noteActivity() }
-
-    private init(settings: FileSettingsStore, engine: any ConversionEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore,
+    private init(settings: FileSettingsStore, engine: HajimeConverterEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore,
                  typoService: (any TypoCorrecting)?, sync: SyncCoordinator,
                  dictionaries: ImportedDictionaryStore, terms: TermDictionaryStore?, associations: AssociationDictionaryStore,
                  linkedDictionaries: LinkedDictionaries, linkedDictionaryBookmarks: LinkedDictionaryBookmarks,
@@ -95,14 +88,6 @@ final class CompositionRoot {
         self.terms = terms
         self.settings = settings
         self.engine = engine
-        let jinenRelease = IdleAction(delay: DefaultSettings.jinenReleaseDelay, schedule: { seconds, body in
-            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { body() } }
-        }, action: { [weak engine] in
-            _ = engine?.releaseIdleOtherModel(after: .seconds(DefaultSettings.jinenReleaseDelay))
-        })
-        self.jinenRelease = jinenRelease
-        // 要求のあとに裏で合議が進んでも，そこから数え直す(数え直さないと，手放さないまま残ることがある)
-        engine.onFusionActivity = { jinenRelease.noteActivity() }
         self.usage = usage
         self.corrections = corrections
         self.sync = sync
@@ -140,14 +125,13 @@ final class CompositionRoot {
                                                    records: records, appVersion: recordVersion)
         vocabularyStore.discardUnused()
         let resources = loadStartupResources(records: records, vocabulary: vocabularyStore)
-        // 組み込んだかな漢字変換のエンジン(azooKey の fork か自作のエンジン．core の Package.swift の trait AzooKey で決まる)
-        let loaded = EngineAssembly.Loaded(zenzai: resources.zenzai, fastZenzai: resources.fastZenzai, jinen: resources.jinen, fastJinen: resources.fastJinen,
-                                           nihongoKit: resources.nihongoKit, dictionary: resources.dictionary, languageModel: resources.languageModel)
+        // かな漢字変換のエンジン(自作の HajimeConverterEngine)
+        let loaded = EngineAssembly.Loaded(nihongoKit: resources.nihongoKit, dictionary: resources.dictionary)
         let bundledDictionary = (Bundle.main.resourceURL ?? URL(fileURLWithPath: "/")).appendingPathComponent(BundledDictionary.directoryName, isDirectory: true)
         let engine = try EngineAssembly.makeEngine(memoryDirectory: memory, versionString: AppIdentity.versionString, loaded: loaded,
                                                    bundledDictionaryDirectory: bundledDictionary)
         // 探索のデータは合わせて約 300 MB あり，初回はハッシュを求めるのに時間がかかる．起動を待たせないよう，裏で確かめて読み，
-        // 読み終えたらその場で探索のデータを使う変換に切り替える(それまでは同梱の言語モデルだけで変換する)
+        // 読み終えたらその場で探索のデータを使う変換に切り替える(それまでは辞書のコストと接続のコストだけで変換する)
         if let tables = Bundle.main.resourceURL?.appendingPathComponent(SearchTables.directoryName, isDirectory: true) {
             let dictionaryLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "dictionary")
             engine.loadSearchTablesInBackground(at: tables, records: records, appVersion: recordVersion) { error in
@@ -157,13 +141,12 @@ final class CompositionRoot {
         // 同梱の辞書が合わずに起動したら，しばらくして確かめ直し，合えば切り替える(更新の途中で起動したとき)
         if let dictionary = Bundle.main.resourceURL?.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true) {
             let dictionaryLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "dictionary")
-            EngineAssembly.retryDictionaryInBackground(engine: engine, at: dictionary, after: resources.dictionaryFailure, records: records,
-                                                       appVersion: recordVersion) { result in
-                dictionaryLog.notice("同梱の辞書を確かめ直しました: \(result, privacy: .public)")
+            engine.retryDictionaryInBackground(at: dictionary, after: resources.dictionaryFailure, records: records, appVersion: recordVersion) { result in
+                dictionaryLog.notice("同梱の辞書を確かめ直しました: \(String(describing: result), privacy: .public)")
             }
         }
-        // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(nihongoKit か Zenzai があるときだけ．nihongoKit を先に使う)
-        let typoService = EngineAssembly.makeTypoService(engine: engine, loaded: loaded, memoryDirectory: memory, versionString: AppIdentity.versionString)
+        // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(nihongoKit があるときだけ)
+        let typoService = EngineAssembly.makeTypoService(engine: engine, loaded: loaded)
         engine.apply(settings.current)
         settings.observe { [weak engine] in engine?.apply($0) }
         // 最初の変換はモデルの準備で時間がかかるので，打ち始める前に一度変換しておく
@@ -205,7 +188,7 @@ final class CompositionRoot {
 
     /// アプリが終わるとき(サインアウト・更新・終了)に，学習と記録を書き出してから終わる．
     /// 続けて呼ばれる exit は静的な変数を片づけるので，まだ動いている裏の推論が片づけた後のデータを読んで落ちることがある．書き出したら _exit で終える
-    private static func writeBeforeExit(engine: any ConversionEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore) {
+    private static func writeBeforeExit(engine: HajimeConverterEngine, usage: FileUsageStore, corrections: FileCorrectionLedgerStore) {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
             MainActor.assumeIsolated {
                 _ = engine.flushLearningBeforeExit(within: .seconds(DefaultSettings.exitFlushLimit))
@@ -222,32 +205,22 @@ final class CompositionRoot {
         return [info?["CFBundleShortVersionString"], info?["CFBundleVersion"]].compactMap { $0 as? String }.joined(separator: " ")
     }
 
-    /// アプリに入れた Zenzai モデルと Jinen モデルとかな漢字変換の辞書と言語モデルと探索のデータを，同時に確かめて読む．
-    /// 無いか，ハッシュが合わないものは使わずに動く(small が無ければ Zenzai なし，jinen が無ければ合議なし，辞書が無ければ azooKey に同梱の辞書，言語モデルが無ければ並べ直しなし)．
+    /// アプリに入れた AI のモデル nihongoKit とかな漢字変換の辞書を，同時に確かめて読む．
+    /// 無いか，ハッシュが合わないものは使わずに動く(nihongoKit が無ければ AI なし．辞書が合わなければ，しばらくして確かめ直す)．
     /// 前回確かめて合ったファイルが，アプリのバージョンも含めて変わっていなければ，ハッシュを求め直さない(ADR 0017)
     private static func loadStartupResources(records: any VerificationRecordStoring, vocabulary: ExtraVocabularyStore)
-        -> (zenzai: ZenzaiModel?, fastZenzai: ZenzaiModel?, jinen: JinenModel?, fastJinen: JinenModel?, nihongoKit: ZenzaiModel?, dictionary: BundledDictionary?,
-            dictionaryFailure: BundledDictionary.VerificationError?, languageModel: CharacterNGramModel?, extraVocabulary: StartupResources.ExtraVocabularyOutcome) {
+        -> (nihongoKit: NihongoKitModel?, dictionary: BundledDictionary?, dictionaryFailure: BundledDictionary.VerificationError?,
+            extraVocabulary: StartupResources.ExtraVocabularyOutcome) {
         let resources = Bundle.main.resourceURL.map { url in
             StartupResources.verified(
-                zenzai: url.appendingPathComponent("Zenzai", isDirectory: true).appendingPathComponent(ZenzaiModel.Variant.small.fileName),
-                fastZenzai: url.appendingPathComponent("Zenzai", isDirectory: true).appendingPathComponent(ZenzaiModel.Variant.xsmall.fileName),
-                jinen: url.appendingPathComponent("Jinen", isDirectory: true).appendingPathComponent(JinenModel.Variant.small.fileName),
-                fastJinen: url.appendingPathComponent("Jinen", isDirectory: true).appendingPathComponent(JinenModel.Variant.xsmall.fileName),
-                nihongoKit: url.appendingPathComponent(ZenzaiModel.NihongoKit.directoryName, isDirectory: true).appendingPathComponent(ZenzaiModel.NihongoKit.fileName),
+                nihongoKit: url.appendingPathComponent(NihongoKitModel.directoryName, isDirectory: true).appendingPathComponent(NihongoKitModel.fileName),
                 dictionary: url.appendingPathComponent(BundledDictionary.directoryName, isDirectory: true),
-                languageModel: url.appendingPathComponent(LanguageModelFile.directoryName, isDirectory: true).appendingPathComponent(LanguageModelFile.fileName),
                 extraVocabulary: vocabulary, records: records, appVersion: recordVersion)
         }
-        let zenzaiLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "zenzai")
+        let modelLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "model")
         let dictionaryLog = Logger(subsystem: AppIdentity.bundleIdentifier, category: "dictionary")
-        return (accepted(resources?.zenzai, log: zenzaiLog, name: "Zenzai(small)"),
-                accepted(resources?.fastZenzai, log: zenzaiLog, name: "Zenzai(xsmall)"),
-                accepted(resources?.jinen, log: zenzaiLog, name: "jinen(small)"),
-                accepted(resources?.fastJinen, log: zenzaiLog, name: "jinen(xsmall)"),
-                accepted(resources?.nihongoKit, log: zenzaiLog, name: "nihongoKit"),
+        return (accepted(resources?.nihongoKit, log: modelLog, name: "nihongoKit"),
                 accepted(resources?.dictionary, log: dictionaryLog, name: "同梱の辞書"), resources?.dictionaryFailure,
-                accepted(resources?.languageModel, log: dictionaryLog, name: "言語モデル"),
                 resources?.extraVocabulary ?? .notInstalled)
     }
 
@@ -411,9 +384,9 @@ final class CompositionRoot {
     /// パレットのウィンドウ．開くたびに作らず使い回す
     private(set) lazy var palette = PaletteController()
     /// 変換の候補に足す絵文字を引くもの．パレットと同じデータから引き，OS が描けない絵文字を除き，選んだ肌の色と選んだ記録を使う．
-    /// データか使い方の置き場所が無ければ，エンジンの絵文字の辞書から引く(自作のエンジンには無いので引かない)
-    private lazy var emojiLookup: any EmojiLooking = {
-        guard let paletteCatalog, let paletteUsage else { return EngineAssembly.fallbackEmojiLookup(engine: engine) }
+    /// データか使い方の置き場所が無ければ，絵文字を引かない
+    private lazy var emojiLookup: (any EmojiLooking)? = {
+        guard let paletteCatalog, let paletteUsage else { return nil }
         return PaletteEmojiLookup(catalog: paletteCatalog, usage: paletteUsage, settings: settings, now: Date.init)
     }()
 }

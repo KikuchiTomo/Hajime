@@ -23,7 +23,7 @@ public struct ExtraVocabularyStore: Sendable {
     /// - Parameters:
     ///   - root: 置き場所(この端末の利用者だけの場所)．無ければ入れるときに作る
     ///   - records: 確かめた結果の記録(ADR 0017)．appVersion と一緒に StartupResources.verified と同じものを渡すと，入れるときに確かめた結果を書き，次の起動で確かめ直さない
-    public init(root: URL, release: ExtraVocabularyRelease = DefaultSettings.extraVocabularyRelease, records: (any VerificationRecordStoring)? = nil,
+    public init(root: URL, release: ExtraVocabularyRelease = DefaultSettings.converterExtraVocabularyRelease, records: (any VerificationRecordStoring)? = nil,
                 appVersion: String = "", extract: @escaping Extractor = ArchiveTool.extract) {
         self.root = root
         self.release = release

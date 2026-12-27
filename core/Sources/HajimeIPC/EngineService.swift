@@ -199,7 +199,7 @@ public final class EngineService {
     /// 候補ウィンドウでパレットを操作した対象(届いた順)．ポインタを動かした・ホイールを回したものも順に渡す
     private var paletteTargets: [(session: UInt32, target: PaletteTarget)] = []
 
-    /// 学んだことと使い方の記録をファイルに書き出す(AzooKeyConverterEngine.flushLearning と UsageStore の flush)
+    /// 学んだことと使い方の記録をファイルに書き出す(ConversionEngine.flushLearning と UsageStore の flush)
     private let flushLearning: () -> Void
     /// 打っているあいだの変換を裏で求め，キーの処理では待たないか．届いた変換は DLL の次の wake で渡す
     private let defersConversion: Bool

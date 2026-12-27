@@ -753,8 +753,6 @@ public enum DefaultSettings {
     public static let converterLearningFileName = "learning.json"
     /// 自作のエンジンの辞書(HJCD)のファイルの名前(同梱の辞書のディレクトリに置く)
     public static let converterDictionaryFileName = "dictionary.hjcd"
-    /// 同梱の辞書の本文を 1 つにまとめたファイルの名前(azooKey の fork の DictionaryPackBuilder.fileName と同じ)
-    public static let dictionaryPackFileName = "dictionary.pack"
     /// 自作のエンジンの学習: 語ごとには覚えない語の左の品詞(助詞・助動詞・接頭詞・接尾の名詞・記号・文の始まりと終わり．今のエンジンと同じ)と，回数の上限
     public static let converterUnlearnedClasses: [ClosedRange<Int>] = [147...554, 557...560, 1297...1305, 6...9, 0...0, 1316...1316]
     public static let converterLearningMaximumCount = 255
@@ -796,14 +794,14 @@ public enum DefaultSettings {
     public static let converterPrefixClasses: [ClosedRange<Int>] = [557...560]
     /// 意味なしの意味の番号
     public static let converterNoMeaning = 500
-    /// 語をその読みで読む割合(ReadingShares)に渡す品詞の種類(いまの辞書の番号．今のエンジンの AzooKeyConverterAdapter と同じ分け方)．
+    /// 語をその読みで読む割合(ReadingShares)に渡す品詞の種類(辞書 0.6.2 の品詞の番号．前のエンジンと同じ分け方)．
     /// 1 語で立つ体言，付く語(接頭詞・固有名詞と数・接尾の名詞)，後ろに体言が続くときだけの活用の形，名詞，後ろに語が付くもの
     public static let converterStandingClasses: [ClosedRange<Int>] = [1281...1285, 1287...1287, 1296...1296, 1306...1307, 1314...1314]
     public static let converterShareAttachingClasses: [ClosedRange<Int>] = [557...560, 1289...1295, 1297...1305]
     public static let converterStemClasses: [ClosedRange<Int>] = [565...565, 575...575, 601...601, 776...777, 888...888, 899...899, 909...909, 1117...1129]
     public static let converterNounClasses: [ClosedRange<Int>] = [1283...1314]
     public static let converterHostClasses: [ClosedRange<Int>] = [11...146, 557...1280, 1283...1314]
-    /// 読みの前後の点を足す内容語の左の品詞(助詞・助動詞・記号でない語．今のエンジンの AzooKeyConverterAdapter.contentWordClasses と同じ範囲)
+    /// 読みの前後の点を足す内容語の左の品詞(助詞・助動詞・記号でない語．前のエンジンと同じ範囲)
     public static let converterContentWordClasses: [ClosedRange<Int>] = [1...3, 10...146, 555...1315]
     /// 仲裁役(CandidateArbiter)の値．Zenzai を使わない変換で，古典エンジンの上位の候補を nihongoKit の点数で選び直す．
     /// 4 つとも，nihongoKit を学習した側が決めた値．モデルを替えたら，学習した側の値に替える
@@ -1116,13 +1114,9 @@ public enum DefaultSettings {
     public static let importedDictionaryContextWindow = 30
     /// 同梱の専門用語の辞書(R-29)を使うか．分野ごとのオン・オフは TermFieldSettings(既定はすべてオン)
     public static let termDictionary = true
-    /// 利用者が設定の画面から追加できる，追加の語彙の版(ExtraVocabulary)．hajime-dictionary の配布物から写す
-    public static let extraVocabularyRelease = ExtraVocabularyRelease(
-        version: "0.6.0-large", wordCount: 6_623_424, archiveBytes: 271_823_254,
-        archiveSHA256: "91c71263b8e3edce26fbdf531016749eb92c48e42c053a0c565f79924e2b89f5",
-        manifestSHA256: "825e011d50242eeb5bd91b8ebc37c362e256e8ea93b0bc1d0fd13a5b91272cbd")
-    /// 自作のかな漢字変換のエンジンで使う追加の語彙(拡張辞書)．Mozc を土台にした辞書の束 0.7.0 に，0.6.0-large の語のうち azooKey の辞書に元からあった語を
-    /// 除いたものを足した HJCD と索引(https://github.com/KikuchiTomo/Hajime の Releases の models/hajime-converter-dictionary-0.7.0)．どちらを使うかは EngineAssembly が決める
+    /// 利用者が設定の画面から追加できる，追加の語彙(拡張辞書．ExtraVocabulary)の版．Mozc を土台にした辞書の束 0.7.0 に，0.6.0-large の語のうち azooKey の辞書に元からあった語を
+    /// 除いたものを足した HJCD と索引(https://github.com/KikuchiTomo/Hajime の Releases の models/hajime-converter-dictionary-0.7.0)．
+    /// 前の版(0.6.0-large．azooKey の形の辞書)を入れてあれば，ExtraVocabularyStore.discardUnused が消す
     public static let converterExtraVocabularyRelease = ExtraVocabularyRelease(
         version: "0.7.0-large", wordCount: 656_729, archiveBytes: 159_656_538,
         archiveSHA256: "5c0061964fd9f12154ef4f2d6ddc8199311c25a3dc2bb84ef7129790268a40c0",

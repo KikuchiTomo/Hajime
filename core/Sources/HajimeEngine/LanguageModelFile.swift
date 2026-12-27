@@ -14,7 +14,7 @@ public enum LanguageModelFile {
         case tooLarge
         case invalid
         /// 同梱の言語モデルの大きさかハッシュが，リポジトリに書いた値と合わない
-        case unverified(ZenzaiModel.VerificationError)
+        case unverified(ModelFileError)
     }
 
     /// インストール先(macOS はアプリの Resources)で，同梱の言語モデルを置くディレクトリの名前
@@ -45,7 +45,7 @@ public enum LanguageModelFile {
         throws(LoadError) -> (model: CharacterNGramModel, record: VerificationRecord.Entry?) {
         let record: VerificationRecord.Entry?
         do {
-            record = try ZenzaiModel.check(url, expectedSize: expectedSize, expectedSHA256: expectedSHA256, previous: previous)
+            record = try ModelFileCheck.check(url, expectedSize: expectedSize, expectedSHA256: expectedSHA256, previous: previous)
         } catch {
             throw .unverified(error)
         }

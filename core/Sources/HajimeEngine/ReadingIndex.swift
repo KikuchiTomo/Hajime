@@ -4,10 +4,10 @@ import HajimeDomain
 
 /// 辞書の語を，読みの前方一致で引く索引(履歴が無くても，打った読みの続きの語を予測するため)．
 ///
-/// 同梱の辞書(azooKey の形式)の語ごとのファイル(louds/*.loudstxt3)から，読みの長さと値(コスト)で絞り，語として言い切れない活用の形(PartOfSpeechMarks.isUsableForPrediction)を除いた語を集め，
+/// 同梱の辞書(HJCD)の語から，読みの長さと値(コスト)で絞り，語として言い切れない活用の形(PartOfSpeechMarks.isUsableForPrediction)を除いた語を集め，
 /// 読みの順に並べる．読みは辞書と同じカタカナで持つ．引くときは 2 分探索で範囲を決め，その範囲から値の高い順に取る．
 /// 作るには辞書の本文をすべて読む(数百 MB)ので，辞書を作るときに一緒に作ってファイルにしておき(DefaultSettings.readingIndexFileName)，
-/// 起動のときはメモリーに写さずファイルのまま引く．ファイルの無い辞書では，起動のあとで裏で作る(ReadingIndexBox)．用意できるまでは使わない
+/// 起動のときはメモリーに写さずファイルのまま引く．ファイルの無い辞書では使わない(学習した語だけで予測する)
 struct ReadingIndex: Sendable {
     /// 索引の 1 語．読みと表記は blob の中の位置で持つ(語ごとに文字列を作らず，メモリを抑える)
     struct Slot: Sendable {
@@ -111,111 +111,12 @@ struct ReadingIndex: Sendable {
                     value: Float(bitPattern: value(8, UInt32.self)), leftID: value(12, UInt16.self), rightID: value(14, UInt16.self), middleID: value(16, UInt16.self))
     }
 
-    /// 辞書と一緒に作った索引のファイル(file)があれば，メモリーに写さずファイルのまま引く．無いか，形や条件が合わなければ，辞書の本文から作る
-    static func load(file: URL?, dictionaryDirectory: URL, limits: Limits = .standard) -> ReadingIndex? {
-        if let file, let data = try? Data(contentsOf: file, options: LanguageModelFile.readingOptions), let index = ReadingIndex(data: data, limits: limits) {
-            return index
-        }
-        return build(dictionaryDirectory: dictionaryDirectory, limits: limits)
-    }
-
-    /// 辞書のディレクトリ(louds/ を持つ)から作る．ファイルが読めなければ nil
-    static func build(dictionaryDirectory: URL, limits: Limits = .standard) -> ReadingIndex? {
-        let louds = dictionaryDirectory.appendingPathComponent("louds", isDirectory: true)
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: louds.path) else { return nil }
-        let files = names.filter { $0.hasSuffix(".loudstxt3") }.sorted().map { louds.appendingPathComponent($0, isDirectory: false) }
-        guard !files.isEmpty else { return nil }
-        let parts = ConcurrentWork.map(files) { Part(contentsOf: $0, limits: limits) }
-        return merged(parts, limits: limits)
-    }
-
     /// 1 つのファイルから集めた語
     struct Part: Sendable {
         var blob: [UInt8] = []
         var slots: [Slot] = []
 
         init() {}
-
-        init(contentsOf url: URL, limits: Limits) {
-            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return }
-            data.withUnsafeBytes { raw in append(raw, limits: limits) }
-        }
-
-        /// loudstxt3 のファイル 1 つ．先頭は区画の数(UInt16)と区画ごとの開始位置(UInt32)，区画は 語の数(UInt16)・語ごとの 10 バイト
-        /// (左・右・中の品詞の番号と値)・「読み・表記・表記…」をタブで区切った文字列
-        mutating func append(_ raw: UnsafeRawBufferPointer, limits: Limits) {
-            guard raw.count >= 2 else { return }
-            let sections = Int(raw.loadUnaligned(fromByteOffset: 0, as: UInt16.self).littleEndian)
-            guard sections <= (raw.count - 2) / 4 else { return }
-            let headerEnd = 2 + sections * 4
-            for index in 0..<sections {
-                let start = Int(raw.loadUnaligned(fromByteOffset: 2 + index * 4, as: UInt32.self).littleEndian)
-                let end = index == sections - 1 ? raw.count : Int(raw.loadUnaligned(fromByteOffset: 2 + (index + 1) * 4, as: UInt32.self).littleEndian)
-                guard start >= headerEnd, start + 2 <= end, end <= raw.count else { continue }
-                appendSection(UnsafeRawBufferPointer(rebasing: raw[start..<end]), limits: limits)
-            }
-        }
-
-        /// 読みの文字数．String の count と同じ値．
-        /// ひらがな・カタカナ・ASCII の文字だけの読みは，どの字も前後の字とつながらず 1 字ずつ数えられるので，バイト列から直接数える
-        /// (辞書を読み込むたびに数万の区画の読みを String に直して数えると，起動が遅くなる)．それ以外の字があれば String で数える
-        static func characterCount(of bytes: UnsafeBufferPointer<UInt8>) -> Int {
-            var count = 0
-            var index = 0
-            while index < bytes.count {
-                let byte = bytes[index]
-                if byte >= 0x20, byte < 0x7f {
-                    index += 1
-                } else if byte == 0xe3, index + 2 < bytes.count, bytes[index + 1] & 0xc0 == 0x80, bytes[index + 2] & 0xc0 == 0x80,
-                          Self.isStandaloneKana(0x3000 | (UInt32(bytes[index + 1] & 0x3f) << 6) | UInt32(bytes[index + 2] & 0x3f)) {
-                    index += 3
-                } else {
-                    return String(decoding: bytes, as: UTF8.self).count
-                }
-                count += 1
-            }
-            return count
-        }
-
-        /// ひらがな(゙゚ を除く)と，カタカナと長音．前後の字とつながって 1 つの文字になることがない
-        private static func isStandaloneKana(_ scalar: UInt32) -> Bool {
-            (0x3041...0x3096).contains(scalar) || (0x30a1...0x30fa).contains(scalar) || scalar == 0x30fc
-        }
-
-        private mutating func appendSection(_ section: UnsafeRawBufferPointer, limits: Limits) {
-            let count = Int(section.loadUnaligned(fromByteOffset: 0, as: UInt16.self).littleEndian)
-            let textStart = 2 + count * 10
-            guard count > 0, textStart <= section.count else { return }
-            let bytes = section.bindMemory(to: UInt8.self)
-            // タブで区切った最初が読み，あとが語ごとの表記(空なら読みと同じ)．タブの数が語の数と合わない区画は使わない
-            guard bytes[textStart...].reduce(0, { $0 + ($1 == 0x09 ? 1 : 0) }) == count else { return }
-            func fieldEnd(from start: Int) -> Int {
-                var end = start
-                while end < bytes.count, bytes[end] != 0x09 { end += 1 }
-                return end
-            }
-            let reading = textStart..<fieldEnd(from: textStart)
-            let readingCount = Self.characterCount(of: UnsafeBufferPointer(rebasing: bytes[reading]))
-            guard readingCount >= limits.minimumReading, readingCount <= limits.maximumReading, readingCount <= Int(UInt8.max) else { return }
-            var wordStart = reading.upperBound + 1
-            for row in 0..<count {
-                let wordEnd = fieldEnd(from: wordStart)
-                let word = wordStart == wordEnd ? reading : wordStart..<wordEnd
-                wordStart = wordEnd + 1
-                let value = Float(bitPattern: section.loadUnaligned(fromByteOffset: 2 + row * 10 + 6, as: UInt32.self).littleEndian)
-                let rightID = section.loadUnaligned(fromByteOffset: 2 + row * 10 + 2, as: UInt16.self).littleEndian
-                guard value >= limits.minimumValue, PartOfSpeechMarks.azooKey.isUsableForPrediction(rightClass: Int(rightID)) else { continue }
-                guard word.count <= Int(UInt16.max), blob.count + reading.count + word.count < Int(UInt32.max) else { continue }
-                slots.append(Slot(
-                    start: UInt32(blob.count), readingBytes: UInt16(reading.count), wordBytes: UInt16(word.count), readingCount: UInt8(readingCount),
-                    value: value,
-                    leftID: section.loadUnaligned(fromByteOffset: 2 + row * 10, as: UInt16.self).littleEndian,
-                    rightID: rightID,
-                    middleID: section.loadUnaligned(fromByteOffset: 2 + row * 10 + 4, as: UInt16.self).littleEndian))
-                blob.append(contentsOf: bytes[reading])
-                blob.append(contentsOf: bytes[word])
-            }
-        }
     }
 
     /// 集めた語を 1 本にまとめ，読みの順に並べる．同じ読みと表記の語は，値の高いほうだけ残す
@@ -308,33 +209,6 @@ struct ReadingIndex: Sendable {
     }
 }
 
-/// 裏で作った索引の入れ物．作り終えるまでは nil．変換用のスレッドと打鍵のスレッドから読む
-final class ReadingIndexBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var index: ReadingIndex?
-    private let group = DispatchGroup()
-
-    var current: ReadingIndex? {
-        lock.lock()
-        defer { lock.unlock() }
-        return index
-    }
-
-    /// 作り始める(wait が待つ相手を決める)
-    func beginBuilding() { group.enter() }
-
-    /// 作り終えた(作れなければ nil)
-    func finishBuilding(_ value: ReadingIndex?) {
-        lock.lock()
-        index = value
-        lock.unlock()
-        group.leave()
-    }
-
-    /// 作り終えるまで待つ．作っていなければすぐ戻る
-    func wait() { group.wait() }
-}
-
 /// 辞書と一緒に配る索引のファイル(DefaultSettings.readingIndexFileName)を作る(辞書を作る道具が使う)
 extension ReadingIndex {
     /// 自作のエンジンの辞書(HJCD)の語から作る．語の値は辞書のコストの符号を変えたもの(azooKey の形の辞書の値と同じ目盛り)．
@@ -381,14 +255,6 @@ public enum ReadingIndexFile {
         let index = ReadingIndex.build(dictionary: dictionary, marks: PartOfSpeechMarks(table: classes ?? .azooKey))
         guard index.count > 0 else { throw WriteError.unreadableDictionary }
         try index.data.write(to: output, options: .atomic)
-        return (index.count, index.byteCount)
-    }
-
-    /// 辞書のディレクトリ(louds/ を持つ)の本文から，アプリが起動のあとで作るものと同じ索引を作って書く．同じ辞書からは同じ中身になる
-    /// - Returns: 索引の語の数とバイト数
-    public static func write(dictionaryDirectory: URL, to file: URL) throws -> (words: Int, bytes: Int) {
-        guard let index = ReadingIndex.build(dictionaryDirectory: dictionaryDirectory), index.count > 0 else { throw WriteError.unreadableDictionary }
-        try index.data.write(to: file, options: .atomic)
         return (index.count, index.byteCount)
     }
 }
