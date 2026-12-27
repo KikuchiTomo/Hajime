@@ -29,13 +29,31 @@ public final class NihongoKitScorer: CandidateLanguageModel, @unchecked Sendable
         prompt += Self.inputTag + KanaWidth.katakana(from: reading) + Self.outputTag
         let promptTokens = model.tokenizer.tokenize(Self.prepared(prompt), addSpecial: true, parseSpecial: false)
         guard !promptTokens.isEmpty else { return texts.map { _ in nil } }
-        return texts.map { text in
-            let tokens = promptTokens + model.tokenizer.tokenize(Self.prepared(text), addSpecial: false, parseSpecial: false) + [endToken]
-            guard tokens.count <= session.contextLength,
-                  let values = try? session.tokenLogProbabilities(for: tokens, from: promptTokens.count - 1) else { return nil }
-            let sum = values.reduce(0, +)
-            return sum.isFinite ? sum : nil
+        // 候補をまとめて評価する(候補の頭の共通の部分は 1 つにまとめる．プロンプトの KV は組の間で残す)．
+        // モデルが読める長さに収まらなければ，収まるように候補を前から組に分ける(1 つでも収まらない候補は採点しない)
+        let continuations = texts.map { model.tokenizer.tokenize(Self.prepared($0), addSpecial: false, parseSpecial: false) + [endToken] }
+        let room = session.contextLength - promptTokens.count
+        var result = [Double?](repeating: nil, count: texts.count)
+        var group: [Int] = []
+        var used = 0
+        func flush() {
+            guard !group.isEmpty else { return }
+            if let values = try? session.continuationLogProbabilities(prefix: promptTokens, continuations: group.map { continuations[$0] }) {
+                for (index, tokens) in zip(group, values) {
+                    let sum = tokens.reduce(0, +)
+                    result[index] = sum.isFinite ? sum : nil
+                }
+            }
+            group = []
+            used = 0
         }
+        for (index, tokens) in continuations.enumerated() where tokens.count <= room {
+            if used + tokens.count > room { flush() }
+            group.append(index)
+            used += tokens.count
+        }
+        flush()
+        return result
     }
 
     /// nihongoKit の語の分け方に合わせる(空白は和字の空白，改行は除く．Zenzai と同じ)
