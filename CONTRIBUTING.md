@@ -51,7 +51,7 @@ PR 内のコミットは main に残りません．同じ形式で書くとレ�
 
 ## ローカルで動かす
 
-Zenzai を使う場合は，先に `make fetch-models` でモデルをダウンロードします．サイズは約 70MB で，リポジトリの外の `../models/` に保存されます．モデルがなくてもビルドでき，Zenzai なしで動作します．このとき，Zenzai を使うテストはスキップされます．
+先に `make fetch-models` で，かな漢字変換の辞書・探索のデータ・自前のモデル nihongoKit をダウンロードします．合わせて約 1GB で，リポジトリの外の `../models/` に保存されます．nihongoKit がなくてもビルドでき，nihongoKit なしで動作します．このとき，nihongoKit を使うテストはスキップされます．
 
 ### macOS
 

@@ -1,7 +1,7 @@
 # Xcode のプロジェクトはこのファイルから作る(xcodegen generate)．.xcodeproj はコミットしない
 name: Hajime
 # Dev は開発版を入れるための構成．最適化はリリースと同じにする．
-# Debug の構成ではエンジンと Zenzai(llama.cpp)が最適化なしでビルドされ，1 キーに数秒かかって入力できなくなるため
+# Debug の構成ではかな漢字変換のエンジンと自作の推論エンジン(nihongoKit を動かす)が最適化なしでビルドされ，変換が遅くて入力しづらくなるため
 configs:
   Debug: debug
   Release: release
@@ -88,24 +88,6 @@ targets:
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ja.lproj/InfoPlist.strings
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/en.lproj/InfoPlist.strings
-      - name: Zenzai モデルを入れる
-        path: ../../tools/macos/copy_zenzai_model.sh
-        inputFiles:
-          - $(SRCROOT)/../../tools/macos/copy_zenzai_model.sh
-          - $(SRCROOT)/../../../models/zenz-v3.2-small-Q5_K_M.gguf
-          - $(SRCROOT)/../../../models/zenz-v3.2-xsmall-Q5_K_M.gguf
-        outputFiles:
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Zenzai/zenz-v3.2-small-Q5_K_M.gguf
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Zenzai/zenz-v3.2-xsmall-Q5_K_M.gguf
-      - name: Jinen モデルを入れる
-        path: ../../tools/macos/copy_jinen_model.sh
-        inputFiles:
-          - $(SRCROOT)/../../tools/macos/copy_jinen_model.sh
-          - $(SRCROOT)/../../../models/jinen-v2-small-Q5_K_M.gguf
-          - $(SRCROOT)/../../../models/jinen-v2-xsmall-Q5_K_M.gguf
-        outputFiles:
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Jinen/jinen-v2-small-Q5_K_M.gguf
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Jinen/jinen-v2-xsmall-Q5_K_M.gguf
       - name: nihongoKit を入れる
         path: ../../tools/macos/copy_nihongokit_model.sh
         inputFiles:
@@ -113,13 +95,6 @@ targets:
           - $(SRCROOT)/../../../models/nihongoKit-matsu-mv4-Q4_K_M.gguf
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/NihongoKit/nihongoKit-matsu-mv4-Q4_K_M.gguf
-      - name: 言語モデルを入れる
-        path: ../../tools/macos/copy_language_model.sh
-        inputFiles:
-          - $(SRCROOT)/../../tools/macos/copy_language_model.sh
-          - $(SRCROOT)/../../../models/hajime-language-model-0.1.0.bin
-        outputFiles:
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/LanguageModel/hajime-language-model-0.1.0.bin
       - name: 探索のデータを入れる
         path: ../../tools/macos/copy_search_tables.sh
         inputFiles:
@@ -145,7 +120,7 @@ targets:
         path: ../../tools/macos/copy_dictionary.sh
         inputFiles:
           - $(SRCROOT)/../../tools/macos/copy_dictionary.sh
-          - $(SRCROOT)/../../../models/hajime-dictionary-0.6.2/Dictionary/SHA256SUMS
+          - $(SRCROOT)/../../../models/hajime-converter-dictionary-0.7.0/Dictionary/SHA256SUMS
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Dictionary/SHA256SUMS
     dependencies:
@@ -178,8 +153,6 @@ targets:
         # 判断を持つ core は Swift 6 の厳格な検査のまま(docs/dev/GUIDELINES.md)
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
-        # Zenzai(llama.cpp)を含むエンジンを読み込むため，C++ との相互運用を有効にする(azooKey-Desktop と同じ設定)
-        SWIFT_OBJC_INTEROP_MODE: objcxx
         PRODUCT_MODULE_NAME: Hajime
         # 入力メソッドのバンドル ID は .inputmethod. を途中に含める．men.haji.inputmethod のように inputmethod で終わる ID は，
         # OS が入力ソースとして登録しない(2026-10-30 に確かめた)

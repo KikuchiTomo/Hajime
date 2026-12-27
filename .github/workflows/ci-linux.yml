@@ -1,6 +1,6 @@
 name: CI Linux
 
-# Linux 版(docs/dev/adr/0012-linux.md)．core を Zenzai 入りで Linux でビルドしてテストし，Fcitx 5 のアドオンをビルドする．
+# Linux 版(docs/dev/adr/0012-linux.md)．core を Linux でビルドして本物の nihongoKit と辞書でテストし，Fcitx 5 のアドオンをビルドする．
 # Linux に関わるファイルが変わった PR でだけ動かす(持ち主の PR では動かさない)．
 # まとめて確かめるときは手で動かす: gh workflow run ci-linux.yml --ref <ブランチ>
 on:
@@ -12,7 +12,6 @@ on:
       - "protocol/**"
       - "design/tokens/**"
       - "tools/linux/**"
-      - "tools/llama/**"
       - ".github/workflows/ci-linux.yml"
   workflow_dispatch:
 
@@ -33,37 +32,28 @@ jobs:
     # Windows と同じ Swift の版．イメージはダイジェストで固定する
     container: swift:6.3.3-noble@sha256:c2f3ac2eb806ce43f68859c3d52bd3bb1cfc88672fb3a948b76e136d98e39278
     env:
-      # Zenzai モデルはリポジトリの外に置き，キャッシュから戻す
+      # モデルと辞書はリポジトリの外に置き，キャッシュから戻す
       MODELS_DIR: ${{ github.workspace }}/../models
-      LLAMA_DIR: ${{ github.workspace }}/../llama
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: apt-get update && apt-get install --yes --no-install-recommends cmake ninja-build curl make git perl python3 libhunspell-1.7-0 hunspell-en-us
+      - run: apt-get update && apt-get install --yes --no-install-recommends curl make git perl python3 libhunspell-1.7-0 hunspell-en-us
       - id: corebuild
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: core/.build
-          key: core-linux-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          key: core-linux-6.3.3-${{ hashFiles('core/Package.swift') }}-${{ github.run_id }}
           restore-keys: |
-            core-linux-6.3.3-${{ hashFiles('core/Package.resolved') }}-
-      # llama.cpp はソースからビルドする．ビルドの手順が変わらなければ前のビルドを使う
-      - id: llama
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ github.workspace }}/../llama
-          key: llama-linux-${{ hashFiles('tools/linux/build_llama.sh', 'tools/llama/patches/*.patch') }}
-      - if: steps.llama.outputs.cache-hit != 'true'
-        run: tools/linux/build_llama.sh "$LLAMA_DIR"
-      # モデルは毎回取らずにキャッシュする．キャッシュから戻したときも SHA-256 を確かめる
+            core-linux-6.3.3-${{ hashFiles('core/Package.swift') }}-
+      # モデルと辞書は毎回取らずにキャッシュする．キャッシュから戻したときも SHA-256 を確かめる
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/../models
-          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_dictionary.sh') }}
+          key: models-${{ hashFiles('tools/models/fetch_models.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_converter_dictionary.sh') }}
       - run: make fetch-models
       - run: make test-debug-linux
-      - run: make test-zenzai-linux
+      - run: make test-release-linux
       # 初期設定ウィザードの見本が，今のエンジンの結果と同じか．違えば make onboarding-scenes で書き直す
       - run: make check-onboarding-scenes
       # 違ったときに，本物の結果を取って見本を直せるようにする(中身は見本の文だけ)
@@ -77,7 +67,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: core/.build
-          key: core-linux-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          key: core-linux-6.3.3-${{ hashFiles('core/Package.swift') }}-${{ github.run_id }}
 
   # 候補ウィンドウと設定の画面(apps/windows の Rust のワークスペースを Linux 向けにビルドする．描く層は cairo・pango・GTK 3)
   rust-linux:

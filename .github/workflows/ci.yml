@@ -36,20 +36,20 @@ jobs:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
     if: (github.event_name == 'workflow_dispatch' && !inputs.settings_pages) || (github.event_name == 'pull_request' && github.event.pull_request.user.login != github.repository_owner)
     # core のテスト．変換エンジンの辞書を取得するので数分かかる．
-    # 本物の Zenzai のテストと処理時間(R-01)は Release でだけ動かす(make test-zenzai)
+    # 本物の nihongoKit を使うテストと処理時間(R-01)は Release でだけ動かす(make test-release)
     runs-on: macos-15
     # キャッシュが無いときは，変換エンジンと辞書をはじめから作るので 45 分では足りない(2026-10-27 に打ち切られた)
     timeout-minutes: 90
     env:
       # 別の仕事(core-ai-macos)で動かす長いテスト．名前が変わって合わなくなったテストは，こちらで動く
       LONG_TESTS: ReadingCorrectionTests|RegisteredWordEngineFuzzTests|BundledDictionaryQualityTests
-      # Zenzai モデルはリポジトリの外に置き，キャッシュから戻す
+      # モデルと辞書はリポジトリの外に置き，キャッシュから戻す
       MODELS_DIR: ${{ github.workspace }}/../models
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # 依存(swift-collections 1.7 以降)が Swift 6.2 を要るので，開発の Mac と同じ Xcode 26 の最新を使う
+      # 開発の Mac と同じ Xcode 26 の最新を使う
       - run: |
           xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
           echo "使う Xcode: $xcode"
@@ -62,29 +62,28 @@ jobs:
           path: |
             core/.build
             ~/Library/Caches/org.swift.swiftpm
-          key: core-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          key: core-${{ runner.os }}-${{ hashFiles('core/Package.swift') }}-${{ github.run_id }}
           restore-keys: |
-            core-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-
-      # モデルは毎回取らずにキャッシュする．取得元とハッシュは fetch_zenzai.sh にあるので，それが変わったら取り直す
+            core-${{ runner.os }}-${{ hashFiles('core/Package.swift') }}-
+      # モデルと辞書は毎回取らずにキャッシュする．取得元とハッシュは取得のスクリプトにあるので，それが変わったら取り直す
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/../models
-          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv') }}
+          key: models-${{ hashFiles('tools/models/fetch_models.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_converter_dictionary.sh') }}
       # キャッシュから戻したときも SHA-256 を確かめる
       - run: make fetch-models
       - run: make test-debug
-      - run: make test-zenzai ZENZAI_TESTS="--filter HajimeEngineTests --skip '$LONG_TESTS'"
+      - run: make test-release RELEASE_TESTS="--filter HajimeEngineTests --skip '$LONG_TESTS'"
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             core/.build
             ~/Library/Caches/org.swift.swiftpm
-          key: core-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          key: core-${{ runner.os }}-${{ hashFiles('core/Package.swift') }}-${{ github.run_id }}
 
   core-ai-macos:
-    # 本物の Zenzai のテストのうち長いもの．CI の macOS は仮想の GPU で，言語モデルに小さな計算を何度も頼むテストが Linux の 10 倍ほどかかる．
-    # core-macos と 1 つの仕事で動かすと 90 分に収まらない(2026-12-23 に打ち切られた)
+    # 本物の nihongoKit を使うテストのうち長いもの．core-macos と 1 つの仕事で動かすと 90 分に収まらなかった(2026-12-23 に打ち切られた．Zenzai を使っていたとき)
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
     if: (github.event_name == 'workflow_dispatch' && !inputs.settings_pages) || (github.event_name == 'pull_request' && github.event.pull_request.user.login != github.repository_owner)
     strategy:
@@ -94,13 +93,13 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 90
     env:
-      # Zenzai モデルはリポジトリの外に置き，キャッシュから戻す
+      # モデルと辞書はリポジトリの外に置き，キャッシュから戻す
       MODELS_DIR: ${{ github.workspace }}/../models
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # 依存(swift-collections 1.7 以降)が Swift 6.2 を要るので，開発の Mac と同じ Xcode 26 の最新を使う
+      # 開発の Mac と同じ Xcode 26 の最新を使う
       - run: |
           xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
           echo "使う Xcode: $xcode"
@@ -112,17 +111,17 @@ jobs:
           path: |
             core/.build
             ~/Library/Caches/org.swift.swiftpm
-          key: core-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          key: core-${{ runner.os }}-${{ hashFiles('core/Package.swift') }}-${{ github.run_id }}
           restore-keys: |
-            core-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-
-      # モデルは毎回取らずにキャッシュする．取得元とハッシュは fetch_zenzai.sh にあるので，それが変わったら取り直す
+            core-${{ runner.os }}-${{ hashFiles('core/Package.swift') }}-
+      # モデルと辞書は毎回取らずにキャッシュする．取得元とハッシュは取得のスクリプトにあるので，それが変わったら取り直す
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/../models
-          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv') }}
+          key: models-${{ hashFiles('tools/models/fetch_models.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_converter_dictionary.sh') }}
       # キャッシュから戻したときも SHA-256 を確かめる
       - run: make fetch-models
-      - run: make test-zenzai ZENZAI_TESTS="--filter '${{ matrix.tests }}'"
+      - run: make test-release RELEASE_TESTS="--filter '${{ matrix.tests }}'"
 
   app-macos:
     # 持ち主の PR は結果を待たずにマージするので動かさない(費用を抑える)．まとめて確かめるときは手で動かす．ほかの人の PR では動かす
@@ -148,21 +147,21 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/macos/build/SourcePackages
-          key: app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          key: app-${{ runner.os }}-${{ hashFiles('core/Package.swift') }}-${{ github.run_id }}
           restore-keys: |
-            app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-
-      # モデルは毎回取らずにキャッシュする(core-macos と同じキー)．キャッシュから戻したときも SHA-256 を確かめる
+            app-${{ runner.os }}-${{ hashFiles('core/Package.swift') }}-
+      # モデルと辞書は毎回取らずにキャッシュする(core-macos と同じキー)．キャッシュから戻したときも SHA-256 を確かめる
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/../models
-          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv') }}
+          key: models-${{ hashFiles('tools/models/fetch_models.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_converter_dictionary.sh') }}
       - run: make fetch-models
       - run: make build-macos
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/macos/build/SourcePackages
-          key: app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          key: app-${{ runner.os }}-${{ hashFiles('core/Package.swift') }}-${{ github.run_id }}
 
   settings-pages-macos:
     # 設定の画面の各ページを画像にする．手で動かすときだけ: gh workflow run ci.yml --ref <ブランチ> -f settings_pages=true
@@ -187,14 +186,14 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/macos/build/SourcePackages
-          key: app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          key: app-${{ runner.os }}-${{ hashFiles('core/Package.swift') }}-${{ github.run_id }}
           restore-keys: |
-            app-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-
-      # モデルは毎回取らずにキャッシュする(core-macos と同じキー)．キャッシュから戻したときも SHA-256 を確かめる
+            app-${{ runner.os }}-${{ hashFiles('core/Package.swift') }}-
+      # モデルと辞書は毎回取らずにキャッシュする(core-macos と同じキー)．キャッシュから戻したときも SHA-256 を確かめる
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/../models
-          key: zenzai-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv') }}
+          key: models-${{ hashFiles('tools/models/fetch_models.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_converter_dictionary.sh') }}
       - run: make fetch-models
       - run: |
           cd apps/macos

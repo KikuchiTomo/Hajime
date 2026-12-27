@@ -62,7 +62,9 @@ HIDDEN: dict[str, dict[str, str]] = {
 }
 
 # core のテストで動きを確かめられない項目と理由
-UNTESTED: dict[str, str] = {}
+UNTESTED: dict[str, str] = {
+    "zenzaiModel": "かな漢字変換は自作のエンジンだけになり，Zenzai のモデルを持たないので，値を変えても変換は変わらない．設定のファイルの互換のためと，設定の画面の行のために残す",
+}
 
 
 def coding_keys(text: str, type_name: str | None = None) -> list[str]:

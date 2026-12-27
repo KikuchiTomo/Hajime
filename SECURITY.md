@@ -14,7 +14,6 @@
 
 ## 対象
 
-- このリポジトリのコードと配布物
-- 変換エンジンそのものの脆弱性は，あわせて [azooKey/AzooKeyKanaKanjiConverter](https://github.com/azooKey/AzooKeyKanaKanjiConverter) にも報告してください
+- このリポジトリのコードと配布物(かな漢字変換のエンジンと推論エンジンも，このリポジトリのコードです)
 
 設計上の決まりは [docs/dev/SECURITY-MODEL.md](docs/dev/SECURITY-MODEL.md) にあります．

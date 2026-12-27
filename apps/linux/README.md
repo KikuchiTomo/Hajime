@@ -88,11 +88,10 @@ Fcitx 5 にはスクリーンリーダー向けの API がない．読み上げ�
 Swift と Fcitx 5 の開発用ファイルを含む環境(`tools/linux/Dockerfile`)の中で実行する．`tools/linux/dev.sh <コマンド>` は，このリポジトリをマウントしたコンテナでコマンドを実行する．
 
 ```sh
-tools/linux/dev.sh make llama-linux        # Zenzai が使う llama.cpp をビルドする(初回のみ)
-tools/linux/dev.sh make fetch-models       # Zenzai のモデルと辞書を取得する
-tools/linux/dev.sh make test-debug-linux   # core のテスト
-tools/linux/dev.sh make test-zenzai-linux  # 本物の Zenzai を使うテスト
-tools/linux/dev.sh make e2e-linux          # 仮想ディスプレイ上で Fcitx 5 からキーを入力し，確定までの E2E テストを実行する
+tools/linux/dev.sh make fetch-models        # nihongoKit のモデル・探索のデータ・辞書を取得する
+tools/linux/dev.sh make test-debug-linux    # core のテスト
+tools/linux/dev.sh make test-release-linux  # 本物の nihongoKit と辞書を使うテスト
+tools/linux/dev.sh make e2e-linux           # 仮想ディスプレイ上で Fcitx 5 からキーを入力し，確定までの E2E テストを実行する
 ```
 
 Rust は `apps/windows` のワークスペース(候補ウィンドウ・設定画面)と `fcitx5/bridge` のそれぞれで，`cargo fmt --check`・`cargo clippy --all-targets --locked -- -D warnings`・`cargo test --locked` を通す．

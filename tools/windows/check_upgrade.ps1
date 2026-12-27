@@ -142,7 +142,7 @@ function New-OldPackage([string]$Version, [string]$Fail) {
 function New-Package([string]$Version, [string]$Dictionary, [switch]$Broken, [string]$Fail) {
     $stage = Join-Path $Work "stage-$Version"
     foreach ($name in 'a', 'b', 'c') { New-File "$stage\data\Dictionary-$Dictionary\$name.louds" "$Dictionary $name" }
-    New-File "$stage\data\Zenzai-1\model.gguf" 'model'
+    New-File "$stage\data\NihongoKit-1\model.gguf" 'model'
     New-File "$stage\app\$Version\data-folders.txt" "Dictionary=Dictionary-$Dictionary"
     New-File "$stage\LICENSE.txt" 'license'
     New-Item -ItemType Directory -Force -Path "$stage\x86" | Out-Null
@@ -198,7 +198,7 @@ function Assert-Installed([string]$Version, [string]$Dictionary) {
     Assert ($paths.Count -eq 1 -and $paths[0] -eq "$install\app\$Version\hajime-engine.exe") "$Version のエンジンだけが動いている ($paths)"
     Assert ((@(Get-ChildItem "$install\app").Name -join ',') -eq $Version) "app には $Version だけがある"
     $data = (@(Get-ChildItem "$install\data").Name | Sort-Object) -join ','
-    Assert ($data -eq "Dictionary-$Dictionary,Zenzai-1") "data には使っているものだけがある ($data)"
+    Assert ($data -eq "Dictionary-$Dictionary,NihongoKit-1") "data には使っているものだけがある ($data)"
     Assert (Test-Path "$install\app\$Version\verification-record.json") '確かめた記録がある'
     $run = (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run').Hajime
     Assert ($run -eq "`"$install\app\$Version\hajime-engine.exe`"") "ログオンのときに起動するのは $Version ($run)"

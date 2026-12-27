@@ -32,18 +32,32 @@ def signed(value, unit="", digits=1):
     return f"{value:+.{digits}f}{unit}"
 
 
+def base_model_of(base, key, model):
+    """今回の構成と比べる前の版の構成．同じ名前が無ければ，前の版の製品の既定(small)と比べる
+    (Zenzai の small・xsmall で測った版と，自前のモデル nihongoKit で測った版を比べるとき)"""
+    models = base.get("sets", {}).get(key, {})
+    return model if model in models else "small"
+
+
+def loaded(result):
+    """AI のモデルを読み込めたか．古い版の結果は zenzai の名前で書いてある"""
+    return result.get("model_loaded", result.get("zenzai", True))
+
+
 def compare(base, head):
     rows = []
     regressions = []
     improvements = 0
     for key, name in SET_NAMES.items():
-        for model in ["small", "xsmall"]:
-            before = base.get("sets", {}).get(key, {}).get(model)
+        for model in head.get("sets", {}).get(key, {}):
+            base_model = base_model_of(base, key, model)
+            before = base.get("sets", {}).get(key, {}).get(base_model)
             after = head.get("sets", {}).get(key, {}).get(model)
+            label = model if base_model == model else f"{base_model} → {model}"
             if not after or "accuracy" not in after:
                 continue
             if not before or "accuracy" not in before:
-                rows.append(f"| {name} | {model} | — | {after['passed']}/{after['total']}({after['accuracy']:.1f}%) | — "
+                rows.append(f"| {name} | {label} | — | {after['passed']}/{after['total']}({after['accuracy']:.1f}%) | — "
                             f"| {after['top10']:.1f}% | {after['mincer']:.2f}% | 今回から |")
                 continue
             accuracy = after["accuracy"] - before["accuracy"]
@@ -52,14 +66,14 @@ def compare(base, head):
             worse = accuracy < -EPSILON or top10 < -EPSILON or mincer > EPSILON
             better = accuracy > EPSILON or top10 > EPSILON or mincer < -EPSILON
             if worse:
-                regressions.append(f"{name}({model})")
+                regressions.append(f"{name}({label})")
             elif better:
                 improvements += 1
             mark = "下がった" if worse else "上がった" if better else ""
-            if not after.get("zenzai", True) or not before.get("zenzai", True):
-                mark += "(Zenzai を読み込めなかった版がある)"
+            if not loaded(after) or not loaded(before):
+                mark += "(AI のモデルを読み込めなかった版がある)"
             rows.append(
-                f"| {name} | {model} | {before['passed']}/{before['total']}({before['accuracy']:.1f}%) "
+                f"| {name} | {label} | {before['passed']}/{before['total']}({before['accuracy']:.1f}%) "
                 f"| {after['passed']}/{after['total']}({after['accuracy']:.1f}%) | {signed(accuracy, '%')} "
                 f"| {before['top10']:.1f}% → {after['top10']:.1f}%({signed(top10, '%')}) "
                 f"| {before['mincer']:.2f}% → {after['mincer']:.2f}%({signed(mincer, '%', 2)}) | {mark} |"
@@ -80,13 +94,19 @@ def startup_rows(base, head):
 
 
 def times(base, head):
-    """文の評価で 1 回の変換にかかった時間の中央値(small，AJIMEE-Bench)"""
-    before = base.get("sets", {}).get("ajimee", {}).get("small", {}).get("median_seconds")
-    after = head.get("sets", {}).get("ajimee", {}).get("small", {}).get("median_seconds")
+    """文の評価で 1 回の変換にかかった時間の中央値(今回の最初の構成と，それと比べる前の版の構成．AJIMEE-Bench)"""
+    models = list(head.get("sets", {}).get("ajimee", {}))
+    if not models:
+        return None
+    model = models[0]
+    base_model = base_model_of(base, "ajimee", model)
+    before = base.get("sets", {}).get("ajimee", {}).get(base_model, {}).get("median_seconds")
+    after = head.get("sets", {}).get("ajimee", {}).get(model, {}).get("median_seconds")
     if after is None:
         return None
     old = f"{before * 1000:.0f}ms" if before is not None else "—"
-    return f"1 回の変換の時間の中央値(AJIMEE-Bench，small): {old} → {after * 1000:.0f}ms(CI のマシンの負荷で揺れるので目安)"
+    label = model if base_model == model else f"{base_model} → {model}"
+    return f"1 回の変換の時間の中央値(AJIMEE-Bench，{label}): {old} → {after * 1000:.0f}ms(CI のマシンの負荷で揺れるので目安)"
 
 
 def report(base, head):

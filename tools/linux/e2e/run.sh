@@ -154,8 +154,8 @@ fail() {
   shot failure-later
   echo "2 秒後の文字: $(text | tail -n 1)" >&2
   tail -20 "$work/fcitx.log" >&2
-  # エンジンの記録は llama.cpp の読み込みの行が多いので，それを除いて出す(入力の中身は書かれない)
-  grep -v '^llama\|^ggml\|^load\|^print_info\|^init\|^llm_\|^sched\|^graph\|^common\|^create_tensor\|^done_get\|^set_abort\|^\.' "$work/engine.log" | tail -10 >&2
+  # エンジンの記録の終わりを出す(入力の中身は書かれない)
+  tail -10 "$work/engine.log" >&2
   pgrep -a hajime >&2 || true
   exit 1
 }

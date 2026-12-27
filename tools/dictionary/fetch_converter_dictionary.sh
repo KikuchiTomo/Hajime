@@ -1,6 +1,6 @@
 #!/bin/sh
 # 自作のかな漢字変換のエンジンの辞書(hajime-converter-dictionary．Mozc を土台にした HJCD と索引)を取得し，SHA-256 を確かめて展開する．リポジトリの外に置く．
-# 版とハッシュは fetch_converter_dictionary.ps1・core/Sources/HajimeEngine/BundledDictionary.swift(自作のエンジンの版)・tools/linux/stage.sh と同じ値にする．
+# 版とハッシュは fetch_converter_dictionary.ps1・core/Sources/HajimeEngine/BundledDictionary.swift・tools/linux/stage.sh と同じ値にする．
 #
 # 使い方: tools/dictionary/fetch_converter_dictionary.sh [置き場所(既定: リポジトリの 1 つ上の models/)]
 # 置き場所の hajime-converter-dictionary-<版>/Dictionary に展開する
@@ -11,7 +11,7 @@ version="0.7.0"
 # https://github.com/KikuchiTomo/Hajime の Releases(先行版)
 url="https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fhajime-converter-dictionary-$version/hajime-converter-dictionary-$version.tar.gz"
 expected="b12d95dfd8accc72f319dbdb0938e9f70e8279af00a591ef450a815b8392e54e"
-# 展開した Dictionary/SHA256SUMS の SHA-256(BundledDictionary.expectedManifestSHA256 の自作のエンジンの値と同じ)
+# 展開した Dictionary/SHA256SUMS の SHA-256(BundledDictionary.expectedManifestSHA256 と同じ値)
 manifest="47220f5df8506bdb9c9ad631b06f473a9fc8ea4a8c18418ce132714099cf9b03"
 
 directory="$destination/hajime-converter-dictionary-$version"

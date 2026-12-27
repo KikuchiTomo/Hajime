@@ -50,7 +50,15 @@ class ReportTests(unittest.TestCase):
 
     def test_warns_when_zenzai_was_not_loaded(self):
         text = report(metrics("v0.2.7", result(172, 200)), metrics("v0.2.8", result(90, 200, zenzai=False)))
-        self.assertIn("Zenzai を読み込めなかった版がある", text)
+        self.assertIn("AI のモデルを読み込めなかった版がある", text)
+
+    def test_own_model_is_compared_with_small_of_previous_version(self):
+        own = {"label": "v0.5.0", "sets": {"ajimee": {"nihongokit": result(175, 200)}}, "startup": None}
+        text = report(metrics("v0.4.22", result(172, 200)), own)
+        self.assertIn("| AJIMEE-Bench | small → nihongokit | 172/200(86.0%) | 175/200(87.5%) | +1.5% |", text)
+        self.assertNotIn("| xsmall |", text)
+        self.assertIn("上がった指標: 1 件", text)
+        self.assertIn("(AJIMEE-Bench，small → nihongokit)", text)
 
 
 if __name__ == "__main__":

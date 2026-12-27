@@ -22,9 +22,8 @@ Recommends:     google-noto-color-emoji-fonts
 Recommends:     curl
 Recommends:     libnotify
 
-# 同梱の llama.cpp のライブラリは Hajime IME だけが使う．ほかのパッケージに見せず，自分の求めにも数えない
+# /usr/lib/hajime-ime の中のものは Hajime IME だけが使う．ほかのパッケージに見せない
 %global __provides_exclude_from ^/usr/lib/hajime-ime/.*$
-%global __requires_exclude ^lib(llama|ggml).*$
 # 作り終えた実行ファイルをそのまま入れる(配り直しの加工をしない)
 %global debug_package %{nil}
 %global __strip /bin/true
@@ -33,7 +32,7 @@ Recommends:     libnotify
 
 %description
 Hajime IME is a Japanese input method based on azooKey.
-It converts kana to kanji with the neural model Zenzai, corrects typos,
+It converts kana to kanji with its own neural model nihongoKit, corrects typos,
 and shows the candidates for each phrase as a branch map.
 This package contains the Fcitx 5 addon, the IBus engine, the conversion
 engine, the candidate window and the settings app.

@@ -19,9 +19,9 @@ fi
 identity_label=$(identity_name "$identity")
 echo "署名: ${identity_label:-$identity}"
 
-# Zenzai モデルとかな漢字変換の辞書を取得してハッシュを確かめる(取得済みなら確かめるだけ)．アプリに入れて使うため
-"$root/tools/models/fetch_zenzai.sh"
-"$root/tools/dictionary/fetch_dictionary.sh"
+# 自前のモデル nihongoKit・探索のデータ・かな漢字変換の辞書を取得してハッシュを確かめる(取得済みなら確かめるだけ)．アプリに入れて使うため
+"$root/tools/models/fetch_models.sh"
+"$root/tools/dictionary/fetch_converter_dictionary.sh"
 
 cd "$root/apps/macos"
 xcodegen generate --quiet

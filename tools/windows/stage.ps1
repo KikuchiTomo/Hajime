@@ -8,15 +8,10 @@
 # 更新のあいだも古いエンジンが動き続けられるよう，古い版と新しい版で，使っているファイルの場所が重ならないようにする
 param(
     [Parameter(Mandatory = $true)][string]$Output,
-    # tools/windows/build_llama.ps1 でビルドした llama.cpp の場所(-OwnEngine のときは要らない)
-    [string]$Llama,
-    # tools/windows/fetch_zenzai.ps1 でモデル(Zenzai・jinen・nihongoKit)と言語モデルを置いた場所
-    [Parameter(Mandatory = $true)][string]$Zenzai,
-    # tools/dictionary/fetch_dictionary.ps1 で展開した hajime-dictionary-<版> の場所．
-    # -OwnEngine のときは tools/dictionary/fetch_converter_dictionary.ps1 で展開した hajime-converter-dictionary-<版> の場所
-    [Parameter(Mandatory = $true)][string]$Dictionary,
-    # 自作のかな漢字変換のエンジンだけの形．llama.cpp・Zenzai・Jinen を入れない(AI は自作の推論エンジンで nihongoKit を動かす)
-    [switch]$OwnEngine
+    # tools/windows/fetch_models.ps1 で自前のモデル nihongoKit と探索のデータを置いた場所
+    [Parameter(Mandatory = $true)][string]$Models,
+    # tools/dictionary/fetch_converter_dictionary.ps1 で展開した hajime-converter-dictionary-<版> の場所
+    [Parameter(Mandatory = $true)][string]$Dictionary
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,32 +50,13 @@ $runtime = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs\Swift\Runt
 if (-not $runtime) { throw 'Swift のランタイムが見つかりません' }
 Get-ChildItem -Path (Join-Path $runtime.FullName 'usr\bin') -Filter '*.dll' | Copy-Item -Destination $app
 
-if (-not $OwnEngine) {
-    # Zenzai が使う llama.cpp の DLL と，確かめ済みのモデル(エンジンは Zenzai\ から読み，ハッシュを確かめ直す)．
-    # CPU の命令ごとの ggml-cpu-*.dll は，エンジンが llama.dll と同じ場所から合うものを選んで読む
-    foreach ($file in @('llama.dll', 'ggml.dll', 'ggml-base.dll')) {
-        Copy-Item (Join-Path $Llama $file) $app
-    }
-    Get-ChildItem -Path $Llama -File -Filter 'ggml-cpu-*.dll' | Copy-Item -Destination $app
-    New-Item -ItemType Directory -Force -Path (Join-Path $app 'Zenzai') | Out-Null
-    Copy-Item (Join-Path $Zenzai 'zenz-v3.2-small-Q5_K_M.gguf') (Join-Path $app 'Zenzai')
-    Copy-Item (Join-Path $Zenzai 'zenz-v3.2-xsmall-Q5_K_M.gguf') (Join-Path $app 'Zenzai')
-    # 合議(ADR 0016 の案 2)に使う Jinen モデル(エンジンは Jinen\ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
-    New-Item -ItemType Directory -Force -Path (Join-Path $app 'Jinen') | Out-Null
-    Copy-Item (Join-Path $Zenzai 'jinen-v2-small-Q5_K_M.gguf') (Join-Path $app 'Jinen')
-    Copy-Item (Join-Path $Zenzai 'jinen-v2-xsmall-Q5_K_M.gguf') (Join-Path $app 'Jinen')
-}
-# 自前のモデル nihongoKit(エンジンは NihongoKit\ から読み，ハッシュを確かめ直す)．THIRD_PARTY_NOTICES.md．
-# 自作のエンジンの形でも入れる(自作の推論エンジンで動かし，仲裁役に使う)
+# 自前のモデル nihongoKit(エンジンは NihongoKit\ から読み，ハッシュを確かめ直す．自作の推論エンジンで動かす)．THIRD_PARTY_NOTICES.md
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'NihongoKit') | Out-Null
-Copy-Item (Join-Path $Zenzai 'nihongoKit-matsu-mv4-Q4_K_M.gguf') (Join-Path $app 'NihongoKit')
-# 文字 n-gram の言語モデル(エンジンは LanguageModel\ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
-New-Item -ItemType Directory -Force -Path (Join-Path $app 'LanguageModel') | Out-Null
-Copy-Item (Join-Path $Zenzai 'hajime-language-model-0.1.0.bin') (Join-Path $app 'LanguageModel')
+Copy-Item (Join-Path $Models 'nihongoKit-matsu-mv4-Q4_K_M.gguf') (Join-Path $app 'NihongoKit')
 # 探索のデータと並べ直しの重み(エンジンは SearchTables\ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
-& (Join-Path $PSScriptRoot 'fetch_search_tables.ps1') -Models $Zenzai -Install (Join-Path $app 'SearchTables')
+& (Join-Path $PSScriptRoot 'fetch_search_tables.ps1') -Models $Models -Install (Join-Path $app 'SearchTables')
 
-# かな漢字変換の辞書(エンジンは Dictionary\ から読み，ファイルごとのハッシュを確かめ直す)と，辞書のライセンスの表示
+# かな漢字変換の辞書(Mozc を土台にした HJCD と索引．エンジンは Dictionary\ から読み，ファイルごとのハッシュを確かめ直す)と，辞書のライセンスの表示
 # 場所や名前に角かっこがあってもワイルドカードとして読まないよう，-LiteralPath で写す
 Copy-Item -LiteralPath (Join-Path $Dictionary 'Dictionary') -Destination (Join-Path $app 'Dictionary') -Recurse -Force
 
@@ -106,7 +82,7 @@ Copy-Item (Join-Path $Dictionary 'LICENSES\*') (Join-Path $Output 'LICENSES\haji
 
 # モデルと辞書を，中身のハッシュを名前に付けたフォルダへ移し，どの種類がどのフォルダかをエンジンの隣に書く．
 # ハッシュは，中のファイルの相対の場所と中身から求める(1 つでも変われば別のフォルダになる)
-$kinds = if ($OwnEngine) { @('Dictionary', 'NihongoKit', 'LanguageModel', 'SearchTables') } else { @('Dictionary', 'Zenzai', 'Jinen', 'NihongoKit', 'LanguageModel', 'SearchTables') }
+$kinds = @('Dictionary', 'NihongoKit', 'SearchTables')
 $folders = foreach ($name in $kinds) {
     $source = Join-Path $app $name
     $lines = Get-ChildItem -LiteralPath $source -Recurse -File | ForEach-Object {
@@ -128,14 +104,7 @@ $required = @('hajime_tsf.dll', 'x86\hajime_tsf.dll', 'hajime_installer_actions.
 $required += @('hajime-engine.exe', 'hajime-candidates.exe', 'hajime-ime.exe', 'version.txt', 'data-folders.txt', 'postal-codes.tsv', 'wordnet-ja.tsv', 'usage_dict.txt', 'usage_dict_extra.tsv', 'usage_dict_words.tsv',
     'english-terms.txt', 'english-words.txt', 'word-counts.txt', 'palette.tsv', 'emoji-synonyms.tsv', 'kanji.tsv',
     'fonts\KiwiMaru-Regular.ttf', 'fonts\KiwiMaru-Medium.ttf') | ForEach-Object { "app\$(Split-Path $app -Leaf)\$_" }
-$required += @('LanguageModel-*\hajime-language-model-0.1.0.bin', 'Dictionary-*\SHA256SUMS', 'NihongoKit-*\nihongoKit-matsu-mv4-Q4_K_M.gguf') | ForEach-Object { "data\$_" }
-if ($OwnEngine) {
-    $required += @('data\Dictionary-*\dictionary.hjcd')
-} else {
-    $required += @('data\Dictionary-*\dictionary.pack')
-    $required += @('llama.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu-x64.dll', 'ggml-cpu-sandybridge.dll', 'ggml-cpu-haswell.dll') | ForEach-Object { "app\$(Split-Path $app -Leaf)\$_" }
-    $required += @('Zenzai-*\zenz-v3.2-small-Q5_K_M.gguf', 'Zenzai-*\zenz-v3.2-xsmall-Q5_K_M.gguf', 'Jinen-*\jinen-v2-small-Q5_K_M.gguf', 'Jinen-*\jinen-v2-xsmall-Q5_K_M.gguf') | ForEach-Object { "data\$_" }
-}
+$required += @('Dictionary-*\SHA256SUMS', 'Dictionary-*\dictionary.hjcd', 'NihongoKit-*\nihongoKit-matsu-mv4-Q4_K_M.gguf') | ForEach-Object { "data\$_" }
 foreach ($file in $required) {
     if (-not (Test-Path (Join-Path $Output $file))) { throw "$file がありません" }
 }

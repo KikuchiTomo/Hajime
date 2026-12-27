@@ -10,7 +10,7 @@ Priority: optional
 Homepage: https://haji.men/
 Description: Japanese input method Hajime IME (Fcitx 5 and IBus)
  Hajime IME is a Japanese input method based on azooKey.
- It converts kana to kanji with the neural model Zenzai, corrects typos,
+ It converts kana to kanji with its own neural model nihongoKit, corrects typos,
  and shows the candidates for each phrase as a branch map.
  This package contains the Fcitx 5 addon, the IBus engine, the conversion
  engine, the candidate window and the settings app.

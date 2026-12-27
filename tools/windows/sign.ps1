@@ -3,7 +3,7 @@
 # Windows 11 の Smart App Control も，署名の無いプログラムを止める．
 #
 # 署名するのは，署名がまだ無いファイルだけ(Microsoft の署名がある Visual C++ の実行環境などは触らない)．
-# Hajime IME の EXE・DLL のほか，同梱する Swift の実行環境や llama.cpp の DLL も署名が無いので，同じ証明書で署名する．
+# Hajime IME の EXE・DLL のほか，同梱する Swift の実行環境の DLL も署名が無いので，同じ証明書で署名する．
 # 順番: 集めたフォルダの EXE・DLL に署名する → インストーラーを作る → インストーラーに署名する．
 #
 # 証明書は tools/windows/sign_connect.ps1 が証明書ストア(CurrentUser\My)で使えるようにしたものを拇印で選ぶ．鍵そのものは扱わない．

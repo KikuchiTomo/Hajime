@@ -1,5 +1,5 @@
 #!/bin/sh
-# 配布物(.pkg)を作る．Zenzai モデルを入れた本番のアプリを /Library/Input Methods に入れる .pkg になる．
+# 配布物(.pkg)を作る．自前のモデル nihongoKit・探索のデータ・かな漢字変換の辞書を入れた本番のアプリを /Library/Input Methods に入れる .pkg になる．
 #
 # 使い方: tools/macos/package.sh
 # 出力:   apps/macos/build/dist/Hajime-IME-<バージョン>.pkg(リリース候補は Hajime-IME-0.5.0-rc1.pkg)
@@ -11,8 +11,6 @@
 #   HAJIME_NOTARY_PROFILE      公証に使う notarytool のキーチェーンのプロファイル名．無ければ公証しない(手元に入れる .pkg)
 #                           (作り方: xcrun notarytool store-credentials <名前>)
 #   HAJIME_NOTARY_KEYCHAIN     公証のプロファイルを入れたキーチェーン．無ければ既定のキーチェーン(CI は ci_signing.sh が作る)
-#   HAJIME_OWN_ENGINE=1        azooKey の fork と llama.cpp(Zenzai・Jinen)を組み込まず，自作のかな漢字変換のエンジンと自作の推論エンジンだけで作る．
-#                           core/Package.swift の既定の trait を空にして組み(終わったら戻す)，辞書に dictionary.hjcd を足す
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 
@@ -84,30 +82,16 @@ if [ -n "$notary_profile" ]; then
   esac
 fi
 
-own=${HAJIME_OWN_ENGINE:-0}
-# 自作のエンジンだけで作るときは，Zenzai と Jinen のモデルを取らない(nihongoKit・言語モデル・探索のデータは取る)．
-# 辞書は自作のエンジンの辞書の束(Mozc を土台にしたもの)
-HAJIME_SKIP_AI_MODELS="$own" "$root/tools/models/fetch_zenzai.sh"
-if [ "$own" != 1 ]; then
-  "$root/tools/dictionary/fetch_dictionary.sh"
-fi
-if [ "$own" = 1 ]; then
-  "$root/tools/dictionary/fetch_converter_dictionary.sh"
-  # azooKey の fork を組み込まない(trait AzooKey と Zenzai を切る)．Xcode からは trait を選べないので，既定の trait を空にして組み，終わったら戻す
-  package_manifest="$root/core/Package.swift"
-  cp "$package_manifest" "$package_manifest.orig"
-  trap 'mv -f "$package_manifest.orig" "$package_manifest"' EXIT
-  sed 's/\.default(enabledTraits: \[[^]]*\])/.default(enabledTraits: [])/' "$package_manifest.orig" > "$package_manifest"
-  grep -q '.default(enabledTraits: \[\])' "$package_manifest" || { echo "Package.swift の既定の trait を空にできません" >&2; exit 1; }
-fi
+# 自前のモデル nihongoKit・探索のデータ・かな漢字変換の辞書(Mozc を土台にしたもの)を取得してハッシュを確かめる
+"$root/tools/models/fetch_models.sh"
+"$root/tools/dictionary/fetch_converter_dictionary.sh"
 
 cd "$root/apps/macos"
 xcodegen generate --quiet
 work="build/package"
 rm -rf "$work"
 mkdir -p "$work/root" "$work/scripts" build/dist
-xcodebuild -project Hajime.xcodeproj -scheme Hajime -configuration "$configuration" -destination "generic/platform=macOS" -derivedDataPath build build -quiet \
-  HAJIME_OWN_ENGINE="$own"
+xcodebuild -project Hajime.xcodeproj -scheme Hajime -configuration "$configuration" -destination "generic/platform=macOS" -derivedDataPath build build -quiet
 # 拡張属性(._ のファイル)を配布物に入れない
 ditto --norsrc --noextattr "build/Build/Products/$configuration/$app_name.app" "$work/root/$app_name.app"
 app="$work/root/$app_name.app"
@@ -120,7 +104,7 @@ if [ "$version${label:+-$label}" != "$("$root/tools/release/version.sh" macos)" 
 fi
 
 entitlements=$(find build/Build/Intermediates.noindex -path "*$configuration*" -name "$app_name.app.xcent" | head -1)
-# 中の部品(Frameworks の dylib とフレームワーク，Helpers の補助のアプリ)から順に署名し，最後にアプリを権限つきで署名する
+# 中の部品(Frameworks の dylib とフレームワークがあればそれと，Helpers の補助のアプリ)から順に署名し，最後にアプリを権限つきで署名する
 # (Apple の勧める順．--deep は部品を取りこぼすことがある)．更新用のアプリには IME の権限(サンドボックス)を付けない
 sign_app() {
   for nested in "$app/Contents/Frameworks/"* "$app/Contents/Helpers/"*.app; do
@@ -153,7 +137,7 @@ if [ -n "$app_identity" ] && [ "$app_identity" != "-" ]; then
 else
   # 証明書が無いときはアドホック署名にする．ハードンドランタイムは付けない．
   # ハードンドランタイムの付いたアプリは，チームの同じ署名の部品しか読み込めず(Library Validation)，
-  # チームの無いアドホック署名では同梱の llama.framework を読み込めずに起動の途中で止まる
+  # チームの無いアドホック署名では，Frameworks に部品を入れたときにそれを読み込めずに起動の途中で止まる(今は Frameworks に何も入らない)
   sign_app --timestamp=none --sign -
   echo "アプリの署名に使える証明書が無いので，アドホック署名にします(ハードンドランタイムなし)"
 fi

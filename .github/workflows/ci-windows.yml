@@ -10,7 +10,6 @@ on:
       - "protocol/**"
       - "design/tokens/**"
       - "tools/windows/**"
-      - "tools/llama/**"
       - "LICENSES/**"
       - "THIRD_PARTY_NOTICES*"
       - ".github/workflows/ci-windows.yml"
@@ -199,47 +198,19 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: core/.build
-          key: swift-zenzai-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          key: swift-core-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.swift') }}-${{ github.run_id }}
           restore-keys: |
-            swift-zenzai-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.resolved') }}-
-      # llama.cpp はソースからビルドする(約 15 分)．ビルドの手順が変わらなければ前のビルドを使う
-      - id: llama
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}\llama
-          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1', 'tools/llama/patches/*.patch') }}
-      - if: steps.llama.outputs.cache-hit != 'true'
-        run: tools/windows/build_llama.ps1 -Output "$env:RUNNER_TEMP\llama"
-        shell: pwsh
-        # 手元の PC では 3 分で終わる．止まったときにジョブの時間を使い切らないよう上限を付ける
-        timeout-minutes: 40
-      - if: steps.llama.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}\llama
-          key: llama-${{ runner.os }}-${{ hashFiles('tools/windows/build_llama.ps1', 'tools/llama/patches/*.patch') }}
-      - run: |
-          "LLAMA_DIR=$env:RUNNER_TEMP\llama" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "$env:RUNNER_TEMP\llama" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-        shell: pwsh
-      # Windows では使わない依存(SwiftyMarisa)の項目を Package.resolved から消さないよう，固定した版だけで解決する
-      - run: swift build --package-path core --only-use-versions-from-resolved-file -Xswiftc "-L$env:LLAMA_DIR"
+            swift-core-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.swift') }}-
+      - run: swift build --package-path core
       # 時間を測るテスト(名前付きパイプの 1 キーの往復，1 キーあたりの処理時間)は，ほかのテストと並行させると CPU とメインスレッドを
       # 取り合って時間が揺れるので，ほかのテストを流したあとに並行させずに流す
-      - run: swift test --package-path core --only-use-versions-from-resolved-file -Xswiftc "-L$env:LLAMA_DIR" --skip NamedPipeTests --skip LatencyProbeTests
-      - run: swift test --package-path core --only-use-versions-from-resolved-file -Xswiftc "-L$env:LLAMA_DIR" --skip-build --no-parallel --filter NamedPipeTests --filter LatencyProbeTests
-      # テストはモデルを使わないので，Zenzai を CPU で動かして変換できることを別に確かめる
-      - run: tools/windows/fetch_zenzai.ps1 -Output "$env:RUNNER_TEMP\zenzai"
-        shell: pwsh
-      - run: tools/dictionary/fetch_dictionary.ps1 -Output "$env:RUNNER_TEMP\dictionary"
-        shell: pwsh
-      - run: tools/windows/check_zenzai.ps1 -Zenzai "$env:RUNNER_TEMP\zenzai" -Dictionary "$env:RUNNER_TEMP\dictionary\hajime-dictionary-0.6.2"
-        shell: pwsh
+      - run: swift test --package-path core --skip NamedPipeTests --skip LatencyProbeTests
+      - run: swift test --package-path core --skip-build --no-parallel --filter NamedPipeTests --filter LatencyProbeTests
       - if: always()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: core/.build
-          key: swift-zenzai-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          key: swift-core-${{ runner.os }}-6.3.3-${{ hashFiles('core/Package.swift') }}-${{ github.run_id }}
 
   settings-window:
     # 設定の画面を本物のウィンドウで開き，ページを選んで画面を写す(見本の書き出しに写らない入力欄を見る)．

@@ -16,7 +16,7 @@ Hajime IME が満たす要件の一覧です．機能の仕様書(`docs/specs/<i
     - 2026-10-26 の再計測(72 キー，nn を含む文．絵文字の辞書を変換のたびに作らないようにしたあと): Zenzai ありで p50 0.8ms，p95 14ms．評価用の文の 1 回の変換は中央値 16ms(前は 37ms)
     - 文脈学習の記録が多いとき(1,000 行)の打鍵ごとの処理(`CorrectionIndex`)は，固有名詞の種類と敬称の有無を，当てる直しが残った所だけで求める．確定のとき(`CorrectionRecorder`)は，記録が前の確定と同じなら索引を作り直さない．辞書の索引(`ReadingIndex`)の読みの字数は，かなと ASCII の読みなら String に直さずバイト列から数える．SHA-256 の自前の実装(Windows と Linux の確認)は，1 回分の処理を 8 回ずつまとめて回す．受け入れ条件: 変更前後で，1 番目の候補と候補の一覧が全軸・全行で同じ(`scorecard/same.py`)．読みの字数は `String.count` と，SHA-256 の値は変更前の実装と，それぞれ同じ値になる
     - Zenzai のような重い変換を入れて間に合わなくなったら，読みのまま表示して結果が出たら置き換える形にする
-    - ほかのソフトが CPU を使い続けていても，言語モデルの推論が何秒も止まらないようにする．Linux と Windows の llama.cpp には，スレッドどうしの待ち合わせで，20 µs だけ空回りしたあと眠る差分(`tools/llama/patches`)を当てる．元の作りは空回りを続け，待っている相手から CPU を奪う．計算の結果は変わらない．推論のスレッド数は，論理 CPU が 2〜3 なら同じ数，4〜7 なら 1 つ少なく，8 以上なら 2 つ少なく，最大 8 にする
+    - ほかのソフトが CPU を使い続けていても，言語モデルの推論が何秒も止まらないようにする．Zenzai を llama.cpp で動かしていたとき(0.4 まで)は，Linux と Windows の llama.cpp に，スレッドどうしの待ち合わせで，20 µs だけ空回りしたあと眠る差分を当てていた(元の作りは空回りを続け，待っている相手から CPU を奪う)．llama.cpp を外したので，その差分も外した．推論のスレッド数は，論理 CPU が 2〜3 なら同じ数，4〜7 なら 1 つ少なく，8 以上なら 2 つ少なく，最大 8 にする
       - 推論のスレッドは，計算のたびに作らず，文脈ごとに 1 組を使い回す．計算の合間は眠り(CPU を使わない)，文脈を捨てると終わる
       - macOS は，配布元の xcframework をそのまま使うので，これらの差分は入らない．待ち合わせの作りは元のままだが，推論は GPU(Metal)で行い，CPU のスレッドで待ち合わせるのは GPU に載らない計算だけになる．macOS で取り合うときの速さは測っていない
     - 2026-12-20 の計測(Linux，コア 6-7 の 2 コア，AI なしの古典エンジン + 探索のデータ，日常の文 1,959 文の 1 回の変換，変更前後を交互に 3 回ずつ): 語の書き方を直す処理を先読みで絞ったあと，中央値 34.0 → 25.3ms，95% 51.0 → 41.3ms．AI ありは差が揺れの範囲(中央値 778 → 786ms)．受け入れ条件: 変更前後で，1 番目の候補と候補の一覧が全軸・全行で同じ(`scorecard/same.py`)
@@ -553,8 +553,8 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
 - Zenzai の条件のタグ(`hajime-playground` の `--zenzai-profile` `--zenzai-topic` `--zenzai-style` `--zenzai-preference`．各 25 字まで)．手で書いたタグが変換の正解率を上げるかを測る評価の道具で，アプリは入れない．何も付けなければ変換の結果は変わらない(`ZenzaiConditions` が空のときは何も渡さない)
 - 打っている途中の表示(`hajime-playground --evaluate-live`)．確定する文と食い違う漢字やカタカナを見せた途中の表示の数(R-01)
 - 打ち間違いの補正(`hajime-playground --evaluate-typo`)．直した・示した・誤って直した数(R-02)
-- ここまでの評価セットのうち，文と語彙の変換・日本語に混ざる英字(`core/Evaluation/romaji-mixed.tsv`)・英字入力(自動)(`core/Evaluation/english-auto.tsv`)・打ち間違いの補正(`core/Evaluation/typo-correction.tsv`)は，`make evaluate-all` で 1 回にまとめて測れる．マシンの負荷で結果が変わらないよう，言語モデルの結果を必ず待つ(`--wait-for-models`)．Jinen モデルがあれば合議も使うので，文の変換の数字は `make evaluate`(合議なし)と違う
-- 本物の Zenzai のテスト(`make test-zenzai`)は，conversion-basic・conversion-everyday・conversion-terms の第 1 候補の正解の数が下限を下回らないことを確かめる(ConversionAccuracyTests)．正解率が上がったら下限も上げる
+- ここまでの評価セットのうち，文と語彙の変換・日本語に混ざる英字(`core/Evaluation/romaji-mixed.tsv`)・英字入力(自動)(`core/Evaluation/english-auto.tsv`)・打ち間違いの補正(`core/Evaluation/typo-correction.tsv`)は，`make evaluate-all` で 1 回にまとめて測れる．マシンの負荷で結果が変わらないよう，言語モデルの結果を必ず待つ(`--wait-for-models`)．`make evaluate` と同じく，nihongoKit のモデル・探索のデータ・辞書があれば使う
+- 本物の nihongoKit を使うテスト(`make test-release`)は，conversion-basic・conversion-everyday・conversion-terms の第 1 候補の正解の数が下限を下回らないことを確かめる(ConversionAccuracyTests)．正解率が上がったら下限も上げる
 - リリースの PR(タイトルが `chore(release)`)では，前のリリースのタグと PR のコミットを同じ CI の中で両方ビルドし，文の変換の指標と起動の時間を比べて PR にコメントする(`.github/workflows/metrics.yml`．手元では `make release-metrics`)
 - 1 キーの処理の時間(`core/Tests/HajimeEngineTests/LatencyProbeTests.swift`)(R-01)
 - 同じ読み・同じ辞書・同じ設定なら，Zenzai を使わない変換の候補とその順番は，起動し直しても変わらない．変更の前と後の出力を 1 行ずつ比べて，変わった行だけを確かめられる．値が同じ候補の順番は辞書データを取り出した順で決まり，その順はエンジンの fork で決めてある(辞書のファイルの番号の順．Swift の `Dictionary` と `Set` の並びは起動のたびに変わるので，その並びを結果に出さない)
@@ -564,7 +564,7 @@ JIS キーボードの ¥ キーで何を入れるかを，設定ひとつで変
   - データは `tools/language-model/build.py` で文のテキストから作る(長さ 1〜4 の文字の並びごとの条件付き確率の対数．HJLM1 形式)．評価に使う文は学習から除く
   - エンジンの fork の API(`ConvertRequestOptions.candidateRescorer`)から，辞書のコストの上位 `DefaultSettings.languageModelCandidateCount` 件に 重み × 言語モデルの点数 を足して並べ直す．使うのは文全体の変換と語の区切り(`segmentationWords`)だけ．文節や語だけの変換と，読みのもっともらしさ(`plausibility`．しきい値を辞書のコストの尺度で決めてある)には使わない
   - 1 番目になる候補が辞書の 1 語だけのとき(1 語だけの入力)は，重みを `DefaultSettings.singleWordLanguageModelWeight` に下げ，候補のすぐあとで句が終わるもっともらしさ(次の字が `DefaultSettings.singleWordPhraseEnds` のどれかである確率の対数)を `DefaultSettings.singleWordPhraseEndWeight` の重みで足して選び直す(`ConvertRequestOptions.singleWordRescorer`)．言語モデルの点数は「その文字で始まる文」の出やすさなので，同じ重みのままだと，送り仮名の無い語(「作」「学」)やカタカナの語(「シル」)が，辞書でいちばん出やすい語(「作る」「学ぶ」「知る」)より上になる．2026-12-12 の計測(Linux，正解と完全に同じ): よく使う 4,348 の読みを 1 語ずつ変換して 91.3% → 93.9%(直った 157，壊れた 43)．文の終わりのひとまとまり 3,013 行は 85.3% → 85.8%(直った 19，壊れた 3)，文の途中までの入力 6,428 行は 直った 15，壊れた 4．2 まとまりの句 1,144 行と句点を取った文 3,465 行は変わらない
-  - データは macOS・Windows・Linux のアプリに同梱する(`hajime-language-model-0.1.0.bin`．CC BY-SA 4.0．`THIRD_PARTY_NOTICES.md`)．KikuchiTomo/hajime-dictionary の Releases から `tools/models/fetch_zenzai.sh` で取得し，インストール先の `LanguageModel/` に置く．起動のときに Zenzai モデルと同じく大きさと SHA-256 を確かめ(`LanguageModelFile.verified`，`StartupResources`)，合ったものだけを読む．前回確かめたファイルと変わっていなければハッシュを求め直さない
+  - データ(`hajime-language-model-0.1.0.bin`．CC BY-SA 4.0)は 0.4 までのアプリに同梱し，インストール先の `LanguageModel/` に置いていた．自作のかな漢字変換のエンジンは使わないので，0.5 からは取得も同梱もしない
   - 探索の中で点を足す変換に使うデータ(文字の並び・語の組・まとまり・読みの文脈・語の割り方)と，並べ直しの重みと，一緒に使う言語モデルは，1 組で同梱する．組み立てのときに `tools/models/search-tables.tsv` にある一覧で大きさと SHA-256 を確かめてインストール先の `SearchTables/` に置き，エンジンは起動のときに確かめ直す(`SearchTables.verified`)．重みはこの組で合わせた値なので，全部そろって合ったときだけ使い，1 つでも無いか合わなければ，全部使わずに `LanguageModel/` のデータだけの変換で動く
   - データのファイルが無いか，確かめて合わなければ，これまでどおりに変換する．試しに作ったデータは `hajime-playground --ngram <ファイル>` で試す(ハッシュは確かめない)
   - 2026-12-11 の計測(Linux，Zenzai なし，表記の違いを許した正解率．かなと漢字，カタカナと漢字，数字と漢数字の違いは誤変換に数えない)．データは Tatoeba の評価に使わない 8 万文と Wikipedia の 100 万文から作った 4-gram(73MB)．Tatoeba 1,959 文は 87.3% → 93.0%(誤変換 249 文 → 137 文)，AJIMEE-Bench 200 文は 51.5% → 67.0%(97 文 → 66 文)．同音で書き分けのある漢字のまとまり(Tatoeba の人が付けたふりがなから集めた 708 種類の読み)2,592 個の取り違えは 7.6% → 5.0%．変換の時間の中央値は 13.5 ミリ秒のまま

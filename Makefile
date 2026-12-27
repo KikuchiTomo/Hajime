@@ -1,25 +1,31 @@
 # 入口はすべてここ．中身はまだ検査だけ(core と apps を作ったら build と test を足す)
 PYTHON ?= python3 -I
-# Zenzai モデルの置き場所．既定は tools/models/fetch_zenzai.sh と同じリポジトリの 1 つ上の models/
+# モデルと辞書の置き場所．既定は tools/models/fetch_models.sh と同じリポジトリの 1 つ上の models/
 MODELS_DIR ?= $(abspath $(CURDIR)/../models)
-ZENZAI_MODEL ?= $(MODELS_DIR)/zenz-v3.2-small-Q5_K_M.gguf
-JINEN_MODEL ?= $(MODELS_DIR)/jinen-v2-small-Q5_K_M.gguf
-# 自前のモデル nihongoKit(アプリの既定で使うモデル．取得元とハッシュは tools/models/fetch_zenzai.sh)
-NIHONGOKIT_MODEL ?= $(MODELS_DIR)/nihongoKit-matsu-ema48000-Q4_K_M.gguf
-# かな漢字変換の辞書(hajime-dictionary)．tools/dictionary/fetch_dictionary.sh が MODELS_DIR に展開する
-BUNDLED_DICTIONARY ?= $(MODELS_DIR)/hajime-dictionary-0.6.2/Dictionary
+# 自前のモデル nihongoKit(自作の推論エンジンで動かす．取得元とハッシュは tools/models/fetch_models.sh)
+NIHONGOKIT_MODEL ?= $(MODELS_DIR)/nihongoKit-matsu-mv4-Q4_K_M.gguf
+# 探索のデータと並べ直しの重み(tools/models/fetch_search_tables.sh が MODELS_DIR に置く)
+SEARCH_TABLES ?= $(MODELS_DIR)/hajime-search-tables
+# かな漢字変換の辞書(hajime-converter-dictionary)．tools/dictionary/fetch_converter_dictionary.sh が MODELS_DIR に展開する
+BUNDLED_DICTIONARY ?= $(MODELS_DIR)/hajime-converter-dictionary-0.7.0/Dictionary
 # 評価用のデータ(AJIMEE-Bench)の置き場所．リポジトリに入れられないライセンスなので，1 つ上の evaluation/ に置く
 EVALUATION_DIR ?= $(abspath $(CURDIR)/../evaluation)
+# 評価で hajime-playground に渡す，あるものだけのモデル・探索のデータ・辞書の引数(シェルで動かして出力を使う)．DICTIONARY=<ディレクトリ> で辞書を差し替えられる
+MODEL_OPTIONS = options=; \
+	if [ -f "$(NIHONGOKIT_MODEL)" ]; then options="--nihongokit $(abspath $(NIHONGOKIT_MODEL))"; fi; \
+	if [ -d "$(SEARCH_TABLES)" ]; then options="$$options --search-tables $(abspath $(SEARCH_TABLES))"; fi; \
+	dictionary=$${DICTIONARY:-$(BUNDLED_DICTIONARY)}; if [ -d "$$dictionary" ]; then options="$$options --dictionary $$(cd "$$dictionary" && pwd)"; fi; \
+	echo "$$options"
 
-.PHONY: llama-linux test-debug-linux test-zenzai-linux build-linux stage-linux e2e-linux package-linux verify-linux verify-wayland-linux verify-gnome-linux fetch-models fetch-evaluation evaluate evaluate-operations evaluate-mixed evaluate-nasal evaluate-all release-metrics evaluate-engines setup check test test-debug test-zenzai tokens onboarding onboarding-scenes check-onboarding-scenes protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
+.PHONY: test-debug-linux test-release-linux build-linux stage-linux e2e-linux package-linux verify-linux verify-wayland-linux verify-gnome-linux fetch-models fetch-evaluation evaluate evaluate-operations evaluate-mixed evaluate-nasal evaluate-all release-metrics evaluate-engines setup check test test-debug test-release tokens onboarding onboarding-scenes check-onboarding-scenes protocol settings-catalog site site-serve build-macos package-macos install-macos dev-macos uninstall-dev-macos uninstall-macos try english-terms
 
 setup:
 	mise install
 
-# Zenzai モデルとかな漢字変換の辞書を取得してハッシュを確かめる(docs/dev/adr/0006-zenzai.md)
+# 自前のモデル nihongoKit・探索のデータ・かな漢字変換の辞書を取得してハッシュを確かめる
 fetch-models:
-	tools/models/fetch_zenzai.sh "$(MODELS_DIR)"
-	tools/dictionary/fetch_dictionary.sh "$(MODELS_DIR)"
+	tools/models/fetch_models.sh "$(MODELS_DIR)"
+	tools/dictionary/fetch_converter_dictionary.sh "$(MODELS_DIR)"
 
 check:
 	$(PYTHON) tools/check/check_skills.py
@@ -38,50 +44,39 @@ check:
 	$(PYTHON) -m unittest discover -s tools/evaluation -p 'test_*.py'
 	$(PYTHON) -m unittest discover -s tools/release -p 'test_*.py'
 
-# モデルがあれば本物の Zenzai のテストも動かす．無ければ飛ばしたことを最後に出す
+# モデルがあれば本物の nihongoKit のテストも動かす．無ければ飛ばしたことを最後に出す
 test: test-debug
-	@if [ -f "$(ZENZAI_MODEL)" ]; then \
-		$(MAKE) --no-print-directory test-zenzai; \
+	@if [ -f "$(NIHONGOKIT_MODEL)" ]; then \
+		$(MAKE) --no-print-directory test-release; \
 	else \
 		swift test --package-path core -c release --filter LatencyProbeTests && \
-		printf '\n注意: Zenzai モデルが無いので，本物の Zenzai のテストを飛ばし，処理時間は Zenzai なしで測りました\n  モデルの場所: %s\n  make fetch-models で取得してから make test を動かし直してください\n\n' "$(ZENZAI_MODEL)" >&2; \
+		printf '\n注意: nihongoKit のモデルが無いので，本物の nihongoKit のテストを飛ばし，処理時間は nihongoKit なしで測りました\n  モデルの場所: %s\n  make fetch-models で取得してから make test を動かし直してください\n\n' "$(NIHONGOKIT_MODEL)" >&2; \
 	fi
 
-# Debug ビルドのテスト．本物の Zenzai のテストはデバッグビルドでは遅すぎるので，ここでは飛ばして test-zenzai で動かす
+# Debug ビルドのテスト．本物のモデルを使うテストはデバッグビルドでは遅すぎるので，ここでは飛ばして test-release で動かす
 test-debug:
-	env -u HAJIME_ZENZAI_MODEL swift test --package-path core
+	env -u HAJIME_NIHONGOKIT_MODEL swift test --package-path core
 
-# 本物の Zenzai のテストと処理時間(R-01)を Release で動かす．モデルが無ければ失敗する(CI はこちらを使う)．
-# CI の macOS は，長いテストを別の仕事に分ける(ci.yml の core-ai-macos)．分けるときは ZENZAI_TESTS に swift test の絞り込みを渡す
-ZENZAI_TESTS ?= --filter HajimeEngineTests
+# 本物の nihongoKit を使うテストと処理時間(R-01)を Release で動かす．モデルが無ければ失敗する(CI はこちらを使う)．
+# CI の macOS は，長いテストを別の仕事に分ける(ci.yml の core-ai-macos)．分けるときは RELEASE_TESTS に swift test の絞り込みを渡す
+RELEASE_TESTS ?= --filter HajimeEngineTests
 
-test-zenzai:
-	@test -f "$(ZENZAI_MODEL)" || { echo "Zenzai モデルがありません: $(ZENZAI_MODEL)．make fetch-models で取得してください" >&2; exit 1; }
+test-release:
+	@test -f "$(NIHONGOKIT_MODEL)" || { echo "nihongoKit のモデルがありません: $(NIHONGOKIT_MODEL)．make fetch-models で取得してください" >&2; exit 1; }
 	@dictionary=; if [ -d "$(BUNDLED_DICTIONARY)" ]; then dictionary="HAJIME_BUNDLED_DICTIONARY=$(abspath $(BUNDLED_DICTIONARY))"; fi; \
-	jinen=; if [ -f "$(JINEN_MODEL)" ]; then jinen="HAJIME_JINEN_MODEL=$(abspath $(JINEN_MODEL))"; fi; \
-	env HAJIME_ZENZAI_MODEL="$(abspath $(ZENZAI_MODEL))" $$dictionary $$jinen swift test --package-path core -c release $(ZENZAI_TESTS)
+	env HAJIME_NIHONGOKIT_MODEL="$(abspath $(NIHONGOKIT_MODEL))" $$dictionary swift test --package-path core -c release $(RELEASE_TESTS)
 
-# Linux 版(docs/dev/adr/0012-linux.md)．Linux の機械か，tools/linux/dev.sh の中で動かす．
-# Zenzai が使う llama.cpp は tools/linux/build_llama.sh でビルドし，リンクと実行のときにその場所を探させる
-LLAMA_DIR ?= $(CURDIR)/build/linux/llama
-LINUX_SWIFT_FLAGS = -Xlinker -L$(abspath $(LLAMA_DIR))
-
-llama-linux:
-	tools/linux/build_llama.sh "$(LLAMA_DIR)"
-
+# Linux 版(docs/dev/adr/0012-linux.md)．Linux の機械か，tools/linux/dev.sh の中で動かす
 test-debug-linux:
-	env -u HAJIME_ZENZAI_MODEL LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))" swift test --package-path core $(LINUX_SWIFT_FLAGS)
+	env -u HAJIME_NIHONGOKIT_MODEL swift test --package-path core
 
-test-zenzai-linux:
-	@test -f "$(ZENZAI_MODEL)" || { echo "Zenzai モデルがありません: $(ZENZAI_MODEL)．make fetch-models で取得してください" >&2; exit 1; }
-	@dictionary=; if [ -d "$(BUNDLED_DICTIONARY)" ]; then dictionary="HAJIME_BUNDLED_DICTIONARY=$(abspath $(BUNDLED_DICTIONARY))"; fi; \
-	jinen=; if [ -f "$(JINEN_MODEL)" ]; then jinen="HAJIME_JINEN_MODEL=$(abspath $(JINEN_MODEL))"; fi; \
-	env HAJIME_ZENZAI_MODEL="$(abspath $(ZENZAI_MODEL))" $$dictionary $$jinen LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))" swift test --package-path core -c release $(LINUX_SWIFT_FLAGS) --filter HajimeEngineTests
+test-release-linux:
+	@$(MAKE) --no-print-directory test-release RELEASE_TESTS="--filter HajimeEngineTests"
 
 # エンジン・候補ウィンドウ・設定の画面・Fcitx 5 のアドオン・IBus のエンジンを Release でビルドする
 LINUX_BUILD ?= $(CURDIR)/build/linux
 build-linux:
-	swift build --package-path core -c release $(LINUX_SWIFT_FLAGS)
+	swift build --package-path core -c release
 	cd apps/windows && cargo build --locked --release -p candidate-ui -p settings
 	cmake -S apps/linux/fcitx5 -B "$(LINUX_BUILD)/fcitx5" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 	cmake --build "$(LINUX_BUILD)/fcitx5"
@@ -90,7 +85,7 @@ build-linux:
 
 # 配布物の中身を集める．エンジンと候補ウィンドウとモデルは $(LINUX_BUILD)/stage，Fcitx 5 のアドオンは $(LINUX_BUILD)/root(/usr の下の配置)
 stage-linux: build-linux
-	LLAMA_DIR="$(LLAMA_DIR)" MODELS_DIR="$(MODELS_DIR)" tools/linux/stage.sh "$(LINUX_BUILD)/stage"
+	MODELS_DIR="$(MODELS_DIR)" tools/linux/stage.sh "$(LINUX_BUILD)/stage"
 	rm -rf "$(LINUX_BUILD)/root"
 	DESTDIR="$(LINUX_BUILD)/root" cmake --install "$(LINUX_BUILD)/fcitx5"
 
@@ -158,40 +153,30 @@ english-terms:
 	@swift run --package-path core -c release hajime-playground --english-terms data/english/english-terms.txt 2>/dev/null
 
 # 日本語の文に混ざる英字(コマンド名・製品名・ファイル名)と「ん」の打ち方を，ローマ字入力でアプリと同じ道筋(英語の語の辞書・打鍵が止まったとき・
-# 打ち間違いの見直し)に流し，種別ごとの正解の数を出す(R-02)．× の行と Enter の前の表示も出す．Zenzai モデルと辞書があれば使う．
-# Linux では llama.cpp の場所(LLAMA_DIR)をリンクと実行のときに探させる
+# 打ち間違いの見直し)に流し，種別ごとの正解の数を出す(R-02)．× の行と Enter の前の表示も出す．nihongoKit のモデル・探索のデータ・辞書があれば使う
 evaluate-mixed:
-	@flags=; if [ "$$(uname)" = Linux ]; then flags="$(LINUX_SWIFT_FLAGS)"; export LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))"; fi; \
-	swift build --package-path core -c release --product hajime-playground $$flags && \
-	options=; if [ -f "$(ZENZAI_MODEL)" ]; then options="--zenzai $(abspath $(ZENZAI_MODEL))"; fi; \
-	dictionary=$${DICTIONARY:-$(BUNDLED_DICTIONARY)}; if [ -d "$$dictionary" ]; then options="$$options --dictionary $$(cd "$$dictionary" && pwd)"; fi; \
-	bin=$$(swift build --package-path core -c release --show-bin-path $$flags); \
+	@swift build --package-path core -c release --product hajime-playground && \
+	options=$$($(MODEL_OPTIONS)); \
+	bin=$$(swift build --package-path core -c release --show-bin-path); \
 	"$$bin/hajime-playground" --evaluate-language core/Evaluation/romaji-mixed.tsv --input-style romaji --as-app --shows-marked $$options 2>/dev/null \
 		| grep -E '^(×|種別|正解)'
 
 # 「nn」のあとの母音を な行のつもりで打った入力(konnichiha・minna)に，補正の提案(「もしかして」と Space の候補)が出た割合・正しい割合・
-# 候補の順位と，打ったとおりが正しい行(kannei・konnya)に余計に出た割合を測る(R-01・R-02)．Zenzai モデルと辞書があれば使う
+# 候補の順位と，打ったとおりが正しい行(kannei・konnya)に余計に出た割合を測る(R-01・R-02)．nihongoKit のモデル・探索のデータ・辞書があれば使う
 evaluate-nasal:
-	@flags=; if [ "$$(uname)" = Linux ]; then flags="$(LINUX_SWIFT_FLAGS)"; export LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))"; fi; \
-	swift build --package-path core -c release --product hajime-playground $$flags && \
-	options=; if [ -f "$(ZENZAI_MODEL)" ]; then options="--zenzai $(abspath $(ZENZAI_MODEL))"; fi; \
-	dictionary=$${DICTIONARY:-$(BUNDLED_DICTIONARY)}; if [ -d "$$dictionary" ]; then options="$$options --dictionary $$(cd "$$dictionary" && pwd)"; fi; \
-	bin=$$(swift build --package-path core -c release --show-bin-path $$flags); \
+	@swift build --package-path core -c release --product hajime-playground && \
+	options=$$($(MODEL_OPTIONS)); \
+	bin=$$(swift build --package-path core -c release --show-bin-path); \
 	"$$bin/hajime-playground" --evaluate-nasal core/Evaluation/nasal-suggestion.tsv $$options 2>/dev/null | grep -E '^(==|  |見直し)'
 
 # リポジトリにある評価セット(core/Evaluation/)と，make fetch-evaluation で取得する評価セットを，1 回のビルドで全部測る(R-25)．
 # 文と語彙の変換・日本語に混ざる英字(ローマ字入力)・英字入力(自動)・打ち間違いの補正の順に，まとめの行だけを出す．
-# アプリの既定と同じく nihongoKit があればそれだけを使い(Zenzai と Jinen は使わない)，無ければ Zenzai モデル・Jinen モデルがあれば使う．
-# 辞書があれば使い，マシンの負荷で結果が変わらないよう言語モデルの結果を必ず待つ(--wait-for-models)．
+# アプリと同じく nihongoKit のモデル・探索のデータ・辞書があれば使い，マシンの負荷で結果が変わらないよう言語モデルの結果を必ず待つ(--wait-for-models)．
 # 取得していない評価セットは飛ばす．DICTIONARY=<ディレクトリ> で辞書を差し替えられる
 evaluate-all:
-	@flags=; if [ "$$(uname)" = Linux ]; then flags="$(LINUX_SWIFT_FLAGS)"; export LD_LIBRARY_PATH="$(abspath $(LLAMA_DIR))"; fi; \
-	swift build --package-path core -c release --product hajime-playground $$flags && \
-	options="--wait-for-models"; if [ -f "$(NIHONGOKIT_MODEL)" ]; then options="$$options --nihongokit $(abspath $(NIHONGOKIT_MODEL))"; \
-	elif [ -f "$(ZENZAI_MODEL)" ]; then options="$$options --zenzai $(abspath $(ZENZAI_MODEL))"; \
-		if [ -f "$(JINEN_MODEL)" ]; then options="$$options --jinen $(abspath $(JINEN_MODEL))"; fi; fi; \
-	dictionary=$${DICTIONARY:-$(BUNDLED_DICTIONARY)}; if [ -d "$$dictionary" ]; then options="$$options --dictionary $$(cd "$$dictionary" && pwd)"; fi; \
-	bin=$$(swift build --package-path core -c release --show-bin-path $$flags); \
+	@swift build --package-path core -c release --product hajime-playground && \
+	options="--wait-for-models $$($(MODEL_OPTIONS))"; \
+	bin=$$(swift build --package-path core -c release --show-bin-path); \
 	for file in core/Evaluation/conversion-*.tsv "$(EVALUATION_DIR)/ajimee.tsv" "$(EVALUATION_DIR)/tatoeba.tsv" core/Evaluation/vocabulary-*.tsv; do \
 		[ -f "$$file" ] || { echo "== $$file がありません(make fetch-evaluation で取得)"; continue; }; \
 		echo "== $$file"; \
@@ -209,12 +194,11 @@ fetch-evaluation:
 	tools/evaluation/fetch_ajimee.sh "$(EVALUATION_DIR)"
 	tools/evaluation/fetch_tatoeba.sh "$(EVALUATION_DIR)"
 
-# かな漢字変換の正解率・上位の候補に正解が入った割合・MinCER を，文(conversion-basic・conversion-everyday・AJIMEE-Bench・Tatoeba)と語彙(vocabulary-*)で測る．Zenzai モデルがあれば使う．DICTIONARY=<ディレクトリ> で辞書を差し替えられる．llama.cpp のログで結果が埋もれるので，実行時の標準エラーは捨てる
+# かな漢字変換の正解率・上位の候補に正解が入った割合・MinCER を，文(conversion-basic・conversion-everyday・AJIMEE-Bench・Tatoeba)と語彙(vocabulary-*)で測る．nihongoKit のモデル・探索のデータ・辞書があれば使う．DICTIONARY=<ディレクトリ> で辞書を差し替えられる．途中の表示で結果が埋もれるので，実行時の標準エラーは捨てる
 evaluate:
 	@test -f "$(EVALUATION_DIR)/ajimee.tsv" || { echo "評価用のデータがありません: $(EVALUATION_DIR)/ajimee.tsv．make fetch-evaluation で取得してください" >&2; exit 1; }
 	swift build --package-path core -c release --product hajime-playground
-	@options=; if [ -f "$(ZENZAI_MODEL)" ]; then options="--zenzai $(abspath $(ZENZAI_MODEL))"; fi; \
-	if [ -n "$(DICTIONARY)" ]; then options="$$options --dictionary $(abspath $(DICTIONARY))"; fi; \
+	@options=$$($(MODEL_OPTIONS)); \
 	bin=$$(swift build --package-path core -c release --show-bin-path); \
 	for file in core/Evaluation/conversion-basic.tsv core/Evaluation/conversion-everyday.tsv "$(EVALUATION_DIR)/ajimee.tsv" "$(EVALUATION_DIR)/tatoeba.tsv" core/Evaluation/vocabulary-*.tsv; do \
 		[ -f "$$file" ] || { echo "== $$file がありません(make fetch-evaluation で取得)"; continue; }; \
@@ -228,15 +212,12 @@ release-metrics:
 	EVALUATION_DIR="$(EVALUATION_DIR)" MODELS_DIR="$(MODELS_DIR)" tools/evaluation/release_metrics.sh "$(BASE)" build/release-metrics
 
 # 期待する文に着くまでの操作(↓ ← → ⇧← ⇧→)の数と，着いた割合を，文(conversion-basic と AJIMEE-Bench)で測る(R-25)．
-# 候補の出し方ごとに，同梱の辞書と Zenzai モデルで測る．PRESENTATION=automatic,segmentList,list で出し方を選べる．
-# ZENZAI_MODEL に xsmall のモデルを渡すときは ZENZAI_VARIANT=xsmall も付ける
+# 候補の出し方ごとに，同梱の辞書と nihongoKit のモデル(あれば)で測る．PRESENTATION=automatic,segmentList,list で出し方を選べる
 PRESENTATION ?= automatic,segmentList,list
-ZENZAI_VARIANT ?= small
 evaluate-operations:
 	@test -f "$(EVALUATION_DIR)/ajimee.tsv" || { echo "評価用のデータがありません: $(EVALUATION_DIR)/ajimee.tsv．make fetch-evaluation で取得してください" >&2; exit 1; }
 	swift build --package-path core -c release --product hajime-playground
-	@options="--presentation $(PRESENTATION)"; if [ -f "$(ZENZAI_MODEL)" ]; then options="$$options --zenzai $(abspath $(ZENZAI_MODEL)) --zenzai-variant $(ZENZAI_VARIANT)"; fi; \
-	dictionary=$${DICTIONARY:-$(BUNDLED_DICTIONARY)}; if [ -d "$$dictionary" ]; then options="$$options --dictionary $$(cd "$$dictionary" && pwd)"; fi; \
+	@options="--presentation $(PRESENTATION) $$($(MODEL_OPTIONS))"; \
 	bin=$$(swift build --package-path core -c release --show-bin-path); \
 	for file in core/Evaluation/conversion-basic.tsv "$(EVALUATION_DIR)/ajimee.tsv"; do \
 		echo "== $$file"; \
@@ -244,12 +225,11 @@ evaluate-operations:
 	done
 
 # 変換エンジンどうしの相補性(単独の正解率・どれかが正解した割合・食い違う割合)と，検証木で候補を並べ替えた効果を，
-# AJIMEE-Bench と語彙で測る(docs/dev/adr/0016-reading-aligned-fusion.md)．Hajime IME の 3 つの構成(ラティスだけ・Zenzai small・xsmall)の候補を
+# AJIMEE-Bench と語彙で測る(docs/dev/adr/0016-reading-aligned-fusion.md)．Hajime IME の 2 つの構成(ラティスだけ・nihongoKit)の候補を
 # $(EVALUATION_DIR)/engines/ に書き出す．ほかのエンジンの結果を同じ形(<セット>.<名前>.jsonl)でそこに置くと，相補性の表に加わる
-ZENZAI_FAST_MODEL ?= $(MODELS_DIR)/zenz-v3.2-xsmall-Q5_K_M.gguf
 evaluate-engines:
 	@test -f "$(EVALUATION_DIR)/ajimee.tsv" || { echo "評価用のデータがありません: $(EVALUATION_DIR)/ajimee.tsv．make fetch-evaluation で取得してください" >&2; exit 1; }
-	@test -f "$(ZENZAI_MODEL)" || { echo "Zenzai モデルがありません: $(ZENZAI_MODEL)．make fetch-models で取得してください" >&2; exit 1; }
+	@test -f "$(NIHONGOKIT_MODEL)" || { echo "nihongoKit のモデルがありません: $(NIHONGOKIT_MODEL)．make fetch-models で取得してください" >&2; exit 1; }
 	swift build --package-path core -c release --product hajime-playground
 	@out="$(EVALUATION_DIR)/engines"; mkdir -p "$$out"; \
 	dictionary=$${DICTIONARY:-$(BUNDLED_DICTIONARY)}; options=; if [ -d "$$dictionary" ]; then options="--dictionary $$(cd "$$dictionary" && pwd)"; fi; \
@@ -257,13 +237,12 @@ evaluate-engines:
 	for set in ajimee:$(EVALUATION_DIR)/ajimee.tsv vocab-person:core/Evaluation/vocabulary-person.tsv vocab-place:core/Evaluation/vocabulary-place.tsv vocab-other:core/Evaluation/vocabulary-other.tsv; do \
 		name=$${set%%:*}; file=$${set#*:}; \
 		"$$bin/hajime-playground" --dump-candidates "$$file" $$options 2>/dev/null | grep '^{' >| "$$out/$$name.lattice.jsonl"; \
-		"$$bin/hajime-playground" --dump-candidates "$$file" --score $$options --zenzai "$(abspath $(ZENZAI_MODEL))" 2>/dev/null | grep '^{' >| "$$out/$$name.small.jsonl"; \
-		if [ -f "$(ZENZAI_FAST_MODEL)" ]; then "$$bin/hajime-playground" --dump-candidates "$$file" $$options --zenzai "$(abspath $(ZENZAI_FAST_MODEL))" --zenzai-variant xsmall 2>/dev/null | grep '^{' >| "$$out/$$name.xsmall.jsonl"; fi; \
-		echo "== $$name: 検証木で並べ替えた効果"; \
-		$(PYTHON) tools/evaluation/reranking.py "$$file" "$$out/$$name.small.jsonl"; \
+		"$$bin/hajime-playground" --dump-candidates "$$file" --score $$options --nihongokit "$(abspath $(NIHONGOKIT_MODEL))" 2>/dev/null | grep '^{' >| "$$out/$$name.nihongokit.jsonl"; \
+		echo "== $$name: 点数で並べ替えた効果"; \
+		$(PYTHON) tools/evaluation/reranking.py "$$file" "$$out/$$name.nihongokit.jsonl"; \
 		echo "== $$name: エンジンどうしの相補性"; \
 		engines=$$(for result in "$$out/$$name".*.jsonl; do engine=$${result##*/$$name.}; echo "$${engine%.jsonl}=$$result"; done); \
-		$(PYTHON) tools/evaluation/complementarity.py "$$file" $$engines --baseline small --nfkc; \
+		$(PYTHON) tools/evaluation/complementarity.py "$$file" $$engines --baseline nihongokit --nfkc; \
 	done
 
 tokens:
@@ -286,9 +265,8 @@ check-onboarding-scenes: ONBOARDING_COMMAND = check
 onboarding-scenes check-onboarding-scenes:
 	@mkdir -p "$(ONBOARDING_BUILD)"
 	$(PYTHON) tools/onboarding/scenes.py script "$(ONBOARDING_BUILD)/script.json"
-	LLAMA_DIR="$(abspath $(LLAMA_DIR))" $(PYTHON) tools/onboarding/replay.py "$(ONBOARDING_BUILD)/script.json" "$(ONBOARDING_BUILD)/result.txt" "$(PLAYGROUND)" \
-		--zenzai "$(abspath $(ZENZAI_MODEL))" --zenzai-fast "$(abspath $(ZENZAI_FAST_MODEL))" --jinen "$(abspath $(JINEN_MODEL))" --dictionary "$(abspath $(BUNDLED_DICTIONARY))" \
-		--search-tables "$(MODELS_DIR)/hajime-search-tables"
+	$(PYTHON) tools/onboarding/replay.py "$(ONBOARDING_BUILD)/script.json" "$(ONBOARDING_BUILD)/result.txt" "$(PLAYGROUND)" \
+		--nihongokit "$(abspath $(NIHONGOKIT_MODEL))" --dictionary "$(abspath $(BUNDLED_DICTIONARY))" --search-tables "$(abspath $(SEARCH_TABLES))"
 	$(PYTHON) tools/onboarding/scenes.py $(ONBOARDING_COMMAND) "$(ONBOARDING_BUILD)/script.json" "$(ONBOARDING_BUILD)/result.txt"
 
 protocol:

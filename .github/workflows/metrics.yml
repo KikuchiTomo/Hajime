@@ -23,7 +23,8 @@ jobs:
   release-metrics-macos:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.pull_request.title, 'chore(release)')
     runs-on: macos-15
-    # 前の版と PR の版の 2 つを作り，Zenzai small と xsmall で評価用の文(約 2,900 問)を変換する
+    # 前の版と PR の版の 2 つを作り，評価用の文(約 2,900 問)を変換する．前の版が Zenzai を使っていた版(0.4 まで)なら Zenzai small と xsmall で，
+    # 今の版は自前のモデル nihongoKit で変換する(tools/evaluation/release_metrics.sh)
     timeout-minutes: 150
     permissions:
       contents: read
@@ -51,14 +52,14 @@ jobs:
           path: |
             core/.build
             ~/Library/Caches/org.swift.swiftpm
-          key: core-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-${{ github.run_id }}
+          key: core-${{ runner.os }}-${{ hashFiles('core/Package.swift') }}-${{ github.run_id }}
           restore-keys: |
-            core-${{ runner.os }}-${{ hashFiles('core/Package.resolved') }}-
+            core-${{ runner.os }}-${{ hashFiles('core/Package.swift') }}-
       # モデルと辞書は版ごとに取得スクリプトの版で置き場所が分かれるので，まとめてキャッシュする
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}/../models
-          key: metrics-models-${{ hashFiles('tools/models/fetch_zenzai.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_dictionary.sh') }}
+          key: metrics-models-${{ hashFiles('tools/models/fetch_models.sh', 'tools/models/search-tables.tsv', 'tools/dictionary/fetch_converter_dictionary.sh') }}
           restore-keys: |
             metrics-models-
       # AJIMEE-Bench と Tatoeba(前の版と PR の版の両方に同じ文を使う)

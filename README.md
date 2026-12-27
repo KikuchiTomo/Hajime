@@ -6,7 +6,7 @@
 [![Release](https://img.shields.io/github/v/release/KikuchiTomo/Hajime?filter=v*&sort=semver&label=release)](https://github.com/KikuchiTomo/Hajime/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-macOS%2014%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-lightgrey.svg)
-[![Engine](https://img.shields.io/badge/engine-azooKey%20%2B%20Zenzai-6b4fbb.svg)](https://github.com/azooKey/AzooKeyKanaKanjiConverter)
+[![Engine](https://img.shields.io/badge/engine-HajimeConverter%20%2B%20nihongoKit-6b4fbb.svg)](core/Sources/HajimeConverter)
 
 macOS・Windows・Linux 向けの日本語入力システムです．
 

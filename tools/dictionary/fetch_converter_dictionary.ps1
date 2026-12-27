@@ -28,7 +28,8 @@ try {
     Invoke-WebRequest -Uri $url -OutFile $archive
     $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
     if ($actual -ne $expected) { throw "自作のエンジンの辞書の SHA-256 が一致しません: $actual" }
-    # Windows に入っている tar(bsdtar)で展開する(fetch_dictionary.ps1 と同じ理由で PATH の tar は使わない)
+    # Windows 10 以降に入っている tar(bsdtar)で展開する．PATH の tar は使わない(Git for Windows の usr\bin が先にあると GNU tar が呼ばれ，
+    # C:\... を接続先のホストとして読んで展開できない)
     $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
     & $tar -xzf $archive -C $work
     if ($LASTEXITCODE -ne 0) { throw '自作のエンジンの辞書を展開できません' }
