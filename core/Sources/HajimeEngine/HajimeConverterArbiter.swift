@@ -1,4 +1,5 @@
 import Foundation
+import HajimeConverter
 import HajimeApplication
 import HajimeDomain
 
@@ -24,6 +25,8 @@ final class ArbiterInference: @unchecked Sendable {
     private let lock = NSLock()
     private let done = DispatchSemaphore(value: 0)
     private var scores: [Double?]?
+    /// 一覧の候補のあとに足して比べた，広げた探索の文(登録する前)
+    private var added: [ConvertedCandidate] = []
 
     init(reading: String, listed: [HajimeDomain.Candidate], generation: Int) {
         self.reading = reading
@@ -31,13 +34,17 @@ final class ArbiterInference: @unchecked Sendable {
         self.generation = generation
     }
 
-    func finish(_ values: [Double?]) {
-        lock.withLock { scores = values }
+    func finish(_ values: [Double?], added extra: [ConvertedCandidate]) {
+        lock.withLock {
+            scores = values
+            added = extra
+        }
         done.signal()
     }
 
-    /// 終わっていれば点数．まだなら nil
+    /// 終わっていれば点数．まだなら nil．点数は一覧の候補(listed)のあとに足した文(extra)を続けた並び
     var result: [Double?]? { lock.withLock { scores } }
+    var extra: [ConvertedCandidate] { lock.withLock { added } }
 
     /// 終わるまで待つ(評価の道具だけ)
     func wait() -> [Double?] {
@@ -51,6 +58,8 @@ final class ArbiterInference: @unchecked Sendable {
 struct ArbiterChoice {
     /// 第 1 候補にする候補の表記．古典の 1 番のままなら nil
     var chosen: String?
+    /// 選んだ候補が一覧に無い(広げた探索の文)ときの，その候補
+    var added: HajimeDomain.Candidate?
     var outcome: FusionOutcome
     /// 見えている文を変えない(選んだ候補は 2 番目に置く)
     var keepsFirst: Bool
@@ -80,11 +89,23 @@ extension HajimeConverterSession {
         let run = ArbiterInference(reading: reading, listed: listed, generation: generation)
         arbiterRun = run
         arbiterKeepsFirst = keepingFirst
-        let texts = listed.map(\.text)
+        let listedTexts = listed.map(\.text)
         let context = (leftContext ?? "") + committedText
         let model = arbiter.model
+        // 一覧の文の候補が比べる数より少なければ，探索を広げた文を足す(推論の列で求める．打鍵を待たせない)
+        let extraCount = max(0, arbiter.rule.candidateCount - listed.count)
+        let inputs = inputs(usesScorer: true)
+        let searchCount = engine.arbiterSearchCount
         engine.inferenceQueue.async {
-            run.finish(model.logProbabilities(of: texts, reading: reading, leftContext: context))
+            var extra: [ConvertedCandidate] = []
+            if extraCount > 0, var scorer = inputs.scorer {
+                let found = inputs.whole.sentences(reading, context: inputs.context, scorer: &scorer, extra: inputs.extra, count: searchCount)
+                let written = inputs.writing.writing(found, startsSentence: inputs.startsSentence, contextWriting: true)
+                var seen = Set(listedTexts)
+                let length = reading.unicodeScalars.count
+                extra = Array(written.filter { $0.readingCount == length && seen.insert($0.text).inserted }.prefix(extraCount))
+            }
+            run.finish(model.logProbabilities(of: listedTexts + extra.map(\.text), reading: reading, leftContext: context), added: extra)
         }
         // 評価の道具は，結果を待ってから候補を取る
         if engine.waitsForInference {
@@ -128,10 +149,19 @@ extension HajimeConverterSession {
         guard let run = arbiterRun, let scores = run.result else { return }
         arbiterRun = nil
         guard run.generation == generation, let arbiter = engine.arbiter else { return }
-        let index = arbiter.rule.choice(readingLength: run.reading.count, scores: run.listed.map(\.score), logProbabilities: scores)
-        let outcome: FusionOutcome = index > 0
-            ? .differs(challenger: run.listed[index], current: run.listed[0], adopted: !arbiterKeepsFirst, margin: nil) : .agreed
-        arbiterChoices[run.reading] = ArbiterChoice(chosen: index > 0 ? run.listed[index].text : nil, outcome: outcome, keepsFirst: arbiterKeepsFirst)
+        let extra = run.extra
+        // 足した文の点は，一覧の候補のあとに続ける(仲裁役が上から順に下がるようにそろえるので，一覧の候補より上には来ない)
+        let index = arbiter.rule.choice(readingLength: run.reading.count, scores: run.listed.map(\.score) + extra.map { Double($0.value) },
+                                        logProbabilities: scores)
+        guard index > 0 else {
+            arbiterChoices[run.reading] = ArbiterChoice(chosen: nil, outcome: .agreed, keepsFirst: arbiterKeepsFirst)
+            return
+        }
+        let added = index >= run.listed.count ? register(extra[index - run.listed.count], readingLength: run.reading.count) : nil
+        let challenger = added ?? run.listed[index]
+        arbiterChoices[run.reading] = ArbiterChoice(
+            chosen: challenger.text, added: added,
+            outcome: .differs(challenger: challenger, current: run.listed[0], adopted: !arbiterKeepsFirst, margin: nil), keepsFirst: arbiterKeepsFirst)
     }
 
     /// 仲裁役で比べる，読み全体の候補(一覧と同じ順．同じ表記は 1 つ)．上から count 個
@@ -142,11 +172,19 @@ extension HajimeConverterSession {
 
     /// 仲裁役の選んだ候補を前に出した一覧(選んでいなければそのまま)
     func applyingArbiter(_ candidates: [HajimeDomain.Candidate], reading: String) -> [HajimeDomain.Candidate] {
-        guard let choice = arbiterChoices[reading], let chosen = choice.chosen,
-              let index = candidates.firstIndex(where: { $0.text == chosen && $0.readingCount == reading.count }), index > 0 else { return candidates }
+        guard let choice = arbiterChoices[reading], let chosen = choice.chosen else { return candidates }
         var result = candidates
-        let candidate = result.remove(at: index)
-        result.insert(candidate, at: choice.keepsFirst ? 1 : 0)
+        let candidate: HajimeDomain.Candidate
+        if let index = result.firstIndex(where: { $0.text == chosen && $0.readingCount == reading.count }) {
+            guard index > 0 else { return candidates }
+            candidate = result.remove(at: index)
+        } else if let added = choice.added {
+            // 一覧に無い文(広げた探索の文)を選んだ
+            candidate = added
+        } else {
+            return candidates
+        }
+        result.insert(candidate, at: min(choice.keepsFirst ? 1 : 0, result.count))
         return result
     }
 }

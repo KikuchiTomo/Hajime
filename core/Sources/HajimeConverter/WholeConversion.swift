@@ -46,6 +46,13 @@ public struct WholeConversion: Sendable {
                                  startWords: converter.wordsFromStart(of: reading, extra: extra), special: special?.candidates(for: reading) ?? [])
     }
 
+    /// 探索で残す経路を count 本に広げ，文全体の候補を値のよい順に返す(仲裁役が一覧より広く比べるため．書き方は直さない)
+    public func sentences(_ reading: String, context: String, scorer: inout SearchPathScorer, extra: ExtraWords = .empty, count: Int) -> [ConvertedCandidate] {
+        let paths = converter.bestPaths(for: reading, context: context, scorer: &scorer, beamWidth: settings.beamWidth, variants: count, count: count, extra: extra)
+        let values = scorer.rankedValues(paths, reading: reading, context: context) ?? paths.map { -$0.cost }
+        return assembly.sentences(reading: reading, sentences: Array(zip(paths, values)).map { (path: $0.0, value: $0.1) })
+    }
+
     /// 辞書のコストと接続のコストだけで変換する
     public func convert(_ reading: String, context: String, extra: ExtraWords = .empty) -> ConversionResult {
         var scorer = NoPathScorer()

@@ -97,6 +97,17 @@ public final class HajimeConverterEngine {
 
     /// 仲裁役を使うか(モデルを読んだか)
     public var arbitrates: Bool { arbiter != nil }
+    /// 仲裁役が一覧より広く比べるときに，探索で残す経路の数(一覧の候補のあとに，この探索の文を足して比べる)
+    public var arbiterSearchCount = DefaultSettings.converterArbiterSearchCount
+
+    /// 探索を広げた文全体の候補(書き方を直したもの)．評価の道具が，仲裁役の比べる候補を書き出すのに使う．context は左の文脈
+    public func widerSentences(for reading: String, context: String, searchCount: Int) -> [ConvertedCandidate] {
+        guard var scorer = scorer else { return [] }
+        let found = whole.sentences(reading, context: context, scorer: &scorer, extra: extraWords(includesLearning: true), count: searchCount)
+        let startsSentence = writesLeadingVerbInKanji && (context.last.map { $0.isNewline || DefaultSettings.languageModelSentenceEnds.contains($0) } ?? true)
+        let length = reading.unicodeScalars.count
+        return writing.writing(found, startsSentence: startsSentence, contextWriting: true).filter { $0.readingCount == length }
+    }
 
     /// 仲裁役のモデルを使う(次の変換から)．rule は選び直す決まり
     public func useArbiter(model: any CandidateLanguageModel, rule: CandidateArbiter) {
@@ -465,7 +476,7 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
     }
 
     /// 変換に要るもの(裏のスレッドへ渡せる値だけ)
-    private struct ConversionInputs: Sendable {
+    struct ConversionInputs: Sendable {
         var whole: WholeConversion
         var writing: CandidateWriting
         var scorer: SearchPathScorer?
@@ -482,7 +493,7 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
         var firstClauses: [ConvertedCandidate]
     }
 
-    private func inputs(usesScorer: Bool) -> ConversionInputs {
+    func inputs(usesScorer: Bool) -> ConversionInputs {
         // 辞書の候補(usesScorer が false)は学習を使わない(今のエンジンと同じ)
         ConversionInputs(whole: engine.whole, writing: engine.writing, scorer: usesScorer ? engine.scorer : nil,
                          extra: engine.extraWords(includesLearning: usesScorer && !learningSuspended), context: (leftContext ?? "") + committedText,

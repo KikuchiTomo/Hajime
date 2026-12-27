@@ -33,6 +33,17 @@ enum ConverterEvaluation {
         // --converter-beam <本数>: 位置ごとに残す経路の数を替えて測る
         let beamWidth = Arguments().value(of: "--converter-beam").flatMap(Int.init) ?? DefaultSettings.converterBeamWidth
         print("探索のデータ: \(scorer == nil ? "なし" : "あり")，経路の数: \(beamWidth)")
+        // --coverage <N>: 探索で残す経路を N 本(状態ごとにも N 本)にして，正解が上位 5・16・N 本の経路にある行を数えるだけ(古典の探索の幅を調べるため)
+        if let count = Arguments().value(of: "--coverage").flatMap(Int.init), var scorer {
+            var found = [0, 0, 0]
+            for item in cases {
+                let paths = converter.bestPaths(for: item.reading, context: item.leftContext ?? "", scorer: &scorer, beamWidth: beamWidth, variants: count, count: count)
+                let ranked = scorer.reranked(paths, reading: item.reading, context: item.leftContext ?? "").map(\.text)
+                for (index, limit) in [5, 16, count].enumerated() where ranked.prefix(limit).contains(where: item.expected.contains) { found[index] += 1 }
+            }
+            print("正解が上位 5 本: \(found[0])，16 本: \(found[1])，\(count) 本: \(found[2]) / \(cases.count)")
+            return
+        }
         let clock = ContinuousClock()
         var correct = 0
         var durations: [Duration] = []
@@ -127,6 +138,21 @@ enum ConverterEvaluation {
         print("正解: \(correct) / \(cases.count) (\(String(format: "%.1f", rate))%)  変換の時間 中央値: \(median) seconds")
     }
 
+    /// 正解の文が辞書の語だけで作れるか(表記を読みにそろえた経路があるか)を行ごとに出す(--check-aligned)．
+    /// 古典の候補に正解が出ないとき，語が辞書に無いのか，辞書にあるのに点が低くて落ちているのかを見分けるため．
+    /// 1 行に「印<TAB>読みの長さ<TAB>最短の経路のコスト<TAB>正解の経路のコスト」(印は ○ 作れる，× 作れない)
+    static func checkAligned(file: String, dictionaryPath: String) throws {
+        let cases = try EvaluationCase.load(from: file)
+        let dictionary = try ConverterDictionary(contentsOf: URL(fileURLWithPath: dictionaryPath))
+        let classes = try dictionary.partOfSpeechText.map { text throws(PartOfSpeechTable.ParseError) in try PartOfSpeechTable(text: text) } ?? .azooKey
+        let converter = LatticeConverter(dictionary: dictionary, settings: latticeSettings(classes: classes))
+        for item in cases {
+            let best = converter.bestPath(for: item.reading)?.cost
+            let aligned = item.expected.compactMap { converter.alignedPath(text: $0, reading: item.reading)?.cost }.min()
+            print("\(aligned == nil ? "×" : "○")\t\(item.reading.count)\t\(best.map { String(format: "%.2f", $0) } ?? "-")\t\(aligned.map { String(format: "%.2f", $0) } ?? "-")")
+        }
+    }
+
     /// 自作のエンジンのセッション(HajimeConverterEngine)を，今のエンジンと同じ評価(--evaluate と同じ物差し．SupplementedConverter も通す)で測る．
     /// 探索のデータは --ngram・--search-table などから読み，--reading-shares があれば並べ直しで足す
     @MainActor
@@ -145,7 +171,33 @@ enum ConverterEvaluation {
             engine.useArbiter(model: try NihongoKitScorer(file: URL(fileURLWithPath: path)), rule: arbiterRule(from: DefaultSettings.converterArbiter))
             engine.waitsForInference = true
         }
+        // --arbiter-search-count <数>: 仲裁役が広げる探索の経路の数
+        if let count = Arguments().value(of: "--arbiter-search-count").flatMap(Int.init) { engine.arbiterSearchCount = count }
         print("自作のエンジンのセッション．探索のデータ: \(engine.hasSearchTables ? "あり" : "なし")，仲裁役: \(Arguments().value(of: "--nihongokit") == nil ? "なし" : "あり")")
+        // --dump-ranked --wide <K>: 一覧の文の候補のあとに，探索を広げた文(--arbiter-search-count．既定 DefaultSettings.converterArbiterSearchCount)を足し，
+        // 上位 K 個まで出す(仲裁役が比べる並び．点は一覧の候補は一覧の点，足した文は広げた探索の点)
+        if CommandLine.arguments.contains("--dump-ranked"), let wide = Arguments().value(of: "--wide").flatMap(Int.init) {
+            let searchCount = Arguments().value(of: "--arbiter-search-count").flatMap(Int.init) ?? DefaultSettings.converterArbiterSearchCount
+            struct Ranked: Encodable { var text: String; var words: [[String]]; var score: Double }
+            struct Record: Encodable { var id: Int; var reading: String; var context: String; var candidates: [Ranked] }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.withoutEscapingSlashes]
+            for (index, item) in try EvaluationCase.load(from: file).enumerated() {
+                let session = engine.makeSession()
+                session.setLeftContext(item.leftContext)
+                var seen = Set<String>()
+                var ranked = session.candidates(for: item.reading).filter { $0.readingCount == item.reading.count && seen.insert($0.text).inserted }.prefix(5).map {
+                    Ranked(text: $0.text, words: $0.words.map { [$0.text, String($0.readingCount)] }, score: $0.score)
+                }
+                for candidate in engine.widerSentences(for: item.reading, context: item.leftContext ?? "", searchCount: searchCount)
+                    where ranked.count < wide && seen.insert(candidate.text).inserted {
+                    ranked.append(Ranked(text: candidate.text, words: candidate.words.map { [$0.surface, String($0.ruby.count)] }, score: Double(candidate.value)))
+                }
+                guard let line = try? encoder.encode(Record(id: index, reading: item.reading, context: item.leftContext ?? "", candidates: Array(ranked))) else { continue }
+                print(String(decoding: line, as: UTF8.self))
+            }
+            return
+        }
         // --dump-ranked: 読み全体の候補を JSON Lines で出す(今のエンジンの --dump-ranked と同じ形)
         if CommandLine.arguments.contains("--dump-ranked") {
             Evaluation.dumpRanked(cases: try EvaluationCase.load(from: file), makeSession: { engine.makeSession() },

@@ -110,14 +110,7 @@ public struct CandidateAssembly: Sendable {
                          clauseLength: (LatticeConverter.Path) -> Int, startWords: [LatticeConverter.Word],
                          special: [ConvertedCandidate] = []) -> ConversionResult {
         let rubies = Self.katakana(reading)
-        func converted(_ word: LatticeConverter.Word) -> ConvertedWord {
-            let range = word.range.clamped(to: rubies.indices)
-            var result = ConvertedWord(surface: word.surface, ruby: String(String.UnicodeScalarView(rubies[range])), leftClass: word.leftClass,
-                                       rightClass: word.rightClass, meaning: word.meaning < 0 ? settings.noMeaning : word.meaning, value: -word.cost)
-            result.isLearned = word.extraKind == .learned
-            result.isFromUserDictionary = word.extraKind == .userDictionary
-            return result
-        }
+        func converted(_ word: LatticeConverter.Word) -> ConvertedWord { convertedWord(word, rubies: rubies) }
         let length = reading.unicodeScalars.count
         // 文全体の候補: 値のよい順に sentenceCount 本(同じ値なら前のもの)
         let whole = Self.unique(sentences.map { ConvertedCandidate(text: $0.path.text, value: $0.value, readingCount: length, words: $0.path.words.map(converted), kind: .sentence) })
@@ -143,6 +136,27 @@ public struct CandidateAssembly: Sendable {
         seen.formUnion(words.map(\.text))
         words.insert(contentsOf: Self.unique(special, seen: seen), at: min(settings.specialIndex, words.count))
         return ConversionResult(main: Array(top) + clauses + words, firstClauses: firstClauses)
+    }
+
+    /// 文全体の候補を，値のよい順にすべて(同じ表記は 1 つ．sentenceCount で切らない)．仲裁役が広く比べるため
+    public func sentences(reading: String, sentences: [(path: LatticeConverter.Path, value: Float)]) -> [ConvertedCandidate] {
+        let rubies = Self.katakana(reading)
+        let length = reading.unicodeScalars.count
+        let whole = Self.unique(sentences.map { item in
+            ConvertedCandidate(text: item.path.text, value: item.value, readingCount: length,
+                               words: item.path.words.map { convertedWord($0, rubies: rubies) }, kind: .sentence)
+        })
+        return Self.sorted(whole) { $0.value > $1.value }
+    }
+
+    /// 経路の語を候補の語にする(assemble と同じ)
+    private func convertedWord(_ word: LatticeConverter.Word, rubies: [Unicode.Scalar]) -> ConvertedWord {
+        let range = word.range.clamped(to: rubies.indices)
+        var result = ConvertedWord(surface: word.surface, ruby: String(String.UnicodeScalarView(rubies[range])), leftClass: word.leftClass,
+                                   rightClass: word.rightClass, meaning: word.meaning < 0 ? settings.noMeaning : word.meaning, value: -word.cost)
+        result.isLearned = word.extraKind == .learned
+        result.isFromUserDictionary = word.extraKind == .userDictionary
+        return result
     }
 
     /// 読みをそのままカタカナ・ひらがな・大文字にした候補

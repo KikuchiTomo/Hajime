@@ -170,6 +170,11 @@ MainActor.assumeIsolated {
             exit(1)
         }
         do {
+            // --check-aligned: 正解の文が辞書の語だけで作れるかを行ごとに出す
+            if CommandLine.arguments.contains("--check-aligned") {
+                try ConverterEvaluation.checkAligned(file: file, dictionaryPath: dictionary)
+                return
+            }
             // --sessions: 自作のエンジンのセッションを，今のエンジンと同じ評価(--evaluate の物差し)で測る
             if CommandLine.arguments.contains("--sessions") {
                 try ConverterEvaluation.runSessions(file: file, dictionaryPath: dictionary)
