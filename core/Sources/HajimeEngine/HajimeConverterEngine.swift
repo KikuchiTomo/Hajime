@@ -35,6 +35,12 @@ public final class HajimeConverterEngine {
     /// 辞書の品詞の表と，それで付ける候補の語の印
     public let classes: PartOfSpeechTable
     let marks: PartOfSpeechMarks
+    /// 仲裁役(古典の上位の候補を，迷ったときだけ nihongoKit の点数で選び直す)．モデルを読み終えるまでは nil
+    private(set) var arbiter: ConverterArbiter?
+    /// 仲裁役の推論の列(1 本．モデルはこの列でだけ使う)
+    let inferenceQueue = DispatchQueue(label: "HajimeConverterEngine.inference", qos: .userInitiated)
+    /// 推論の終わりを待つか(評価の道具だけ．アプリは打鍵を待たせないよう待たない)
+    public var waitsForInference = false
     public var predictionTuning = PredictionTuning.standard
     /// 格子に足す語(学習を使う変換と使わない変換)．語が変わったら作り直す
     var extraWithLearning: ExtraWords?
@@ -86,6 +92,12 @@ public final class HajimeConverterEngine {
         learning = loaded?.memory ?? LearningMemory()
         // 今のエンジンの学習から移したものは，次に書き出すときに自作のエンジンの形で書く
         learningChanged = loaded?.migrated ?? false
+    }
+
+    /// 仲裁役のモデルを使う(次の変換から)．rule は選び直す決まり
+    public func useArbiter(model: any CandidateLanguageModel, rule: CandidateArbiter) {
+        arbiter = ConverterArbiter(model: model, rule: rule)
+        extraGeneration += 1
     }
 
     /// 探索のデータを使う変換に切り替える(次の変換から)
@@ -185,16 +197,16 @@ extension CandidateAssembly.Settings {
 /// 自作のエンジンのセッション(入力欄ごと)．変換の結果は読みごとに覚え，確定や文脈が変わったら捨てる
 @MainActor
 final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, CandidateFusing {
-    private struct Converted {
+    struct Converted {
         var all: [HajimeDomain.Candidate]
         var clauses: [HajimeDomain.Candidate]
         var sentence: ConvertedCandidate?
     }
 
-    private let engine: HajimeConverterEngine
-    private var leftContext: String?
+    let engine: HajimeConverterEngine
+    private(set) var leftContext: String?
     /// 同じ入力の中で先に確定した文字(残りの読みの変換の文脈になる)
-    private var committedText = ""
+    private(set) var committedText = ""
     private var cache: [String: Converted] = [:]
     private var plainCache: [String: Converted] = [:]
     private var predictionCache: [String: [HajimeDomain.Candidate]] = [:]
@@ -205,7 +217,11 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
     /// 裏で求めている読み
     private var inFlight: Set<String> = []
     /// 覚えた変換を捨てた回数(裏の変換が，捨てる前に始めたものかを見分ける)
-    private var generation = 0
+    private(set) var generation = 0
+    /// 仲裁役で選んだ結果(読みごと)と，求めている推論(HajimeConverterArbiter.swift)
+    var arbiterChoices: [String: ArbiterChoice] = [:]
+    var arbiterRun: ArbiterInference?
+    var arbiterKeepsFirst = false
     /// 覚えた変換を作ったときの，格子に足す語の世代(学習やユーザー辞書が変わったら捨てる)
     private var cachedGeneration = -1
     private var engineCandidates: [Int: ConvertedCandidate] = [:]
@@ -232,7 +248,7 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
             deferredMiss = true
             return []
         }
-        return converted(reading).all
+        return applyingArbiter(converted(reading).all, reading: reading)
     }
 
     func clauseCandidates(for reading: String) -> [HajimeDomain.Candidate] {
@@ -417,7 +433,7 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
         return found.words.map { LearningMemory.Word(ruby: $0.ruby, surface: $0.surface, leftClass: $0.leftClass, rightClass: $0.rightClass, meaning: $0.meaning) }
     }
 
-    // MARK: 採点と合議(AI のモデルはまだ持たない)
+    // MARK: 採点(AI のモデルで文節を採点する口はまだ持たない．仲裁役は HajimeConverterArbiter.swift)
 
     func scores(of texts: [String], reading: String, before: String, after: String) -> [Double?] { texts.map { _ in nil } }
 
@@ -425,21 +441,11 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
 
     var prefersPrecomputedScores: Bool { false }
 
-    var canFuse: Bool { false }
-
-    func prepareFusion(for reading: String, keepingFirst: Bool) {}
-
-    func advanceFusion(for reading: String) -> Bool { true }
-
-    func hasFusion(for reading: String) -> Bool { true }
-
-    func fusionOutcome(for reading: String) -> FusionOutcome? { nil }
-
-    var prefersPrecomputedFusion: Bool { false }
 
     // MARK: 中身
 
     private func invalidate() {
+        arbiterChoices = [:]
         cache = [:]
         plainCache = [:]
         predictionCache = [:]
@@ -523,7 +529,7 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
         }
     }
 
-    private func converted(_ reading: String, usesScorer: Bool = true) -> Converted {
+    func converted(_ reading: String, usesScorer: Bool = true) -> Converted {
         checkGeneration()
         if let found = (usesScorer ? cache : plainCache)[reading] { return found }
         guard !reading.isEmpty else { return Converted(all: [], clauses: [], sentence: nil) }
