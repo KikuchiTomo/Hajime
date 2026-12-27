@@ -14,6 +14,7 @@ import HajimeEngine
 //   hajime-playground --evaluate <TSV>                            評価用の文の正解の割合と変換の時間
 //   hajime-playground --dump-part-of-speech   辞書 0.6.2(azooKey の辞書の品詞の番号)の品詞の表を，辞書に入れる文字の形で書き出す
 //   hajime-playground --evaluate-converter <TSV> --converter-dictionary <HJCD> [--summary]   自作のかな漢字変換のエンジン(HajimeConverter)で同じように測る(セッションを通さず，格子と最短経路だけで測る)
+//   hajime-playground --evaluate-converter <TSV> --converter-dictionary <HJCD> --sessions --dump-ranking-features <探索のデータの引数>   並べ直す前の上位の候補ごとに，並べ直しの特徴(密な値と疎な特徴の番号)と正解かを JSON Lines に出す(並べ直しの重みの学習用)
 //   hajime-playground --dump-candidates <TSV> [--score]
 //   hajime-playground --score-texts <JSONL> --nihongokit <モデル>   1 行 1 つの JSON(reading・context・candidates の text)の表記ごとの log P を JSON Lines で出す(別に求めた値と照らし合わせるため)
 //   hajime-playground --dump-partials <TSV> [--count <数>] [--cuts <数>] [--low 0.3] [--high 0.9] [--short-share <割合>]

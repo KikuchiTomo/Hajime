@@ -124,6 +124,31 @@ public final class HajimeConverterEngine {
         return writing.writing(found, startsSentence: startsSentence, contextWriting: true).filter { $0.readingCount == length }
     }
 
+    /// 並べ直しの学習の材料 1 つ(候補 1 つ)．text は経路の表記，written はセッションと同じく書き方を直した表記，fitsReading は読みに合うか(合わない候補は一覧から外れる)
+    public struct RankingSample: Sendable {
+        public let text: String
+        public let written: String
+        public let fitsReading: Bool
+        public let features: SentenceRankingFeatures
+    }
+
+    /// セッションと同じ探索で見つけた，並べ直す前の上位の候補と，その並べ直しの特徴(評価の道具が学習の材料を書き出すのに使う)．
+    /// leftContext はセッションの左の文脈(nil なら前が分からない入力)．探索のデータか並べ直しの重みが無ければ nil
+    public func rankingSamples(for reading: String, leftContext: String?) -> [RankingSample]? {
+        guard var scorer = scorer,
+              let found = whole.rankingSamples(reading, context: leftContext ?? "", scorer: &scorer, extra: extraWords(includesLearning: true)) else { return nil }
+        let startsSentence = writesLeadingVerbInKanji && leftContext.map { $0.last.map { $0.isNewline || DefaultSettings.languageModelSentenceEnds.contains($0) } ?? true } ?? false
+        return found.map { item in
+            var words = item.path.writingWords(reading: reading)
+            let fits = writing.fitsReading(words)
+            if let rewritten = writing.rewritten(words, startsSentence: startsSentence) {
+                for index in words.indices { words[index].text = rewritten[index] }
+            }
+            let written = (CandidateWriting.contextRewritten(words) ?? words.map(\.text)).joined()
+            return RankingSample(text: item.path.text, written: written, fitsReading: fits, features: item.features)
+        }
+    }
+
     /// 仲裁役のモデルを使う(次の変換から．設定で AI を使わないときは，使う設定に戻してから)．rule は選び直す決まり
     public func useArbiter(model: any CandidateLanguageModel, rule: CandidateArbiter) {
         loadedArbiter = ConverterArbiter(model: model, rule: rule)
@@ -237,6 +262,14 @@ private final class ScorerBox: @unchecked Sendable {
     func get() -> SearchPathScorer? { lock.withLock { scorer } }
 }
 
+extension PartOfSpeechTable {
+    /// 並べ直しの特徴に使う品詞の番号: 固有名詞(一般・人名・組織・地域)と文の終わり．
+    /// 辞書 0.6.2 の表(azooKey の番号)では SentenceRankingClasses.dictionary062 と同じになる
+    var rankingClasses: SentenceRankingClasses {
+        .init(properNouns: [properNoun...properNoun] + person + [organization...organization, place...place], end: end)
+    }
+}
+
 extension SearchPathScorer {
     /// 既定の重みと，辞書の品詞の表の範囲で作る(アプリと評価の道具で同じ値)
     public static func standard(model: SearchLanguageModel, languageModel: CharacterNGramModel, readingShares: ReadingShares?,
@@ -246,6 +279,7 @@ extension SearchPathScorer {
                                         readingContext: DefaultSettings.readingContextWeight, readingPrior: DefaultSettings.readingPriorWeight),
                          contentClasses: classes.contentWord,
                          sentenceEnds: Set(DefaultSettings.languageModelSentenceEnds.flatMap(\.unicodeScalars)),
+                         rankingClasses: classes.rankingClasses,
                          readingShares: readingShares.map { shares in
                              (shares, ShareClasses(standing: classes.standing, attaching: classes.shareAttaching,
                                                    stem: classes.stem, noun: classes.shareNoun,

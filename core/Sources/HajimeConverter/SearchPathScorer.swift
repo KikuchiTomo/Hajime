@@ -47,6 +47,8 @@ public struct SearchPathScorer: PathScorer, Sendable {
     public let historyCount: Int
     /// 調べるときだけ，並べ直しの点を出す
     public var debugPrints = false
+    /// 並べ直しの特徴に使う品詞の番号(辞書ごと)
+    private let rankingClasses: SentenceRankingClasses
     /// 語をその読みで読む割合と，それに渡す品詞の種類．nil なら足さない
     private let readingShares: (shares: ReadingShares, classes: ShareClasses)?
     var sequences = SequenceScoreCache(count: DefaultSettings.searchScoreCacheCount)
@@ -73,8 +75,10 @@ public struct SearchPathScorer: PathScorer, Sendable {
     }
 
     public init(model: SearchLanguageModel, languageModel: CharacterNGramModel, weights: Weights, contentClasses: [ClosedRange<Int>],
-                sentenceEnds: Set<Unicode.Scalar>, readingShares: (shares: ReadingShares, classes: ShareClasses)? = nil) {
+                sentenceEnds: Set<Unicode.Scalar>, rankingClasses: SentenceRankingClasses,
+                readingShares: (shares: ReadingShares, classes: ShareClasses)? = nil) {
         self.readingShares = readingShares
+        self.rankingClasses = rankingClasses
         self.model = model
         self.languageModel = languageModel
         self.weights = weights
@@ -99,6 +103,23 @@ public struct SearchPathScorer: PathScorer, Sendable {
     /// 並べ直しの点(大きいほどよい)．paths と同じ順．重みか共起のデータが無ければ nil
     public mutating func rankedValues(_ paths: [LatticeConverter.Path], reading: String, context: String) -> [Float]? {
         guard paths.count > 1, model.ranking != nil, model.pairs != nil else { return nil }
+        guard let ranked = model.ranked(rankingCandidates(paths, reading: reading, context: context), reading: reading, classes: rankingClasses) else { return nil }
+        if debugPrints {
+            for (index, path) in paths.enumerated() {
+                print("    候補 \(index): \(path.text)  コスト \(String(format: "%.2f", path.cost))  学習の点 \(String(format: "%.3f", ranked.learned[index]))  新しい点 \(String(format: "%.2f", ranked.values[index]))")
+            }
+        }
+        return ranked.values
+    }
+
+    /// 並べ直しの特徴(rankedValues と同じ計算)．paths と同じ順．重みか共起のデータが無ければ nil(学習の材料を書き出すため)
+    public mutating func rankingFeatures(_ paths: [LatticeConverter.Path], reading: String, context: String) -> [SentenceRankingFeatures]? {
+        guard model.ranking != nil, model.pairs != nil, !paths.isEmpty else { return nil }
+        return model.rankingFeatures(of: rankingCandidates(paths, reading: reading, context: context), reading: reading, classes: rankingClasses)
+    }
+
+    /// 並べ直す候補(語の並びと探索の点の内訳)．内訳は，探索の中で足したのと同じ計算を候補の語の並びでやり直して求める
+    private mutating func rankingCandidates(_ paths: [LatticeConverter.Path], reading: String, context: String) -> [SentenceRankingCandidate] {
         let characters = Array(reading)
         var contextHistory = ScalarHistory()
         let contextScalars = Array(context.unicodeScalars.suffix(historyCount))
@@ -124,13 +145,7 @@ public struct SearchPathScorer: PathScorer, Sendable {
             described.append(SentenceRankingCandidate(text: path.text, words: words, total: -path.cost + share(of: path, reading: characters), bundled: bundled, table: table,
                                                       context: Float(contextScore), prior: Float(prior), connection: -path.meaningCost))
         }
-        guard let ranked = model.ranked(described, reading: reading) else { return nil }
-        if debugPrints {
-            for (index, path) in paths.enumerated() {
-                print("    候補 \(index): \(path.text)  コスト \(String(format: "%.2f", path.cost))  学習の点 \(String(format: "%.3f", ranked.learned[index]))  新しい点 \(String(format: "%.2f", ranked.values[index]))")
-            }
-        }
-        return ranked.values
+        return described
     }
 
     /// 1 語だけの入力の選び直し(「つくる」が「作」に，「まなぶ」が「学」にならないように)．

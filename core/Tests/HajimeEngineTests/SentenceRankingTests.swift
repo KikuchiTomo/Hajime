@@ -8,6 +8,8 @@ struct SentenceRankingTests {
     private typealias Writer = FingerprintTableWriter
     private typealias Word = SentenceRankingCandidate.Word
     private static let step: Float = 1.0 / 127
+    /// 辞書 0.6.2 の品詞の番号での固有名詞と文の終わり(PartOfSpeechTable.azooKey の rankingClasses と同じ)
+    private static let classes = SentenceRankingClasses(properNouns: [1288...1293], end: 1316)
 
     /// 重みのファイル．dense は密な重み(特徴の番号 → 値)，sparse は疎な重みの全部に入れる段の数
     static func weights(dense: [Int: Float], sparse: Int8 = 0, bits: UInt32 = 4) -> Data {
@@ -47,7 +49,7 @@ struct SentenceRankingTests {
     }
 
     private func first(_ candidates: [SentenceRankingCandidate], reading: String, in model: SearchLanguageModel) throws -> String {
-        let values = try #require(model.rankedValues(of: candidates, reading: reading))
+        let values = try #require(model.rankedValues(of: candidates, reading: reading, classes: Self.classes))
         let index = try #require(values.indices.max { values[$0] < values[$1] })
         return candidates[index].text
     }
@@ -72,7 +74,7 @@ struct SentenceRankingTests {
         let model = try model(dense: [0: 1, 1: Float(DefaultSettings.pairWeight)])
         let candidates = [candidate([("機関", 3), ("の", 1)], total: -10), candidate([("期間", 3), ("の", 1)], total: -12),
                           candidate([("帰還", 3), ("の", 1)], total: -11)]
-        let values = try #require(model.rankedValues(of: candidates, reading: "きかんの"))
+        let values = try #require(model.rankedValues(of: candidates, reading: "きかんの", classes: Self.classes))
         #expect(values == [-10, -12, -11])
     }
 
@@ -91,7 +93,7 @@ struct SentenceRankingTests {
         #expect(try first([split, kana], reading: reading, in: model(dense: [0: 1, 10: -0.6])) == "きかんの")
         // 替えなかったときも，ほかの候補は学習した重みの順に並ぶ
         let third = candidate([("帰還", 3), ("の", 1)], total: -30)
-        let values = try #require(fewerKanji.rankedValues(of: [split, third, kana], reading: reading))
+        let values = try #require(fewerKanji.rankedValues(of: [split, third, kana], reading: reading, classes: Self.classes))
         #expect(values[0] > values[2] && values[2] > values[1])
     }
 
@@ -121,7 +123,7 @@ struct SentenceRankingTests {
         let candidate = candidate([("機関", 3)], total: -10)
         let expected: Double = 100 * Double(Self.step)
         for reading in ["きかん", "キカン"] {
-            let features = try #require(SentenceRanking.features(of: candidate, reading: reading, model: model, weights: weights))
+            let features = try #require(SentenceRanking.features(of: candidate, reading: reading, model: model, weights: weights, classes: Self.classes))
             #expect(isClose(features[30], expected, within: 0.001))
         }
     }
@@ -130,11 +132,11 @@ struct SentenceRankingTests {
     func rejectsMismatchedWords() throws {
         let model = try model(dense: [0: 1])
         let good = candidate([("機関", 3), ("の", 1)], total: -10)
-        #expect(model.rankedValues(of: [good], reading: "きかんの") != nil)
-        #expect(model.rankedValues(of: [good], reading: "きかんのこ") == nil)
+        #expect(model.rankedValues(of: [good], reading: "きかんの", classes: Self.classes) != nil)
+        #expect(model.rankedValues(of: [good], reading: "きかんのこ", classes: Self.classes) == nil)
         let broken = SentenceRankingCandidate(text: "機関は", words: good.words, total: -10, bundled: 0, table: 0, context: 0, prior: 0, connection: 0)
-        #expect(model.rankedValues(of: [good, broken], reading: "きかんの") == nil)
-        #expect(model.rankedValues(of: [], reading: "きかんの") == nil)
+        #expect(model.rankedValues(of: [good, broken], reading: "きかんの", classes: Self.classes) == nil)
+        #expect(model.rankedValues(of: [], reading: "きかんの", classes: Self.classes) == nil)
     }
 
     @Test("特徴: 探索の点の内訳，字種ごとの字数，まとまりと共起の点，疎な特徴の種類ごとの数")
@@ -148,7 +150,7 @@ struct SentenceRankingTests {
                      Word(surface: "構造", range: 4..<8, leftClass: 1290, rightClass: 1290, value: -13),
                      Word(surface: "ガス", range: 8..<10, leftClass: 1285, rightClass: 1285, value: -9)]
         let candidate = SentenceRankingCandidate(text: "機関の構造ガス", words: words, total: -40, bundled: -10, table: -8, context: 2, prior: -1, connection: 0.5)
-        let features = try #require(SentenceRanking.features(of: candidate, reading: "きかんのこうぞうがす", model: model, weights: weights))
+        let features = try #require(SentenceRanking.features(of: candidate, reading: "きかんのこうぞうがす", model: model, weights: weights, classes: Self.classes))
         let sequences: Double = Double(DefaultSettings.searchBundledWeight) * -10 + Double(DefaultSettings.searchTableWeight) * -8
         let readings: Double = DefaultSettings.readingContextWeight * 2 - DefaultSettings.readingPriorWeight
         let rest: Double = -40 - sequences - readings
@@ -186,7 +188,7 @@ struct SentenceRankingTests {
                      Word(surface: "読", range: 3..<4, leftClass: 700, rightClass: 700, value: -9),
                      Word(surface: "書", range: 4..<5, leftClass: 700, rightClass: 700, value: -9)]
         let candidate = SentenceRankingCandidate(text: "本を読書", words: words, total: -30, bundled: 0, table: 0, context: 0, prior: 0, connection: 0)
-        let features = try #require(SentenceRanking.features(of: candidate, reading: "ほんをどく", model: model, weights: weights))
+        let features = try #require(SentenceRanking.features(of: candidate, reading: "ほんをどく", model: model, weights: weights, classes: Self.classes))
         // 漢字 1 字の語 3 つ，隣り合う組 1 つ(読・書)，助詞をはさむ並び 1 つ(本 を 読)，1 字の語が続く最大の数 4
         #expect(Array(features[39...44]) == [3, 1, 0, 0, 1, 4])
         // 助詞をはさむ語の特徴 3 つ + 漢字 1 字の語の前の 1 字(読，書)と 2 字(読，書) + 漢字 1 字が続いた部分の 2 つ

@@ -46,6 +46,19 @@ public struct SentenceRankingWeights: Sendable {
     }
 }
 
+/// 並べ直しの特徴に使う品詞の番号(辞書の品詞の表から．番号の付け方は辞書の土台ごとに違う)
+public struct SentenceRankingClasses: Sendable, Equatable {
+    /// 固有名詞の品詞(左の品詞がこの中の語を数える)
+    public var properNouns: [ClosedRange<Int>]
+    /// 文の終わりの品詞(最後の語の「次の語の左の品詞」の代わりに使う)
+    public var end: Int
+
+    public init(properNouns: [ClosedRange<Int>], end: Int) {
+        self.properNouns = properNouns
+        self.end = end
+    }
+}
+
 /// 選び直す候補 1 つ．語の並びと，探索の点の内訳を持つ
 public struct SentenceRankingCandidate: Sendable {
     public struct Word: Sendable {
@@ -105,9 +118,6 @@ public struct SentenceRankingCandidate: Sendable {
 /// 特徴の作り方は重みを学習したときの計算と同じでなければならない(ハッシュの式と型の番号を変えると重みが合わなくなる)．
 /// 学習のときにあった「同じ表記のいちばん高い辞書の値との差」の特徴は，辞書の全体が要るので作らない(0 のまま)
 enum SentenceRanking {
-    /// 文の終わりの品詞の番号と，固有名詞の品詞の番号の範囲(辞書の決まり)
-    private static let endClass: UInt64 = 1316
-    private static let properNounClasses = 1288...1293
     /// 辞書の値がこれより低い語を，まれな語として数える
     private static let rareWordValue: Float = -12
     /// まとまりの回数(自然対数)の境目: 20 回と 5 回
@@ -239,9 +249,11 @@ enum SentenceRanking {
         }))
     }
 
-    /// 候補 1 つの特徴の値(denseCount 個)．語の並びが文や読みと合わなければ nil
+    /// 候補 1 つの特徴の値(denseCount 個)．語の並びが文や読みと合わなければ nil．
+    /// recorded を渡すと，疎な特徴の番号を出した順に渡す(学習の材料を書き出すため．学習と推論で同じ計算を使う)
     static func features(of candidate: SentenceRankingCandidate, reading: String, model: SearchLanguageModel,
-                         weights: SentenceRankingWeights) -> [Double]? {
+                         weights: SentenceRankingWeights, classes: SentenceRankingClasses,
+                         recorded: ((UInt32) -> Void)? = nil) -> [Double]? {
         let reading = Bytes(katakana(reading))
         let text = Bytes(candidate.text)
         let words = candidate.words
@@ -342,9 +354,10 @@ enum SentenceRanking {
         dense[26] = runs.count >= 2 ? runs.reduce(0) { $0 + $1.best } : 0
         dense[27] = Double(nodes.count(where: { $0.count == 1 && $0.isKana }))
         dense[28] = Double(nodes.count(where: { $0.value < rareWordValue }))
-        dense[29] = Double(nodes.count(where: { properNounClasses.contains(Int($0.leftClass)) }))
+        dense[29] = Double(nodes.count(where: { node in classes.properNouns.contains { $0.contains(Int(node.leftClass)) } }))
 
         // 疎な特徴．重みを引いて，種類ごとに足す
+        let endClass = UInt64(max(0, classes.end))
         var sums = [Double](repeating: 0, count: 4)
         var emitted = 0
         var singleKanji = 0, adjacentSingleKanji = 0, particleTriples = 0, longestSingles = 0, singles = 0
@@ -353,6 +366,7 @@ enum SentenceRanking {
                 guard emitted < maximumFeatures else { return }
                 emitted += 1
                 let feature = UInt32(type << 27) | UInt32(truncatingIfNeeded: FingerprintTable.mix(key &+ type &* golden) >> 37)
+                recorded?(feature)
                 let group = switch type {
                 case 18, 21, 25...27, 30...: 3
                 case 13...17, 22: 1
@@ -519,21 +533,42 @@ enum SentenceRanking {
     }
 }
 
+/// 並べ直しの特徴(学習の材料を書き出す道具が使う)．dense の 30〜33 は今の重みの疎な重みの合計なので，学び直すときは使わない
+public struct SentenceRankingFeatures: Sendable {
+    public let dense: [Double]
+    /// 疎な特徴の番号(型の番号 5 ビット + ハッシュ 27 ビット．出した順．同じ番号が重なることもある)
+    public let sparse: [UInt32]
+}
+
 extension SearchLanguageModel {
+    /// 候補ごとの並べ直しの特徴(rankedValues と同じ計算)．重みか共起のデータが無いとき，語の並びが文や読みと合わない候補があるときは nil
+    public func rankingFeatures(of candidates: [SentenceRankingCandidate], reading: String,
+                                classes: SentenceRankingClasses) -> [SentenceRankingFeatures]? {
+        guard let ranking, pairs != nil else { return nil }
+        var result: [SentenceRankingFeatures] = []
+        for candidate in candidates {
+            var sparse: [UInt32] = []
+            guard let dense = SentenceRanking.features(of: candidate, reading: reading, model: self, weights: ranking, classes: classes, recorded: { sparse.append($0) }) else { return nil }
+            result.append(SentenceRankingFeatures(dense: dense, sparse: sparse))
+        }
+        return result
+    }
+
     /// 文全体の候補(点の高い順)を学習した重みで選び直し，候補ごとの新しい点を同じ順に返す．
     /// 新しい点は，選び直す前の点(探索の合計 + 共起の点)を高い順に並べ，選び直したあとの順に割り当てたもの(ほかの種類の候補と比べる点の大きさを変えないため)．
     /// 重みか共起のデータが無いとき，語の並びが文や読みと合わない候補があるときは nil
-    public func rankedValues(of candidates: [SentenceRankingCandidate], reading: String) -> [Float]? {
-        ranked(candidates, reading: reading)?.values
+    public func rankedValues(of candidates: [SentenceRankingCandidate], reading: String, classes: SentenceRankingClasses) -> [Float]? {
+        ranked(candidates, reading: reading, classes: classes)?.values
     }
 
     /// rankedValues と，選び直しに使った点数(学習した重みで求めた，候補ごとの点数)
-    public func ranked(_ candidates: [SentenceRankingCandidate], reading: String) -> (values: [Float], learned: [Double])? {
+    public func ranked(_ candidates: [SentenceRankingCandidate], reading: String,
+                       classes: SentenceRankingClasses) -> (values: [Float], learned: [Double])? {
         guard let ranking, pairs != nil, !candidates.isEmpty else { return nil }
         var learned: [Double] = []
         var base: [Double] = []
         for candidate in candidates {
-            guard let features = SentenceRanking.features(of: candidate, reading: reading, model: self, weights: ranking) else { return nil }
+            guard let features = SentenceRanking.features(of: candidate, reading: reading, model: self, weights: ranking, classes: classes) else { return nil }
             learned.append(zip(features, ranking.dense).reduce(0) { $0 + $1.0 * $1.1 } + candidate.endAdjustment)
             base.append(features[0] + Double(DefaultSettings.pairWeight) * features[1] + candidate.endAdjustment)
         }

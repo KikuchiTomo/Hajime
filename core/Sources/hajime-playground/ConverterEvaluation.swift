@@ -176,7 +176,12 @@ enum ConverterEvaluation {
         if let count = Arguments().value(of: "--arbiter-wide-count").flatMap(Int.init) { engine.arbiterWideCount = count }
         // --arbiter-wide-gap <点差>: 深い候補の歯止め(none で歯止めなし)
         if let gap = Arguments().value(of: "--arbiter-wide-gap") { engine.arbiterWideScoreGap = gap == "none" ? .infinity : Double(gap) ?? engine.arbiterWideScoreGap }
-        print("自作のエンジンのセッション．探索のデータ: \(engine.hasSearchTables ? "あり" : "なし")，仲裁役: \(Arguments().value(of: "--nihongokit") == nil ? "なし" : "あり")")
+        // --dump-ranking-features: 並べ直しの学習の材料を JSON Lines で出す(この行より前には何も出さない)
+        if CommandLine.arguments.contains("--dump-ranking-features") {
+            try dumpRankingFeatures(cases: try EvaluationCase.load(from: file), engine: engine)
+            return
+        }
+        print("自作のエンジンのセッション．探索のデータ:\(engine.hasSearchTables ? "あり" : "なし")，仲裁役: \(Arguments().value(of: "--nihongokit") == nil ? "なし" : "あり")")
         // --dump-ranked --wide <K>: 一覧の文の候補のあとに，探索を広げた文(--arbiter-search-count．既定 DefaultSettings.converterArbiterSearchCount)を足し，
         // 上位 K 個まで出す(仲裁役が比べる並び．点は一覧の候補は一覧の点，足した文は広げた探索の点)
         if CommandLine.arguments.contains("--dump-ranked"), let wide = Arguments().value(of: "--wide").flatMap(Int.init) {
@@ -209,6 +214,37 @@ enum ConverterEvaluation {
         }
         Evaluation.conversion(cases: try EvaluationCase.load(from: file), makeSession: { engine.makeSession() },
                               fusion: Arguments().value(of: "--nihongokit") != nil)
+    }
+
+    /// 並べ直しの学習の材料(--dump-ranking-features)．1 行に 1 つの読みで，セッションと同じ探索の並べ直す前の上位の候補ごとに，
+    /// 表記(text)・書き方を直した表記(written)・読みに合うか(fits)・正解か(answer．written が期待のどれかと同じ)・密な特徴 48 個(dense)・疎な特徴の番号(sparse)を出す．
+    /// 特徴はエンジンの計算(SearchLanguageModel.rankingFeatures)そのもの．dense の 30〜33 は今の重みの疎な重みの合計．
+    /// 大きさを抑えるため，全部の候補に同じ回数ずつ出る疎な特徴は落とす(候補どうしの点の差に効かない)．
+    /// text も written も期待と合う候補が無い行は，候補の特徴を出さない(count だけ)
+    @MainActor
+    private static func dumpRankingFeatures(cases: [EvaluationCase], engine: HajimeConverterEngine) throws {
+        struct Candidate: Encodable { var text: String; var written: String; var fits: Bool; var answer: Bool; var dense: [Float]; var sparse: [UInt32] }
+        struct Record: Encodable { var id: Int; var reading: String; var context: String?; var expected: [String]; var count: Int; var candidates: [Candidate] }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        for (index, item) in cases.enumerated() {
+            let samples = engine.rankingSamples(for: item.reading, leftContext: item.leftContext) ?? []
+            var candidates: [Candidate] = []
+            if samples.contains(where: { item.expected.contains($0.written) || item.expected.contains($0.text) }) {
+                var shared: [UInt32: Int]?
+                for sample in samples {
+                    let counts = sample.features.sparse.reduce(into: [UInt32: Int]()) { $0[$1, default: 0] += 1 }
+                    shared = shared.map { $0.filter { counts[$0.key] == $0.value } } ?? counts
+                }
+                candidates = samples.map { sample in
+                    Candidate(text: sample.text, written: sample.written, fits: sample.fitsReading, answer: item.expected.contains(sample.written),
+                              dense: sample.features.dense.map(Float.init), sparse: sample.features.sparse.filter { shared?[$0] == nil })
+                }
+            }
+            let line = try encoder.encode(Record(id: index, reading: item.reading, context: item.leftContext, expected: item.expected,
+                                                 count: samples.count, candidates: candidates))
+            print(String(decoding: line, as: UTF8.self))
+        }
     }
 
     /// --ngram・--search-table などから探索のデータの組を読む．--search-table が無ければ nil

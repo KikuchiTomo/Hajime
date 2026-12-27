@@ -46,6 +46,14 @@ public struct WholeConversion: Sendable {
                                  startWords: converter.wordsFromStart(of: reading, extra: extra), special: special?.candidates(for: reading) ?? [])
     }
 
+    /// convert と同じ探索で見つけた，並べ直す前の上位の候補と，その並べ直しの特徴(学習の材料を書き出すため)．重みか共起のデータが無ければ nil
+    public func rankingSamples(_ reading: String, context: String, scorer: inout SearchPathScorer,
+                               extra: ExtraWords = .empty) -> [(path: LatticeConverter.Path, features: SentenceRankingFeatures)]? {
+        let paths = converter.bestPaths(for: reading, context: context, scorer: &scorer, beamWidth: settings.beamWidth, extra: extra)
+        guard let features = scorer.rankingFeatures(paths, reading: reading, context: context) else { return nil }
+        return Array(zip(paths, features)).map { (path: $0.0, features: $0.1) }
+    }
+
     /// 探索で残す経路を count 本に広げ，文全体の候補を値のよい順に返す(仲裁役が一覧より広く比べるため．書き方は直さない)
     public func sentences(_ reading: String, context: String, scorer: inout SearchPathScorer, extra: ExtraWords = .empty, count: Int) -> [ConvertedCandidate] {
         let paths = converter.bestPaths(for: reading, context: context, scorer: &scorer, beamWidth: settings.beamWidth, variants: count, count: count, extra: extra)
