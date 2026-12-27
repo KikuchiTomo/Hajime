@@ -18,6 +18,8 @@ ALLOWED: dict[str, set[str]] = {
     "HajimeApplication": {"Foundation", "HajimeDomain"},
     # 自作のかな漢字変換のエンジン．azooKey も OS の API も使わない
     "HajimeConverter": {"Foundation", "HajimeDomain"},
+    # 自作の推論エンジン(GGUF を読み，llama の形のモデルを CPU で動かす)．llama.cpp も azooKey も使わない
+    "HajimeInference": {"Foundation"},
     "HajimeEngine": {
         "Foundation",
         "HajimeDomain",
@@ -44,7 +46,8 @@ ALLOWED: dict[str, set[str]] = {
     "CWindowsHash": set(),
     "CWindowsProcess": set(),
     "CWindowsControl": set(),
-    "hajime-playground": {"Foundation", "HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeConverter"},
+    # llama は自作の推論エンジンを llama.cpp と比べる確かめ(--inference-check)だけに使う
+    "hajime-playground": {"Foundation", "HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeConverter", "HajimeInference", "llama"},
     # ほかの道具から操作するコマンド．動いているエンジンに頼むだけで，変換はしない
     "hajime-ime": {"Foundation", "HajimeDomain", "HajimeApplication", "HajimePersistence", "HajimeIPC"},
     "hajime-engine-host": {

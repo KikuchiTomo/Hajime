@@ -11,6 +11,7 @@ let package = Package(
         .library(name: "HajimeApplication", targets: ["HajimeApplication"]),
         .library(name: "HajimeEngine", targets: ["HajimeEngine"]),
         .library(name: "HajimeConverter", targets: ["HajimeConverter"]),
+        .library(name: "HajimeInference", targets: ["HajimeInference"]),
         .library(name: "HajimePersistence", targets: ["HajimePersistence"]),
     ],
     traits: [
@@ -32,6 +33,10 @@ let package = Package(
         .target(name: "HajimeApplication", dependencies: ["HajimeDomain"]),
         // 自作のかな漢字変換のエンジン(azooKey の変換器の代わり．辞書を読むだけの写しで，格子と最短経路を求める)
         .target(name: "HajimeConverter", dependencies: ["HajimeDomain"]),
+        // 自作の推論エンジン(llama.cpp の代わり．GGUF を読み，llama の形のモデルを CPU で動かす)．ほかのモジュールに頼らない．
+        // x86 で FMA の道(FloatKernels)を使うには，組み立てに -Xswiftc -DHAJIME_FMA と CPU の指定(-Xswiftc -target-cpu -Xswiftc haswell)を渡す．
+        // arm64 は指定なしで FMA の道になる
+        .target(name: "HajimeInference"),
         .target(
             name: "HajimeEngine",
             dependencies: [
@@ -79,12 +84,13 @@ let package = Package(
         // 入れずに変換を試す道具(make try)
         .executableTarget(
             name: "hajime-playground",
-            dependencies: ["HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeConverter"],
+            dependencies: ["HajimeDomain", "HajimeApplication", "HajimeEngine", "HajimePersistence", "HajimeConverter", "HajimeInference"],
             swiftSettings: [.interoperabilityMode(.Cxx, .when(traits: ["Zenzai"]))]
         ),
         .target(name: "HajimeTestSupport", dependencies: ["HajimeDomain", "HajimeApplication"], path: "Tests/Support"),
         .testTarget(name: "HajimeDomainTests", dependencies: ["HajimeDomain"]),
         .testTarget(name: "HajimeConverterTests", dependencies: ["HajimeDomain", "HajimeConverter"]),
+        .testTarget(name: "HajimeInferenceTests", dependencies: ["HajimeInference"]),
         .testTarget(name: "HajimeIPCTests", dependencies: ["HajimeDomain", "HajimeApplication", "HajimeIPC", "HajimeTestSupport"]),
         .testTarget(name: "HajimeApplicationTests", dependencies: ["HajimeDomain", "HajimeApplication", "HajimeTestSupport"]),
         // Fixtures は #filePath から読む(古いバージョンの設定のファイル)．リソースとして入れない

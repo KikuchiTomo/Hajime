@@ -106,6 +106,8 @@ import HajimeEngine
 //   hajime-playground --startup <同梱の辞書> [--zenzai <モデル>] [--zenzai-fast <xsmall のモデル>] [--jinen <small>] [--jinen-fast <xsmall>]
 //                                                                [--language-model <同梱の言語モデル>] [--search-tables <探索のデータの組のディレクトリ>] [--verification-record <ファイル>]
 //                                                                起動(モデルと辞書の確認・エンジン・warmUp)から最初の変換までの時間
+//   hajime-playground --inference-check <GGUF> <文のファイル(1 行 1 文か，読み<TAB>表記の TSV)> [--limit <文の数>] [--rounds <回数>] [--llama-cpu <CPU の版>]
+//                                                                自作の推論(HajimeInference)と llama.cpp で同じ文を採点し，トークンの並び・対数確率の差・1 スレッドの速さを比べる
 //
 // --zenzai に追加学習したモデルを渡すときは --zenzai-sha256 <ハッシュ> を付ける(リポジトリに書いた値の代わりに，そのハッシュで確かめる)．
 // --jinen に新しく学習したモデルを渡すときも同じく --jinen-sha256 <ハッシュ> を付ける
@@ -143,6 +145,23 @@ MainActor.assumeIsolated {
     let arguments = Arguments()
     if CommandLine.arguments.contains("--dump-part-of-speech") {
         print(PartOfSpeechTable.azooKey.text, terminator: "")
+        exit(0)
+    }
+    if let modelPath = arguments.value(of: "--inference-check") {
+        // 自作の推論と llama.cpp を比べる(InferenceCheck)．続く引数が文のファイル
+        guard let index = CommandLine.arguments.firstIndex(of: "--inference-check"), index + 2 < CommandLine.arguments.count else {
+            print("使い方: --inference-check <GGUF> <文のファイル> [--limit <文の数>] [--rounds <回数>] [--llama-cpu <CPU の版>]")
+            exit(1)
+        }
+        do {
+            try InferenceCheck.run(modelPath: modelPath, textPath: CommandLine.arguments[index + 2],
+                                   limit: arguments.value(of: "--limit").flatMap(Int.init),
+                                   rounds: arguments.value(of: "--rounds").flatMap(Int.init) ?? 3,
+                                   llamaCPU: arguments.value(of: "--llama-cpu"))
+        } catch {
+            print("確かめられません: \(error)")
+            exit(1)
+        }
         exit(0)
     }
     if let file = arguments.value(of: "--evaluate-converter") {
