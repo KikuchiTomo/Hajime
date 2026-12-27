@@ -1990,13 +1990,11 @@ fn conversion() -> Vec<Section> {
         Section::new(
             arrange::PRECISION_AND_ORDER,
             join(vec![
-                vec![
-                    Row::toggle(
-                        more::CONTEXTUAL_SEGMENT_CANDIDATES,
-                        "contextualSegmentCandidates",
-                    )
-                    .shown_as(arrange::SEGMENT_ORDER),
-                ],
+                vec![Row::toggle(
+                    more::CONTEXTUAL_SEGMENT_CANDIDATES,
+                    "contextualSegmentCandidates",
+                )
+                .shown_as(arrange::SEGMENT_ORDER)],
                 details(
                     "page.details.model",
                     vec![
@@ -3580,13 +3578,11 @@ fn about() -> Vec<Section> {
         // 2 つの AI モデルが使える状態か
         Section {
             title: Some(more::MODELS),
-            rows: vec![
-                Row::new(
-                    more::NIHONGOKIT,
-                    "",
-                    Control::Info(Info::ModelStatus { main: true }),
-                ),
-            ],
+            rows: vec![Row::new(
+                more::NIHONGOKIT,
+                "",
+                Control::Info(Info::ModelStatus { main: true }),
+            )],
             footer: None,
             footer_variants: &[],
         },
@@ -4134,7 +4130,6 @@ mod tests {
             ("文脈学習", Page::Learned),
             ("学習した内容", Page::Learned),
             ("校正支援", Page::Conversion),
-            ("Zenzai", Page::Conversion),
             ("絵文字の位置", Page::Symbols),
             ("手書き入力", Page::Palette),
             ("ツリー表示の幅", Page::Candidates),

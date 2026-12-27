@@ -2069,18 +2069,18 @@ mod tests {
 
     #[test]
     fn 注記は前の行の説明にする() {
-        let page = sections(Page::Conversion).unwrap();
+        let page = sections(Page::Live).unwrap();
         let layout = layout(&page, 800.0, |_| true, |_| true, &Estimate);
-        // Zenzai モデルの行に，併用のときの注記(次の行)が付く
+        // 読み直しの行に，読み直しの注記(次の行)が付く
         let (section, placed) = page
             .iter()
             .zip(&layout.sections)
-            .find(|(section, _)| section.rows.iter().any(|row| row.path == "zenzaiModel"))
+            .find(|(section, _)| section.rows.iter().any(|row| row.path == "rereading"))
             .unwrap();
         let card = placed
             .cards
             .iter()
-            .find(|card| section.rows[card.row].path == "zenzaiModel")
+            .find(|card| section.rows[card.row].path == "rereading")
             .unwrap();
         assert_eq!(card.descriptions.len(), 1);
         assert_eq!(card.descriptions[0].0, card.row + 1);

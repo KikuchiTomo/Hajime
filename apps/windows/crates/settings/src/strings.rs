@@ -158,21 +158,8 @@ pub mod arrange {
 pub mod search_alias {
     pub const INPUT: &[&str] = &["空白", "全角", "半角", "括弧", "バックスラッシュ"];
     pub const LIVE: &[&str] = &["予測変換", "入力を継続"];
-    pub const CANDIDATES: &[&str] = &[
-        "表示項目を減らす",
-        "Zenzai で候補を並べ替え",
-        "文節違いの候補",
-    ];
-    pub const CONVERSION: &[&str] = &[
-        "校正支援",
-        "Zenzai",
-        "Jinen",
-        "精度を優先",
-        "速さを優先",
-        "本則",
-        "許容",
-        "変換の見直し",
-    ];
+    pub const CANDIDATES: &[&str] = &["表示項目を減らす", "文節違いの候補"];
+    pub const CONVERSION: &[&str] = &["校正支援", "本則", "許容", "変換の見直し"];
     pub const SYMBOLS: &[&str] = &["記号に変換", "連続入力", "読み入力"];
     pub const LEARNED: &[&str] = &["学習結果", "文脈学習", "学習した内容"];
     pub const CORRECTION: &[&str] = &[

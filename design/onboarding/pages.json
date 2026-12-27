@@ -289,15 +289,7 @@
     "showsHomophones": { "kind": "toggle", "label": "同音語を表示" },
     "contextualSegmentCandidates": { "kind": "toggle", "label": "文脈で候補を並べ替え" },
     "listSegmentAlternatives": { "kind": "toggle", "label": "一部の文節が異なる候補も表示" },
-    "zenzaiModel": {
-      "kind": "pick",
-      "label": "変換モード",
-      "options": [{ "value": "accurate", "label": "精度優先" }, { "value": "fast", "label": "速度優先" }, { "value": "combined", "label": "自動" }]
-    },
-    "candidateReranking": { "kind": "toggle", "label": "2 番目以降の候補も文脈で並べ替え" },
     "nihongoKitEnabled": { "kind": "toggle", "label": "nihongoKit モデルを使用" },
-    "zenzaiEnabled": { "kind": "toggle", "label": "Zenzai モデルを使用" },
-    "jinenEnabled": { "kind": "toggle", "label": "Jinen モデルを使用" },
     "aiUsage": {
       "kind": "pick",
       "label": "AI の使用",
@@ -305,16 +297,6 @@
         { "value": "automatic", "label": "自動" },
         { "value": "always", "label": "すべての文" },
         { "value": "never", "label": "使用しない" }
-      ]
-    },
-    "jinenModel": {
-      "kind": "pick",
-      "label": "Jinen モデルの大きさ",
-      "options": [
-        { "value": "automatic", "label": "自動" },
-        { "value": "small", "label": "small" },
-        { "value": "xsmall", "label": "xsmall" },
-        { "value": "off", "label": "オフ" }
       ]
     },
     "okuriganaStyle": {
@@ -1623,20 +1605,10 @@
     {
       "id": "ai",
       "chapter": "choose",
-      "title": "変換モード",
-      "body": "変換モードは、AI モデルの精度と速度を決定します。AI モデルは端末内で動作します。",
-      "set": ["zenzaiModel", "jinenModel"],
-      "more": ["aiUsage", "nihongoKitEnabled", "zenzaiEnabled", "jinenEnabled", "candidateReranking"],
+      "title": "AI モデル",
+      "body": "AI モデルは、文脈に合う候補を選びます。AI モデルは端末内で動作します。",
+      "set": ["aiUsage", "nihongoKitEnabled"],
       "scenes": [
-        {
-          "when": { "zenzaiModel": "fast" },
-          "steps": [
-            { "cap": "AI が文全体を解析", "type": "atuihonnwoyomu", "p": { "k": "ai", "a": ["あつい", "ほんを", "よむ"], "c": ["熱い", "厚い", "暑い"], "b": ["熱い", "本を", "読む"], "on": 0 }, "ms": 1200 },
-            { "p": { "k": "ai", "a": ["あつい", "ほんを", "よむ"], "c": ["熱い", "厚い", "暑い"], "b": ["熱い", "本を", "読む"], "on": 1 }, "ms": 900 },
-            { "cap": "文脈に適した候補を選択", "m": "熱い本を読む", "p": { "k": "ai", "a": ["あつい", "ほんを", "よむ"], "c": ["熱い", "厚い", "暑い"], "b": ["熱い", "本を", "読む"], "on": 2 }, "ms": 2200 },
-            { "key": "Enter", "c": "熱い本を読む", "p": { "k": "ai", "a": ["あつい", "ほんを", "よむ"], "c": ["熱い", "厚い", "暑い"], "b": ["熱い", "本を", "読む"], "on": 2 }, "ms": 900 }
-          ]
-        },
         {
           "steps": [
             { "cap": "AI が文全体を解析", "type": "atuihonnwoyomu", "p": { "k": "ai", "a": ["あつい", "ほんを", "よむ"], "c": ["熱い", "厚い", "暑い"], "b": ["厚い", "本を", "読む"], "on": 0 }, "ms": 1200 },

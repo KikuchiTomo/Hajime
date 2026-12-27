@@ -879,8 +879,8 @@ enum UIStrings {
     enum SearchAlias {
         static let input = ["空白", "全角", "半角", "括弧", "バックスラッシュ"]
         static let live = ["予測変換", "入力を継続"]
-        static let candidates = ["表示項目を減らす", "Zenzai で候補を並べ替え", "文節違いの候補"]
-        static let conversion = ["校正支援", "Zenzai", "Jinen", "精度を優先", "速さを優先", "本則", "許容", "変換の見直し"]
+        static let candidates = ["表示項目を減らす", "文節違いの候補"]
+        static let conversion = ["校正支援", "本則", "許容", "変換の見直し"]
         static let symbols = ["記号に変換", "連続入力", "読み入力"]
         static let learned = ["学習結果", "文脈学習", "学習した内容"]
         static let correction = ["補正", "修正", "うろ覚え", "発音どおり", "自動補正", "修正の基準", "もしかして", "打ち間違い", "入力ミス", "誤変換"]
