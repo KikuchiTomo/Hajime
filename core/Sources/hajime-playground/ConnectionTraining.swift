@@ -5,8 +5,9 @@ import HajimeEngine
 
 /// 自作のエンジンの辞書の接続のコストを，読みと表記の組から学び直す(平均化した構造化パーセプトロン)．
 ///
-/// 組ごとに，格子の最短の経路(探索のデータを使わない)と，表記を読みにそろえた経路(正解)を求め，違えば
-/// 正解の経路の接続(文の頭からの接続を含む)のコストを rate だけ下げ，最短の経路の接続を rate だけ上げる．
+/// 組ごとに，格子の最短の経路(探索のデータを使わない)と，表記を読みにそろえた経路(正解)を求め，表記か区切りが違えば
+/// 正解の経路の接続のコストを rate だけ下げ，最短の経路の接続を rate だけ上げる(表記と区切りが同じで品詞だけ違うときは変えない)．
+/// zenz の組は文の途中から始まることが多いので，文の頭からの接続は --begin を付けたときだけ変える．
 /// 最後に，更新の平均を元の表に足した辞書を書く．開発用と評価用の文(--exclude で渡す TSV の 2 列目以降)と同じ文を含む組は使わない
 enum ConnectionTraining {
     struct Sample {
@@ -19,9 +20,10 @@ enum ConnectionTraining {
         let limit = arguments.value(of: "--limit").flatMap(Int.init) ?? 200_000
         let rate = arguments.value(of: "--rate").flatMap(Float.init) ?? 0.1
         let epochs = arguments.value(of: "--epochs").flatMap(Int.init) ?? 1
+        let learnsBegin = CommandLine.arguments.contains("--begin")
         let excluded = try excludedSentences(paths: arguments.values(of: "--exclude"))
         let samples = try loadSamples(path: samplesPath, limit: limit, excluded: excluded)
-        print("学ぶ組: \(samples.count)(除いた文の種類: \(excluded.count))，回数: \(epochs)，幅: \(rate)")
+        print("学ぶ組: \(samples.count)(除いた文の種類: \(excluded.count))，回数: \(epochs)，幅: \(rate)，文の頭: \(learnsBegin ? "変える" : "変えない")")
 
         // 辞書をメモリーに読み，接続の表をその場で書き換えながら変換する(辞書の Data はこの領域を写さずに指す)
         let file = try Data(contentsOf: URL(fileURLWithPath: dictionaryPath))
@@ -46,8 +48,8 @@ enum ConnectionTraining {
         func transitions(_ path: LatticeConverter.Path) -> [Int] {
             var result: [Int] = []
             var previous = begin
-            for word in path.words {
-                result.append(previous * count + word.leftClass)
+            for (index, word) in path.words.enumerated() {
+                if index > 0 || learnsBegin { result.append(previous * count + word.leftClass) }
                 previous = word.rightClass
             }
             return result
@@ -62,7 +64,7 @@ enum ConnectionTraining {
                 aligned += 1
                 guard let predicted = converter.bestPath(for: sample.reading) else { continue }
                 let same = predicted.words.count == gold.words.count
-                    && zip(predicted.words, gold.words).allSatisfy { $0.surface == $1.surface && $0.range == $1.range && $0.leftClass == $1.leftClass }
+                    && zip(predicted.words, gold.words).allSatisfy { $0.surface == $1.surface && $0.range == $1.range }
                 if same { continue }
                 wrong += 1
                 var change: [Int: Float] = [:]

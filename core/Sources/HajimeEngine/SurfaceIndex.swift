@@ -1,4 +1,5 @@
 import Foundation
+import HajimeConverter
 import HajimeDomain
 
 /// 辞書の語を，表記から引く索引(再変換で，確定済みの文字の読みを求めるため)．
@@ -210,6 +211,24 @@ struct SurfaceIndex: Sendable {
         return SurfaceIndex(words: ConcurrentWork.map(files) { words(contentsOf: $0) }.flatMap(\.self))
     }
 
+    /// 自作のエンジンの辞書(HJCD)の語から作る．語の値は辞書のコストの符号を変えたもの(azooKey の形の辞書の値と同じ目盛り)
+    static func build(dictionary: ConverterDictionary) -> SurfaceIndex? {
+        var result: [Word] = []
+        dictionary.withView { view in
+            view.forEachReading { units, index in
+                let reading = String(decoding: units, as: UTF16.self)
+                for entry in view.entries(ofReading: index) {
+                    let value = -view.cost(entry)
+                    let surface = view.surface(entry)
+                    guard accepts(surface: surface, reading: reading, value: value) else { continue }
+                    result.append(Word(surface: surface, reading: reading, value: value, leftID: UInt16(clamping: view.leftClass(entry)),
+                                       rightID: UInt16(clamping: view.rightClass(entry))))
+                }
+            }
+        }
+        return SurfaceIndex(words: result)
+    }
+
     private static func words(contentsOf url: URL) -> [Word] {
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return [] }
         return data.withUnsafeBytes { raw in
@@ -266,6 +285,16 @@ enum DictionaryText {
 public enum SurfaceIndexFile {
     public enum WriteError: Error {
         case unreadableDictionary
+    }
+
+    /// 自作のエンジンの辞書(HJCD)から作って書く
+    /// - Returns: 索引の語の数とバイト数
+    public static func write(converterDictionary file: URL, to output: URL) throws -> (words: Int, bytes: Int) {
+        guard let dictionary = try? ConverterDictionary(contentsOf: file), let index = SurfaceIndex.build(dictionary: dictionary) else {
+            throw WriteError.unreadableDictionary
+        }
+        try index.data.write(to: output, options: .atomic)
+        return (index.count, index.data.count)
     }
 
     /// 辞書のディレクトリ(louds/ を持つ)の本文から作って書く．同じ辞書からは同じ中身になる

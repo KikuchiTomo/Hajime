@@ -68,9 +68,9 @@ public enum EngineAssembly {
         guard let dictionary, let file = dictionary.surfaceIndexURL else { return nil }
         if let engine = engine as? HajimeConverterEngine {
             let converter = engine.whole.converter
-            // 表記の索引は同梱の辞書 0.6.2(azooKey の辞書の品詞の番号)から作ったもの．自作のエンジンの辞書も同じ番号のときだけ使う
-            guard engine.classes == .azooKey else { return nil }
-            return SurfaceReader(indexFile: file, connection: { -converter.connectionCost(after: $0, before: $1) }, marks: .azooKey)
+            // 表記の索引は，自作のエンジンの辞書と同じ辞書から作ったもの(配布物で辞書と一緒に入れる．--write-converter-surface-index)．
+            // 品詞の番号の意味は辞書の品詞の表
+            return SurfaceReader(indexFile: file, connection: { -converter.connectionCost(after: $0, before: $1) }, marks: engine.marks)
         }
         #if AzooKey
         return SurfaceReader(indexFile: file, dictionaryDirectory: dictionary.url)
