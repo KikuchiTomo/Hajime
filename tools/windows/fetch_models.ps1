@@ -34,9 +34,9 @@ function Get-Model([string]$File, [string]$Url, [string]$Mirror, [string]$Expect
 
 # 自前のモデル nihongoKit(Hajime IME のために一から学習した，かな漢字変換の文字ごとのモデル．THIRD_PARTY_NOTICES.md)．
 # 自作の推論エンジンで動かし，変換の候補を選び直す．Hajime の Releases にだけ置くので，予備の取得元は無い
-Get-Model 'nihongoKit-matsu-mv6e-Q4_K_M.gguf' `
-    'https://github.com/KikuchiTomo/Hajime/releases/download/models%2FnihongoKit-matsu-mv6e/nihongoKit-matsu-mv6e-Q4_K_M.gguf' `
+Get-Model 'nihongoKit-matsu-mv7-Q4_K_M.gguf' `
+    'https://github.com/KikuchiTomo/Hajime/releases/download/models%2FnihongoKit-matsu-mv7/nihongoKit-matsu-mv7-Q4_K_M.gguf' `
     '' `
-    '05574a37e6bba7a2723d01c360234384b018d7d77d81a2ad480220598077773d'
+    'fe7c78c0da4a30e6446ec4ff7d1c2c8e9d5024b6c898a78a9b192c47a2fd8fd6'
 # 探索のデータと並べ直しの重み(取得元とハッシュは tools/models/search-tables.tsv)
 & (Join-Path $PSScriptRoot 'fetch_search_tables.ps1') -Models $Output

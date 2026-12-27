@@ -49,9 +49,9 @@ public struct NihongoKitModel: Sendable, Equatable {
     public static let directoryName = "NihongoKit"
     /// 取得元とハッシュを変えるときは，tools/models/fetch_models.sh・tools/windows/fetch_models.ps1・tools/macos/copy_nihongokit_model.sh・
     /// apps/macos/project.yml・tools/linux/stage.sh・tools/windows/stage.ps1 のファイル名と一緒に変える
-    public static let fileName = "nihongoKit-matsu-mv6e-Q4_K_M.gguf"
-    public static let expectedSHA256 = "05574a37e6bba7a2723d01c360234384b018d7d77d81a2ad480220598077773d"
-    public static let expectedSize = 19_719_264
+    public static let fileName = "nihongoKit-matsu-mv7-Q4_K_M.gguf"
+    public static let expectedSHA256 = "fe7c78c0da4a30e6446ec4ff7d1c2c8e9d5024b6c898a78a9b192c47a2fd8fd6"
+    public static let expectedSize = 19_719_232
 
     public let url: URL
 

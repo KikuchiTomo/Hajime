@@ -36,7 +36,7 @@ cp "$rust/release/hajime-settings" "$output/"
 
 # 自前のモデル nihongoKit(エンジンは NihongoKit/ から読み，ハッシュを確かめ直す．自作の推論エンジンで動かす)．THIRD_PARTY_NOTICES.md
 mkdir -p "$output/NihongoKit"
-cp "$models/nihongoKit-matsu-mv6e-Q4_K_M.gguf" "$output/NihongoKit/"
+cp "$models/nihongoKit-matsu-mv7-Q4_K_M.gguf" "$output/NihongoKit/"
 # 探索のデータと並べ直しの重み(エンジンは SearchTables/ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
 "$root/tools/models/fetch_search_tables.sh" --install "$models" "$output/SearchTables"
 # かな漢字変換の辞書(Mozc を土台にした HJCD と索引．エンジンは Dictionary/ から読み，ファイルごとのハッシュを確かめ直す)
