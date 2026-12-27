@@ -570,12 +570,12 @@ enum Evaluation {
                 // 見込みの無い候補は変換しない(遅いため)
                 let shown = isCorrectAsTyped || gain + ratio < -3 ? "" : text(candidate.keys)
                 print([String(number), expected, keys, candidate.keys, String(format: "%.3f", gain), String(format: "%.3f", ratio), shown, isExpected(shown) ? "1" : "0",
-                       String(format: "%.3f", base), String(format: "%.3f", converter.plausibility(of: reading)),
-                       String(format: "%.3f", converter.plausibility(of: KanaWidth.hiragana(from: candidate.reading))),
+                       String(format: "%.3f", base), String(format: "%.3f", converter.typoPlausibility(of: reading)),
+                       String(format: "%.3f", converter.typoPlausibility(of: KanaWidth.hiragana(from: candidate.reading))),
                        candidate.endScore.map { String(format: "%.3f", $0) } ?? "-"]
                     .joined(separator: "\t"))
             }
-            let decision = rule.decision(among: candidates, reading: reading, typedKeys: keys, dictionary: converter.plausibility(of:))
+            let decision = rule.decision(among: candidates, reading: reading, typedKeys: keys, dictionary: converter.typoPlausibility(of:))
             let kind = decision.map { if case .apply = $0 { "apply" } else { "suggest" } } ?? "none"
             let chosen = decision.map { text($0.correction.keys) } ?? ""
             print([String(number), expected, keys, "判定", kind, decision?.correction.keys ?? "", chosen, isExpected(chosen) ? "1" : "0"].joined(separator: "\t"))

@@ -311,6 +311,11 @@ public final class SupplementedConverter: KanaKanjiConverting {
         }
     }
 
+    /// 打ち間違いの判定で比べるもっともらしさ．読みに登録した語が無ければエンジンの点(base.typoPlausibility)，あれば plausibility と同じ見方
+    public func typoPlausibility(of reading: String) -> Double {
+        registeredWords(in: Array(reading)).isEmpty ? base.typoPlausibility(of: reading) : plausibility(of: reading)
+    }
+
     /// 読みの中にある，利用者が登録した語の読みの範囲と点数．長い語から DefaultSettings.maximumRegisteredWordsInReading 個まで
     private func registeredWords(in reading: [Character]) -> [(range: Range<Int>, cost: Double)] {
         var found: [Range<Int>: Double] = [:]

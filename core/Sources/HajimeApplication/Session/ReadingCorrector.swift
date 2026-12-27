@@ -580,7 +580,7 @@ final class ReadingCorrector {
         }
         let rule = ReadingCorrectionRule(level: settings.current.typoCorrection, sensitivity: settings.current.correctionSensitivity,
                                          suggests: settings.current.showsSuggestions)
-        return rule.decision(among: candidates, reading: region.reading, typedKeys: keys, dictionary: converter.plausibility(of:))
+        return rule.decision(among: candidates, reading: region.reading, typedKeys: keys, dictionary: converter.typoPlausibility(of:))
     }
 
     /// 打ったときと同じ順にキーを入れ直す．base は入れ直す前の読み(英単語までの部分か，空の読み)

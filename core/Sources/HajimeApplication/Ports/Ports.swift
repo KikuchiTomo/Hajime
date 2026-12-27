@@ -45,6 +45,9 @@ public protocol KanaKanjiConverting: AnyObject {
     /// 読みとしてのもっともらしさ(大きいほどよい)．候補を作らずに点数だけを求める軽い変換で計る．
     /// 英単語の見分けや打ち間違いの見直しで，読みどうしを比べるのに使う
     func plausibility(of reading: String) -> Double
+    /// 打ち間違いを直すかの判定(ReadingCorrectionRule の dictionary)で，読みどうしを比べるときのもっともらしさ(大きいほどよい)．
+    /// 既定は plausibility．表示する変換と同じ点(言語モデルの点を含む)で比べられるエンジンは，その点を返す
+    func typoPlausibility(of reading: String) -> Double
     /// 読み全体を Zenzai を使わずに変換したときの語の並び．文節の区切りを決めるのに使う(ClauseSplitter)．
     /// Zenzai が書き換えた候補は語の区切りを持たないことがあるので，区切りはこちらで決める
     func segmentationWords(for reading: String) -> [Candidate.Word]
@@ -143,6 +146,7 @@ public protocol KanaKanjiConverting: AnyObject {
 }
 
 extension KanaKanjiConverting {
+    public func typoPlausibility(of reading: String) -> Double { plausibility(of: reading) }
     public func warmUp(leftContext: String?) {}
     public func settleWarmUp() {}
     public func alignedWords(of text: String, reading: String) -> [Candidate.Word]? { nil }

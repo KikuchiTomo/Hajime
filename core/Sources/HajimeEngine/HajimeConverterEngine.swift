@@ -354,6 +354,12 @@ final class HajimeConverterSession: KanaKanjiConverting, CandidateScoring, Candi
         return Double(-best.cost)
     }
 
+    /// 打ち間違いの判定で比べるもっともらしさ．表示する変換と同じ点(探索のデータの言語モデルの点を含む)．
+    /// 辞書の語のコストだけ(plausibility)では，打ち間違えた読みも短い語をつないで安く読めてしまい(「ひている」を「日 + ている」)，正しい読みとの差が小さい
+    func typoPlausibility(of reading: String) -> Double {
+        return converted(reading).sentence.map { Double($0.value) } ?? -.infinity
+    }
+
     func segmentationWords(for reading: String) -> [HajimeDomain.Candidate.Word] {
         guard let sentence = converted(reading).sentence else { return [] }
         return words(of: sentence)
