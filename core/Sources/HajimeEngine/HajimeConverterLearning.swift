@@ -13,6 +13,7 @@ extension HajimeConverterEngine: LearnedPhraseStoring {
         }
         expandsTemplates = settings.dynamicDictionary
         updateUserDictionary(settings.userDictionary)
+        applyAISettings(settings)
     }
 
     /// リンクした辞書の単語を入れ替える．ファイルを読み直して単語が変わるたびに呼ぶ

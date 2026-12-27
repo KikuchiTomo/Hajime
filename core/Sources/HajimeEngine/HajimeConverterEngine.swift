@@ -35,8 +35,13 @@ public final class HajimeConverterEngine {
     /// 辞書の品詞の表と，それで付ける候補の語の印
     public let classes: PartOfSpeechTable
     let marks: PartOfSpeechMarks
-    /// 仲裁役(古典の上位の候補を，迷ったときだけ nihongoKit の点数で選び直す)．モデルを読み終えるまでは nil
+    /// 仲裁役(古典の上位の候補を，迷ったときだけ nihongoKit の点数で選び直す)．モデルを読み終えるまでと，設定で使わないときは nil
     private(set) var arbiter: ConverterArbiter?
+    /// 読んだ仲裁役(設定で使わないときも持っておき，使う設定に戻したらすぐ使う)
+    private var loadedArbiter: ConverterArbiter?
+    /// 設定の「AI を使う」と「nihongoKit を使う」
+    private var aiUsage = DefaultSettings.settings.aiUsage
+    private var nihongoKitEnabled = DefaultSettings.settings.nihongoKitEnabled
     /// 仲裁役の推論の列(1 本．モデルはこの列でだけ使う)
     let inferenceQueue = DispatchQueue(label: "HajimeConverterEngine.inference", qos: .userInitiated)
     /// 推論の終わりを待つか(評価の道具だけ．アプリは打鍵を待たせないよう待たない)
@@ -109,9 +114,30 @@ public final class HajimeConverterEngine {
         return writing.writing(found, startsSentence: startsSentence, contextWriting: true).filter { $0.readingCount == length }
     }
 
-    /// 仲裁役のモデルを使う(次の変換から)．rule は選び直す決まり
+    /// 仲裁役のモデルを使う(次の変換から．設定で AI を使わないときは，使う設定に戻してから)．rule は選び直す決まり
     public func useArbiter(model: any CandidateLanguageModel, rule: CandidateArbiter) {
-        arbiter = ConverterArbiter(model: model, rule: rule)
+        loadedArbiter = ConverterArbiter(model: model, rule: rule)
+        refreshArbiter()
+    }
+
+    /// 設定の「AI を使う」と「nihongoKit を使う」を入れる(apply から)
+    func applyAISettings(_ settings: Settings) {
+        guard settings.aiUsage != aiUsage || settings.nihongoKitEnabled != nihongoKitEnabled else { return }
+        aiUsage = settings.aiUsage
+        nihongoKitEnabled = settings.nihongoKitEnabled
+        refreshArbiter()
+    }
+
+    /// 設定に合わせて使う仲裁役を決め直す．「常に使う」では点差によらず選び直す．
+    /// セッションが覚えた選び直しは捨てさせる(呼ぶのはモデルを読んだときと設定が変わったときだけ)
+    private func refreshArbiter() {
+        var chosen: ConverterArbiter?
+        if let loaded = loadedArbiter, aiUsage != .never, nihongoKitEnabled {
+            var rule = loaded.rule
+            if aiUsage == .always { rule.scoreGap = .infinity }
+            chosen = ConverterArbiter(model: loaded.model, rule: rule)
+        }
+        arbiter = chosen
         extraGeneration += 1
     }
 
@@ -152,7 +178,11 @@ public final class HajimeConverterEngine {
     public func warmUp() {}
 
     /// AI のモデルはまだ持たない
-    public var modelStatuses: LanguageModelStatuses { .init(main: .missing, second: .missing) }
+    /// 変換に使うモデルは nihongoKit(仲裁役)．合議の相手のモデルは持たない
+    public var modelStatuses: LanguageModelStatuses {
+        let main: LanguageModelStatus = loadedArbiter == nil ? .missing : arbiter == nil ? .unused : .available
+        return .init(main: main, second: .unused)
+    }
 
     public var automaticJinenModel: JinenModelChoice? { nil }
 }
