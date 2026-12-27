@@ -73,7 +73,7 @@ if (-not $OwnEngine) {
 # 自前のモデル nihongoKit(エンジンは NihongoKit\ から読み，ハッシュを確かめ直す)．THIRD_PARTY_NOTICES.md．
 # 自作のエンジンの形でも入れる(自作の推論エンジンで動かし，仲裁役に使う)
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'NihongoKit') | Out-Null
-Copy-Item (Join-Path $Zenzai 'nihongoKit-matsu-ema48000-Q4_K_M.gguf') (Join-Path $app 'NihongoKit')
+Copy-Item (Join-Path $Zenzai 'nihongoKit-matsu-mv4-Q4_K_M.gguf') (Join-Path $app 'NihongoKit')
 # 文字 n-gram の言語モデル(エンジンは LanguageModel\ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'LanguageModel') | Out-Null
 Copy-Item (Join-Path $Zenzai 'hajime-language-model-0.1.0.bin') (Join-Path $app 'LanguageModel')
@@ -128,7 +128,7 @@ $required = @('hajime_tsf.dll', 'x86\hajime_tsf.dll', 'hajime_installer_actions.
 $required += @('hajime-engine.exe', 'hajime-candidates.exe', 'hajime-ime.exe', 'version.txt', 'data-folders.txt', 'postal-codes.tsv', 'wordnet-ja.tsv', 'usage_dict.txt', 'usage_dict_extra.tsv', 'usage_dict_words.tsv',
     'english-terms.txt', 'english-words.txt', 'word-counts.txt', 'palette.tsv', 'emoji-synonyms.tsv', 'kanji.tsv',
     'fonts\KiwiMaru-Regular.ttf', 'fonts\KiwiMaru-Medium.ttf') | ForEach-Object { "app\$(Split-Path $app -Leaf)\$_" }
-$required += @('LanguageModel-*\hajime-language-model-0.1.0.bin', 'Dictionary-*\SHA256SUMS', 'NihongoKit-*\nihongoKit-matsu-ema48000-Q4_K_M.gguf') | ForEach-Object { "data\$_" }
+$required += @('LanguageModel-*\hajime-language-model-0.1.0.bin', 'Dictionary-*\SHA256SUMS', 'NihongoKit-*\nihongoKit-matsu-mv4-Q4_K_M.gguf') | ForEach-Object { "data\$_" }
 if ($OwnEngine) {
     $required += @('data\Dictionary-*\dictionary.hjcd')
 } else {

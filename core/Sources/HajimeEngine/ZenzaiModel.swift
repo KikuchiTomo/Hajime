@@ -49,9 +49,9 @@ public struct ZenzaiModel: Sendable, Equatable {
         public static let directoryName = "NihongoKit"
         /// 取得元とハッシュを変えるときは，tools/models/fetch_zenzai.sh・tools/windows/fetch_zenzai.ps1・tools/macos/copy_nihongokit_model.sh・
         /// apps/macos/project.yml・tools/linux/stage.sh・tools/windows/stage.ps1 のファイル名と一緒に変える
-        public static let fileName = "nihongoKit-matsu-ema48000-Q4_K_M.gguf"
-        public static let expectedSHA256 = "7ab14ebbaa3bb5fbfc960d03890e2d66cab80a66ca76471d1ab11ba12e6a276f"
-        public static let expectedSize = 19_719_264
+        public static let fileName = "nihongoKit-matsu-mv4-Q4_K_M.gguf"
+        public static let expectedSHA256 = "fa2054dbdf4b6a08f75e75c1153988f3a7c460fef147c95fc96c286519159a18"
+        public static let expectedSize = 19_719_232
 
         /// ファイルを確かめてから作る．大きさとハッシュのどちらかが違えば使わない
         public static func verified(at url: URL) throws(VerificationError) -> ZenzaiModel {

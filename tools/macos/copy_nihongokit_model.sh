@@ -3,7 +3,7 @@
 # モデルはリポジトリの外(tools/models/fetch_zenzai.sh の置き場所)にある．無ければ入れずに終わる(nihongoKit なしの古典エンジンだけで動く)
 set -eu
 destination="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/NihongoKit"
-file=nihongoKit-matsu-ema48000-Q4_K_M.gguf
+file=nihongoKit-matsu-mv4-Q4_K_M.gguf
 model="${SRCROOT}/../../../models/$file"
 if [ -f "$model" ]; then
   mkdir -p "$destination"

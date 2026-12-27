@@ -58,10 +58,10 @@ fi
 # 自前のモデル nihongoKit(Hajime IME のために一から学習した，かな漢字変換の文字ごとのモデル．THIRD_PARTY_NOTICES.md)．
 # Zenzai を使わない変換で，古典エンジンの上位の候補を選び直す(仲裁役)．自作のエンジンでも使う(自作の推論エンジンで動かす)．
 # Hajime の Releases にだけ置くので，予備の取得元は無い
-fetch "nihongoKit-matsu-ema48000-Q4_K_M.gguf" \
-  "https://github.com/KikuchiTomo/Hajime/releases/download/models%2FnihongoKit-matsu-ema48000/nihongoKit-matsu-ema48000-Q4_K_M.gguf" \
+fetch "nihongoKit-matsu-mv4-Q4_K_M.gguf" \
+  "https://github.com/KikuchiTomo/Hajime/releases/download/models%2FnihongoKit-matsu-mv4/nihongoKit-matsu-mv4-Q4_K_M.gguf" \
   "" \
-  "7ab14ebbaa3bb5fbfc960d03890e2d66cab80a66ca76471d1ab11ba12e6a276f"
+  "fa2054dbdf4b6a08f75e75c1153988f3a7c460fef147c95fc96c286519159a18"
 # 文字 n-gram の言語モデル(CC BY-SA 4.0．日本語版 Wikipedia と Tatoeba の文の統計から作った．THIRD_PARTY_NOTICES.md)．
 # Zenzai を使わない変換の並べ直しに使う(R-25)．KikuchiTomo/hajime-dictionary の Releases にだけ置いてあるので，予備の取得元は無い
 fetch "hajime-language-model-0.1.0.bin" \

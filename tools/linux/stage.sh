@@ -52,7 +52,7 @@ fi
 # 自前のモデル nihongoKit(エンジンは NihongoKit/ から読み，ハッシュを確かめ直す)．THIRD_PARTY_NOTICES.md．
 # 自作のエンジンの形でも入れる(自作の推論エンジンで動かし，仲裁役に使う)
 mkdir -p "$output/NihongoKit"
-cp "$models/nihongoKit-matsu-ema48000-Q4_K_M.gguf" "$output/NihongoKit/"
+cp "$models/nihongoKit-matsu-mv4-Q4_K_M.gguf" "$output/NihongoKit/"
 # 文字 n-gram の言語モデル(エンジンは LanguageModel/ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
 mkdir -p "$output/LanguageModel"
 cp "$models/hajime-language-model-0.1.0.bin" "$output/LanguageModel/"

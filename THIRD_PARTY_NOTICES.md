@@ -640,7 +640,7 @@ https://github.com/KikuchiTomo/hajime-dictionary/releases/tag/search-v0.2.0
 
 ## かな漢字変換のモデル(nihongoKit)
 
-https://github.com/KikuchiTomo/Hajime/releases/tag/models%2FnihongoKit-matsu-ema48000
+https://github.com/KikuchiTomo/Hajime/releases/tag/models%2FnihongoKit-matsu-mv4
 作成: Tomoo Kikuchi．CC BY-SA 4.0(https://creativecommons.org/licenses/by-sa/4.0/legalcode)
 
 Hajime IME のために一から学習したモデルです．重みは乱数から学習を始め，字の一覧も自前で作りました．ほかのモデルの重み・字の一覧・出力は使っていません．
