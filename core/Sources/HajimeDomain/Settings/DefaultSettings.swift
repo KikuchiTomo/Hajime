@@ -846,10 +846,13 @@ public enum DefaultSettings {
                                                           generationMinimumReadingLength: arbiterGenerationMinimumReadingLength)
     /// 自作のエンジンの仲裁役の決まり．読みの字数によらず呼ぶ(1 字から．Mozc を土台にした辞書の古典の点の幅で，3 字以下でも選び直すと伸びた)
     public static let converterArbiterMinimumReadingLength = 1
-    /// 自作のエンジンの仲裁役が比べる文の数．一覧の文の候補より多くすると，広げた探索の文を足してこの数まで比べる
-    /// (長い文では正解が一覧の上位に無く，少し点の低い経路にあることが多いため)．今の nihongoKit(上位 5 個から選ぶ練習をしたもの)で
-    /// 16 にすると深い候補を選んで外す(papersdev 167 → 163)ので，16 個から選ぶ練習をしたモデルと深い候補の歯止めが入るまで 5
+    /// 自作のエンジンの仲裁役が比べる，一覧の文の候補の数(上から)
     public static let converterArbiterCandidateCount = 5
+    /// 自作のエンジンの仲裁役が比べる文の数の合計．一覧の文の候補がこれより少なければ，広げた探索の文を足してこの数まで比べる
+    /// (長い文では正解が一覧の上位に無く，少し点の低い経路にあることが多いため)．0 なら足さない．
+    /// 今の nihongoKit(一覧の上位 5 個から選ぶ練習をしたもの)で 16 にすると深い候補を選んで外す(papersdev 167 → 163)ので，
+    /// 深い候補から選ぶ練習をしたモデルと深い候補の歯止めが入るまで 0
+    public static let converterArbiterWideCount = 0
     /// 仲裁役が広げる探索で残す経路の数
     public static let converterArbiterSearchCount = 64
     public static let converterArbiter = CandidateArbiter(minimumReadingLength: converterArbiterMinimumReadingLength, scoreGap: arbiterScoreGap,

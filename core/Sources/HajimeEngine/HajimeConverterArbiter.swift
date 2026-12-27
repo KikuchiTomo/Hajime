@@ -92,8 +92,8 @@ extension HajimeConverterSession {
         let listedTexts = listed.map(\.text)
         let context = (leftContext ?? "") + committedText
         let model = arbiter.model
-        // 一覧の文の候補が比べる数より少なければ，探索を広げた文を足す(推論の列で求める．打鍵を待たせない)
-        let extraCount = max(0, arbiter.rule.candidateCount - listed.count)
+        // 一覧の文の候補が比べる数の合計より少なければ，探索を広げた文を足す(推論の列で求める．打鍵を待たせない)
+        let extraCount = max(0, engine.arbiterWideCount - listed.count)
         let inputs = inputs(usesScorer: true)
         let searchCount = engine.arbiterSearchCount
         engine.inferenceQueue.async {

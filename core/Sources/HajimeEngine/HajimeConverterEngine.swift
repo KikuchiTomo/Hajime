@@ -102,6 +102,8 @@ public final class HajimeConverterEngine {
 
     /// 仲裁役を使うか(モデルを読んだか)
     public var arbitrates: Bool { arbiter != nil }
+    /// 仲裁役が比べる文の数の合計．一覧の文の候補がこれより少なければ，広げた探索の文を足してこの数まで比べる(0 なら足さない)
+    public var arbiterWideCount = DefaultSettings.converterArbiterWideCount
     /// 仲裁役が一覧より広く比べるときに，探索で残す経路の数(一覧の候補のあとに，この探索の文を足して比べる)
     public var arbiterSearchCount = DefaultSettings.converterArbiterSearchCount
 

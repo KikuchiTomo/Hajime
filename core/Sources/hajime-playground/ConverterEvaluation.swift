@@ -171,8 +171,9 @@ enum ConverterEvaluation {
             engine.useArbiter(model: try NihongoKitScorer(file: URL(fileURLWithPath: path)), rule: arbiterRule(from: DefaultSettings.converterArbiter))
             engine.waitsForInference = true
         }
-        // --arbiter-search-count <数>: 仲裁役が広げる探索の経路の数
+        // --arbiter-search-count <数>: 仲裁役が広げる探索の経路の数．--arbiter-wide-count <数>: 広げた探索の文を足して比べる文の数の合計
         if let count = Arguments().value(of: "--arbiter-search-count").flatMap(Int.init) { engine.arbiterSearchCount = count }
+        if let count = Arguments().value(of: "--arbiter-wide-count").flatMap(Int.init) { engine.arbiterWideCount = count }
         print("自作のエンジンのセッション．探索のデータ: \(engine.hasSearchTables ? "あり" : "なし")，仲裁役: \(Arguments().value(of: "--nihongokit") == nil ? "なし" : "あり")")
         // --dump-ranked --wide <K>: 一覧の文の候補のあとに，探索を広げた文(--arbiter-search-count．既定 DefaultSettings.converterArbiterSearchCount)を足し，
         // 上位 K 個まで出す(仲裁役が比べる並び．点は一覧の候補は一覧の点，足した文は広げた探索の点)
