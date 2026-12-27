@@ -272,28 +272,11 @@ private struct ConversionTab: View {
     var body: some View {
         Form {
             Section(heading: UIStrings.Arrange.precisionAndOrder) {
-                NotedRow {
-                    ResettablePicker(model: model, title: UIStrings.Settings.zenzaiModel, keyPath: \.zenzaiModel, label: UIStrings.Settings.label(for:))
-                        .disabled(model, unless: \.zenzaiEnabled)
-                } note: {
-                    ZenzaiCombinedNote(model: model)
-                }
                 ResettableToggle(model: model, title: UIStrings.Arrange.segmentOrder, keyPath: \.contextualSegmentCandidates, name: UIStrings.More.contextualSegmentCandidates)
-                ResettableToggle(model: model, title: UIStrings.Arrange.candidateOrder, keyPath: \.candidateReranking, name: UIStrings.Settings.candidateReranking)
-                DetailsRows(model: model, details: .model, changes: [SettingsChange(\.aiUsage), SettingsChange(\.nihongoKitEnabled), SettingsChange(\.zenzaiEnabled),
-                                                                     SettingsChange(\.jinenEnabled), SettingsChange(\.jinenModel)]) {
+                DetailsRows(model: model, details: .model, changes: [SettingsChange(\.aiUsage), SettingsChange(\.nihongoKitEnabled)]) {
                     ResettablePicker(model: model, title: UIStrings.Settings.aiUsage, keyPath: \.aiUsage, label: UIStrings.Settings.label(for:))
                     ResettableToggle(model: model, title: UIStrings.Settings.nihongoKitEnabled, keyPath: \.nihongoKitEnabled)
                         .disabled(model, when: \.aiUsage, is: .never)
-                    ResettableToggle(model: model, title: UIStrings.Settings.zenzaiEnabled, keyPath: \.zenzaiEnabled)
-                        .disabled(model, when: \.aiUsage, is: .never)
-                    ResettableToggle(model: model, title: UIStrings.Settings.jinenEnabled, keyPath: \.jinenEnabled)
-                        .disabled(model, when: \.aiUsage, is: .never)
-                    ResettablePicker(model: model, title: UIStrings.Settings.jinenModel, keyPath: \.jinenModel) { choice in
-                        UIStrings.Settings.label(for: choice, automaticResult: model.automaticJinenModel?())
-                    }
-                    .disabled(model, when: \.aiUsage, is: .never)
-                    .disabled(model, unless: \.jinenEnabled)
                 }
             }
             Section(heading: UIStrings.Features.notation) {
@@ -332,16 +315,6 @@ private struct ConversionTab: View {
 }
 
 /// Zenzai の 2 つのモデルを合わせて使う設定のときだけ出す注記
-private struct ZenzaiCombinedNote: View {
-    @ObservedObject var model: SettingsModel
-
-    var body: some View {
-        if model.settings.zenzaiModel == .combined {
-            Text(UIStrings.Settings.zenzaiCombinedNote)
-        }
-    }
-}
-
 extension ProfileRule: @retroactive Identifiable {
     public var id: Self { self }
 }

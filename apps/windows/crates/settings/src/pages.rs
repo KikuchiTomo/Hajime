@@ -1991,21 +1991,11 @@ fn conversion() -> Vec<Section> {
             arrange::PRECISION_AND_ORDER,
             join(vec![
                 vec![
-                    Row::choice(
-                        settings::ZENZAI_MODEL,
-                        "zenzaiModel",
-                        options::ZENZAI_MODELS,
-                    )
-                    .enabled_when(All(&[On("zenzaiEnabled"), IsNot("aiUsage", "never")])),
-                    Row::note(settings::ZENZAI_COMBINED_NOTE)
-                        .visible_when(Is("zenzaiModel", "combined")),
                     Row::toggle(
                         more::CONTEXTUAL_SEGMENT_CANDIDATES,
                         "contextualSegmentCandidates",
                     )
                     .shown_as(arrange::SEGMENT_ORDER),
-                    Row::toggle(settings::CANDIDATE_RERANKING, "candidateReranking")
-                        .shown_as(arrange::CANDIDATE_ORDER),
                 ],
                 details(
                     "page.details.model",
@@ -2013,12 +2003,6 @@ fn conversion() -> Vec<Section> {
                         Row::choice(settings::AI_USAGE, "aiUsage", options::AI_USAGES),
                         Row::toggle(settings::NIHONGOKIT_ENABLED, "nihongoKitEnabled")
                             .enabled_when(IsNot("aiUsage", "never")),
-                        Row::toggle(settings::ZENZAI_ENABLED, "zenzaiEnabled")
-                            .enabled_when(IsNot("aiUsage", "never")),
-                        Row::toggle(settings::JINEN_ENABLED, "jinenEnabled")
-                            .enabled_when(IsNot("aiUsage", "never")),
-                        Row::choice(settings::JINEN_MODEL, "jinenModel", options::JINEN_MODELS)
-                            .enabled_when(All(&[On("jinenEnabled"), IsNot("aiUsage", "never")])),
                     ],
                 ),
             ]),
@@ -3598,14 +3582,9 @@ fn about() -> Vec<Section> {
             title: Some(more::MODELS),
             rows: vec![
                 Row::new(
-                    more::ZENZAI,
+                    more::NIHONGOKIT,
                     "",
                     Control::Info(Info::ModelStatus { main: true }),
-                ),
-                Row::new(
-                    more::JINEN,
-                    "",
-                    Control::Info(Info::ModelStatus { main: false }),
                 ),
             ],
             footer: None,

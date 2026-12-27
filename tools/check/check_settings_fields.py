@@ -50,20 +50,29 @@ WINDOWS_CONTROLS = {
 }
 
 # 画面に部品を置かない項目と理由．OS ごとに書く
+# かな漢字変換は自作のエンジンだけになり，Zenzai のモデルを持たないので，変換モード(Zenzai の速さと精度の選び方)は働かない
+ZENZAI_MODEL_HIDDEN = "Zenzai のモデルを持たないので働かない．設定のファイルの互換のために項目だけ残す"
+# 候補の 2 番目から後ろを文脈で並べ替える採点は Zenzai の検証木だった．nihongoKit で文節を採点する形は並びを悪くした(s400 で 3 操作以内 85.2% → 83.2%)
+CANDIDATE_RERANKING_HIDDEN = "並べ替えの採点に使う Zenzai を持たず，nihongoKit で効く形もまだ無いので働かない．効く形ができたら画面に戻す"
+
 HIDDEN: dict[str, dict[str, str]] = {
     "macos": {
         "chordLayoutRows": "配列の表のファイルの取り込み(ローマ字テーブルのインポート)が入れる．行を 1 つずつ編集する画面は無く，「標準に戻す」で使わなくなる",
         "autoDirectModeInGames": "ゲームを見分ける手がかり(実行ファイルの名前・クラス名・排他のフルスクリーン)が Windows にしか無く，macOS では働かない",
         "returnsToDirectInGames": "autoDirectModeInGames でゲームと見分けたときだけ働くので，macOS では働かない",
+        "zenzaiModel": ZENZAI_MODEL_HIDDEN,
+        "candidateReranking": CANDIDATE_RERANKING_HIDDEN,
     },
     "windows": {
         "chordLayoutRows": "配列の表のファイルの取り込み(ローマ字テーブルのインポート)が入れる．行を 1 つずつ編集する画面は無く，「標準に戻す」で使わなくなる",
+        "zenzaiModel": ZENZAI_MODEL_HIDDEN,
+        "candidateReranking": CANDIDATE_RERANKING_HIDDEN,
     },
 }
 
 # core のテストで動きを確かめられない項目と理由
 UNTESTED: dict[str, str] = {
-    "zenzaiModel": "かな漢字変換は自作のエンジンだけになり，Zenzai のモデルを持たないので，値を変えても変換は変わらない．設定のファイルの互換のためと，設定の画面の行のために残す",
+    "zenzaiModel": "かな漢字変換は自作のエンジンだけになり，Zenzai のモデルを持たないので，値を変えても変換は変わらない．設定のファイルの互換のために残す",
 }
 
 

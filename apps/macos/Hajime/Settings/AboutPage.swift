@@ -63,8 +63,7 @@ struct AboutPage: View {
             }
             if let statuses = model.modelStatuses?() {
                 Section(UIStrings.More.models) {
-                    LabeledContent(UIStrings.More.zenzai, value: UIStrings.More.modelStatus(statuses.main))
-                    LabeledContent(UIStrings.More.jinen, value: UIStrings.More.modelStatus(statuses.second))
+                    LabeledContent(UIStrings.More.nihongoKit, value: UIStrings.More.modelStatus(statuses.main))
                 }
             }
             Section {

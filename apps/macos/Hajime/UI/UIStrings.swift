@@ -1654,6 +1654,7 @@ enum UIStrings {
         /// 2 つの AI モデルの状態
         static let models = "AI モデル"
         static let zenzai = "Zenzai"
+        static let nihongoKit = "nihongoKit"
         static let jinen = "Jinen"
         static func modelStatus(_ status: LanguageModelStatus) -> String {
             switch status {

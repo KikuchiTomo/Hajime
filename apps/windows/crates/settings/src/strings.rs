@@ -1030,6 +1030,7 @@ pub mod more {
     /// 2 つの AI モデルの状態(macOS の UIStrings.More.modelStatus)
     pub const MODELS: &str = "AI モデル";
     pub const ZENZAI: &str = "Zenzai";
+    pub const NIHONGOKIT: &str = "nihongoKit";
     pub const JINEN: &str = "Jinen";
     /// 状態の値(core の LanguageModelStatus)の名前．知らない値と，エンジンから読めないときは空
     pub fn model_status(value: &str) -> &'static str {

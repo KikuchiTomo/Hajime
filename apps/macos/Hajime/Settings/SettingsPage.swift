@@ -119,9 +119,9 @@ extension SettingsView {
                  UIStrings.Choice.suggestionDisplay]
             case .candidates: [UIStrings.Choice.presentation, UIStrings.Choice.initialFocus, UIStrings.Settings.numberKeySelection, UIStrings.Choice.segmentEditEnterKeepsConverting, UIStrings.Choice.keyHints,
                  UIStrings.Arrange.tree, UIStrings.More.branchCandidates, UIStrings.Choice.fewerItems, UIStrings.More.listCandidates,
-                 UIStrings.Choice.variantRow, UIStrings.More.listSegmentAlternatives, UIStrings.More.contextualSegmentCandidates, UIStrings.Settings.candidateReranking,
+                 UIStrings.Choice.variantRow, UIStrings.More.listSegmentAlternatives, UIStrings.More.contextualSegmentCandidates,
                  UIStrings.Settings.homophoneNotes]
-            case .conversion: [UIStrings.Settings.zenzaiModel, UIStrings.Features.okurigana, UIStrings.Features.prefersKatakana, UIStrings.Settings.specialConversion,
+            case .conversion: [UIStrings.Features.okurigana, UIStrings.Features.prefersKatakana, UIStrings.Settings.specialConversion,
                  UIStrings.Settings.dateConversion, UIStrings.Features.calculation, UIStrings.Features.postalCode, UIStrings.Settings.numberFormConversion,
                  UIStrings.Settings.proofreading, UIStrings.Settings.misuseNotes, UIStrings.More.rereading, UIStrings.Association.enabled,
                  UIStrings.Association.hint]
