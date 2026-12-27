@@ -41,7 +41,7 @@ struct StartupVerificationRecordTests {
     }
 
     private func check(_ url: URL, previous: VerificationRecord.Entry?, expectedSHA256: String? = nil) throws -> VerificationRecord.Entry? {
-        try ZenzaiModel.check(url, expectedSize: 3, expectedSHA256: expectedSHA256 ?? abcSHA256, previous: previous)
+        try ModelFileCheck.check(url, expectedSize: 3, expectedSHA256: expectedSHA256 ?? abcSHA256, previous: previous)
     }
 
     @Test("属性が前回と同じなら，ハッシュを求めずに使う")
@@ -52,7 +52,7 @@ struct StartupVerificationRecordTests {
         #expect(FileDigest.stamp(at: url) != nil)
         #expect(try check(url, previous: record) == record)
         // 記録を使わなければ，書き換えた中身に気付いて断る
-        #expect(throws: ZenzaiModel.VerificationError.hashMismatch) { try check(url, previous: nil) }
+        #expect(throws: ModelFileError.hashMismatch) { try check(url, previous: nil) }
     }
 
     @Test("更新日時が違えば確かめ直す")
@@ -61,7 +61,7 @@ struct StartupVerificationRecordTests {
         let record = try check(url, previous: nil)
         try overwriteInPlace(url, with: "abd")
         try setModified(url, fixedDate.addingTimeInterval(1))
-        #expect(throws: ZenzaiModel.VerificationError.hashMismatch) { try check(url, previous: record) }
+        #expect(throws: ModelFileError.hashMismatch) { try check(url, previous: record) }
     }
 
     @Test("大きさが違えば確かめ直す")
@@ -70,7 +70,7 @@ struct StartupVerificationRecordTests {
         let record = try check(url, previous: nil)
         try Data("abcd".utf8).write(to: url)
         try setModified(url, fixedDate)
-        #expect(throws: ZenzaiModel.VerificationError.sizeMismatch(actual: 4)) { try check(url, previous: record) }
+        #expect(throws: ModelFileError.sizeMismatch(actual: 4)) { try check(url, previous: record) }
     }
 
     @Test("ファイル ID が違えば(別のファイルに置き換えられたら)確かめ直す")
@@ -83,7 +83,7 @@ struct StartupVerificationRecordTests {
         try FileManager.default.moveItem(at: replacement, to: url)
         try setModified(url, fixedDate)
         #expect(FileDigest.stamp(at: url)?.size == 3)
-        #expect(throws: ZenzaiModel.VerificationError.hashMismatch) { try check(url, previous: record) }
+        #expect(throws: ModelFileError.hashMismatch) { try check(url, previous: record) }
     }
 
     @Test("照らし合わせる SHA-256 か場所が前回と違えば確かめ直す")
@@ -93,9 +93,9 @@ struct StartupVerificationRecordTests {
         try overwriteInPlace(url, with: "abd")
         var moved = record
         moved.location += "-moved"
-        #expect(throws: ZenzaiModel.VerificationError.hashMismatch) { try check(url, previous: moved) }
+        #expect(throws: ModelFileError.hashMismatch) { try check(url, previous: moved) }
         let other = String(repeating: "0", count: 64)
-        #expect(throws: ZenzaiModel.VerificationError.hashMismatch) {
+        #expect(throws: ModelFileError.hashMismatch) {
             try check(url, previous: VerificationRecord.Entry(location: record.location, expectedSHA256: other, files: record.files))
         }
     }
@@ -106,17 +106,17 @@ struct StartupVerificationRecordTests {
         let record = try #require(try check(url, previous: nil))
         try overwriteInPlace(url, with: "abd")
         let garbage = VerificationRecord.Entry(location: record.location, expectedSHA256: record.expectedSHA256, files: "not a digest")
-        #expect(throws: ZenzaiModel.VerificationError.hashMismatch) { try check(url, previous: garbage) }
+        #expect(throws: ModelFileError.hashMismatch) { try check(url, previous: garbage) }
     }
 
-    /// louds/charID.chid(中身は abc)と一覧を持つ小さな辞書
+    /// dictionary.hjcd(中身は abc)と一覧を持つ小さな辞書
     private func dictionary() throws -> (directory: URL, manifestSHA256: String, file: URL) {
         let directory = try temporaryDirectory()
         try FileManager.default.createDirectory(at: directory.appendingPathComponent("louds"), withIntermediateDirectories: true)
-        let file = directory.appendingPathComponent("louds/charID.chid")
+        let file = directory.appendingPathComponent("dictionary.hjcd")
         try Data("abc".utf8).write(to: file)
         try setModified(file, fixedDate)
-        let manifest = Data("\(abcSHA256)  louds/charID.chid\n".utf8)
+        let manifest = Data("\(abcSHA256)  dictionary.hjcd\n".utf8)
         try manifest.write(to: directory.appendingPathComponent(BundledDictionary.manifestName))
         return (directory, FileDigest.sha256(of: manifest), file)
     }
@@ -139,7 +139,7 @@ struct StartupVerificationRecordTests {
     func dictionaryManifestAlwaysChecked() throws {
         let (directory, manifestSHA256, _) = try dictionary()
         let record = try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256, previous: nil, recording: true).record
-        try Data("\(abcSHA256)  louds/charID.chid\n\n".utf8).write(to: directory.appendingPathComponent(BundledDictionary.manifestName))
+        try Data("\(abcSHA256)  dictionary.hjcd\n\n".utf8).write(to: directory.appendingPathComponent(BundledDictionary.manifestName))
         #expect(throws: BundledDictionary.VerificationError.manifestMismatch) {
             try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256, previous: record, recording: true)
         }
@@ -162,9 +162,9 @@ struct StartupVerificationRecordTests {
     func storeIgnoresUnreadableRecord() {
         let store = MemoryRecordStore(record: nil)
         let nowhere = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-none-\(UUID().uuidString)")
-        let resources = StartupResources.verified(zenzai: nowhere.appendingPathComponent("model.gguf"), fastZenzai: nil, dictionary: nowhere,
+        let resources = StartupResources.verified(nihongoKit: nowhere.appendingPathComponent("model.gguf"), dictionary: nowhere,
                                                   records: store, appVersion: "1")
-        #expect(resources.zenzai == .failure(.fileNotFound))
+        #expect(resources.nihongoKit == .failure(.fileNotFound))
         #expect(resources.dictionary == .failure(.manifestNotFound))
         #expect(store.saved == [VerificationRecord(appVersion: "1")])
     }

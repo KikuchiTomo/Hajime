@@ -9,12 +9,12 @@ struct BundledDictionaryTests {
     /// 「abc」の SHA-256
     private let abcSHA256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 
-    /// louds/charID.chid(中身は abc)と，それを書いた一覧を持つ小さな辞書を作る．一覧の中身と，一覧の SHA-256 を返す
+    /// dictionary.hjcd(中身は abc)と，それを書いた一覧を持つ小さな辞書を作る．一覧の中身と，一覧の SHA-256 を返す
     private func makeDictionary(manifest: String? = nil) throws -> (directory: URL, manifestSHA256: String) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-dictionary-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory.appendingPathComponent("louds"), withIntermediateDirectories: true)
-        try Data("abc".utf8).write(to: directory.appendingPathComponent("louds/charID.chid"))
-        let text = manifest ?? "\(abcSHA256)  louds/charID.chid\n"
+        try Data("abc".utf8).write(to: directory.appendingPathComponent("dictionary.hjcd"))
+        let text = manifest ?? "\(abcSHA256)  dictionary.hjcd\n"
         let data = Data(text.utf8)
         try data.write(to: directory.appendingPathComponent(BundledDictionary.manifestName))
         return (directory, FileDigest.sha256(of: data))
@@ -30,7 +30,7 @@ struct BundledDictionaryTests {
     func termDictionary() throws {
         let (plain, plainSHA256) = try makeDictionary()
         #expect(try BundledDictionary.verified(at: plain, expectedManifestSHA256: plainSHA256).termDictionaryURL == nil)
-        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  louds/charID.chid\n\(abcSHA256)  terms.tsv\n")
+        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  dictionary.hjcd\n\(abcSHA256)  terms.tsv\n")
         try Data("abc".utf8).write(to: directory.appendingPathComponent("terms.tsv"))
         let url = try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256).termDictionaryURL
         #expect(url == directory.appendingPathComponent("terms.tsv"))
@@ -45,7 +45,7 @@ struct BundledDictionaryTests {
         try Data("abc".utf8).write(to: plain.appendingPathComponent(DefaultSettings.readingIndexFileName))
         #expect(try BundledDictionary.verified(at: plain, expectedManifestSHA256: plainSHA256).readingIndexURL == nil)
         let name = DefaultSettings.readingIndexFileName
-        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  louds/charID.chid\n\(abcSHA256)  \(name)\n")
+        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  dictionary.hjcd\n\(abcSHA256)  \(name)\n")
         try Data("abc".utf8).write(to: directory.appendingPathComponent(name))
         #expect(try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256).readingIndexURL == directory.appendingPathComponent(name))
     }
@@ -58,7 +58,7 @@ struct BundledDictionaryTests {
         #expect(try BundledDictionary.verified(at: plain, expectedManifestSHA256: plainSHA256).readingShares == nil)
         for (text, isValid) in [("ヒョウ\t氷\t-7\n", true), ("abc", false)] {
             let data = Data(text.utf8)
-            let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  louds/charID.chid\n\(FileDigest.sha256(of: data))  \(name)\n")
+            let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  dictionary.hjcd\n\(FileDigest.sha256(of: data))  \(name)\n")
             try data.write(to: directory.appendingPathComponent(name))
             let dictionary = try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256)
             #expect(dictionary.readingSharesURL == directory.appendingPathComponent(name))
@@ -72,7 +72,7 @@ struct BundledDictionaryTests {
         try Data("abc".utf8).write(to: plain.appendingPathComponent(DefaultSettings.surfaceIndexFileName))
         #expect(try BundledDictionary.verified(at: plain, expectedManifestSHA256: plainSHA256).surfaceIndexURL == nil)
         let name = DefaultSettings.surfaceIndexFileName
-        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  louds/charID.chid\n\(abcSHA256)  \(name)\n")
+        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  dictionary.hjcd\n\(abcSHA256)  \(name)\n")
         try Data("abc".utf8).write(to: directory.appendingPathComponent(name))
         #expect(try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256).surfaceIndexURL == directory.appendingPathComponent(name))
     }
@@ -97,7 +97,7 @@ struct BundledDictionaryTests {
     @Test("一覧にあるファイルの中身が変わっていれば使わない")
     func fileMismatch() throws {
         let (directory, manifestSHA256) = try makeDictionary()
-        try Data("abd".utf8).write(to: directory.appendingPathComponent("louds/charID.chid"))
+        try Data("abd".utf8).write(to: directory.appendingPathComponent("dictionary.hjcd"))
         #expect(throws: BundledDictionary.VerificationError.hashMismatch) {
             try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256)
         }
@@ -105,7 +105,7 @@ struct BundledDictionaryTests {
 
     @Test("一覧にあるファイルが無ければ使わない")
     func fileMissing() throws {
-        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  louds/charID.chid\n\(abcSHA256)  louds/none.louds\n")
+        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  dictionary.hjcd\n\(abcSHA256)  louds/none.louds\n")
         #expect(throws: BundledDictionary.VerificationError.fileNotFound) {
             try BundledDictionary.verified(at: directory, expectedManifestSHA256: manifestSHA256)
         }
@@ -115,7 +115,7 @@ struct BundledDictionaryTests {
     func firstFailureInManifestOrder() throws {
         let bad = String(repeating: "0", count: 64)
         let lines = (0..<200).map { "\(bad)  louds/f\($0).louds" }.joined(separator: "\n")
-        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  louds/charID.chid\n\(abcSHA256)  louds/none.louds\n\(lines)\n")
+        let (directory, manifestSHA256) = try makeDictionary(manifest: "\(abcSHA256)  dictionary.hjcd\n\(abcSHA256)  louds/none.louds\n\(lines)\n")
         for index in 0..<200 {
             try Data("x".utf8).write(to: directory.appendingPathComponent("louds/f\(index).louds"))
         }
@@ -175,7 +175,7 @@ struct BundledDictionaryTests {
     /// かかった時間は機械の速さと混み具合で変わるので，並べて求めたことと，どのファイルも 1 度しか読まないことを数えて確かめる
     @Test("ファイルのハッシュは並べて求め，どのファイルも 1 度だけ読む", .enabled(if: ProcessInfo.processInfo.activeProcessorCount > 1))
     func verifiesInParallel() throws {
-        let paths = (0..<40).map { "louds/\($0).louds" } + ["louds/charID.chid"]
+        let paths = (0..<40).map { "louds/\($0).louds" } + ["dictionary.hjcd"]
         let (directory, manifestSHA256) = try makeDictionary(manifest: paths.map { "\(abcSHA256)  \($0)\n" }.joined())
         defer { try? FileManager.default.removeItem(at: directory) }
         for path in paths { try Data("abc".utf8).write(to: directory.appendingPathComponent(path)) }
@@ -222,7 +222,7 @@ struct BundledDictionaryTests {
     @Test("ハッシュの形が正しくない行を受け付けない", arguments: ["ABC", String(repeating: "g", count: 64), String(repeating: "A", count: 64)])
     func rejectsMalformedHashes(hash: String) {
         #expect(throws: BundledDictionary.VerificationError.malformedManifest) {
-            try BundledDictionary.parse("\(hash)  louds/charID.chid\n")
+            try BundledDictionary.parse("\(hash)  dictionary.hjcd\n")
         }
     }
 }

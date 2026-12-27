@@ -46,7 +46,7 @@ struct SearchTablesTests {
         #expect(failure(at: directory) == .notInstalled)
         let missing = directory.appendingPathComponent("missing", isDirectory: true)
         #expect(failure(at: missing) == .notInstalled)
-        #expect(StartupResources.verified(zenzai: nil, fastZenzai: nil, dictionary: nil, searchTables: missing).searchTables == nil)
+        #expect(StartupResources.verified(nihongoKit: nil, dictionary: nil, searchTables: missing).searchTables == nil)
     }
 
     @Test("一部が無い・大きさが違う・中身が違うときは，全部使わない", arguments: SearchTables.Kind.allCases)
@@ -74,11 +74,11 @@ struct SearchTablesTests {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
         try Data("abc".utf8).write(to: directory.appendingPathComponent(SearchTables.Kind.sequences.file.name))
-        let resources = StartupResources.verified(zenzai: nil, fastZenzai: nil, dictionary: nil, searchTables: directory)
+        let resources = StartupResources.verified(nihongoKit: nil, dictionary: nil, searchTables: directory)
         guard case .failure(.unverified(.sequences, .sizeMismatch(actual: 3))) = resources.searchTables else {
             Issue.record("失敗の理由が違う")
             return
         }
-        #expect(resources.languageModel == nil)
+        #expect(resources.nihongoKit == nil)
     }
 }

@@ -4,7 +4,7 @@ import HajimeDomain
 @testable import HajimeEngine
 import Testing
 
-/// 同梱の辞書と Zenzai モデルを確かめる SHA-256(macOS は CryptoKit，Windows は OS の CNG)が，自前の SHA256Digest と同じ値になること
+/// 同梱の辞書と AI のモデルを確かめる SHA-256(macOS は CryptoKit，Windows は OS の CNG)が，自前の SHA256Digest と同じ値になること
 @Suite("ファイルの SHA-256")
 struct FileDigestTests {
     private func bytes(_ count: Int) -> [UInt8] {
@@ -81,9 +81,9 @@ struct StartupResourcesTests {
     @Test("場所を渡さなかったものは確かめず，無いものは使わない")
     func missing() {
         let nowhere = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-none-\(UUID().uuidString)")
-        let resources = StartupResources.verified(zenzai: nil, fastZenzai: nowhere.appendingPathComponent("model.gguf"), dictionary: nowhere)
-        #expect(resources.zenzai == nil)
-        #expect(resources.fastZenzai == .failure(.fileNotFound))
+        let resources = StartupResources.verified(nihongoKit: nowhere.appendingPathComponent("model.gguf"), dictionary: nowhere)
+        #expect(resources.nihongoKit == .failure(.fileNotFound))
+        #expect(StartupResources.verified(nihongoKit: nil, dictionary: nil).nihongoKit == nil)
         #expect(resources.dictionary == .failure(.manifestNotFound))
     }
 }

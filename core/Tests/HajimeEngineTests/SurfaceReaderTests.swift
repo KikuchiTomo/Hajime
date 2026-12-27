@@ -17,7 +17,7 @@ struct SurfaceReaderTests {
 
     /// 接続の値の無い辞書(どの組も同じ値)で，語の値だけで決まる読みを確かめる
     private static func reader(_ words: [SurfaceIndex.Word] = sample) throws -> SurfaceReader {
-        SurfaceReader(index: try #require(SurfaceIndex(words: words)), dictionaryDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("hajime-none"))
+        SurfaceReader(index: try #require(SurfaceIndex(words: words)), connection: { _, _ in 0 }, marks: .azooKey)
     }
 
     @Test("書いた語を，そのまま表記で引ける．区画をまたいでも漏らさない")
@@ -59,11 +59,11 @@ struct SurfaceReaderTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let file = directory.appendingPathComponent(DefaultSettings.surfaceIndexFileName)
-        #expect(SurfaceReader(indexFile: file, dictionaryDirectory: directory) == nil)
+        #expect(SurfaceReader(indexFile: file, connection: { _, _ in 0 }, marks: .azooKey) == nil)
         try Data("abc".utf8).write(to: file)
-        #expect(SurfaceReader(indexFile: file, dictionaryDirectory: directory) == nil)
+        #expect(SurfaceReader(indexFile: file, connection: { _, _ in 0 }, marks: .azooKey) == nil)
         try #require(SurfaceIndex(words: Self.sample)).data.write(to: file)
-        #expect(SurfaceReader(indexFile: file, dictionaryDirectory: directory)?.readings(of: "記者", after: "").first?.reading == "きしゃ")
+        #expect(SurfaceReader(indexFile: file, connection: { _, _ in 0 }, marks: .azooKey)?.readings(of: "記者", after: "").first?.reading == "きしゃ")
     }
 
     @Test("索引に入れるのは，値の低くない漢字の語とひらがなの語，漢字 1 字の語，記号")

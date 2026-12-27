@@ -16,8 +16,8 @@ struct ExtraVocabularyTests {
         let dictionary = source.appendingPathComponent("hajime-dictionary-\(version)/Dictionary", isDirectory: true)
         try FileManager.default.createDirectory(at: dictionary.appendingPathComponent("louds"), withIntermediateDirectories: true)
         let body = Data(marker.utf8)
-        try body.write(to: dictionary.appendingPathComponent("louds/charID.chid"))
-        let manifest = Data("\(FileDigest.sha256(of: body))  louds/charID.chid\n".utf8)
+        try body.write(to: dictionary.appendingPathComponent("dictionary.hjcd"))
+        let manifest = Data("\(FileDigest.sha256(of: body))  dictionary.hjcd\n".utf8)
         try manifest.write(to: dictionary.appendingPathComponent("SHA256SUMS"))
         let archive = root.appendingPathComponent("hajime-dictionary-\(version).tar.gz")
         try ArchiveTool.run(["-czf", ArchiveTool.nativePath(archive), "-C", ArchiveTool.nativePath(source), "hajime-dictionary-\(version)"])
@@ -30,7 +30,7 @@ struct ExtraVocabularyTests {
 
     private func startup(_ store: ExtraVocabularyStore) -> StartupResources {
         store.discardUnused()
-        return StartupResources.verified(zenzai: nil, fastZenzai: nil, dictionary: root.appendingPathComponent("bundled"), extraVocabulary: store)
+        return StartupResources.verified(nihongoKit: nil, dictionary: root.appendingPathComponent("bundled"), extraVocabulary: store)
     }
 
     @Test("選んだファイルを入れると，次の起動から使う．消すと，次の起動で消える")
@@ -90,7 +90,7 @@ struct ExtraVocabularyTests {
         let (release, archive) = try makeRelease()
         let store = ExtraVocabularyStore(root: store, release: release) { copy, directory in
             try ArchiveTool.extract(copy, to: directory)
-            try Data("x".utf8).write(to: directory.appendingPathComponent("\(release.directoryName)/Dictionary/louds/charID.chid"))
+            try Data("x".utf8).write(to: directory.appendingPathComponent("\(release.directoryName)/Dictionary/dictionary.hjcd"))
         }
         #expect(throws: SettingsFileFailure.notVocabulary) { try store.install(from: archive) }
         #expect(files().isEmpty)
@@ -102,7 +102,7 @@ struct ExtraVocabularyTests {
         let (release, archive) = try makeRelease()
         let store = ExtraVocabularyStore(root: store, release: release)
         try store.install(from: archive)
-        try Data("x".utf8).write(to: store.dictionaryDirectory.appendingPathComponent("louds/charID.chid"))
+        try Data("x".utf8).write(to: store.dictionaryDirectory.appendingPathComponent("dictionary.hjcd"))
         let resources = startup(store)
         #expect(resources.extraVocabulary == .rejected)
         // 同梱の辞書を確かめた結果が入る(ここでは同梱の辞書を置いていないので，その失敗)
@@ -155,7 +155,7 @@ struct ExtraVocabularyTests {
         try store.install(from: archive)
         #expect(records.load()?.entries[StartupResources.extraVocabularyKey] != nil)
         // 大きさが同じで中身だけ違うファイルに置き換える
-        let file = store.dictionaryDirectory.appendingPathComponent("louds/charID.chid")
+        let file = store.dictionaryDirectory.appendingPathComponent("dictionary.hjcd")
         try FileManager.default.removeItem(at: file)
         try Data("b".utf8).write(to: file)
         #expect(startup(store, records: records).extraVocabulary == .rejected)
@@ -164,7 +164,7 @@ struct ExtraVocabularyTests {
 
     private func startup(_ store: ExtraVocabularyStore, records: RecordStore) -> StartupResources {
         store.discardUnused()
-        return StartupResources.verified(zenzai: nil, fastZenzai: nil, dictionary: root.appendingPathComponent("bundled"), extraVocabulary: store,
+        return StartupResources.verified(nihongoKit: nil, dictionary: root.appendingPathComponent("bundled"), extraVocabulary: store,
                                          records: records, appVersion: "1")
     }
 }

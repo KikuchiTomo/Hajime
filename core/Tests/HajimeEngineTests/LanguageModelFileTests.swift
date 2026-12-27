@@ -124,16 +124,4 @@ struct LanguageModelFileTests {
         defer { try? FileManager.default.removeItem(at: url) }
         #expect(throws: LanguageModelFile.LoadError.invalid) { try verified(url, size: broken.count, sha256: FileDigest.sha256(of: broken)) }
     }
-
-    @Test("R-25: 起動のときにデータが無いか合わなければ，探索のデータを使わない結果にする．渡さなければ確かめない")
-    func startupResources() throws {
-        let url = try write(table)
-        defer { try? FileManager.default.removeItem(at: url) }
-        let nowhere = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-none-\(UUID().uuidString)")
-        let mismatched = StartupResources.verified(zenzai: nil, fastZenzai: nil, dictionary: nil, languageModel: url)
-        #expect(throws: LanguageModelFile.LoadError.unverified(.sizeMismatch(actual: table.count))) { try mismatched.languageModel?.get() }
-        let missing = StartupResources.verified(zenzai: nil, fastZenzai: nil, dictionary: nil, languageModel: nowhere)
-        #expect(throws: LanguageModelFile.LoadError.unverified(.fileNotFound)) { try missing.languageModel?.get() }
-        #expect(StartupResources.verified(zenzai: nil, fastZenzai: nil, dictionary: nil).languageModel == nil)
-    }
 }
