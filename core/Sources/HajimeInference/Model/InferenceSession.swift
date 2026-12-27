@@ -345,7 +345,7 @@ public final class InferenceSession {
 
     /// SwiGLU: gates = silu(gates) × ups(ggml の ggml_vec_swiglu_f32 と同じく，8 個ずつ ggml_v_silu の近似で求める)
     private func swiGLU(count: Int) {
-        if kernel != .swiftFloat {
+        if kernel.usesCMath {
             hik_silu_mul(gates, ups, Int32(count), kernel.usesAVX2)
             return
         }
@@ -399,7 +399,7 @@ public final class InferenceSession {
         let kv = configuration.keyValueDimension
         for (index, target) in cells.enumerated() {
             let cell = (layer * contextLength + target) * kv
-            if kernel != .swiftFloat {
+            if kernel.usesCMath {
                 hik_to_halves(keys + index * kv, keyCache + cell, Int32(kv), kernel.usesAVX2)
                 hik_to_halves(values + index * kv, valueCache + cell, Int32(kv), kernel.usesAVX2)
                 continue

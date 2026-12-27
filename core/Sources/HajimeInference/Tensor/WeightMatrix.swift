@@ -2,28 +2,54 @@ import CInferenceKernels
 
 /// 行列とベクトルの積と，SiLU・指数関数を計算する道．どの道でも結果はビット単位で同じ(整数の和は正確で，単精度の計算の順と FMA の使い方が同じ)
 public enum MatrixKernel: Sendable, Equatable, CaseIterable {
-    /// Swift の SIMD で，整数を単精度で表して FMA で足す(FloatKernels)．arm64 で使う
+    /// Swift の SIMD で，整数を単精度で表して FMA で足す(FloatKernels)
     case swiftFloat
     /// C の汎用の道(どの CPU でも動く．FMA は libm の fmaf)
     case portable
     /// C の AVX2 の道(x86 で AVX2・FMA・F16C がある CPU だけ)
     case avx2
+    /// arm64 の C の NEON の道(行列とベクトルの積と活性の量子化．注意・SiLU などは Swift の道)
+    case neon
+    /// neon と同じで，8 ビットの内積の命令 sdot を使う(DotProd のある CPU だけ)
+    case neonDotProduct
 
-    /// この CPU で速い道．x86 は実行時に cpuid で AVX2 の有無を見て選ぶ(AVX2 の無い CPU でも汎用の道で同じ結果を出す)
+    /// この CPU で速い道．x86 は cpuid で AVX2 の有無を，arm64 は sdot の有無を実行時に見て選ぶ
+    /// (どちらも無い CPU では汎用の道か NEON の道で，同じ結果を出す)
     public static let preferred: MatrixKernel = {
         #if arch(x86_64)
         return hik_has_avx2() != 0 ? .avx2 : .portable
+        #elseif arch(arm64)
+        return hik_has_dotprod() != 0 ? .neonDotProduct : .neon
         #else
-        return .swiftFloat
+        return .portable
         #endif
     }()
 
     /// この CPU で使える道
-    public static var available: [MatrixKernel] {
-        hik_has_avx2() != 0 ? [.swiftFloat, .portable, .avx2] : [.swiftFloat, .portable]
+    public static let available: [MatrixKernel] = {
+        var kernels: [MatrixKernel] = [.swiftFloat, .portable]
+        if hik_has_avx2() != 0 { kernels.append(.avx2) }
+        #if arch(arm64)
+        kernels.append(.neon)
+        if hik_has_dotprod() != 0 { kernels.append(.neonDotProduct) }
+        #endif
+        return kernels
+    }()
+
+    /// C の行列とベクトルの積の道の番号(HIK_PATH_*)
+    var path: Int32 {
+        switch self {
+        case .swiftFloat, .portable: Int32(HIK_PATH_PORTABLE)
+        case .avx2: Int32(HIK_PATH_AVX2)
+        case .neon: Int32(HIK_PATH_NEON)
+        case .neonDotProduct: Int32(HIK_PATH_NEON_DOTPROD)
+        }
     }
 
-    /// C の道で AVX2 を使うか
+    /// 注意・SiLU・指数関数・半精度への変換を C で求めるか(汎用の道と AVX2 の道．NEON の道は Swift の SIMD のまま)
+    var usesCMath: Bool { self == .portable || self == .avx2 }
+
+    /// C の補助の計算で AVX2 を使うか
     var usesAVX2: Int32 { self == .avx2 ? 1 : 0 }
 }
 
@@ -73,7 +99,7 @@ struct WeightMatrix: Sendable {
         if input.kernel != .swiftFloat, type != .f32, type != .f16 {
             let status = hik_mul_mat(Int32(type.rawValue), (base + offset).assumingMemoryBound(to: UInt8.self), rowBytes,
                                      Int32(rows), Int32(columns), input.blocks, Int32(input.rows), output, Int32(outputStride),
-                                     input.kernel.usesAVX2)
+                                     input.kernel.path)
             precondition(status == 0, "C の道が対応していない型")
             return
         }

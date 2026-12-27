@@ -2,10 +2,21 @@
 #include "kernels_internal.h"
 
 #if HIK_X86
-#if defined(_MSC_VER) && !defined(__clang__)
+#if defined(_WIN32)
+// Windows(MSVC と，Swift の clang の Windows の向け先)は intrin.h の __cpuidex と _xgetbv を使う
 #include <intrin.h>
 #else
 #include <cpuid.h>
+#endif
+#endif
+
+#if HIK_ARM64
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#elif defined(_WIN32)
+#include <windows.h>
+#elif defined(__linux__)
+#include <sys/auxv.h>
 #endif
 #endif
 
@@ -15,7 +26,7 @@ const int8_t hik_iq4_values[16] = {-127, -104, -83, -65, -49, -35, -22, -10, 1, 
 
 #if HIK_X86
 static void hik_cpuid(uint32_t leaf, uint32_t subleaf, uint32_t *registers) {
-#if defined(_MSC_VER) && !defined(__clang__)
+#if defined(_WIN32)
     int values[4];
     __cpuidex(values, (int)leaf, (int)subleaf);
     for (int i = 0; i < 4; i++) registers[i] = (uint32_t)values[i];
@@ -25,8 +36,12 @@ static void hik_cpuid(uint32_t leaf, uint32_t subleaf, uint32_t *registers) {
 }
 
 /// XCR0(OS が保存するレジスタの印)．cpuid で OSXSAVE を確かめてから呼ぶ
+#if defined(_WIN32) && defined(__clang__)
+// clang の _xgetbv は xsave の命令を使う関数の中でだけ呼べる
+__attribute__((target("xsave")))
+#endif
 static uint64_t hik_xgetbv(void) {
-#if defined(_MSC_VER) && !defined(__clang__)
+#if defined(_WIN32)
     return _xgetbv(0);
 #else
     uint32_t low, high;
@@ -49,6 +64,27 @@ int32_t hik_has_avx2(void) {
     if ((hik_xgetbv() & 6) != 6) return 0;
     hik_cpuid(7, 0, r);
     return (r[1] >> 5) & 1;
+#else
+    return 0;
+#endif
+}
+
+int32_t hik_has_dotprod(void) {
+#if HIK_ARM64
+#if defined(__APPLE__)
+    int value = 0;
+    size_t size = sizeof(value);
+    if (sysctlbyname("hw.optional.arm.FEAT_DotProd", &value, &size, NULL, 0) != 0) return 0;
+    return value != 0;
+#elif defined(_WIN32)
+    // PF_ARM_V82_DP_INSTRUCTIONS_AVAILABLE
+    return IsProcessorFeaturePresent(43) != 0;
+#elif defined(__linux__)
+    // HWCAP_ASIMDDP
+    return (getauxval(AT_HWCAP) & (1UL << 20)) != 0;
+#else
+    return 0;
+#endif
 #else
     return 0;
 #endif
@@ -281,11 +317,15 @@ static int32_t hik_mul_mat_generic(int32_t type, const uint8_t *weights, size_t 
 }
 
 int32_t hik_mul_mat(int32_t weight_type, const uint8_t *weights, size_t row_bytes, int32_t rows, int32_t columns,
-                    const void *activations, int32_t tokens, float *output, int32_t output_stride, int32_t avx2) {
+                    const void *activations, int32_t tokens, float *output, int32_t output_stride, int32_t path) {
 #if HIK_X86
-    if (avx2) return hik_mul_mat_avx2(weight_type, weights, row_bytes, rows, columns, activations, tokens, output, output_stride);
-#else
-    (void)avx2;
+    if (path == HIK_PATH_AVX2) return hik_mul_mat_avx2(weight_type, weights, row_bytes, rows, columns, activations, tokens, output, output_stride);
+#endif
+#if HIK_ARM64
+    if (path == HIK_PATH_NEON || path == HIK_PATH_NEON_DOTPROD) {
+        return hik_mul_mat_neon(weight_type, weights, row_bytes, rows, columns, activations, tokens, output, output_stride,
+                                path == HIK_PATH_NEON_DOTPROD);
+    }
 #endif
     return hik_mul_mat_generic(weight_type, weights, row_bytes, rows, columns, activations, tokens, output, output_stride);
 }
@@ -342,7 +382,7 @@ static void hik_attend_generic(const float *query, const uint16_t *keys, const u
             }
         }
         const int32_t offset = head / (head_count / key_value_head_count) * head_dim;
-        float maximum = -INFINITY, sum = 0;
+        float maximum = -HIK_INFINITY, sum = 0;
         const int32_t cells = prefix + extra_count;
         for (int32_t order = 0; order < cells; order++) {
             const int32_t cell = order < prefix ? order : extra[order - prefix];

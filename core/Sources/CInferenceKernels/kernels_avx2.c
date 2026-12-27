@@ -489,7 +489,7 @@ HIK_AVX2 void hik_attend_avx2(const float *query, const uint16_t *keys, const ui
             ao[g] = _mm256_setzero_ps();
         }
         const int32_t offset = head / (head_count / key_value_head_count) * head_dim;
-        float maximum = -INFINITY, sum = 0;
+        float maximum = -HIK_INFINITY, sum = 0;
         const int32_t cells = prefix + extra_count;
         for (int32_t order = 0; order < cells; order++) {
             const int32_t cell = order < prefix ? order : extra[order - prefix];

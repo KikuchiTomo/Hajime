@@ -83,7 +83,7 @@ final class AttentionScratch {
     func attendRows(queries: UnsafePointer<Float>, caches: AttentionCaches, shape: AttentionShape, visible: [AttentionVisibility],
                     output: UnsafeMutablePointer<Float>) {
         let scale = shape.scale
-        if kernel != .swiftFloat {
+        if kernel.usesCMath {
             // C の道(同じ式を C で．AVX2 の CPU では 8 レーンで)
             for (token, visibility) in visible.enumerated() {
                 visibility.extra.withUnsafeBufferPointer { extra in
@@ -216,7 +216,7 @@ final class AttentionScratch {
                     for index in stride(from: 0, to: tile, by: 8) {
                         let scores = UnsafeRawPointer(rowScores + index).loadUnaligned(as: SIMD8<Float>.self) - SIMD8<Float>(repeating: maximum)
                         var weights: SIMD8<Float>
-                        if kernel == .swiftFloat {
+                        if !kernel.usesCMath {
                             weights = VectorMath.exp(scores)
                         } else {
                             weights = SIMD8<Float>()

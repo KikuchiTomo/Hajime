@@ -13,6 +13,13 @@
 #pragma clang fp contract(off)
 #endif
 
+/// 正の無限大(Windows の INFINITY は大きすぎる定数で書かれていて，clang が警告するので組み込みを使う)
+#if defined(__clang__) || defined(__GNUC__)
+#define HIK_INFINITY __builtin_inff()
+#else
+#define HIK_INFINITY INFINITY
+#endif
+
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
 #define HIK_X86 1
 #else
@@ -106,6 +113,17 @@ static inline float hik_sum8(const float *v) {
 
 /// ggml_v_expf の 1 要素(汎用の道．FMA は fmaf)
 float hik_exp_generic_one(float x);
+
+#if defined(__aarch64__) || defined(_M_ARM64)
+#define HIK_ARM64 1
+#else
+#define HIK_ARM64 0
+#endif
+
+#if HIK_ARM64
+int32_t hik_mul_mat_neon(int32_t weight_type, const uint8_t *weights, size_t row_bytes, int32_t rows, int32_t columns,
+                         const void *activations, int32_t tokens, float *output, int32_t output_stride, int32_t dotprod);
+#endif
 
 #if HIK_X86
 int32_t hik_mul_mat_avx2(int32_t weight_type, const uint8_t *weights, size_t row_bytes, int32_t rows, int32_t columns,

@@ -18,6 +18,19 @@ extern "C" {
 /// AVX2 の道を使えるか(x86 で AVX2・FMA・F16C があり，OS が YMM のレジスタを保存する)．x86 のほかでは 0
 int32_t hik_has_avx2(void);
 
+/// arm64 で 8 ビットの内積の命令(sdot．ARMv8.2 の DotProd)を使えるか．arm64 のほかでは 0
+int32_t hik_has_dotprod(void);
+
+/// 行列とベクトルの積の道
+enum {
+    HIK_PATH_PORTABLE = 0,
+    HIK_PATH_AVX2 = 1,
+    /// arm64 の NEON(sdot を使わない)
+    HIK_PATH_NEON = 2,
+    /// arm64 の NEON と sdot
+    HIK_PATH_NEON_DOTPROD = 3,
+};
+
 /// 活性を q8_0(q8_1)にした 32 個のブロック．d と s は半精度に丸めた値を単精度で持つ(s は q8_1 だけ)
 typedef struct {
     float d;
@@ -45,9 +58,10 @@ void hik_quantize(int32_t activation_type, const float *x, void *y, int32_t k);
 
 /// output[t × output_stride + r] = 重みの行 r · 活性の行 t(t < tokens，r < rows)．
 /// weight_type は GGML の型の番号(q4_0 2，q5_0 6，q5_1 7，q8_0 8，q4_K 12，q6_K 14，iq4_nl 20)．
-/// 活性は tokens 行で，行ごとに columns / ブロックの長さ 個のブロックが続く．使えない型なら -1 を返す
+/// 活性は tokens 行で，行ごとに columns / ブロックの長さ 個のブロックが続く．path は HIK_PATH_*(その CPU で使える道)．
+/// どの道でも結果はビット単位で同じ．使えない型なら -1 を返す
 int32_t hik_mul_mat(int32_t weight_type, const uint8_t *weights, size_t row_bytes, int32_t rows, int32_t columns,
-                    const void *activations, int32_t tokens, float *output, int32_t output_stride, int32_t avx2);
+                    const void *activations, int32_t tokens, float *output, int32_t output_stride, int32_t path);
 
 /// 8 行ずつ並べ替えた重みの大きさ(バイト)．並べ替えない型なら 0(q4_K・q6_K だけ)
 size_t hik_repacked_bytes(int32_t weight_type, int32_t rows, int32_t columns);
