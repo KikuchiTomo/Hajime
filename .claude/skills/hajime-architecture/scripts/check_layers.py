@@ -26,6 +26,8 @@ ALLOWED: dict[str, set[str]] = {
         "HajimeApplication",
         # 自作のかな漢字変換のエンジン(azooKey の fork の代わり)
         "HajimeConverter",
+        # 自作の推論エンジン(llama.cpp の代わり．nihongoKit を動かす)
+        "HajimeInference",
         "KanaKanjiConverterModule",
         "KanaKanjiConverterModuleWithDefaultDictionary",
         "SwiftUtils",

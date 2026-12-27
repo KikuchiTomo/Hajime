@@ -140,14 +140,20 @@ enum ConverterEvaluation {
             if CommandLine.arguments.contains("--no-cost-limit") { settings.wordCostLimit = .infinity }
         }
         if let tables = try searchTables() { engine.useSearchTables(tables) }
-        print("自作のエンジンのセッション．探索のデータ: \(engine.hasSearchTables ? "あり" : "なし")")
+        // --nihongokit <GGUF>: 自作の推論エンジンで nihongoKit を動かし，仲裁役に使う(結果を待つ)
+        if let path = Arguments().value(of: "--nihongokit") {
+            engine.useArbiter(model: try NihongoKitScorer(file: URL(fileURLWithPath: path)), rule: arbiterRule(from: DefaultSettings.converterArbiter))
+            engine.waitsForInference = true
+        }
+        print("自作のエンジンのセッション．探索のデータ: \(engine.hasSearchTables ? "あり" : "なし")，仲裁役: \(Arguments().value(of: "--nihongokit") == nil ? "なし" : "あり")")
         // --dump-ranked: 読み全体の候補を JSON Lines で出す(今のエンジンの --dump-ranked と同じ形)
         if CommandLine.arguments.contains("--dump-ranked") {
             Evaluation.dumpRanked(cases: try EvaluationCase.load(from: file), makeSession: { engine.makeSession() },
                                   count: Arguments().value(of: "--count").flatMap(Int.init) ?? DefaultSettings.candidateTreeCandidateLimit)
             return
         }
-        Evaluation.conversion(cases: try EvaluationCase.load(from: file), makeSession: { engine.makeSession() })
+        Evaluation.conversion(cases: try EvaluationCase.load(from: file), makeSession: { engine.makeSession() },
+                              fusion: Arguments().value(of: "--nihongokit") != nil)
     }
 
     /// --ngram・--search-table などから探索のデータの組を読む．--search-table が無ければ nil
@@ -166,6 +172,19 @@ enum ConverterEvaluation {
                                             },
                                             alwaysCountsEnd: arguments.value(of: "--search-end") == "always")
         return SearchTables(model: model, languageModel: try LanguageModelFile.load(at: URL(fileURLWithPath: languagePath)))
+    }
+
+    /// 仲裁役の決まり(既定値に --arbiter-weight・--arbiter-gap・--arbiter-min-length・--arbiter-count・--arbiter-short-length・--arbiter-short-weight を当てたもの)
+    static func arbiterRule(from base: CandidateArbiter) -> CandidateArbiter {
+        let arguments = Arguments()
+        var arbiter = base
+        if let weight = arguments.value(of: "--arbiter-weight").flatMap(Double.init) { arbiter.modelWeight = weight }
+        if let length = arguments.value(of: "--arbiter-short-length").flatMap(Int.init) { arbiter.shortReadingLength = length }
+        if let weight = arguments.value(of: "--arbiter-short-weight").flatMap(Double.init) { arbiter.shortReadingWeight = weight }
+        if let gap = arguments.value(of: "--arbiter-gap") { arbiter.scoreGap = gap == "none" ? .infinity : Double(gap) ?? arbiter.scoreGap }
+        if let length = arguments.value(of: "--arbiter-min-length").flatMap(Int.init) { arbiter.minimumReadingLength = length }
+        if let count = arguments.value(of: "--arbiter-count").flatMap(Int.init) { arbiter.candidateCount = count }
+        return arbiter
     }
 
     /// 格子の設定(既定値と，測るために替える引数)．品詞は辞書の表から

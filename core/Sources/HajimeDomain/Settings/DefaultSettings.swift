@@ -826,6 +826,14 @@ public enum DefaultSettings {
                                                           generates: arbiterGenerates, generationPenalty: arbiterGenerationPenalty,
                                                           generationScoreGap: arbiterGenerationScoreGap,
                                                           generationMinimumReadingLength: arbiterGenerationMinimumReadingLength)
+    /// 自作のエンジンの仲裁役の決まり．読みの字数によらず呼ぶ(1 字から．Mozc を土台にした辞書の古典の点の幅で，3 字以下でも選び直すと伸びた)
+    public static let converterArbiterMinimumReadingLength = 1
+    public static let converterArbiter = CandidateArbiter(minimumReadingLength: converterArbiterMinimumReadingLength, scoreGap: arbiterScoreGap,
+                                                          candidateCount: arbiterCandidateCount, modelWeight: arbiterModelWeight,
+                                                          shortReadingLength: arbiterShortReadingLength, shortReadingWeight: arbiterShortReadingWeight,
+                                                          generates: false, generationPenalty: arbiterGenerationPenalty,
+                                                          generationScoreGap: arbiterGenerationScoreGap,
+                                                          generationMinimumReadingLength: arbiterGenerationMinimumReadingLength)
     /// 採点が遅い環境で，分岐図を出してからこの時間(秒)のうちに点数が求まったら，候補を並べ替えて出し直す．
     /// 過ぎたら，見て選ぼうとしている候補を動かさないよう並べ替えない
     public static let shownReorderWindow = 0.3

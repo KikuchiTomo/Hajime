@@ -43,6 +43,7 @@ let package = Package(
                 "HajimeDomain",
                 "HajimeApplication",
                 "HajimeConverter",
+                "HajimeInference",
                 .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter", condition: .when(traits: ["AzooKey"])),
                 .target(name: "CWindowsHash", condition: .when(platforms: [.windows])),
                 .target(name: "CWindowsProcess", condition: .when(platforms: [.windows])),

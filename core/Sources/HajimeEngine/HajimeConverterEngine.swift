@@ -95,6 +95,9 @@ public final class HajimeConverterEngine {
         learningChanged = loaded?.migrated ?? false
     }
 
+    /// 仲裁役を使うか(モデルを読んだか)
+    public var arbitrates: Bool { arbiter != nil }
+
     /// 仲裁役のモデルを使う(次の変換から)．rule は選び直す決まり
     public func useArbiter(model: any CandidateLanguageModel, rule: CandidateArbiter) {
         arbiter = ConverterArbiter(model: model, rule: rule)

@@ -48,9 +48,14 @@ public enum EngineAssembly {
         #else
         // 自作のかな漢字変換のエンジン．辞書は同梱の辞書のディレクトリの HJCD を読む
         let directory = loaded.dictionary?.url ?? bundledDictionaryDirectory
-        return try HajimeConverterEngine(dictionaryFile: directory.appendingPathComponent(DefaultSettings.converterDictionaryFileName),
-                                         readingShares: loaded.dictionary?.readingShares, memoryDirectory: memoryDirectory,
-                                         readingIndexFile: loaded.dictionary?.readingIndexURL, versionString: versionString)
+        let engine = try HajimeConverterEngine(dictionaryFile: directory.appendingPathComponent(DefaultSettings.converterDictionaryFileName),
+                                               readingShares: loaded.dictionary?.readingShares, memoryDirectory: memoryDirectory,
+                                               readingIndexFile: loaded.dictionary?.readingIndexURL, versionString: versionString)
+        // 自前のモデル nihongoKit があれば，自作の推論エンジンで動かして仲裁役に使う(読めなければ古典だけで変換する)
+        if let kit = loaded.nihongoKit, let scorer = try? NihongoKitScorer(file: kit.url) {
+            engine.useArbiter(model: scorer, rule: DefaultSettings.converterArbiter)
+        }
+        return engine
         #endif
     }
 

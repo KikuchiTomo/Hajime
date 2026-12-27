@@ -86,6 +86,11 @@ extension HajimeConverterSession {
         engine.inferenceQueue.async {
             run.finish(model.logProbabilities(of: texts, reading: reading, leftContext: context))
         }
+        // 評価の道具は，結果を待ってから候補を取る
+        if engine.waitsForInference {
+            _ = run.wait()
+            settleArbiterRun()
+        }
     }
 
     func continueFusion(for reading: String) -> FusionProgress {

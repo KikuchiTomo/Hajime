@@ -96,7 +96,9 @@ struct PlaygroundEngine {
     /// 合議するか(--jinen を渡したか)
     private let hasJinen: Bool
     /// Jinen を渡さなくても，言語モデルなどのデータがあれば，点数を足して選ぶ．Zenzai を渡さずに nihongoKit を渡せば，仲裁役で選び直す
-    var usesFusion: Bool { hasJinen || (azooKey.map { $0.selectsWithoutOtherModel || $0.arbitrates } ?? false) }
+    var usesFusion: Bool {
+        hasJinen || (azooKey.map { $0.selectsWithoutOtherModel || $0.arbitrates } ?? false) || ((engine as? HajimeConverterEngine)?.arbitrates ?? false)
+    }
     private let memory: URL
 
     /// - Parameters:
@@ -170,6 +172,11 @@ struct PlaygroundEngine {
                 if CommandLine.arguments.contains("--no-cost-limit") { adjusting.wordCostLimit = .infinity }
             }
             if let tables = try ConverterEvaluation.searchTables() { own.useSearchTables(tables) }
+            // --nihongokit: 自作の推論エンジンで nihongoKit を動かし，仲裁役に使う(結果を待つ)．仲裁役の値は --arbiter-* で替えられる
+            if let nihongoKit {
+                own.useArbiter(model: try NihongoKitScorer(file: nihongoKit.url), rule: ConverterEvaluation.arbiterRule(from: DefaultSettings.converterArbiter))
+                own.waitsForInference = true
+            }
             own.apply(settings)
             engine = own
             hasJinen = false
