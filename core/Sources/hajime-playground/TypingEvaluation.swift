@@ -77,8 +77,6 @@ enum TypingEvaluation {
                     usesFusion: Bool, options: Options) {
         var settings = DefaultSettings.settings
         if !usesFusion { settings.jinenModel = .off }
-        // 文脈を前もって読ませるのは azooKey のエンジンだけ(自作のエンジンには AI のモデルがまだ無い)
-        (engine as? AzooKeyConverterEngine)?.warmsLeftContext = options.realTime
         let spellChecker = languageEvaluationLexicon()
         var passed = 0, counted = 0, updates = 0, rewrites = 0, unchanged = 0
         /// 打って止まるところまで進める．presentation は Space を押したときの候補の出し方

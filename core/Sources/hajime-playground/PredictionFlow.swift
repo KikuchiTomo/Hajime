@@ -8,8 +8,7 @@ import HajimeEngine
 /// TSV は ローマ字・期待する確定の文字．出力には打った字と候補が入るので，手元にだけ置く
 @MainActor
 enum PredictionFlow {
-    static func run(file: String, engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)?, liveConversion: Bool, display: PredictionDisplay) throws {
-        engine.waitForReadingIndex()
+    static func run(file: String, engine: HajimeConverterEngine, terms: (any TermDictionaryLookup)?, liveConversion: Bool, display: PredictionDisplay) throws {
         let rows = try String(contentsOfFile: file, encoding: .utf8).split(separator: "\n").map { $0.split(separator: "\t").map(String.init) }
         var settings = DefaultSettings.settings
         settings.liveConversion = liveConversion

@@ -16,9 +16,8 @@ enum LearningTypoEvaluation {
         var other: String
     }
 
-    static func run(file: String, engine: AzooKeyConverterEngine, emoji: any EmojiLooking, commits: Int) throws {
-        engine.waitsForModels = true
-        engine.waitForReadingIndex()
+    static func run(file: String, engine: HajimeConverterEngine, emoji: any EmojiLooking, commits: Int) throws {
+        engine.waitsForInference = true
         let settings = DefaultSettings.settings.usingPassedModels()
         engine.apply(settings)
         let corrections = FileCorrectionLedgerStore(
@@ -74,7 +73,7 @@ enum LearningTypoEvaluation {
     }
 
     /// 種類が seen の行(読み，見ただけの表記，選んだ表記)．見ただけで窓を閉じてから，選び直して確定し，記録のファイルを読み直して，次に先に出る表記を見る
-    private static func seen(reading: String, shown: String, chosen: String, engine: AzooKeyConverterEngine, emoji: any EmojiLooking, settings: Settings) {
+    private static func seen(reading: String, shown: String, chosen: String, engine: HajimeConverterEngine, emoji: any EmojiLooking, settings: Settings) {
         guard let keys = OperationEvaluation.typingKeys(for: reading, nasal: "nn") else { return }
         engine.resetLearning()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("hajime-learning-seen-\(UUID().uuidString)")
@@ -111,7 +110,7 @@ enum LearningTypoEvaluation {
     private static func rank(of text: String, in list: [String]) -> String { list.firstIndex(of: text).map { "\($0 + 1) 番目" } ?? "出ない" }
 
     /// 読み全体を変換した候補(アプリと同じ補う候補と，直した変換の記録を使う)
-    private static func conversions(of reading: String, engine: AzooKeyConverterEngine, corrections: FileCorrectionLedgerStore, settings: Settings) -> [String] {
+    private static func conversions(of reading: String, engine: HajimeConverterEngine, corrections: FileCorrectionLedgerStore, settings: Settings) -> [String] {
         let session = SupplementedConverter(engine.makeEvaluationSession(), settings: StaticSettings(settings), calendar: SystemCalendar(clock: { Date() }),
                                             corrections: corrections)
         defer { session.endComposition() }

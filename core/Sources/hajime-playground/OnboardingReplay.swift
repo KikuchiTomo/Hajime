@@ -164,13 +164,15 @@ enum OnboardingReplay {
 
     static func run(file: String, playground: PlaygroundEngine) throws {
         let script = try JSONDecoder().decode(Script.self, from: Data(contentsOf: URL(fileURLWithPath: file)))
-        let engine = playground.azooKeyOnly
-        engine.waitForReadingIndex()
+        let engine = playground.engine
         // 製品と同じく，探索のデータを使う変換に切り替える．無いまま比べると，製品と違う結果になる
         guard let tables = Arguments().value(of: "--search-tables") else { throw ScriptError.noSearchTables }
         let loading = LoadResult()
-        engine.loadSearchTablesInBackground(load: { StartupResources.verifiedSearchTables(at: URL(fileURLWithPath: tables, isDirectory: true)) },
-                                            completion: { loading.finish($0.map { _ in }) })
+        DispatchQueue.global().async {
+            let result = StartupResources.verifiedSearchTables(at: URL(fileURLWithPath: tables, isDirectory: true))
+            if case .success(let loaded) = result { engine.useSearchTables(loaded) }
+            loading.finish(result.map { _ in })
+        }
         while loading.result == nil { RunLoop.main.run(until: Date().addingTimeInterval(DefaultSettings.idlePreparationPollInterval)) }
         try loading.result?.get()
         let data = URL(fileURLWithPath: "data", isDirectory: true)

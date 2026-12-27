@@ -63,7 +63,7 @@ enum ExampleFlow {
         }
     }
 
-    static func run(file: String, engine: AzooKeyConverterEngine, service: (any EvaluationTypoService)?, terms: (any TermDictionaryLookup)?,
+    static func run(file: String, engine: HajimeConverterEngine, service: (any EvaluationTypoService)?, terms: (any TermDictionaryLookup)?,
                     emoji: any EmojiLooking, usesFusion: Bool) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("# ") }
         let spellChecker = languageEvaluationLexicon()

@@ -16,7 +16,7 @@ import HajimeEngine
 /// - live: ライブ変換で打ち，Space の前に見えていた文も書く(L 行)．途中の表示と Space のあとが食い違う文を見る
 @MainActor
 enum SegmentEvaluation {
-    static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, resizes: Bool, live: Bool, settles: Bool, dumpsWords: Bool, emoji: any EmojiLooking) {
+    static func run(cases: [EvaluationCase], engine: HajimeConverterEngine, resizes: Bool, live: Bool, settles: Bool, dumpsWords: Bool, emoji: any EmojiLooking) {
         let lexicon = WordListLexicon()
         for item in cases {
             let expected = item.expected.joined(separator: "|")
@@ -67,7 +67,7 @@ enum SegmentEvaluation {
     /// 全部の文をすぐに測り直せる．区切りは Space と同じ処理(LatticeBuilder.clausePlan)で決める．文の語の並びが語の途中で切れている文だけ，
     /// Zenzai を使わない変換で語の切れ目を求めるので，書き出したときと同じ辞書と言語モデルを渡す．
     /// 語の並びで分けられない文(文節が 1 つ)は，書き出したときの区切りのままにする
-    static func replay(file: String, engine: AzooKeyConverterEngine, emoji: any EmojiLooking) throws {
+    static func replay(file: String, engine: HajimeConverterEngine, emoji: any EmojiLooking) throws {
         let lexicon = WordListLexicon()
         var rows: [String: [String]] = [:]
         for line in try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline) {

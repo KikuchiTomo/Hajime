@@ -49,7 +49,7 @@ struct LearningCase {
 /// 直して確定し(Space，誤った文節に移る，正解の候補を選ぶ，Enter)，新しいセッションですべての文をもう一度変換する．
 /// teach の見る語が学習なしで合っている組は，same に誤った文があればその文を teach にする(直す場面を増やすため)．
 /// 学習の置き場所は一時ディレクトリ(PlaygroundEngine)で，利用者の学習データには触れない．
-/// 言語モデルの結果は必ず待って測るので(waitsForModels)，採点を待たずに出す遅い環境の動きとは違う
+/// 言語モデルの結果は必ず待って測るので(waitsForInference)，採点を待たずに出す遅い環境の動きとは違う
 @MainActor
 enum LearningEvaluation {
     enum Condition: String {
@@ -66,7 +66,7 @@ enum LearningEvaluation {
     }
 
     /// 文脈学習だけを測るときは，変換エンジンの学習を読むだけ(空のまま)にする
-    private static func prepare(_ engine: AzooKeyConverterEngine, for condition: Condition) {
+    private static func prepare(_ engine: HajimeConverterEngine, for condition: Condition) {
         guard condition == .contextAlone else { return }
         var settings = DefaultSettings.settings.usingPassedModels()
         settings.learning = .readOnly
@@ -136,8 +136,8 @@ enum LearningEvaluation {
 
     /// 同じ利用者が文を上から順に打ち，誤った変換を直して確定していくとみて，Space の直後の文が期待する文と同じだった数を測る．
     /// 学習は初めに 1 回だけ消し，あとは溜めていく．学習なし(none)では確定せずに次の文へ進む
-    static func runSequence(cases: [EvaluationCase], engine: AzooKeyConverterEngine, condition: Condition, emoji: any EmojiLooking) {
-        engine.waitsForModels = true
+    static func runSequence(cases: [EvaluationCase], engine: HajimeConverterEngine, condition: Condition, emoji: any EmojiLooking) {
+        engine.waitsForInference = true
         engine.resetLearning()
         prepare(engine, for: condition)
         var settings = DefaultSettings.settings
@@ -175,9 +175,9 @@ enum LearningEvaluation {
         FileHandle.standardOutput.write(Data((line + "\n").utf8))
     }
 
-    static func run(cases: [LearningCase], engine: AzooKeyConverterEngine, condition: Condition, fusion: Bool, flushes: Bool, emoji: any EmojiLooking) {
+    static func run(cases: [LearningCase], engine: HajimeConverterEngine, condition: Condition, fusion: Bool, flushes: Bool, emoji: any EmojiLooking) {
         // 結果を負荷で変えないよう，言語モデルの結果を必ず待つ
-        engine.waitsForModels = true
+        engine.waitsForInference = true
         prepare(engine, for: condition)
         emit("条件: \(condition.rawValue)．言語モデルの結果は必ず待つ(採点を待たずに出す遅い環境の動きとは違う)")
         let lexicon = WordListLexicon()
@@ -358,7 +358,7 @@ enum LearningEvaluation {
     }
 
     /// アプリと同じ候補(SupplementedConverter．既定の設定)で読み全体を変換した第 1 候補．文ごとに新しいセッションで求める
-    private static func convert(_ reading: String, engine: AzooKeyConverterEngine, fusion: Bool, corrections: FileCorrectionLedgerStore, settings: StaticSettings) -> Conversion {
+    private static func convert(_ reading: String, engine: HajimeConverterEngine, fusion: Bool, corrections: FileCorrectionLedgerStore, settings: StaticSettings) -> Conversion {
         let base = engine.makeEvaluationSession()
         let session = SupplementedConverter(base, settings: settings, calendar: SystemCalendar(clock: { Date() }),
                                             englishTerms: EnglishTermCheck.appTerms(settings: settings), corrections: corrections)
@@ -379,7 +379,7 @@ enum LearningEvaluation {
     }
 
     /// 記録が上限まであるときに，1 回の変換で記録を文に当てる時間(打鍵ごとにかかる)と，索引を作り直す時間(確定のあとの最初の打鍵でかかる)
-    private static func emitLookupTime(cases: [LearningCase], engine: AzooKeyConverterEngine) {
+    private static func emitLookupTime(cases: [LearningCase], engine: HajimeConverterEngine) {
         var ledger = CorrectionLedger()
         // 評価の文の字を退けた表記にして，頭の字が当たる行も入れる
         let heads = Array(Set(cases.flatMap { $0.expected.joined() })).sorted()
@@ -404,14 +404,14 @@ enum LearningEvaluation {
     }
 
     /// Zenzai を使わずに読み全体を変換した第 1 候補(変換エンジンの学習は使う)
-    private static func ordinaryConversion(_ reading: String, engine: AzooKeyConverterEngine) -> String {
+    private static func ordinaryConversion(_ reading: String, engine: HajimeConverterEngine) -> String {
         let session = engine.makeSession()
         defer { session.endComposition() }
         return session.segmentCandidates(for: reading).first { $0.readingCount == reading.count }?.text ?? ""
     }
 
     /// teach の文を打ち，Space で変換し，正解になるまで直して Enter で確定する
-    private static func teach(_ item: LearningCase, baseline: Conversion?, engine: AzooKeyConverterEngine, lexicon: WordListLexicon,
+    private static func teach(_ item: LearningCase, baseline: Conversion?, engine: HajimeConverterEngine, lexicon: WordListLexicon,
                               emoji: any EmojiLooking, corrections: FileCorrectionLedgerStore, usesContext: Bool) -> Teaching {
         guard let keys = OperationEvaluation.typingKeys(for: item.reading) else { return .skipped }
         let driver = OperationEvaluation.Driver(engine: engine, lexicon: lexicon, presentation: DefaultSettings.settings.candidatePresentation,
@@ -445,7 +445,7 @@ enum LearningEvaluation {
 
     /// 直す前と後の文節を比べ，表記が変わった文節(見る語に掛かるものだけ)を取り出す．文節の切り方が変わったとき，
     /// 学習なしの第 1 候補の文節と Space の直後の文節が違うときは，読みが分からないので空
-    private static func fixes(shown: [String], chosen: [String], item: LearningCase, baseline: Conversion?, engine: AzooKeyConverterEngine) -> [Fix] {
+    private static func fixes(shown: [String], chosen: [String], item: LearningCase, baseline: Conversion?, engine: HajimeConverterEngine) -> [Fix] {
         guard shown.count == chosen.count, let clauses = baseline?.clauses, clauses.map(\.text) == shown else { return [] }
         let scorer = engine.makeEvaluationSession()
         defer { scorer.endComposition() }

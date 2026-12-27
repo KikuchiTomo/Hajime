@@ -9,12 +9,12 @@ import HajimePersistence
 /// --show を付けると，文ごとに読みと候補を出す
 @MainActor
 enum ReconversionEvaluation {
-    static func run(path: String, dictionary: String, engine: AzooKeyConverterEngine, lexicon: WordListLexicon, shows: Bool, readingsOnly: Bool) throws {
+    static func run(path: String, dictionary: String, engine: HajimeConverterEngine, lexicon: WordListLexicon, shows: Bool, readingsOnly: Bool) throws {
         let directory = URL(fileURLWithPath: dictionary, isDirectory: true)
         let clock = ContinuousClock()
         let opened = clock.now
-        guard let reader = SurfaceReader(indexFile: directory.appendingPathComponent(DefaultSettings.surfaceIndexFileName), dictionaryDirectory: directory) else {
-            print("表記の索引がありません(--write-surface-index で作る)")
+        guard let reader = EngineAssembly.makeSurfaceReadings(engine: engine, indexFile: directory.appendingPathComponent(DefaultSettings.surfaceIndexFileName)) else {
+            print("表記の索引がありません(--write-converter-surface-index で作る)")
             return
         }
         print("索引を開く時間: \(clock.now - opened)")
@@ -51,8 +51,8 @@ enum ReconversionEvaluation {
 
     private enum Key { case enter, escape }
 
-    private static func reconvert(_ text: String, preceding: String, presentation: CandidatePresentation, key: Key, engine: AzooKeyConverterEngine,
-                                  lexicon: WordListLexicon, reader: SurfaceReader) -> (committed: String, shown: Bool, candidates: [String]) {
+    private static func reconvert(_ text: String, preceding: String, presentation: CandidatePresentation, key: Key, engine: HajimeConverterEngine,
+                                  lexicon: WordListLexicon, reader: any SurfaceReadingLookup) -> (committed: String, shown: Bool, candidates: [String]) {
         var settings = DefaultSettings.settings
         settings.candidatePresentation = presentation
         let store = StaticSettings(settings)

@@ -29,15 +29,8 @@ enum PredictionEvaluation {
         var milliseconds: Double
     }
 
-    static func run(file: String, engine: AzooKeyConverterEngine, limit: Int?, step: Int, offset: Int = 0, tuning: PredictionTuning, waitForIndex: Bool) throws {
+    static func run(file: String, engine: HajimeConverterEngine, limit: Int?, step: Int, offset: Int = 0, tuning: PredictionTuning) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
-        if waitForIndex {
-            let clock = ContinuousClock()
-            let time = clock.measure { engine.waitForReadingIndex() }
-            if let summary = engine.readingIndexSummary {
-                FileHandle.standardError.write(Data("索引: \(summary.words) 語，\(summary.bytes) バイト，待った時間 \(time)\n".utf8))
-            }
-        }
         let session = engine.makeSession()
         guard let tracing = session as? any PredictionTracing else { return }
         let encoder = JSONEncoder()

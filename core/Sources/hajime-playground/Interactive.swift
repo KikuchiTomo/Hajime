@@ -7,7 +7,7 @@ import HajimePersistence
 /// ローマ字の行を打つと，ライブ変換・候補の一覧・分岐図の結果を出す
 @MainActor
 enum Interactive {
-    static func run(engine: AzooKeyConverterEngine, emoji: any EmojiLooking) {
+    static func run(engine: HajimeConverterEngine, emoji: any EmojiLooking) {
         let spellChecker = languageEvaluationLexicon()
         func session(_ presentation: CandidatePresentation) -> InputSession {
             var settings = DefaultSettings.settings

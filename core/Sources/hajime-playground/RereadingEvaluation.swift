@@ -101,7 +101,7 @@ enum RereadingEvaluation {
     ///   - fusionMargins: 合議の点数の差のしきい値(相手のモデルの結果)．-∞ は「見せない」
     ///   - dumps: 文ごとに，絞る前の割れと点数を JSON の 1 行(DumpRow)で出す．文ごとの結果と集計は出さない
     ///   - cutsMiddle: 文の途中で手が止まったときを測る(middleCase)
-    static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)?, fusion: Bool,
+    static func run(cases: [EvaluationCase], engine: HajimeConverterEngine, terms: (any TermDictionaryLookup)?, fusion: Bool,
                     readers: Set<RereadingReader>, scoreMargins: [Double], fusionMargins: [Double], dumps: Bool = false, cutsMiddle: Bool = false) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
@@ -245,7 +245,7 @@ enum RereadingEvaluation {
 
     /// 文を真ん中の文節の前で切り，そこまで打って止まった場面にする．そこまでの正しい表記は文全体の正解から取るので，
     /// Zenzai の変換が正解と同じで，文節が 4 つ以上の文だけを使う(ほかは nil)
-    private static func middleCase(of item: EvaluationCase, engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)?) -> EvaluationCase? {
+    private static func middleCase(of item: EvaluationCase, engine: HajimeConverterEngine, terms: (any TermDictionaryLookup)?) -> EvaluationCase? {
         let base = engine.makeSession()
         let session = SupplementedConverter(base, settings: StaticSettings(DefaultSettings.settings), calendar: SystemCalendar(clock: { Date() }), terms: terms)
         session.setLeftContext(item.leftContext)

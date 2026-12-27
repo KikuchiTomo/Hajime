@@ -43,7 +43,7 @@ enum NasalEvaluation {
         var chosen = ""
     }
 
-    static func run(file: String, engine: AzooKeyConverterEngine, service: (any EvaluationTypoService)?, hidesSuggestions: Bool) throws {
+    static func run(file: String, engine: HajimeConverterEngine, service: (any EvaluationTypoService)?, hidesSuggestions: Bool) throws {
         let rows = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline)
             .filter { !$0.hasPrefix("#") && !$0.isEmpty }
             .compactMap { line -> Row? in

@@ -22,7 +22,7 @@ enum EnglishTermCheck {
     static let bundledWordsURL = URL(fileURLWithPath: "data/english").appendingPathComponent(DefaultSettings.bundledEnglishWordFileName)
 
     /// 1 行に「語・読み・語の並び・もっともらしさ・候補の先頭 3 つ・英語の語が第 1 候補か」をタブで区切って出す
-    static func run(file: String, engine: AzooKeyConverterEngine) throws {
+    static func run(file: String, engine: HajimeConverterEngine) throws {
         let store = StaticSettings(DefaultSettings.settings)
         let terms = EnglishTerms(bundled: EnglishTermFile(url: URL(fileURLWithPath: file)), settings: store)
         let converter = SupplementedConverter(engine.makeEvaluationSession(), settings: store, calendar: SystemCalendar(clock: { Date() }), englishTerms: terms)

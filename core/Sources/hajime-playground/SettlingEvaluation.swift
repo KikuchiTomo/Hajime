@@ -72,12 +72,12 @@ enum SettlingEvaluation {
         }
     }
 
-    static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, service: (any EvaluationTypoService)?, terms: (any TermDictionaryLookup)?,
+    static func run(cases: [EvaluationCase], engine: HajimeConverterEngine, service: (any EvaluationTypoService)?, terms: (any TermDictionaryLookup)?,
                     usesFusion: Bool, interval: Double, followDelay: Double, scenarios: [Scenario]) {
         let spellChecker = languageEvaluationLexicon()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
-        print("# 使う jinen: \(engine.resolvedJinenVariant.map { "\($0)" } ?? "なし")")
+        print("# 仲裁役: \(engine.arbitrates ? "nihongoKit" : "なし")")
         for (index, item) in cases.enumerated() {
             guard let keys = OperationEvaluation.typingKeys(for: item.reading, nasal: "nn")?.map(\.key) else { continue }
             for scenario in scenarios {

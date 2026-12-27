@@ -101,7 +101,7 @@ enum Evaluation {
     /// 表記ごとの log P(表記，出力の終わり | 読み，左の文脈)を JSON Lines で出す(--score-texts)．
     /// --zenzai に渡したモデルで，変換の候補を採点するときと同じ求め方(候補の木を 1 回の推論にまとめる)を使う．
     /// 別に求めた値と照らし合わせて，同じプロンプトで採点できているかを確かめるため
-    static func scoreTexts(file: String, engine: AzooKeyConverterEngine) throws {
+    static func scoreTexts(file: String, engine: HajimeConverterEngine) throws {
         let clock = ContinuousClock()
         let encoder = JSONEncoder()
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: true)
@@ -174,7 +174,7 @@ enum Evaluation {
 
     /// 評価用の文を --evaluate と同じ流れで変換し，仲裁役で比べた候補と点数と，作った文を JSON Lines で出す(--dump-arbiter)．
     /// モデルを学習した側が，仲裁役の値(文を作らせる読みの字数・罰など)を開発用の文で選ぶため
-    static func dumpArbiter(cases: [EvaluationCase], set: String, engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)?) {
+    static func dumpArbiter(cases: [EvaluationCase], set: String, engine: HajimeConverterEngine, terms: (any TermDictionaryLookup)?) {
         engine.recordsArbiterReports = true
         let clock = ContinuousClock()
         let encoder = JSONEncoder()
@@ -296,7 +296,7 @@ enum Evaluation {
     /// 文ごとに，読み全体の候補(上位 count 個)と，1 位の文の語を 1 つずつ同じ読みの別の候補(文節の候補．上位 alternatives 個)に差し替えた文を，
     /// --dump-ranked と同じ形の JSON Lines に出す(--dump-swaps)．差し替えた文には added を付け，すべての候補に辞書でそろえたときの点数(aligned)を付ける．
     /// 候補を広げたときに，正解が候補に入る割合と，選び直しのモデルの値を決め直すため
-    static func dumpSwaps(cases: [EvaluationCase], engine: AzooKeyConverterEngine, count: Int, alternatives: Int) {
+    static func dumpSwaps(cases: [EvaluationCase], engine: HajimeConverterEngine, count: Int, alternatives: Int) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
         for (index, item) in cases.enumerated() {
@@ -335,7 +335,7 @@ enum Evaluation {
     /// 文ごとに，読み全体の候補を上位 count 個まで，語の区切りとエンジンの点数つきで JSON Lines に出す(--dump-ranked)．
     /// 候補を選び直すモデルを，エンジンが実際に出す候補で学ばせるため．AI のモデルを渡さずに動かせば，古典エンジンの候補になる．
     /// 語の区切りは，語の表記と，その語に当たる読みの字数(words の 1 つが [表記, 字数])
-    static func dumpRanked(cases: [EvaluationCase], engine: AzooKeyConverterEngine, count: Int) {
+    static func dumpRanked(cases: [EvaluationCase], engine: HajimeConverterEngine, count: Int) {
         dumpRanked(cases: cases, makeSession: { engine.makeEvaluationSession() }, count: count)
     }
 
@@ -361,7 +361,7 @@ enum Evaluation {
     /// 評価用の文ごとに，読み全体の候補(上位 dumpCount 個)と 1 回の変換の時間を JSON Lines で出す．
     /// エンジンどうしの相補性(どれかが正解した割合・割れる率)を tools/evaluation/complementarity.py で測るため．
     /// scores なら，Zenzai の候補と Zenzai を使わない変換の候補(分岐図の文節の候補と同じ求め方)を合わせ，検証木で採点した点数も出す
-    static func dump(cases: [EvaluationCase], engine: AzooKeyConverterEngine, scores: Bool) {
+    static func dump(cases: [EvaluationCase], engine: HajimeConverterEngine, scores: Bool) {
         let clock = ContinuousClock()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
@@ -385,68 +385,6 @@ enum Evaluation {
             guard let line = try? encoder.encode(record) else { continue }
             print(String(decoding: line, as: UTF8.self))
         }
-    }
-
-    /// jinen だけで 1 文を変換した時間と，NFKC にして比べた正解の数を出す(合議に使う jinen の大きさを選ぶため)．
-    /// 最初の 1 文はモデルの準備を含むので，測る前に 1 回変換しておく
-    static func benchJinen(cases: [EvaluationCase], engine: AzooKeyConverterEngine) {
-        let clock = ContinuousClock()
-        guard let first = cases.first, engine.jinenConversion(reading: first.reading, leftContext: first.leftContext) != nil else {
-            print("jinen を使えません(--zenzai と --jinen を渡してください)")
-            return
-        }
-        var times: [Double] = []
-        var passed = 0
-        for item in cases {
-            var output: String?
-            times.append(milliseconds(clock.measure { output = engine.jinenConversion(reading: item.reading, leftContext: item.leftContext) }))
-            let normalized = output?.precomposedStringWithCompatibilityMapping
-            if item.expected.contains(where: { $0.precomposedStringWithCompatibilityMapping == normalized }) { passed += 1 }
-        }
-        times.sort()
-        print(String(format: "jinen: %@  正解(NFKC): %d / %d  1 文の時間: 中央値 %.1fms  90%% %.1fms  最大 %.1fms",
-                     engine.resolvedJinenVariant?.rawValue ?? "?", passed, cases.count,
-                     times[times.count / 2], times[min(times.count - 1, times.count * 9 / 10)], times[times.count - 1]))
-    }
-
-    /// 検証木の採点 1 回の時間を測る．文ごとに変換してプロンプトを KV に置いたあと(Space を押したときと同じ)，
-    /// 新しいセッション(点数を覚えていない)で同じ候補を repeats 回採点し，文ごとの最小と中央値をまとめる．
-    /// ほかのプロセスが GPU を使っていると延びるので，文ごとの最小を「混んでいないときの時間」の目安にする
-    static func benchScoring(cases: [EvaluationCase], engine: AzooKeyConverterEngine, repeats: Int) {
-        let clock = ContinuousClock()
-        var minimums: [Double] = []
-        var medians: [Double] = []
-        var limits: [Int] = []
-        var scored: [Int] = []
-        for item in cases {
-            let base = engine.makeEvaluationSession()
-            let session = newSession(base, context: item.leftContext)
-            let candidates = wholeCandidates(session, item.reading)
-            let lattice = base.segmentCandidates(for: item.reading).filter { $0.readingCount == item.reading.count }.map(\.text)
-            var pool: [String] = []
-            for text in candidates.dropFirst() + lattice where !pool.contains(text) { pool.append(text) }
-            guard !pool.isEmpty else { continue }
-            var times: [Double] = []
-            for _ in 0..<repeats {
-                let fresh = engine.makeEvaluationSession()
-                fresh.setLeftContext(item.leftContext)
-                limits.append(engine.candidateTreeTokenLimit)
-                var values: [Double?] = []
-                times.append(milliseconds(clock.measure { values = fresh.scores(of: pool, reading: item.reading, before: "", after: "") }))
-                scored.append(values.compactMap { $0 }.count)
-            }
-            times.sort()
-            minimums.append(times[0])
-            medians.append(times[times.count / 2])
-        }
-        func summary(_ values: [Double]) -> String {
-            let sorted = values.sorted()
-            return String(format: "中央値 %.1fms  90%% %.1fms  最大 %.1fms", sorted[sorted.count / 2], sorted[sorted.count * 9 / 10], sorted.last ?? 0)
-        }
-        let sortedLimits = limits.sorted()
-        print("採点した文: \(minimums.count)  1 回の採点の時間(文ごとの最小): \(summary(minimums))")
-        print("1 回の採点の時間(文ごとの中央値): \(summary(medians))")
-        print("評価するトークンの数の上限: 中央値 \(sortedLimits[sortedLimits.count / 2])  最小 \(sortedLimits.first ?? 0)  採点できた表記の数: 中央値 \(scored.sorted()[scored.count / 2])")
     }
 
     private static func milliseconds(_ duration: Duration) -> Double {
@@ -480,7 +418,7 @@ enum Evaluation {
     /// 最後の変換結果の先頭と食い違った回数(誤った途中表示．「らい」で「雷」など)を数える．かなのまま見せた時点は誤りに数えない
     /// 打っている途中の表示を数える．途中の表示のうち，最後に確定する文と食い違う漢字やカタカナを見せたものを誤りとする．
     /// 末尾がかなのまま食い違うのは，続きを打てば直るので誤りにしない
-    static func live(cases: [EvaluationCase], engine: AzooKeyConverterEngine) {
+    static func live(cases: [EvaluationCase], engine: HajimeConverterEngine) {
         let rule = LiveConversionRule()
         var steps = 0, wrong = 0, converted = 0
         for item in cases {
@@ -605,7 +543,7 @@ enum Evaluation {
     /// 訂正の候補ごとの材料と判定を TSV で出す(打ち間違いの割合と境目を確かめるため)．打ち終えた文のキーをそのまま訂正に渡す(1 キーずつ打つ段取りは省く)．
     /// 列: 文の番号, 期待(= なら直さないのが正しい), 打ったキー, 候補のキー, 言語モデルの差(打ったままとの), 打ち間違いの割合の対数, 候補の変換(期待のある文だけ), 正解か, 打ったままの言語モデルの点, 打ったままと候補の，辞書での変換のもっともらしさ．
     /// 文ごとの最後の行は「判定」と，直す(apply)・示す(suggest)・何もしない(none)，選んだキー，その変換，正解か
-    static func correctionFeatures(file: String, engine: AzooKeyConverterEngine, service: (any EvaluationTypoService)?) throws {
+    static func correctionFeatures(file: String, engine: HajimeConverterEngine, service: (any EvaluationTypoService)?) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         let converter = engine.makeEvaluationSession()
         let rule = ReadingCorrectionRule(level: .standard), errors = TypingErrorModel()

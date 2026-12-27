@@ -13,7 +13,7 @@ import HajimePersistence
 /// 絵文字の候補には「*」を付ける
 @MainActor
 enum PanelDump {
-    static func run(readings: [String], engine: AzooKeyConverterEngine, emoji: (any EmojiLooking)?, adjust: (inout Settings) -> Void = { _ in }) {
+    static func run(readings: [String], engine: HajimeConverterEngine, emoji: (any EmojiLooking)?, adjust: (inout Settings) -> Void = { _ in }) {
         let lexicon = WordListLexicon()
         var base = DefaultSettings.settings
         adjust(&base)
@@ -80,7 +80,7 @@ enum PanelDump {
         private var list: CandidatePanel?
         private let presentation: CandidatePresentation
 
-        init(engine: AzooKeyConverterEngine, lexicon: WordListLexicon, settings: Settings, emoji: (any EmojiLooking)?) {
+        init(engine: HajimeConverterEngine, lexicon: WordListLexicon, settings: Settings, emoji: (any EmojiLooking)?) {
             presentation = settings.candidatePresentation
             perPage = presentation == .automatic ? settings.branchCandidatesPerPage : settings.listCandidatesPerPage
             let store = StaticSettings(settings)

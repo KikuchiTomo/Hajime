@@ -53,7 +53,7 @@ enum StabilityEvaluation {
         var settled: String
     }
 
-    static func run(file: String, engine: AzooKeyConverterEngine, service: (any EvaluationTypoService)?, terms: (any TermDictionaryLookup)?,
+    static func run(file: String, engine: HajimeConverterEngine, service: (any EvaluationTypoService)?, terms: (any TermDictionaryLookup)?,
                     usesFusion: Bool, options: Options) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline)
             .map(String.init).filter { !$0.hasPrefix("#") && !$0.isEmpty }
@@ -67,7 +67,6 @@ enum StabilityEvaluation {
         if let delay = options.settleDelay { settings.liveConversionDelay = delay }
         settings.liveConversionDelay *= options.timeScale
         settings.correctionDelay *= options.timeScale
-        engine.typingBudget *= options.timeScale
         let (session, converter, _) = TypingEvaluation.makeSession(settings: settings, engine: engine, service: service, terms: terms, usesFusion: usesFusion,
                                                                    spellChecker: languageEvaluationLexicon(), walksSegments: false)
         for word in options.learned {

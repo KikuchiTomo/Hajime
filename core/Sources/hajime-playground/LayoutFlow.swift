@@ -10,12 +10,11 @@ import HajimeEngine
 /// 直接打てないかなは，濁点・半濁点のキーか小さいかな(拗音)に分けて打つ．打てないかなが 1 つでもある文は「打てない」と出す
 @MainActor
 enum LayoutFlow {
-    static func run(layout name: String, file: String, engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)?) throws {
+    static func run(layout name: String, file: String, engine: HajimeConverterEngine, terms: (any TermDictionaryLookup)?) throws {
         guard let choice = ThumbShiftLayoutChoice(rawValue: name), let rules = choice.rules else {
             print("配列は \(ThumbShiftLayoutChoice.allCases.filter { $0.rules != nil }.map(\.rawValue).joined(separator: " / ")) から選んでください")
             return
         }
-        engine.waitForReadingIndex()
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(separator: "\n").map(String.init).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         var settings = DefaultSettings.settings
         settings.liveConversion = false

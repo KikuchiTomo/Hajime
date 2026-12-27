@@ -9,8 +9,7 @@ import HajimeEngine
 /// 出力には打った字と候補が入るので，手元にだけ置く
 @MainActor
 enum SuggestionFlow {
-    static func run(file: String, engine: AzooKeyConverterEngine, terms: (any TermDictionaryLookup)?, liveConversion: Bool) throws {
-        engine.waitForReadingIndex()
+    static func run(file: String, engine: HajimeConverterEngine, terms: (any TermDictionaryLookup)?, liveConversion: Bool) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(separator: "\n").map(String.init).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         var settings = DefaultSettings.settings
         settings.liveConversion = liveConversion
