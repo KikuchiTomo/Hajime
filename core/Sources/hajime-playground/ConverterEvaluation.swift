@@ -24,26 +24,7 @@ enum ConverterEvaluation {
             print("自作のエンジンの辞書の品詞の表を読めません: \(error)")
             exit(1)
         }
-        var settings = LatticeConverter.Settings(
-            beginClass: classes.begin, endClass: classes.end,
-            unknownClass: classes.unknown, unknownCost: DefaultSettings.converterUnknownCost,
-            // --span-words <数>: 読みの同じ区間に置く語の数の上限を替えて測る
-            maximumWordsPerSpan: Arguments().value(of: "--span-words").flatMap(Int.init) ?? DefaultSettings.converterMaximumWordsPerSpan,
-            // --no-meaning: 文節どうしの意味のつながりを足さずに測る
-            clauses: CommandLine.arguments.contains("--no-meaning") ? nil : .init(
-                attachingClasses: classes.attaching, suffixClasses: classes.suffix,
-                prefixClasses: classes.prefix, noMeaning: classes.noMeaning))
-        // --state-margin <コスト>・--max-states <数>: 位置ごとに先に進める状態の差と数の上限を替えて測る
-        settings.stateCostMargin = Arguments().value(of: "--state-margin").flatMap(Float.init) ?? DefaultSettings.converterStateCostMargin
-        settings.maximumStatesPerPosition = Arguments().value(of: "--max-states").flatMap(Int.init) ?? DefaultSettings.converterMaximumStatesPerPosition
-        // --end-connection: 文の終わりの品詞の接続のコストも足して測る
-        settings.addsEndConnection = CommandLine.arguments.contains("--end-connection") || DefaultSettings.converterAddsEndConnection
-        // 経路に使う語のコストの上限(既定は記号だけの語に)．--cost-limit ならすべての語に，--no-cost-limit なら上限をかけない
-        settings.limitsSymbolWordsOnly = !CommandLine.arguments.contains("--cost-limit") && DefaultSettings.converterLimitsSymbolWordsOnly
-        if !CommandLine.arguments.contains("--no-cost-limit") {
-            settings.wordCostLimit = DefaultSettings.converterWordCostLimit
-            settings.wordCostLengthAllowance = DefaultSettings.converterWordCostLengthAllowance
-        }
+        let settings = latticeSettings(classes: classes)
         var converter = LatticeConverter(dictionary: dictionary, settings: settings)
         let writing = CandidateWriting(contentClasses: classes.contentWord, limit: DefaultSettings.maximumRewriteMemoEntries)
         converter.debugCounts = CommandLine.arguments.contains("--show-paths")
@@ -183,6 +164,31 @@ enum ConverterEvaluation {
                                             },
                                             alwaysCountsEnd: arguments.value(of: "--search-end") == "always")
         return SearchTables(model: model, languageModel: try LanguageModelFile.load(at: URL(fileURLWithPath: languagePath)))
+    }
+
+    /// 格子の設定(既定値と，測るために替える引数)．品詞は辞書の表から
+    static func latticeSettings(classes: PartOfSpeechTable) -> LatticeConverter.Settings {
+        var settings = LatticeConverter.Settings(
+            beginClass: classes.begin, endClass: classes.end,
+            unknownClass: classes.unknown, unknownCost: DefaultSettings.converterUnknownCost,
+            // --span-words <数>: 読みの同じ区間に置く語の数の上限を替えて測る
+            maximumWordsPerSpan: Arguments().value(of: "--span-words").flatMap(Int.init) ?? DefaultSettings.converterMaximumWordsPerSpan,
+            // --no-meaning: 文節どうしの意味のつながりを足さずに測る
+            clauses: CommandLine.arguments.contains("--no-meaning") ? nil : .init(
+                attachingClasses: classes.attaching, suffixClasses: classes.suffix,
+                prefixClasses: classes.prefix, noMeaning: classes.noMeaning))
+        // --state-margin <コスト>・--max-states <数>: 位置ごとに先に進める状態の差と数の上限を替えて測る
+        settings.stateCostMargin = Arguments().value(of: "--state-margin").flatMap(Float.init) ?? DefaultSettings.converterStateCostMargin
+        settings.maximumStatesPerPosition = Arguments().value(of: "--max-states").flatMap(Int.init) ?? DefaultSettings.converterMaximumStatesPerPosition
+        // --end-connection: 文の終わりの品詞の接続のコストも足して測る
+        settings.addsEndConnection = CommandLine.arguments.contains("--end-connection") || DefaultSettings.converterAddsEndConnection
+        // 経路に使う語のコストの上限(既定は記号だけの語に)．--cost-limit ならすべての語に，--no-cost-limit なら上限をかけない
+        settings.limitsSymbolWordsOnly = !CommandLine.arguments.contains("--cost-limit") && DefaultSettings.converterLimitsSymbolWordsOnly
+        if !CommandLine.arguments.contains("--no-cost-limit") {
+            settings.wordCostLimit = DefaultSettings.converterWordCostLimit
+            settings.wordCostLengthAllowance = DefaultSettings.converterWordCostLengthAllowance
+        }
+        return settings
     }
 
     /// 今のエンジンと同じ引数(--ngram・--search-table・--reading-table・--split-table)から探索のデータの点の部品を作る．--search-table が無ければ nil

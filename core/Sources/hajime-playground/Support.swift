@@ -226,6 +226,11 @@ struct Arguments {
         return values[index + 1]
     }
 
+    /// 同じ名前を何度も付けたときの値をすべて(「--exclude a --exclude b」)
+    func values(of name: String) -> [String] {
+        values.indices.filter { values[$0] == name && values.indices.contains($0 + 1) }.map { values[$0 + 1] }
+    }
+
     /// --user-words <読み=語,読み=語:品詞,…>: ユーザー辞書に登録した語として使う(品詞は WordClass の名前．無ければ名詞)
     var registeredWords: [UserDictionaryEntry] {
         (value(of: "--user-words") ?? "").split(separator: ",").compactMap { item in

@@ -127,6 +127,9 @@ public struct ConverterDictionary: Sendable {
     /// 品詞の数(接続のコストの表の大きさ)
     public var classCount: Int { layout.classCount }
 
+    /// ファイルの中の接続のコストの表の始まり(バイト)．表は 前の語の右の品詞 × 次の語の左の品詞 の Float32(学習の道具が書き換えるため)
+    public var connectionTableOffset: Int { layout.connections }
+
     /// 辞書に入れた品詞の表の文字(PartOfSpeechTable の形)．入れていない辞書(HJCD0001 と，表を足す前の HJCD0002・HJCD0003)は nil
     public var partOfSpeechText: String? {
         guard layout.partOfSpeechLength > 0 else { return nil }
@@ -280,6 +283,36 @@ extension ConverterDictionary.View {
             other += 1
         }
         return lhs.count == rhs.count ? 0 : lhs.count < rhs.count ? -1 : 1
+    }
+
+    /// すべての読みを並びの順にたどる．body には読みの字(UTF-16)と，entries(ofReading:) に渡す読みの番号を渡す(辞書から索引を作るため)
+    public func forEachReading(_ body: (_ reading: [UInt16], _ index: Int) -> Void) {
+        guard layout.version >= 2 else {
+            for index in 0..<layout.readingCount {
+                body((0..<readingLength(index)).map { readingChar(index, at: $0) }, index)
+            }
+            return
+        }
+        var buffer: [UInt16] = []
+        buffer.reserveCapacity(layout.maximumReadingLength)
+        for block in 0..<layout.blockCount {
+            var position = blockStart(block)
+            let end = blockStart(block + 1)
+            buffer.removeAll(keepingCapacity: true)
+            while position < end {
+                let shared = Int(raw[position])
+                let rest = Int(raw[position + 1])
+                buffer.removeLast(buffer.count - shared)
+                for index in 0..<rest {
+                    buffer.append(raw.loadUnaligned(fromByteOffset: position + 2 + index * 2, as: UInt16.self).littleEndian)
+                }
+                let countPosition = position + 2 + rest * 2 + (layout.version == 3 ? 4 : 0)
+                body(buffer, layout.version == 3 ? position : countPosition)
+                var next = countPosition + 2
+                for _ in 0..<Int(u16(countPosition)) { next += 11 + Int(raw[next + 10]) * 2 }
+                position = next
+            }
+        }
     }
 
     private func head(_ block: Int) -> UnsafeBufferPointer<UInt16> {

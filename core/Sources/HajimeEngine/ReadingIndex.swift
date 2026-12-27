@@ -1,4 +1,5 @@
 import Foundation
+import HajimeConverter
 import HajimeDomain
 
 /// 辞書の語を，読みの前方一致で引く索引(履歴が無くても，打った読みの続きの語を予測するため)．
@@ -335,9 +336,52 @@ final class ReadingIndexBox: @unchecked Sendable {
 }
 
 /// 辞書と一緒に配る索引のファイル(DefaultSettings.readingIndexFileName)を作る(辞書を作る道具が使う)
+extension ReadingIndex {
+    /// 自作のエンジンの辞書(HJCD)の語から作る．語の値は辞書のコストの符号を変えたもの(azooKey の形の辞書の値と同じ目盛り)．
+    /// 予測の終わりになれる語かは，その辞書の品詞の表で決める
+    static func build(dictionary: ConverterDictionary, marks: PartOfSpeechMarks, limits: Limits = .standard) -> ReadingIndex {
+        var part = Part()
+        dictionary.withView { view in
+            view.forEachReading { units, index in
+                let reading = String(decoding: units, as: UTF16.self)
+                let readingCount = reading.count
+                guard readingCount >= limits.minimumReading, readingCount <= limits.maximumReading, readingCount <= Int(UInt8.max) else { return }
+                let readingBytes = Array(reading.utf8)
+                for entry in view.entries(ofReading: index) {
+                    let value = -view.cost(entry)
+                    let rightClass = view.rightClass(entry)
+                    guard value >= limits.minimumValue, marks.isUsableForPrediction(rightClass: rightClass) else { continue }
+                    let wordBytes = Array(view.surface(entry).utf8)
+                    guard wordBytes.count <= Int(UInt16.max), readingBytes.count <= Int(UInt16.max),
+                          part.blob.count + readingBytes.count + wordBytes.count < Int(UInt32.max) else { continue }
+                    part.slots.append(Slot(
+                        start: UInt32(part.blob.count), readingBytes: UInt16(readingBytes.count), wordBytes: UInt16(wordBytes.count),
+                        readingCount: UInt8(readingCount), value: value, leftID: UInt16(clamping: view.leftClass(entry)),
+                        rightID: UInt16(clamping: rightClass), middleID: UInt16(clamping: view.meaning(entry))))
+                    part.blob.append(contentsOf: readingBytes)
+                    part.blob.append(contentsOf: wordBytes)
+                }
+            }
+        }
+        return merged([part], limits: limits)
+    }
+
+}
+
 public enum ReadingIndexFile {
     public enum WriteError: Error {
         case unreadableDictionary
+    }
+
+    /// 自作のエンジンの辞書(HJCD)から索引を作って書く．品詞の表は辞書に入れたもの(無ければ辞書 0.6.2 の番号)
+    /// - Returns: 索引の語の数とバイト数
+    public static func write(converterDictionary file: URL, to output: URL) throws -> (words: Int, bytes: Int) {
+        guard let dictionary = try? ConverterDictionary(contentsOf: file) else { throw WriteError.unreadableDictionary }
+        let classes = (try? dictionary.partOfSpeechText.map { text throws(PartOfSpeechTable.ParseError) in try PartOfSpeechTable(text: text) }) ?? nil
+        let index = ReadingIndex.build(dictionary: dictionary, marks: PartOfSpeechMarks(table: classes ?? .azooKey))
+        guard index.count > 0 else { throw WriteError.unreadableDictionary }
+        try index.data.write(to: output, options: .atomic)
+        return (index.count, index.byteCount)
     }
 
     /// 辞書のディレクトリ(louds/ を持つ)の本文から，アプリが起動のあとで作るものと同じ索引を作って書く．同じ辞書からは同じ中身になる

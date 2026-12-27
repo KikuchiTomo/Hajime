@@ -8,6 +8,9 @@ import HajimeEngine
 // 使い方:
 //   hajime-playground [--zenzai <モデル>]                         ローマ字を打って結果を見る
 //   hajime-playground --write-surface-index <辞書のディレクトリ>   再変換に使う表記の索引(SurfaceIndex)を作り，辞書のディレクトリに書く(tools/dictionary/add_reading_index.sh)
+//   hajime-playground --train-connection <zenz の形の JSONL> --converter-dictionary <HJCD> --output <書く場所> [--limit 組の数] [--rate 幅] [--epochs 回数] [--exclude TSV]...
+//                                        自作のエンジンの辞書の接続のコストを，読みと表記の組から学び直す(ConnectionTraining)
+//   hajime-playground --write-converter-reading-index <HJCD> --output <書く場所>   自作のエンジンの辞書から予測の読みの索引を作る
 //   hajime-playground --write-reading-index <辞書のディレクトリ>   予測に使う読みの索引(ReadingIndex)を作り，辞書のディレクトリに書く(tools/dictionary/add_reading_index.sh が使う)
 //   hajime-playground --pack-dictionary <辞書のディレクトリ> [--output <ファイル>] 辞書の本文(louds/・cb/・p/)を 1 つのファイルにまとめる(tools/dictionary/pack.sh が使う)
 //   hajime-playground --evaluate <TSV> [--zenzai <モデル>]        評価用の文の正解の割合と変換の時間
@@ -155,6 +158,29 @@ MainActor.assumeIsolated {
             try ConverterEvaluation.run(file: file, dictionaryPath: dictionary, printsRows: !CommandLine.arguments.contains("--summary"))
         } catch {
             print("評価用の文を読めません: \(error)")
+            exit(1)
+        }
+        return
+    }
+    if let samples = arguments.value(of: "--train-connection") {
+        guard let dictionary = arguments.value(of: "--converter-dictionary"), let output = arguments.value(of: "--output") else {
+            print("--converter-dictionary <HJCD> と --output <書く場所> を付けてください")
+            exit(1)
+        }
+        do {
+            try ConnectionTraining.run(samplesPath: samples, dictionaryPath: dictionary, outputPath: output)
+        } catch {
+            print("接続のコストを学べませんでした: \(error)")
+            exit(1)
+        }
+        return
+    }
+    if let dictionary = arguments.value(of: "--write-converter-reading-index"), let output = arguments.value(of: "--output") {
+        do {
+            let result = try ReadingIndexFile.write(converterDictionary: URL(fileURLWithPath: dictionary), to: URL(fileURLWithPath: output))
+            print("予測の索引: \(result.words) 語，\(result.bytes) バイト")
+        } catch {
+            print("予測の索引を作れませんでした: \(error)")
             exit(1)
         }
         return
