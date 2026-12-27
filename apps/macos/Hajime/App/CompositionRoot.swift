@@ -163,7 +163,7 @@ final class CompositionRoot {
             }
         }
         // 打ち間違いの訂正は時間がかかるので，別の変換器でメインスレッドの外で求める(nihongoKit か Zenzai があるときだけ．nihongoKit を先に使う)
-        let typoService = EngineAssembly.makeTypoService(loaded: loaded, memoryDirectory: memory, versionString: AppIdentity.versionString)
+        let typoService = EngineAssembly.makeTypoService(engine: engine, loaded: loaded, memoryDirectory: memory, versionString: AppIdentity.versionString)
         engine.apply(settings.current)
         settings.observe { [weak engine] in engine?.apply($0) }
         // 最初の変換はモデルの準備で時間がかかるので，打ち始める前に一度変換しておく

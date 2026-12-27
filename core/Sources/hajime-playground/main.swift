@@ -78,6 +78,8 @@ import HajimeEngine
 //                                                                読み直しの操作の流れ(RereadingFlow)．見えている文と確定した文が違う文を数える
 //   hajime-playground --evaluate-typo <TSV> [--zenzai <モデル>] [--typing-interval <秒>]
 //                                                                打ち間違いの補正(直した・示した・直さなかった)．
+//                                                                --converter-dictionary と --nihongokit を付けると，自作のエンジンと自作の訂正(NihongoKitTypoService)で測る．
+//                                                                --no-typo-service で訂正を別に求めない．--azookey-typo-service で自作のエンジンでも azooKey の fork の訂正を使う
 //                                                                --typing-interval を付けると，その間隔で打ったときのように打鍵の合間に訂正を前もって求める
 //   hajime-playground --evaluate-language <TSV> [--input-style romaji] [--as-app] [--review-at-pause] [--zenzai <モデル>]
 //                                                                英字入力(自動)で英語と日本語を見分けた結果．

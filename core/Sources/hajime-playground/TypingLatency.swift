@@ -13,7 +13,7 @@ import HajimePersistence
 @MainActor
 final class TypingLatencyProbe {
     private let session: InputSession
-    private let service: ZenzaiTypoService?
+    private let service: (any EvaluationTypoService)?
     private let settings: Settings
     private var settleTask: Task<Void, Never>?
     private var followUpTask: Task<Void, Never>?
@@ -62,7 +62,7 @@ final class TypingLatencyProbe {
     }
 
     /// - Parameter defers: 打っているあいだの変換を裏で求めるか(アプリと同じ)．false なら今までどおりキーの処理の中で待つ
-    init(session: InputSession, service: ZenzaiTypoService?, settings: Settings, defers: Bool, prepares: Bool = true) {
+    init(session: InputSession, service: (any EvaluationTypoService)?, settings: Settings, defers: Bool, prepares: Bool = true) {
         self.prepares = prepares
         self.session = session
         self.service = service
@@ -381,7 +381,7 @@ final class TypingLatencyProbe {
 
     /// file の各行(ローマ字)を，intervals の間隔(ミリ秒)ごとに打ち，届いてから処理し終えるまでの時間をまとめて出す．
     /// 行の中の空白は Space(変換)，「⎋」は Esc，「⌫」は Backspace，行の終わりで Enter を押す
-    static func run(file: String, intervals: [Double], engine: any ConversionEngine, service: ZenzaiTypoService?,
+    static func run(file: String, intervals: [Double], engine: any ConversionEngine, service: (any EvaluationTypoService)?,
                     terms: (any TermDictionaryLookup)?, usesFusion: Bool, trace: Bool, traceThreshold: Double = 16, defers: Bool, pause: Double, printsText: Bool,
                     tracesDisplay: Bool = false, settleDelay: Double? = nil, correctionDelay: Double? = nil, prepares: Bool = true, rereads: Bool = false,
                     memoryReturnInterval: Int? = nil, measuresCPUTime: Bool = false, ledgerReadings: [String]? = nil) throws {

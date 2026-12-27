@@ -69,7 +69,7 @@ enum FlickerEvaluation {
     /// 途中で Enter を押すまでの待ち(ミリ秒)．速い変換だけが届いた所，AI の変換も届いた所などに当たるように散らす
     private static let commitDelays: [Double] = [2, 15, 30, 50, 75]
 
-    static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
+    static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, service: (any EvaluationTypoService)?, terms: (any TermDictionaryLookup)?,
                     usesFusion: Bool, options: Options) {
         let spellChecker = languageEvaluationLexicon()
         let encoder = JSONEncoder()

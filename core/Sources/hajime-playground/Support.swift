@@ -90,7 +90,7 @@ struct PlaygroundEngine {
         return azooKey
     }
     /// アプリと同じく，打ち間違いの訂正を別の変換器で求めるもの(Zenzai があるときだけ)
-    let typoService: ZenzaiTypoService?
+    let typoService: (any EvaluationTypoService)?
     /// --dictionary の辞書の中の専門用語の辞書(R-29)．辞書を渡さないか，--no-terms を付けたときは nil
     let terms: TermDictionaryStore?
     /// 合議するか(--jinen を渡したか)
@@ -216,8 +216,16 @@ struct PlaygroundEngine {
             return usesTerms && FileManager.default.fileExists(atPath: url.path) ? TermDictionaryStore(url: url) : nil
         }
         let directory = memory
-        // 打ち間違いの訂正は，アプリと同じく nihongoKit があればそれ，無ければ Zenzai で求める
-        typoService = (nihongoKit ?? zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: directory, versionString: "hajime-playground") }
+        // 打ち間違いの訂正は，アプリと同じく nihongoKit があればそれ，無ければ Zenzai で求める．
+        // 自作のエンジンでは，nihongoKit を自作の推論エンジンで動かす(azooKey の fork を使わない)
+        // --no-typo-service: 打ち間違いの訂正を別に求めない．--azookey-typo-service: 自作のエンジンでも azooKey の fork の変換器で求める(どちらも比べるため)
+        if CommandLine.arguments.contains("--no-typo-service") {
+            typoService = nil
+        } else if let own = engine as? HajimeConverterEngine, !CommandLine.arguments.contains("--azookey-typo-service") {
+            typoService = try nihongoKit.map { try NihongoKitTypoService(file: $0.url, engine: own) }
+        } else {
+            typoService = (nihongoKit ?? zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: directory, versionString: "hajime-playground") }
+        }
     }
 
     func removeMemory() {
@@ -315,9 +323,18 @@ final class MemoryPaletteUsage: PaletteUsageStoring {
     func update(_ change: (inout PaletteUsage) -> Void) { change(&usage) }
 }
 
+/// 評価の道具で使う打ち間違いの訂正(文ごとに，前の文で覚えたことを捨てられるもの)
+protocol EvaluationTypoService: TypoCorrecting {
+    func forgetPreviousInference() async
+}
+
+extension ZenzaiTypoService: EvaluationTypoService {}
+
+extension NihongoKitTypoService: EvaluationTypoService {}
+
 /// 前の文の計算の使い回しを捨てる．文の順や，一緒に流す文で結果が変わらないように，評価の道具が文ごとに呼ぶ
 @MainActor
-func forgetPreviousInference(engine: any ConversionEngine, service: ZenzaiTypoService?) {
+func forgetPreviousInference(engine: any ConversionEngine, service: (any EvaluationTypoService)?) {
     (engine as? AzooKeyConverterEngine)?.forgetPreviousInference()
     if let service { waitFor { await service.forgetPreviousInference() } }
 }

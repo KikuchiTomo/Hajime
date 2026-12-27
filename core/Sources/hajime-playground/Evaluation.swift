@@ -515,7 +515,7 @@ enum Evaluation {
     /// service が無い(Zenzai なし)ときは訂正を求めずに見直す
     /// typingInterval を与えると，その間隔でキーを打ったときと同じに，打鍵の合間(correctionPrefetchDelay 止まったあと)に訂正を前もって求め，
     /// 次のキーで取り消す．打ち終えたあとも，見直すまで(correctionDelay)のあいだ前もって求める．見直しの時間は止まってから correctionDelay たったあとから測る
-    static func typo(file: String, engine: any ConversionEngine, service: ZenzaiTypoService?, typingInterval: Double? = nil, interruptInterval: Double? = nil) throws {
+    static func typo(file: String, engine: any ConversionEngine, service: (any EvaluationTypoService)?, typingInterval: Double? = nil, interruptInterval: Double? = nil) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         let clock = ContinuousClock()
         var counts: [String: Int] = [:]
@@ -605,7 +605,7 @@ enum Evaluation {
     /// 訂正の候補ごとの材料と判定を TSV で出す(打ち間違いの割合と境目を確かめるため)．打ち終えた文のキーをそのまま訂正に渡す(1 キーずつ打つ段取りは省く)．
     /// 列: 文の番号, 期待(= なら直さないのが正しい), 打ったキー, 候補のキー, 言語モデルの差(打ったままとの), 打ち間違いの割合の対数, 候補の変換(期待のある文だけ), 正解か, 打ったままの言語モデルの点, 打ったままと候補の，辞書での変換のもっともらしさ．
     /// 文ごとの最後の行は「判定」と，直す(apply)・示す(suggest)・何もしない(none)，選んだキー，その変換，正解か
-    static func correctionFeatures(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?) throws {
+    static func correctionFeatures(file: String, engine: AzooKeyConverterEngine, service: (any EvaluationTypoService)?) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         let converter = engine.makeEvaluationSession()
         let rule = ReadingCorrectionRule(level: .standard), errors = TypingErrorModel()
@@ -651,7 +651,7 @@ enum Evaluation {
     /// 打ったキーの「…」は打鍵が止まったとき(InputSession.settle)まで，「‥」はさらに止まって打ち間違いを見直す(InputSession.review)ところまで進める．
     /// 「‥」はアプリと同じ道筋(打鍵の合間の処理 → 止まったとき → 訂正を求める → 見直す)を通る．reviewsAtPause なら「…」も「‥」として扱う．
     /// 4 列目に種別の印があれば，種別ごとの正解の数も出す
-    static func language(file: String, engine: any ConversionEngine, service: ZenzaiTypoService? = nil, style: InputStyle = .englishAuto,
+    static func language(file: String, engine: any ConversionEngine, service: (any EvaluationTypoService)? = nil, style: InputStyle = .englishAuto,
                          asApp: Bool = false, reviewsAtPause: Bool = false) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") && !$0.isEmpty }
         // 見直しまで進める行が無ければ，訂正を別のところで求める関数を渡さない(これまでの TSV の結果を変えないため)

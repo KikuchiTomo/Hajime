@@ -57,7 +57,7 @@ enum TypingEvaluation {
 
     /// アプリと同じ組み立ての入力セッション．3 つ目は合議の進み具合を見るための変換のセッション
     /// - Parameter walksSegments: Space のあと文節を 1 つずつ移って候補を見るか．見るなら，長い文のまとまりと先の枝の丸を使わない(← → が文節を 1 つずつ移る)
-    static func makeSession(settings: Settings, engine: any ConversionEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
+    static func makeSession(settings: Settings, engine: any ConversionEngine, service: (any EvaluationTypoService)?, terms: (any TermDictionaryLookup)?,
                             usesFusion: Bool, spellChecker: any EnglishLexicon, walksSegments: Bool, exactWords: ExactWordPlacement? = .standard)
         -> (session: InputSession, converter: SupplementedConverter, fusing: any CandidateFusing) {
         let store = StaticSettings(settings)
@@ -73,7 +73,7 @@ enum TypingEvaluation {
         return (session, converter, engineSession)
     }
 
-    static func run(cases: [EvaluationCase], engine: any ConversionEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
+    static func run(cases: [EvaluationCase], engine: any ConversionEngine, service: (any EvaluationTypoService)?, terms: (any TermDictionaryLookup)?,
                     usesFusion: Bool, options: Options) {
         var settings = DefaultSettings.settings
         if !usesFusion { settings.jinenModel = .off }

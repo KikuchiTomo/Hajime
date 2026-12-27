@@ -43,7 +43,7 @@ enum NasalEvaluation {
         var chosen = ""
     }
 
-    static func run(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, hidesSuggestions: Bool) throws {
+    static func run(file: String, engine: AzooKeyConverterEngine, service: (any EvaluationTypoService)?, hidesSuggestions: Bool) throws {
         let rows = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline)
             .filter { !$0.hasPrefix("#") && !$0.isEmpty }
             .compactMap { line -> Row? in
@@ -80,7 +80,7 @@ enum NasalEvaluation {
     }
 
     /// 打って止まり，見直す．「もしかして」が出たら Tab で採用して確定する
-    private static func pauseFlow(_ row: Row, session: InputSession, service: ZenzaiTypoService?, into outcome: inout Outcome) {
+    private static func pauseFlow(_ row: Row, session: InputSession, service: (any EvaluationTypoService)?, into outcome: inout Outcome) {
         var marked = ""
         var note: String?
         var committed = ""
@@ -118,7 +118,7 @@ enum NasalEvaluation {
     }
 
     /// 打ってすぐ Space を押し，文節の候補から「修正」の印の候補を探して選ぶ
-    private static func spaceFlow(_ row: Row, session: InputSession, service: ZenzaiTypoService?, into outcome: inout Outcome) {
+    private static func spaceFlow(_ row: Row, session: InputSession, service: (any EvaluationTypoService)?, into outcome: inout Outcome) {
         var marked = ""
         var committed = ""
         var panel: LatticePanel?

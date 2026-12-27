@@ -439,6 +439,23 @@ public enum DefaultSettings {
     public static let keyEditCandidateCount = 16
     /// かなの単位の訂正(KanaEditSearch)で，言語モデルにかける候補の数．変わったところの前後のもっともらしさで絞る
     public static let kanaEditCandidateCount = 12
+    /// 自作のエンジンの訂正(NihongoKitTypoService)で，1 か所の打ち間違いのうち，変換のもっともらしさで選んで採点する候補の数と，
+    /// 打ったままの読みのモデルの分布で選んで採点する候補の数(別に足す)．多いほど拾えるが遅い．
+    /// 開発用の打ち間違いの組では，16 と 16 にしても正しい数は 1 しか増えず，見直しの時間が 1.5 倍になった
+    public static let typoConverterCandidateCount = 8
+    public static let typoModelGuidedCandidateCount = 8
+    /// 自作のエンジンの訂正で，2 か所の打ち間違いを探す元にする，1 か所を直した候補の数(点数の高い順)と，元ごとに採点する 2 か所目の候補の数
+    public static let typoSecondEditSeedCount = 1
+    public static let typoSecondEditCandidateCount = 8
+    /// 自作のエンジンの訂正で，直した読みを推論し直す長さ(打ったままの読みと同じに戻ってからのトークンの数)．その先は打ったままの読みの確率を使う
+    public static let typoRescoringWindow = 4
+    /// 自作のエンジンの訂正で，採点しない候補の境目．打ったままの読みと違い始めるトークンの確率が，打ったままよりこれだけ(対数)低い候補は，
+    /// 採点しても打ったままに届かない(開発用の打ち間違いの組で，打ったままより十分よかった候補は -3.7 より上だった)
+    public static let typoHopelessFirstTokenGain = -5.0
+    /// 自作のエンジンの訂正で使う推論の文脈の長さ(トークン)．左の文脈(maximumLeftContextLength 字)と読みが入ればよい
+    public static let typoReadingContextLength = 512
+    /// 自作のエンジンの訂正で覚えておく，読みの言語モデルの点の数．超えたら捨てる(メモリを増やし続けない)
+    public static let maximumTypoReadingScores = 20_000
     /// かなの単位の訂正の手間．置き換えは音の違い(KanaPhonetics．子音と母音)1 つごとに substitutionPerDifference．
     /// 音の違いが maximumPhoneticDistance より大きい字には置き換えない(候補の数を抑え，ありえない置き換えを試さない)
     public static let kanaEditCosts = (substitutionPerDifference: 0.5, maximumPhoneticDistance: 1.5, insertion: 1.0, deletion: 1.0, transposition: 1.0)

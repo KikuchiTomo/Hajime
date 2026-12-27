@@ -53,7 +53,7 @@ enum StabilityEvaluation {
         var settled: String
     }
 
-    static func run(file: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
+    static func run(file: String, engine: AzooKeyConverterEngine, service: (any EvaluationTypoService)?, terms: (any TermDictionaryLookup)?,
                     usesFusion: Bool, options: Options) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline)
             .map(String.init).filter { !$0.hasPrefix("#") && !$0.isEmpty }

@@ -76,7 +76,7 @@ enum RereadingFlow {
     ///   - interval: キーの間隔(ミリ秒)．0 なら間を置かない
     ///   - end: 行の終わりの確定のしかた
     ///   - rereads: 読み直しを使うか
-    static func run(file: String, suffix: String, engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
+    static func run(file: String, suffix: String, engine: AzooKeyConverterEngine, service: (any EvaluationTypoService)?, terms: (any TermDictionaryLookup)?,
                     usesFusion: Bool, prints: Bool, interval: Double = 0, end: End = .enter, rereads: Bool = true) throws {
         let lines = try String(contentsOfFile: file, encoding: .utf8).split(whereSeparator: \.isNewline)
             .filter { !$0.hasPrefix("#") && !$0.isEmpty }.map { $0.split(separator: "\t").first.map(String.init) ?? "" }

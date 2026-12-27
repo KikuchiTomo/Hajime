@@ -68,8 +68,12 @@ public enum EngineAssembly {
         #endif
     }
 
-    /// 打ち間違いの訂正を別に求めるもの(nihongoKit か Zenzai があるときだけ．nihongoKit を先に使う)．自作のエンジンではまだ無い
-    public static func makeTypoService(loaded: Loaded, memoryDirectory: URL, versionString: String) -> (any TypoCorrecting)? {
+    /// 打ち間違いの訂正を別に求めるもの(nihongoKit か Zenzai があるときだけ．nihongoKit を先に使う)．
+    /// 自作のエンジンでは，nihongoKit を自作の推論エンジンで動かす(NihongoKitTypoService．読めなければ訂正しない)
+    public static func makeTypoService(engine: any ConversionEngine, loaded: Loaded, memoryDirectory: URL, versionString: String) -> (any TypoCorrecting)? {
+        if let engine = engine as? HajimeConverterEngine {
+            return loaded.nihongoKit.flatMap { try? NihongoKitTypoService(file: $0.url, engine: engine) }
+        }
         #if AzooKey
         return (loaded.nihongoKit ?? loaded.zenzai).map { ZenzaiTypoService(zenzai: $0, memoryDirectory: memoryDirectory, versionString: versionString) }
         #else

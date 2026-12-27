@@ -72,7 +72,7 @@ enum SettlingEvaluation {
         }
     }
 
-    static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, service: ZenzaiTypoService?, terms: (any TermDictionaryLookup)?,
+    static func run(cases: [EvaluationCase], engine: AzooKeyConverterEngine, service: (any EvaluationTypoService)?, terms: (any TermDictionaryLookup)?,
                     usesFusion: Bool, interval: Double, followDelay: Double, scenarios: [Scenario]) {
         let spellChecker = languageEvaluationLexicon()
         let encoder = JSONEncoder()
