@@ -1,24 +1,24 @@
-﻿# 自作のかな漢字変換のエンジンの辞書(HJCD)を取得し，SHA-256 を確かめて展開する(tools/dictionary/fetch_converter_dictionary.sh の Windows 版)．
+﻿# 自作のかな漢字変換のエンジンの辞書(hajime-converter-dictionary．Mozc を土台にした HJCD と索引)を取得し，SHA-256 を確かめて展開する(tools/dictionary/fetch_converter_dictionary.sh の Windows 版)．
 # 版とハッシュは fetch_converter_dictionary.sh と同じ値にする．
 #
 # 使い方: tools/dictionary/fetch_converter_dictionary.ps1 -Output <置く場所>
-# 置く場所の hajime-converter-dictionary-<版>\dictionary.hjcd に展開する
+# 置く場所の hajime-converter-dictionary-<版>\Dictionary に展開する
 param(
     [Parameter(Mandatory = $true)][string]$Output
 )
 
 $ErrorActionPreference = 'Stop'
-$version = '0.6.2'
-$url = "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fhajime-converter-dictionary-$version-hjcd2/hajime-converter-dictionary-$version.tar.gz"
-$expected = 'bb543bfca2455ed05548778df2b9ced43760b06e9ef8caa84bdaae7779682fa7'
-# 展開した dictionary.hjcd の SHA-256
-$dictionary = '8689ca05ef638b29e7132e4dd632d881d8274fee5836fe47315aaf967093950a'
+$version = '0.7.0'
+$url = "https://github.com/KikuchiTomo/Hajime/releases/download/models%2Fhajime-converter-dictionary-$version/hajime-converter-dictionary-$version.tar.gz"
+$expected = 'b12d95dfd8accc72f319dbdb0938e9f70e8279af00a591ef450a815b8392e54e'
+# 展開した Dictionary\SHA256SUMS の SHA-256
+$manifest = '47220f5df8506bdb9c9ad631b06f473a9fc8ea4a8c18418ce132714099cf9b03'
 
 New-Item -ItemType Directory -Force -Path $Output | Out-Null
 $directory = Join-Path $Output "hajime-converter-dictionary-$version"
-$file = Join-Path $directory 'dictionary.hjcd'
-if ((Test-Path -LiteralPath $file) -and ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant() -eq $dictionary)) {
-    Write-Host "確かめました: $file"
+$sums = Join-Path $directory 'Dictionary\SHA256SUMS'
+if ((Test-Path -LiteralPath $sums) -and ((Get-FileHash -Algorithm SHA256 -LiteralPath $sums).Hash.ToLowerInvariant() -eq $manifest)) {
+    Write-Host "確かめました: $directory\Dictionary"
     exit 0
 }
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("hajime-converter-dictionary-" + [guid]::NewGuid())
@@ -33,12 +33,16 @@ try {
     & $tar -xzf $archive -C $work
     if ($LASTEXITCODE -ne 0) { throw '自作のエンジンの辞書を展開できません' }
     $extracted = Join-Path $work "hajime-converter-dictionary-$version"
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $extracted 'dictionary.hjcd')).Hash.ToLowerInvariant() -ne $dictionary) {
-        throw '自作のエンジンの辞書(dictionary.hjcd)の SHA-256 が一致しません'
+    $extractedSums = Join-Path $extracted 'Dictionary\SHA256SUMS'
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $extractedSums).Hash.ToLowerInvariant() -ne $manifest) { throw '自作のエンジンの辞書の一覧の SHA-256 が一致しません' }
+    foreach ($line in Get-Content -Encoding UTF8 -LiteralPath $extractedSums) {
+        $hash, $path = $line -split '  ', 2
+        $file = Join-Path (Join-Path $extracted 'Dictionary') ($path -replace '/', '\')
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant() -ne $hash) { throw "自作のエンジンの辞書のファイルの SHA-256 が一覧と一致しません: $path" }
     }
     if (Test-Path $directory) { Remove-Item -Recurse -Force $directory }
     Move-Item $extracted $directory
 } finally {
     if (Test-Path $work) { Remove-Item -Recurse -Force $work }
 }
-Write-Host "確かめました: $file"
+Write-Host "確かめました: $directory\Dictionary"

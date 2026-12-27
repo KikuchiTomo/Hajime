@@ -7,7 +7,7 @@
 # 使い方: tools/linux/package.sh <出力の場所>
 #   MODELS_DIR  Zenzai のモデルと辞書の置き場所(無ければ取得する．既定: リポジトリの 1 つ上の models/)
 #   WORK_DIR    ビルドの作業の場所(既定: build/linux-package)
-#   HAJIME_OWN_ENGINE=1  azooKey の fork と llama.cpp を組み込まず，自作のかな漢字変換のエンジンだけで作る(試し版)．
+#   HAJIME_OWN_ENGINE=1  azooKey の fork と llama.cpp を組み込まず，自作のかな漢字変換のエンジンと自作の推論エンジンだけで作る．
 #                        辞書(HJCD)は CONVERTER_DICTIONARY(既定: MODELS_DIR/hajime-converter-dictionary-0.6.2/dictionary.hjcd)
 #
 # バージョン(tools/release/version.sh linux)がリリース候補(0.5.0-rc1)のときは，パッケージの道具が正式版 0.5.0 より前と比べる形にする:
@@ -45,11 +45,13 @@ if [ "$own" != 1 ]; then
     echo "$llama_recipe" > "$work/llama/recipe.sha256"
   fi
 fi
-# 自作のエンジンだけで作るときは，AI のモデルを取らない(言語モデルと探索のデータは取る)
+# 自作のエンジンだけで作るときは，Zenzai と Jinen のモデルを取らない(nihongoKit・言語モデル・探索のデータは取る)．
+# 辞書は自作のエンジンの辞書の束(Mozc を土台にしたもの)
 HAJIME_SKIP_AI_MODELS="$own" "$root/tools/models/fetch_zenzai.sh" "$models"
-"$root/tools/dictionary/fetch_dictionary.sh" "$models"
 if [ "$own" = 1 ]; then
   "$root/tools/dictionary/fetch_converter_dictionary.sh" "$models"
+else
+  "$root/tools/dictionary/fetch_dictionary.sh" "$models"
 fi
 
 # 2. エンジン．Swift のランタイムは実行ファイルに入れ，入れた先に Swift が無くても動くようにする

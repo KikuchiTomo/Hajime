@@ -11,7 +11,7 @@
 #   HAJIME_NOTARY_PROFILE      公証に使う notarytool のキーチェーンのプロファイル名．無ければ公証しない(手元に入れる .pkg)
 #                           (作り方: xcrun notarytool store-credentials <名前>)
 #   HAJIME_NOTARY_KEYCHAIN     公証のプロファイルを入れたキーチェーン．無ければ既定のキーチェーン(CI は ci_signing.sh が作る)
-#   HAJIME_OWN_ENGINE=1        azooKey の fork と AI のモデルを組み込まず，自作のかな漢字変換のエンジンだけで作る(試し版)．
+#   HAJIME_OWN_ENGINE=1        azooKey の fork と llama.cpp(Zenzai・Jinen)を組み込まず，自作のかな漢字変換のエンジンと自作の推論エンジンだけで作る．
 #                           core/Package.swift の既定の trait を空にして組み(終わったら戻す)，辞書に dictionary.hjcd を足す
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -85,9 +85,12 @@ if [ -n "$notary_profile" ]; then
 fi
 
 own=${HAJIME_OWN_ENGINE:-0}
-# 自作のエンジンだけで作るときは，AI のモデルを取らない(言語モデルと探索のデータは取る)
+# 自作のエンジンだけで作るときは，Zenzai と Jinen のモデルを取らない(nihongoKit・言語モデル・探索のデータは取る)．
+# 辞書は自作のエンジンの辞書の束(Mozc を土台にしたもの)
 HAJIME_SKIP_AI_MODELS="$own" "$root/tools/models/fetch_zenzai.sh"
-"$root/tools/dictionary/fetch_dictionary.sh"
+if [ "$own" != 1 ]; then
+  "$root/tools/dictionary/fetch_dictionary.sh"
+fi
 if [ "$own" = 1 ]; then
   "$root/tools/dictionary/fetch_converter_dictionary.sh"
   # azooKey の fork を組み込まない(trait AzooKey と Zenzai を切る)．Xcode からは trait を選べないので，既定の trait を空にして組み，終わったら戻す

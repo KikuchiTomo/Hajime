@@ -81,7 +81,8 @@ jobs:
       - if: ${{ inputs.own-engine }}
         run: tools/windows/fetch_zenzai.ps1 -Output "$env:RUNNER_TEMP\zenzai" -SkipAIModels
         shell: pwsh
-      - run: tools/dictionary/fetch_dictionary.ps1 -Output "$env:RUNNER_TEMP\dictionary"
+      - if: ${{ !inputs.own-engine }}
+        run: tools/dictionary/fetch_dictionary.ps1 -Output "$env:RUNNER_TEMP\dictionary"
         shell: pwsh
       - if: ${{ inputs.own-engine }}
         run: tools/dictionary/fetch_converter_dictionary.ps1 -Output "$env:RUNNER_TEMP\dictionary"
@@ -107,7 +108,7 @@ jobs:
         run: tools/windows/stage.ps1 -Output apps/windows/target/stage -Llama "$env:RUNNER_TEMP\llama" -Zenzai "$env:RUNNER_TEMP\zenzai" -Dictionary "$env:RUNNER_TEMP\dictionary\hajime-dictionary-0.6.2"
         shell: pwsh
       - if: ${{ inputs.own-engine }}
-        run: tools/windows/stage.ps1 -Output apps/windows/target/stage -Zenzai "$env:RUNNER_TEMP\zenzai" -Dictionary "$env:RUNNER_TEMP\dictionary\hajime-dictionary-0.6.2" -OwnEngine -ConverterDictionary "$env:RUNNER_TEMP\dictionary\hajime-converter-dictionary-0.6.2\dictionary.hjcd"
+        run: tools/windows/stage.ps1 -Output apps/windows/target/stage -Zenzai "$env:RUNNER_TEMP\zenzai" -Dictionary "$env:RUNNER_TEMP\dictionary\hajime-converter-dictionary-0.7.0" -OwnEngine
         shell: pwsh
       # 集めた DLL だけでエンジンが起動できることを確かめる(足りないと 0xC0000135 で終わり，入力できない)
       - run: tools/windows/check_stage.ps1 -Stage apps/windows/target/stage

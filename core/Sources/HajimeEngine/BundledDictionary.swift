@@ -1,7 +1,8 @@
 import Foundation
 import HajimeDomain
 
-/// アプリに入れるかな漢字変換の辞書(hajime-dictionary．azooKey の辞書に Mozc と Mozc UT 辞書の語を足したもの)のディレクトリ．
+/// アプリに入れるかな漢字変換の辞書のディレクトリ．azooKey の fork を組み込むときは hajime-dictionary(azooKey の辞書に Mozc と Mozc UT 辞書の語を足したもの)，
+/// 自作のエンジンだけで組むときは hajime-converter-dictionary(Mozc を土台にした HJCD と索引)．
 ///
 /// 外から取得するファイルなので，辞書に入っているファイルごとの SHA-256 の一覧(SHA256SUMS)の SHA-256 をここに書き，
 /// 一覧と，一覧にあるすべてのファイルが一致したものだけを使う(docs/dev/SECURITY-MODEL.md)．
@@ -23,15 +24,25 @@ public struct BundledDictionary: Sendable, Equatable {
         case hashMismatch
     }
 
+    #if AzooKey
     /// https://github.com/KikuchiTomo/hajime-dictionary の v0.6.2
     public static let version = "0.6.2"
     public static let expectedManifestSHA256 = "5b0239d76acd750a7326466557dbdbf68f7e236172fb00fff1e04049ece56ce1"
-    /// アプリの中で辞書を置くディレクトリの名前
-    public static let directoryName = "Dictionary"
-    static let manifestName = "SHA256SUMS"
     /// azooKey のエンジンが辞書として読むのに要るファイル．一覧にこのどれかが無ければ辞書として使わない．
     /// 本文を 1 つのファイルにまとめた形(DictionaryPackFile)と，まとめる前の形の両方を読む
     static let requiredFiles = [DefaultSettings.dictionaryPackFileName, "louds/charID.chid"]
+    #else
+    /// 自作のかな漢字変換のエンジンの辞書(hajime-converter-dictionary．Mozc を土台にした HJCD と索引．
+    /// https://github.com/KikuchiTomo/Hajime の Releases の models/hajime-converter-dictionary-0.7.0)．
+    /// 版を変えるときは tools/dictionary/fetch_converter_dictionary.sh・fetch_converter_dictionary.ps1 と一緒に書き換える
+    public static let version = "0.7.0"
+    public static let expectedManifestSHA256 = "47220f5df8506bdb9c9ad631b06f473a9fc8ea4a8c18418ce132714099cf9b03"
+    /// 自作のエンジンが辞書として読むのに要るファイル
+    static let requiredFiles = [DefaultSettings.converterDictionaryFileName]
+    #endif
+    /// アプリの中で辞書を置くディレクトリの名前
+    public static let directoryName = "Dictionary"
+    static let manifestName = "SHA256SUMS"
 
     public let url: URL
     /// 専門用語の辞書(R-29)のファイル．一覧にあって確かめたときだけ持つ(v0.5.0 より前の辞書には無い)
