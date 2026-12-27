@@ -74,6 +74,7 @@ public final class HajimeConverterEngine {
         settings.wordCostLimit = DefaultSettings.converterWordCostLimit
         settings.wordCostLengthAllowance = DefaultSettings.converterWordCostLengthAllowance
         settings.limitsSymbolWordsOnly = DefaultSettings.converterLimitsSymbolWordsOnly
+        settings.keepsDistinctTexts = DefaultSettings.converterKeepsDistinctTexts
         adjusting(&settings)
         whole = WholeConversion(converter: LatticeConverter(dictionary: dictionary, settings: settings),
                                 assembly: CandidateAssembly(settings: .standard(classes: classes)),

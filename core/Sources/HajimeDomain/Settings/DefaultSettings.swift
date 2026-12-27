@@ -742,6 +742,8 @@ public enum DefaultSettings {
     public static let converterLearningMaximumCount = 255
     /// 自作のエンジンの候補の一覧: 文全体の候補と頭の文節の候補の数，特別な候補を頭の語の並びに入れる位置(今のエンジンと同じ)
     public static let converterSentenceCandidateCount = 5
+    /// 自作のエンジンの探索で，状態ごとに持ち回る経路のうち表記が同じものを 1 本にする(文の候補の幅を保つ)
+    public static let converterKeepsDistinctTexts = true
     public static let converterClauseCandidateCount = 5
     public static let converterSpecialCandidateIndex = 5
     /// 読みをそのままカタカナ・ひらがな・大文字にした候補の値と，その品詞(固有名詞)と意味の番号(一般)．値は大きいほどよい(今のエンジンと同じ)

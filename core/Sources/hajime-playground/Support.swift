@@ -164,6 +164,9 @@ struct PlaygroundEngine {
                                                 memoryDirectory: memory, readingIndexFile: ownIndex, versionString: "hajime-playground") { adjusting in
                 // --cost-limit: 経路に使う語のコストの上限をすべての語にかけて測る．--no-cost-limit: 上限をかけずに測る
                 if CommandLine.arguments.contains("--cost-limit") { adjusting.limitsSymbolWordsOnly = false }
+                // --distinct-texts / --no-distinct-texts: 状態ごとに表記の同じ経路を 1 本にするかを替えて測る
+                if CommandLine.arguments.contains("--distinct-texts") { adjusting.keepsDistinctTexts = true }
+                if CommandLine.arguments.contains("--no-distinct-texts") { adjusting.keepsDistinctTexts = false }
                 if CommandLine.arguments.contains("--no-cost-limit") { adjusting.wordCostLimit = .infinity }
             }
             if let tables = try ConverterEvaluation.searchTables() { own.useSearchTables(tables) }

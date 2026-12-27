@@ -27,6 +27,9 @@ public struct LatticeConverter: Sendable {
         /// コストの上限を，記号だけで書く語(文字も数字も含まない表記)にだけかけるか．辞書の記号の言い換え(「。」の「…」)が
         /// 文の候補の枠を取らないようにし，めずらしい固有名詞は残す
         public var limitsSymbolWordsOnly = false
+        /// 状態ごとに持ち回る経路のうち，表記が同じもの(語の区切りや品詞だけが違う)を 1 本にするか．
+        /// しないと，長い文では表記の同じ経路が枠を埋め，文の候補が 1 つか 2 つになる
+        public var keepsDistinctTexts = false
 
         /// 文節の決まりと意味の接続．nil なら意味の接続を足さない
         public var clauses: ClauseRules?
@@ -275,6 +278,20 @@ public struct LatticeConverter: Sendable {
         var meaningCost: Float
         var state: Int
         var back: Int
+        /// 頭からの表記の字の値(FNV-1a)．語の区切りによらず，表記が同じなら同じ値
+        var textHash: UInt64 = LatticeConverter.textHashStart
+    }
+
+    static let textHashStart: UInt64 = 0xcbf2_9ce4_8422_2325
+
+    /// 表記の字の値の続き(FNV-1a)
+    static func textHash(_ hash: UInt64, appending scalars: [Unicode.Scalar]) -> UInt64 {
+        var value = hash
+        for scalar in scalars {
+            value ^= UInt64(scalar.value)
+            value = value &* 0x0000_0100_0000_01b3
+        }
+        return value
     }
 
     private struct StateKey: Hashable {
@@ -392,6 +409,8 @@ public struct LatticeConverter: Sendable {
                     let stateIndex = states.count
                     var state = next.state
                     state.firstVariant = variants.count
+                    // 表記が同じ経路(語の区切りや品詞だけが違う)は，いちばんよい 1 本だけを持ち回る(枠を表記の違う経路に回す)
+                    var takenTexts: [UInt64] = []
                     while state.variantCount < limits.variants {
                         var chosen = -1
                         var chosenCost = Float.infinity
@@ -405,7 +424,13 @@ public struct LatticeConverter: Sendable {
                         guard chosen >= 0 else { break }
                         let from = lanes[chosen].next
                         lanes[chosen].next += 1
-                        variants.append(Variant(cost: chosenCost, meaningCost: variants[from].meaningCost + lanes[chosen].meaning, state: stateIndex, back: from))
+                        let textHash = Self.textHash(variants[from].textHash, appending: surfaceScalars)
+                        if settings.keepsDistinctTexts {
+                            if takenTexts.contains(textHash) { continue }
+                            takenTexts.append(textHash)
+                        }
+                        variants.append(Variant(cost: chosenCost, meaningCost: variants[from].meaningCost + lanes[chosen].meaning, state: stateIndex, back: from,
+                                                textHash: textHash))
                         state.variantCount += 1
                     }
                     states.append(state)

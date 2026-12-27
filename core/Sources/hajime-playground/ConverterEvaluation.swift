@@ -135,6 +135,8 @@ enum ConverterEvaluation {
         let engine = try HajimeConverterEngine(dictionaryFile: URL(fileURLWithPath: dictionaryPath), readingShares: shares) { settings in
             // --cost-limit: 経路に使う語のコストの上限をすべての語にかけて測る．--no-cost-limit: 上限をかけずに測る
             if CommandLine.arguments.contains("--cost-limit") { settings.limitsSymbolWordsOnly = false }
+            if CommandLine.arguments.contains("--distinct-texts") { settings.keepsDistinctTexts = true }
+            if CommandLine.arguments.contains("--no-distinct-texts") { settings.keepsDistinctTexts = false }
             if CommandLine.arguments.contains("--no-cost-limit") { settings.wordCostLimit = .infinity }
         }
         if let tables = try searchTables() { engine.useSearchTables(tables) }
@@ -184,6 +186,8 @@ enum ConverterEvaluation {
         settings.addsEndConnection = CommandLine.arguments.contains("--end-connection") || DefaultSettings.converterAddsEndConnection
         // 経路に使う語のコストの上限(既定は記号だけの語に)．--cost-limit ならすべての語に，--no-cost-limit なら上限をかけない
         settings.limitsSymbolWordsOnly = !CommandLine.arguments.contains("--cost-limit") && DefaultSettings.converterLimitsSymbolWordsOnly
+        // --distinct-texts / --no-distinct-texts: 状態ごとに表記の同じ経路を 1 本にするかを替えて測る
+        settings.keepsDistinctTexts = CommandLine.arguments.contains("--distinct-texts") || (DefaultSettings.converterKeepsDistinctTexts && !CommandLine.arguments.contains("--no-distinct-texts"))
         if !CommandLine.arguments.contains("--no-cost-limit") {
             settings.wordCostLimit = DefaultSettings.converterWordCostLimit
             settings.wordCostLengthAllowance = DefaultSettings.converterWordCostLengthAllowance
