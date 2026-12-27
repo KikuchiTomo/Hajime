@@ -418,8 +418,10 @@ Hajime IME のために一から学習したモデルです．重みは乱数か
 - zenz-v2.5-dataset(https://huggingface.co/datasets/Miwa-Keita/zenz-v2.5-dataset)の Web の文．llm-jp-corpus-v3(https://gitlab.llm-jp.nii.ac.jp/datasets/llm-jp-corpus-v3)のうち Common Crawl(https://commoncrawl.org/)に由来するもの．ODC-BY 1.0(https://opendatacommons.org/licenses/by/1-0/)と Common Crawl の利用条件(https://commoncrawl.org/terms-of-use)
 - Tatoeba(https://tatoeba.org/)の日本語の文．Tatoeba の投稿者．CC BY 2.0 FR(https://creativecommons.org/licenses/by/2.0/fr/)
 
-学習の文の読みは，SudachiPy と SudachiDict(https://github.com/WorksApplications/SudachiDict．Apache-2.0)，MeCab の IPAdic(fugashi．IPAdic の利用条件)で確かめて付けました．
-候補を選び分ける学習には，Hajime IME の古典エンジン(hajime-dictionary と探索のデータ．この謝辞のそれぞれの項)が出した候補を使いました
+学習の文の読みは，SudachiPy と SudachiDict(https://github.com/WorksApplications/SudachiDict．Apache-2.0)，MeCab の IPAdic(fugashi．IPAdic の利用条件)で確かめて付けました(読みの合わない文を除くのに使いました)．
+数字を含む文は，上の文の数字の読みをかなのまま加工し直したものです．
+候補を選び分ける学習には，Hajime IME の自作のかな漢字変換のエンジン(hajime-dictionary と探索のデータ．この謝辞のそれぞれの項)が上の文の読みから出した候補と，
+上の文の 1 区間だけを Mozc の辞書(この謝辞の「Mozc」と「hajime-dictionary(Mozc の辞書 dictionary_oss の語)」の項)の別の語に替えた文を使いました
 
 ## AZIK(拡張ローマ字入力．ローマ字テーブルのプリセット)
 
