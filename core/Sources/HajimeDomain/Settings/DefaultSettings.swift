@@ -1091,6 +1091,12 @@ public enum DefaultSettings {
         version: "0.6.0-large", wordCount: 6_623_424, archiveBytes: 271_823_254,
         archiveSHA256: "91c71263b8e3edce26fbdf531016749eb92c48e42c053a0c565f79924e2b89f5",
         manifestSHA256: "825e011d50242eeb5bd91b8ebc37c362e256e8ea93b0bc1d0fd13a5b91272cbd")
+    /// 自作のかな漢字変換のエンジンで使う追加の語彙(拡張辞書)．Mozc を土台にした辞書の束 0.7.0 に，0.6.0-large の語のうち azooKey の辞書に元からあった語を
+    /// 除いたものを足した HJCD と索引(https://github.com/KikuchiTomo/Hajime の Releases の models/hajime-converter-dictionary-0.7.0)．どちらを使うかは EngineAssembly が決める
+    public static let converterExtraVocabularyRelease = ExtraVocabularyRelease(
+        version: "0.7.0-large", wordCount: 656_729, archiveBytes: 159_656_538,
+        archiveSHA256: "5c0061964fd9f12154ef4f2d6ddc8199311c25a3dc2bb84ef7129790268a40c0",
+        manifestSHA256: "09590a6c2e6bf2876603ad2fbe1263dc983ec802d31f317dac3f642ea021c937")
     /// 追加の語彙を置くディレクトリの名前(この端末の利用者だけの場所の中)
     public static let extraVocabularyDirectoryName = "extra-vocabulary"
     /// 同梱の辞書(BundledDictionary)の中の，専門用語の辞書のファイルの名前

@@ -15,6 +15,15 @@ public enum EngineAssembly {
         #endif
     }
 
+    /// 追加の語彙(拡張辞書)の配布物．azooKey の fork のエンジンは azooKey の形の辞書，自作のエンジンは HJCD の形の辞書を読む
+    public static var extraVocabularyRelease: ExtraVocabularyRelease {
+        #if AzooKey
+        DefaultSettings.extraVocabularyRelease
+        #else
+        DefaultSettings.converterExtraVocabularyRelease
+        #endif
+    }
+
     /// 起動のときに確かめて読んだもの(モデル・辞書・言語モデル)．無いものは nil
     public struct Loaded {
         public var zenzai: ZenzaiModel?

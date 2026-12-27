@@ -230,7 +230,7 @@ enum Evaluation {
     /// その読みの古典エンジンの候補(上位 count 個．語の区切りと点つき)と正解の前半を，--dump-ranked と同じ形の JSON Lines に出す(--dump-partials)．
     /// 切る所は，読みの長さの low〜high の割合に入る語の切れ目から cuts 個まで(行ごとに決まる選び方)．short が真の行は，最初の語の切れ目で切る(単語だけの短い入力)．
     /// 打ちかけの読みと短い入力で，選び直しのモデルが崩れないかを測り，学ばせるため
-    static func dumpPartials(cases: [EvaluationCase], engine: AzooKeyConverterEngine, count: Int, cuts: Int, low: Double, high: Double, shortShare: Double) {
+    static func dumpPartials(cases: [EvaluationCase], engine: any ConversionEngine, count: Int, cuts: Int, low: Double, high: Double, shortShare: Double) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
         for (index, item) in cases.enumerated() {

@@ -136,6 +136,7 @@ final class CompositionRoot {
         // 利用者が追加した大きい辞書．使わない版を消すのは，辞書を開く前のここだけ
         let records = FileVerificationRecordStore(fileURL: support.appendingPathComponent(DefaultSettings.verificationRecordFileName))
         let vocabularyStore = ExtraVocabularyStore(root: support.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true),
+                                                   release: EngineAssembly.extraVocabularyRelease,
                                                    records: records, appVersion: recordVersion)
         vocabularyStore.discardUnused()
         let resources = loadStartupResources(records: records, vocabulary: vocabularyStore)

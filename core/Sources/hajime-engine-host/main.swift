@@ -75,6 +75,7 @@ func loadStartupResources()
         #endif
     }
     let vocabulary = ExtraVocabularyStore(root: HostPaths.local.appendingPathComponent(DefaultSettings.extraVocabularyDirectoryName, isDirectory: true),
+                                          release: EngineAssembly.extraVocabularyRelease,
                                           records: records, appVersion: version ?? "")
     vocabulary.discardUnused()
     let tablesDirectory = HostPaths.layout.data(SearchTables.directoryName)

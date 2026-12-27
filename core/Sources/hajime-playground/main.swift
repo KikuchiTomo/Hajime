@@ -473,7 +473,8 @@ MainActor.assumeIsolated {
         } else if let file = arguments.value(of: "--score-texts") {
             try Evaluation.scoreTexts(file: file, engine: playground.azooKeyOnly)
         } else if let file = arguments.value(of: "--dump-partials") {
-            Evaluation.dumpPartials(cases: try EvaluationCase.load(from: file), engine: playground.azooKeyOnly,
+            // 自作のエンジン(--converter-dictionary)でも，今のエンジンでも書き出す
+            Evaluation.dumpPartials(cases: try EvaluationCase.load(from: file), engine: playground.engine,
                                     count: arguments.value(of: "--count").flatMap(Int.init) ?? DefaultSettings.candidateTreeCandidateLimit,
                                     cuts: arguments.value(of: "--cuts").flatMap(Int.init) ?? 2,
                                     low: arguments.value(of: "--low").flatMap(Double.init) ?? 0.3,
