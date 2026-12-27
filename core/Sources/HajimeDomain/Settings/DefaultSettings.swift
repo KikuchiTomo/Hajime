@@ -853,6 +853,9 @@ public enum DefaultSettings {
     /// 今の nihongoKit(一覧の上位 5 個から選ぶ練習をしたもの)で 16 にすると深い候補を選んで外す(papersdev 167 → 163)ので，
     /// 深い候補から選ぶ練習をしたモデルと深い候補の歯止めが入るまで 0
     public static let converterArbiterWideCount = 0
+    /// 深い候補の歯止め．一覧の文の候補の数(converterArbiterCandidateCount)より下の候補は，そろえた点(上から順に，それまでの一番低い点に
+    /// 置き換えたもの)が 1 位よりこの点差を超えて低ければ比べない．開発用の 64 個の一覧と mv6a で，K=16 のとき 15 がよかった(Windows の測り)
+    public static let converterArbiterWideScoreGap = 15.0
     /// 仲裁役が広げる探索で残す経路の数
     public static let converterArbiterSearchCount = 64
     public static let converterArbiter = CandidateArbiter(minimumReadingLength: converterArbiterMinimumReadingLength, scoreGap: arbiterScoreGap,

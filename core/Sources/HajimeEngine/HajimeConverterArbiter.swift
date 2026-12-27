@@ -96,6 +96,9 @@ extension HajimeConverterSession {
         let extraCount = max(0, engine.arbiterWideCount - listed.count)
         let inputs = inputs(usesScorer: true)
         let searchCount = engine.arbiterSearchCount
+        let listedScores = listed.map(\.score)
+        let alwaysCompared = arbiter.rule.candidateCount
+        let wideScoreGap = engine.arbiterWideScoreGap
         engine.inferenceQueue.async {
             var extra: [ConvertedCandidate] = []
             if extraCount > 0, var scorer = inputs.scorer {
@@ -104,6 +107,7 @@ extension HajimeConverterSession {
                 var seen = Set(listedTexts)
                 let length = reading.unicodeScalars.count
                 extra = Array(written.filter { $0.readingCount == length && seen.insert($0.text).inserted }.prefix(extraCount))
+                extra = Self.withinWideScoreGap(extra, after: listedScores, alwaysCompared: alwaysCompared, gap: wideScoreGap)
             }
             run.finish(model.logProbabilities(of: listedTexts + extra.map(\.text), reading: reading, leftContext: context), added: extra)
         }
@@ -162,6 +166,18 @@ extension HajimeConverterSession {
         arbiterChoices[run.reading] = ArbiterChoice(
             chosen: challenger.text, added: added,
             outcome: .differs(challenger: challenger, current: run.listed[0], adopted: !arbiterKeepsFirst, margin: nil), keepsFirst: arbiterKeepsFirst)
+    }
+
+    /// 深い候補の歯止め．一覧の候補の点のあとに足した文の点を続けて，上から順にそれまでの一番低い点に置き換え(そろえた点)，
+    /// alwaysCompared 番目より下で 1 位との差が gap を超えた所から後ろの足した文を捨てる(そろえた点は下がる一方なので，そこから後ろはすべて超える)
+    nonisolated static func withinWideScoreGap(_ extra: [ConvertedCandidate], after listedScores: [Double], alwaysCompared: Int, gap: Double) -> [ConvertedCandidate] {
+        guard let first = listedScores.first else { return extra }
+        var lowest = listedScores.min() ?? first
+        for (offset, candidate) in extra.enumerated() {
+            lowest = min(lowest, Double(candidate.value))
+            if listedScores.count + offset >= alwaysCompared, first - lowest > gap { return Array(extra.prefix(offset)) }
+        }
+        return extra
     }
 
     /// 仲裁役で比べる，読み全体の候補(一覧と同じ順．同じ表記は 1 つ)．上から count 個

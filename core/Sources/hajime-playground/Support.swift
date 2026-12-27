@@ -179,6 +179,7 @@ struct PlaygroundEngine {
             }
             // --arbiter-wide-count <数>・--arbiter-search-count <数>: 広げた探索の文を足して比べる文の数の合計と，広げる探索の経路の数
             if let count = arguments.value(of: "--arbiter-wide-count").flatMap(Int.init) { own.arbiterWideCount = count }
+            if let gap = arguments.value(of: "--arbiter-wide-gap") { own.arbiterWideScoreGap = gap == "none" ? .infinity : Double(gap) ?? own.arbiterWideScoreGap }
             if let count = arguments.value(of: "--arbiter-search-count").flatMap(Int.init) { own.arbiterSearchCount = count }
             own.apply(settings)
             engine = own
