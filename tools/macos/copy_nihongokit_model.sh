@@ -3,7 +3,7 @@
 # モデルはリポジトリの外(tools/models/fetch_models.sh の置き場所)にある．無ければ入れずに終わる(nihongoKit なしのかな漢字変換のエンジンだけで動く)
 set -eu
 destination="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/NihongoKit"
-file=nihongoKit-matsu-mv4-Q4_K_M.gguf
+file=nihongoKit-matsu-mv6e-Q4_K_M.gguf
 model="${SRCROOT}/../../../models/$file"
 if [ -f "$model" ]; then
   mkdir -p "$destination"

@@ -92,9 +92,9 @@ targets:
         path: ../../tools/macos/copy_nihongokit_model.sh
         inputFiles:
           - $(SRCROOT)/../../tools/macos/copy_nihongokit_model.sh
-          - $(SRCROOT)/../../../models/nihongoKit-matsu-mv4-Q4_K_M.gguf
+          - $(SRCROOT)/../../../models/nihongoKit-matsu-mv6e-Q4_K_M.gguf
         outputFiles:
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/NihongoKit/nihongoKit-matsu-mv4-Q4_K_M.gguf
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/NihongoKit/nihongoKit-matsu-mv6e-Q4_K_M.gguf
       - name: 探索のデータを入れる
         path: ../../tools/macos/copy_search_tables.sh
         inputFiles:

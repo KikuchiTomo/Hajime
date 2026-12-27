@@ -32,9 +32,9 @@ fetch() {
 
 # 自前のモデル nihongoKit(Hajime IME のために一から学習した，かな漢字変換の文字ごとのモデル．THIRD_PARTY_NOTICES.md)．
 # 自作の推論エンジンで動かし，変換の候補を選び直す．Hajime の Releases にだけ置くので，予備の取得元は無い
-fetch "nihongoKit-matsu-mv4-Q4_K_M.gguf" \
-  "https://github.com/KikuchiTomo/Hajime/releases/download/models%2FnihongoKit-matsu-mv4/nihongoKit-matsu-mv4-Q4_K_M.gguf" \
+fetch "nihongoKit-matsu-mv6e-Q4_K_M.gguf" \
+  "https://github.com/KikuchiTomo/Hajime/releases/download/models%2FnihongoKit-matsu-mv6e/nihongoKit-matsu-mv6e-Q4_K_M.gguf" \
   "" \
-  "fa2054dbdf4b6a08f75e75c1153988f3a7c460fef147c95fc96c286519159a18"
+  "05574a37e6bba7a2723d01c360234384b018d7d77d81a2ad480220598077773d"
 # 探索のデータと並べ直しの重み(取得元とハッシュは search-tables.tsv)
 "$root/tools/models/fetch_search_tables.sh" "$destination"

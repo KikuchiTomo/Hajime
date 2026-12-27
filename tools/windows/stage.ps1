@@ -52,7 +52,7 @@ Get-ChildItem -Path (Join-Path $runtime.FullName 'usr\bin') -Filter '*.dll' | Co
 
 # 自前のモデル nihongoKit(エンジンは NihongoKit\ から読み，ハッシュを確かめ直す．自作の推論エンジンで動かす)．THIRD_PARTY_NOTICES.md
 New-Item -ItemType Directory -Force -Path (Join-Path $app 'NihongoKit') | Out-Null
-Copy-Item (Join-Path $Models 'nihongoKit-matsu-mv4-Q4_K_M.gguf') (Join-Path $app 'NihongoKit')
+Copy-Item (Join-Path $Models 'nihongoKit-matsu-mv6e-Q4_K_M.gguf') (Join-Path $app 'NihongoKit')
 # 探索のデータと並べ直しの重み(エンジンは SearchTables\ から読み，ハッシュを確かめ直す)．CC BY-SA 4.0(THIRD_PARTY_NOTICES.md)
 & (Join-Path $PSScriptRoot 'fetch_search_tables.ps1') -Models $Models -Install (Join-Path $app 'SearchTables')
 
@@ -104,7 +104,7 @@ $required = @('hajime_tsf.dll', 'x86\hajime_tsf.dll', 'hajime_installer_actions.
 $required += @('hajime-engine.exe', 'hajime-candidates.exe', 'hajime-ime.exe', 'version.txt', 'data-folders.txt', 'postal-codes.tsv', 'wordnet-ja.tsv', 'usage_dict.txt', 'usage_dict_extra.tsv', 'usage_dict_words.tsv',
     'english-terms.txt', 'english-words.txt', 'word-counts.txt', 'palette.tsv', 'emoji-synonyms.tsv', 'kanji.tsv',
     'fonts\KiwiMaru-Regular.ttf', 'fonts\KiwiMaru-Medium.ttf') | ForEach-Object { "app\$(Split-Path $app -Leaf)\$_" }
-$required += @('Dictionary-*\SHA256SUMS', 'Dictionary-*\dictionary.hjcd', 'NihongoKit-*\nihongoKit-matsu-mv4-Q4_K_M.gguf') | ForEach-Object { "data\$_" }
+$required += @('Dictionary-*\SHA256SUMS', 'Dictionary-*\dictionary.hjcd', 'NihongoKit-*\nihongoKit-matsu-mv6e-Q4_K_M.gguf') | ForEach-Object { "data\$_" }
 foreach ($file in $required) {
     if (-not (Test-Path (Join-Path $Output $file))) { throw "$file がありません" }
 }
