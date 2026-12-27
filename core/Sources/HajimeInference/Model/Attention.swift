@@ -1,3 +1,4 @@
+import CInferenceKernels
 import Foundation
 
 /// ある層の KV のキャッシュ(半精度．位置ごとに rowStride 個)
@@ -5,6 +6,13 @@ struct AttentionCaches {
     let keys: UnsafePointer<UInt16>
     let values: UnsafePointer<UInt16>
     let rowStride: Int
+}
+
+/// 1 つのトークンが注意で見るキャッシュの場所: 先頭から prefix 個と，そのあとの extra(場所の小さい順)．
+/// 並びなら prefix は位置 + 1，木の続きなら prefix は前置きの長さで，extra は祖先と自分
+struct AttentionVisibility {
+    var prefix: Int
+    var extra: [Int32]
 }
 
 struct AttentionShape {
@@ -37,8 +45,11 @@ final class AttentionScratch {
     private let sums: UnsafeMutablePointer<Float>
     private let maxima: UnsafeMutablePointer<Float>
 
-    init(headDimension: Int, batch: Int) {
+    private let kernel: MatrixKernel
+
+    init(headDimension: Int, batch: Int, kernel: MatrixKernel) {
         precondition(headDimension % 16 == 0, "頭の幅は 16 の倍数")
+        self.kernel = kernel
         self.headDimension = headDimension
         groups = headDimension / 16
         queryEven = .allocate(capacity: groups)
@@ -69,10 +80,21 @@ final class AttentionScratch {
 
     /// 64 個より少ないトークンの注意(ggml の flash_attn_ext_f16_one_chunk)．
     /// Q を半精度に丸めて K との内積をとり，オンラインの softmax で V の重み付きの和を半精度の精度で足していく
-    func attendRows(queries: UnsafePointer<Float>, caches: AttentionCaches, shape: AttentionShape, positions: Range<Int>,
+    func attendRows(queries: UnsafePointer<Float>, caches: AttentionCaches, shape: AttentionShape, visible: [AttentionVisibility],
                     output: UnsafeMutablePointer<Float>) {
         let scale = shape.scale
-        for (token, position) in positions.enumerated() {
+        if kernel != .swiftFloat {
+            // C の道(同じ式を C で．AVX2 の CPU では 8 レーンで)
+            for (token, visibility) in visible.enumerated() {
+                visibility.extra.withUnsafeBufferPointer { extra in
+                    hik_attend(queries + token * shape.queryStride, caches.keys, caches.values, Int32(caches.rowStride),
+                               Int32(shape.headCount), Int32(shape.keyValueHeadCount), Int32(headDimension), scale,
+                               Int32(visibility.prefix), extra.baseAddress, Int32(extra.count), output + token * shape.queryStride, kernel.usesAVX2)
+                }
+            }
+            return
+        }
+        for (token, visibility) in visible.enumerated() {
             for head in 0..<shape.headCount {
                 let query = queries + token * shape.queryStride + head * headDimension
                 for group in 0..<groups {
@@ -90,7 +112,9 @@ final class AttentionScratch {
                 let offset = shape.keyValueHead(of: head) * headDimension
                 var maximum = -Float.infinity
                 var sum: Float = 0
-                for cell in 0...position {
+                let cellCount = visibility.prefix + visibility.extra.count
+                for order in 0..<cellCount {
+                    let cell = order < visibility.prefix ? order : Int(visibility.extra[order - visibility.prefix])
                     let keyRow = caches.keys + cell * caches.rowStride + offset
                     var products = SIMD8<Float>()
                     for group in 0..<groups {
@@ -190,8 +214,19 @@ final class AttentionScratch {
                     // ggml_vec_soft_max_f32 と同じく，8 個ずつ ggml_v_expf で求め，8 個の和を倍精度で足す
                     var total = 0.0
                     for index in stride(from: 0, to: tile, by: 8) {
-                        let scores = UnsafeRawPointer(rowScores + index).loadUnaligned(as: SIMD8<Float>.self)
-                        let weights = VectorMath.exp(scores - SIMD8<Float>(repeating: maximum))
+                        let scores = UnsafeRawPointer(rowScores + index).loadUnaligned(as: SIMD8<Float>.self) - SIMD8<Float>(repeating: maximum)
+                        var weights: SIMD8<Float>
+                        if kernel == .swiftFloat {
+                            weights = VectorMath.exp(scores)
+                        } else {
+                            weights = SIMD8<Float>()
+                            withUnsafePointer(to: scores) { input in
+                                withUnsafeMutablePointer(to: &weights) { output in
+                                    hik_exp(UnsafeRawPointer(input).assumingMemoryBound(to: Float.self),
+                                            UnsafeMutableRawPointer(output).assumingMemoryBound(to: Float.self), 8, kernel.usesAVX2)
+                                }
+                            }
+                        }
                         UnsafeMutableRawPointer(rowScores + index).storeBytes(of: weights, as: SIMD8<Float>.self)
                         total += Double(IntegerLanes.sum(weights))
                     }

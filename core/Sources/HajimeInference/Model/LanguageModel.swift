@@ -1,3 +1,4 @@
+import CInferenceKernels
 import Foundation
 
 /// llama の形のモデルの構成(GGUF の llama.* の鍵)
@@ -65,12 +66,15 @@ public struct LanguageModel: Sendable {
     let layers: [Layer]
     let outputNorm: [Float]
     let output: WeightMatrix
+    /// AVX2 の道のための，8 行ずつ並べ替えた重み(q4_K・q6_K)．並べ替えないときは空
+    let packed: Data
 
-    public init(contentsOf url: URL) throws(InferenceError) {
-        try self.init(file: GGUFFile(contentsOf: url))
+    /// - Parameter kernel: この計算の道で使う形に重みを用意する(AVX2 の道なら q4_K・q6_K を 8 行ずつ並べ替えておく)
+    public init(contentsOf url: URL, kernel: MatrixKernel = .preferred) throws(InferenceError) {
+        try self.init(file: GGUFFile(contentsOf: url), kernel: kernel)
     }
 
-    public init(file: GGUFFile) throws(InferenceError) {
+    public init(file: GGUFFile, kernel: MatrixKernel = .preferred) throws(InferenceError) {
         self.file = file
         let configuration = try LlamaConfiguration(file: file)
         tokenizer = try SentencePieceTokenizer(file: file)
@@ -116,10 +120,46 @@ public struct LanguageModel: Sendable {
                 up: try matrix(prefix + "ffn_up.weight", columns: d, rows: ffn),
                 down: try matrix(prefix + "ffn_down.weight", columns: ffn, rows: d)))
         }
-        self.layers = layers
         outputNorm = try vector("output_norm.weight", length: d)
         // 出力の重みが無いモデルは，埋め込みを出力にも使う(llama.cpp と同じ)
-        output = file.tensors["output.weight"] != nil ? try matrix("output.weight", columns: d, rows: embedding.rows) : embedding
+        var output = file.tensors["output.weight"] != nil ? try matrix("output.weight", columns: d, rows: embedding.rows) : embedding
+        var packed = Data()
+        if kernel == .avx2 {
+            // 並べ替えた重みを 1 つの場所にまとめる(32 バイトの境から)
+            var total = 0
+            func reserve(_ matrix: inout WeightMatrix) {
+                let bytes = hik_repacked_bytes(Int32(matrix.type.rawValue), Int32(matrix.rows), Int32(matrix.columns))
+                guard bytes > 0 else { return }
+                matrix.packedOffset = total
+                total += (bytes + 31) / 32 * 32
+            }
+            for index in layers.indices {
+                reserve(&layers[index].query)
+                reserve(&layers[index].key)
+                reserve(&layers[index].value)
+                reserve(&layers[index].attentionOutput)
+                reserve(&layers[index].gate)
+                reserve(&layers[index].up)
+                reserve(&layers[index].down)
+            }
+            reserve(&output)
+            packed = Data(count: total)
+            let matrices = layers.flatMap { [$0.query, $0.key, $0.value, $0.attentionOutput, $0.gate, $0.up, $0.down] } + [output]
+            packed.withUnsafeMutableBytes { target in
+                file.data.withUnsafeBytes { source in
+                    // どちらも空でない(並べ替える行列があるときだけここに来る．ファイルにはテンソルがある)
+                    guard let targetBase = target.baseAddress, let sourceBase = source.baseAddress else { return }
+                    for matrix in matrices {
+                        guard let offset = matrix.packedOffset else { continue }
+                        _ = hik_repack(Int32(matrix.type.rawValue), (sourceBase + matrix.offset).assumingMemoryBound(to: UInt8.self),
+                                       matrix.rowBytes, Int32(matrix.rows), Int32(matrix.columns), targetBase + offset)
+                    }
+                }
+            }
+        }
+        self.layers = layers
+        self.output = output
+        self.packed = packed
     }
 
     /// 重みの型のうち，活性を量子化する型の一覧(推論の文脈が場所を確保するため)

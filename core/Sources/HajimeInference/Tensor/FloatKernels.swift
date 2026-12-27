@@ -11,7 +11,8 @@
 /// - K の型: 256 個の和を整数で正確に求めてから単精度にし，`acc = fmadd(和, d_w × d_a, acc)` で足す．最小値の項も別に同じく足し，
 ///   最後に引く(並べ替えた重みの積 ggml_gemm_q4_K_8x8_q8_K・q6_K と同じ)
 ///
-/// FMA が 1 命令で使える CPU(arm64，x86 で FMA を有効にして組み立てたとき)はこちらの方が整数の道より速い
+/// arm64 ではこの道を使う(FMA が 1 命令)．x86 は C の道(CInferenceKernels)を使い，この道は試験で結果が同じことを確かめるのに使う
+/// (FMA の命令の無い CPU では FMA が libm の呼び出しになり遅い)
 ///
 /// 並べ方: 32 個のブロックを 8 個ずつの 4 本にし，k 本目(k = 0...3)のレーン i に要素 4i + k を置く．
 /// 32 バイトを 32 ビットの 8 レーンとして読み，各レーンの k バイト目を取り出すとこの並びになるので，広げるのが速い．
@@ -46,38 +47,21 @@ enum FloatKernels {
         UnsafeMutableRawPointer(pointer).storeBytes(of: value, as: SIMD8<Float>.self)
     }
 
-    /// この組み立てで速い方の道
-    static var isPreferred: Bool {
-        #if arch(arm64) || HAJIME_FMA
-        return true
-        #else
-        return false
-        #endif
-    }
-
     @inline(__always)
     static func load(_ pointer: UnsafePointer<Float>) -> SIMD8<Float> {
         UnsafeRawPointer(pointer).loadUnaligned(as: SIMD8<Float>.self)
     }
 
-    /// c += a × b(FMA が 1 命令で使えるときは FMA．整数の値なので丸めは起きず，どちらでも結果は同じ)
+    /// c += a × b(FMA．整数の値なので丸めは起きない)
     @inline(__always)
     static func accumulate(_ c: inout SIMD8<Float>, _ a: SIMD8<Float>, _ b: SIMD8<Float>) {
-        #if arch(arm64) || HAJIME_FMA
         c.addProduct(a, b)
-        #else
-        c += a * b
-        #endif
     }
 
-    /// total += a × b(1 つの値．FMA が使えるときは丸めは 1 回)
+    /// total += a × b(1 つの値．FMA なので丸めは 1 回．C の道の fmaf と同じ)
     @inline(__always)
     static func fused(_ total: inout Float, _ a: Float, _ b: Float) {
-        #if arch(arm64) || HAJIME_FMA
         total = total.addingProduct(a, b)
-        #else
-        total += a * b
-        #endif
     }
 
     /// 256 個のブロックの和(レーンの値は正確な整数)を整数で足して単精度にする．
@@ -93,14 +77,10 @@ enum FloatKernels {
         return Float(total)
     }
 
-    /// 尺度を掛けて足す(ggml の fmadd と同じく，FMA が使えるときは丸めは 1 回)
+    /// 尺度を掛けて足す(ggml の fmadd と同じく FMA で，丸めは 1 回)
     @inline(__always)
     static func accumulateScaled(_ c: inout SIMD8<Float>, _ a: SIMD8<Float>, _ scale: Float) {
-        #if arch(arm64) || HAJIME_FMA
         c.addProduct(a, SIMD8<Float>(repeating: scale))
-        #else
-        c += a * SIMD8<Float>(repeating: scale)
-        #endif
     }
 }
 

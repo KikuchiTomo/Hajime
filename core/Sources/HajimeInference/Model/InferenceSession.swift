@@ -1,3 +1,4 @@
+import CInferenceKernels
 import Foundation
 
 /// トークンの並びの各位置の次のトークンの点数(ロジット)
@@ -78,8 +79,12 @@ public final class InferenceSession {
     private let rowScratch: RowScratch
     private let attention: AttentionScratch
 
-    public init(model: LanguageModel, contextLength: Int? = nil) {
+    /// 計算の道(MatrixKernel．どれでも結果は同じ)
+    public let kernel: MatrixKernel
+
+    public init(model: LanguageModel, contextLength: Int? = nil, kernel: MatrixKernel = .preferred) {
         self.model = model
+        self.kernel = kernel
         let configuration = model.configuration
         self.configuration = configuration
         let context = max(1, contextLength ?? configuration.contextLength)
@@ -104,10 +109,10 @@ public final class InferenceSession {
         ropeSines = .allocate(capacity: batch * configuration.ropeDimensions / 2)
         let widest = max(d, ffn)
         var activations: [ActivationType: ActivationBuffer] = [:]
-        for type in model.activationTypes { activations[type] = ActivationBuffer(type: type, rows: batch, columns: widest) }
+        for type in model.activationTypes { activations[type] = ActivationBuffer(type: type, rows: batch, columns: widest, kernel: kernel) }
         self.activations = activations
         rowScratch = RowScratch(columns: widest)
-        attention = AttentionScratch(headDimension: configuration.headDimension, batch: batch)
+        attention = AttentionScratch(headDimension: configuration.headDimension, batch: batch, kernel: kernel)
     }
 
     deinit {
@@ -149,13 +154,15 @@ public final class InferenceSession {
         let rowCount = tokens.count - start
         var output = [Float](repeating: 0, count: rowCount * vocabulary)
         output.withUnsafeMutableBufferPointer { buffer in
-            model.file.data.withUnsafeBytes { raw in
-                // テンソルがあることは読み込みで確かめたので，ファイルは空でない
-                let base = raw.baseAddress!
+            withWeights { base in
                 var position = kept
                 while position < tokens.count {
                     let end = min(position + Self.batchSize, tokens.count)
-                    evaluateBatch(tokens: tokens, range: position..<end, outputsFrom: start, base: base, logits: buffer.baseAddress!)
+                    let batch = (position..<end).map { index in
+                        BatchToken(token: tokens[index], position: index, cell: index, visiblePrefix: index + 1, extraCells: [],
+                                   outputRow: index >= start ? index - start : nil)
+                    }
+                    evaluateBatch(batch, linear: true, base: base, logits: buffer.baseAddress!)
                     position = end
                 }
             }
@@ -173,18 +180,86 @@ public final class InferenceSession {
         }
     }
 
+    /// 共通の前置き(prefix)に続くいくつかの並び(continuations)の，各トークンの対数確率を 1 回の評価でまとめて求める．
+    /// 返すのは continuations[i][j] ごとの log P(continuations[i][j] | prefix + continuations[i][..<j])．
+    ///
+    /// 並びは先頭の共通の部分を 1 つにまとめた木にし，木のトークンを前置きの後ろのキャッシュに並べて，まとめて評価する
+    /// (行列とベクトルの積が行列と行列の積になり，重みを読む回数が減る)．注意は，前置きと木の祖先と自分だけを，
+    /// 並びを 1 本ずつ評価したときと同じ順で見る．そのため結果は，並びごとに tokenLogProbabilities(for: prefix + 並び，
+    /// from: prefix.count - 1)で求めたものとビット単位で同じ(並びは 64 個より短いこと)．
+    /// 前置きの KV のキャッシュは残し(cachedTokens は prefix)，木の分は捨てる
+    public func continuationLogProbabilities(prefix: [Int32], continuations: [[Int32]]) throws(InferenceError) -> [[Double]] {
+        guard !prefix.isEmpty else { throw .contextOverflow(0) }
+        // 前置きの最後の位置のロジット(並びの最初のトークンの確率)．前置きの KV もここで置く
+        let head = try logits(for: prefix, from: prefix.count - 1)
+        let tree = ContinuationTree(continuations)
+        guard prefix.count + tree.nodes.count <= contextLength else { throw .contextOverflow(prefix.count + tree.nodes.count) }
+        for node in tree.nodes where node.token < 0 || Int(node.token) >= configuration.vocabularySize { throw .invalidToken(node.token) }
+        let vocabulary = configuration.vocabularySize
+        let prefixCount = prefix.count
+        // 子を持つ節だけロジットを求める(終わりの節の次は要らない)
+        var outputRows = [Int?](repeating: nil, count: tree.nodes.count)
+        var outputCount = 0
+        for (index, node) in tree.nodes.enumerated() where node.hasChildren {
+            outputRows[index] = outputCount
+            outputCount += 1
+        }
+        var output = [Float](repeating: 0, count: max(1, outputCount) * vocabulary)
+        if !tree.nodes.isEmpty {
+            output.withUnsafeMutableBufferPointer { buffer in
+                withWeights { base in
+                    var start = 0
+                    while start < tree.nodes.count {
+                        let end = min(start + Self.batchSize, tree.nodes.count)
+                        let batch = (start..<end).map { index in
+                            BatchToken(token: tree.nodes[index].token, position: prefixCount + tree.nodes[index].depth,
+                                       cell: prefixCount + index, visiblePrefix: prefixCount,
+                                       extraCells: tree.path(to: index).map { prefixCount + $0 }, outputRow: outputRows[index])
+                        }
+                        evaluateBatch(batch, linear: false, base: base, logits: buffer.baseAddress!)
+                        start = end
+                    }
+                }
+            }
+        }
+        let nodeLogits = Logits(firstPosition: 0, rowCount: outputCount, vocabularySize: vocabulary, values: output)
+        return continuations.enumerated().map { sequence, tokens in
+            tokens.enumerated().map { offset, token in
+                if offset == 0 { return head.logProbability(row: 0, token: token) }
+                // 一つ前のトークンの節のロジット(子を持つので必ずある)
+                let previous = tree.leafPath[sequence][offset - 1]
+                return nodeLogits.logProbability(row: outputRows[previous] ?? 0, token: token)
+            }
+        }
+    }
+
     // MARK: - 順伝播
 
-    private func evaluateBatch(tokens: [Int32], range: Range<Int>, outputsFrom start: Int, base: UnsafeRawPointer,
-                               logits: UnsafeMutablePointer<Float>) {
-        let count = range.count
+    /// 1 回の評価に入れるトークン
+    struct BatchToken {
+        var token: Int32
+        /// RoPE の位置
+        var position: Int
+        /// K と V を置くキャッシュの場所
+        var cell: Int
+        /// 注意で見るキャッシュ: 先頭から visiblePrefix 個と，そのあとの extraCells(場所の小さい順)
+        var visiblePrefix: Int
+        var extraCells: [Int]
+        /// ロジットを書く行(nil なら求めない)．1 回の評価の中では続いた行になる
+        var outputRow: Int?
+    }
+
+    /// トークンの並び(64 個まで)を評価する．linear は位置 = 場所で先頭から順に見る並び(64 個ちょうどなら単精度でまとめる注意を使う)
+    private func evaluateBatch(_ batch: [BatchToken], linear: Bool, base: UnsafeRawPointer, logits: UnsafeMutablePointer<Float>) {
+        let count = batch.count
         let d = configuration.embeddingLength
         let kv = configuration.keyValueDimension
         let ffn = configuration.feedForwardLength
-        for (index, position) in range.enumerated() {
-            model.embedding.dequantizeRow(Int(tokens[position]), base: base, into: residual + index * d)
+        for (index, item) in batch.enumerated() {
+            model.embedding.dequantizeRow(Int(item.token), base: base, into: residual + index * d)
         }
-        prepareRope(positions: range)
+        prepareRope(positions: batch.map(\.position))
+        let tiled = linear && count == Self.batchSize
         for (layerIndex, layer) in model.layers.enumerated() {
             layer.attentionNorm.withUnsafeBufferPointer { weight in
                 for index in 0..<count { rmsNorm(residual + index * d, weight.baseAddress!, into: normalized + index * d) }
@@ -197,8 +272,8 @@ public final class InferenceSession {
                 applyRope(queries + index * d, heads: configuration.headCount, token: index)
                 applyRope(keys + index * kv, heads: configuration.keyValueHeadCount, token: index)
             }
-            storeKeyValues(layer: layerIndex, positions: range)
-            attend(layer: layerIndex, positions: range)
+            storeKeyValues(layer: layerIndex, cells: batch.map(\.cell))
+            attend(layer: layerIndex, batch: batch, tiled: tiled)
             quantize(attended, rows: count, columns: d, for: [layer.attentionOutput])
             multiply(layer.attentionOutput, into: projected, stride: d, base: base)
             add(projected, into: residual, count: count * d)
@@ -213,19 +288,17 @@ public final class InferenceSession {
             multiply(layer.down, into: projected, stride: d, base: base)
             add(projected, into: residual, count: count * d)
         }
-        // ロジットを求める位置だけ，最後の正規化と出力をとる
-        let firstOutput = max(range.lowerBound, start)
-        guard firstOutput < range.upperBound else { return }
-        let outputRows = range.upperBound - firstOutput
-        let offset = firstOutput - range.lowerBound
+        // ロジットを求めるトークンだけ，最後の正規化と出力をとる
+        let outputs = batch.enumerated().compactMap { index, item in item.outputRow.map { (index, $0) } }
+        guard let firstRow = outputs.first?.1 else { return }
         model.outputNorm.withUnsafeBufferPointer { weight in
-            for index in 0..<outputRows {
-                rmsNorm(residual + (offset + index) * d, weight.baseAddress!, into: normalized + index * d)
+            for (slot, output) in outputs.enumerated() {
+                precondition(output.1 == firstRow + slot, "ロジットの行は続いていること")
+                rmsNorm(residual + output.0 * d, weight.baseAddress!, into: normalized + slot * d)
             }
         }
-        quantize(normalized, rows: outputRows, columns: d, for: [model.output])
-        multiply(model.output, into: logits + (firstOutput - start) * configuration.vocabularySize,
-                 stride: configuration.vocabularySize, base: base)
+        quantize(normalized, rows: outputs.count, columns: d, for: [model.output])
+        multiply(model.output, into: logits + firstRow * configuration.vocabularySize, stride: configuration.vocabularySize, base: base)
     }
 
     private func quantize(_ source: UnsafeMutablePointer<Float>, rows: Int, columns: Int, for matrices: [WeightMatrix]) {
@@ -235,10 +308,25 @@ public final class InferenceSession {
         }
     }
 
+    /// 評価のあいだだけ有効な，並べ替えた重みの先頭(withWeights の中で置く)
+    private var packedBase: UnsafeRawPointer?
+
+    /// ファイルの中身(重み)と並べ替えた重みの番地を，評価のあいだ使えるようにする
+    private func withWeights(_ body: (UnsafeRawPointer) -> Void) {
+        model.file.data.withUnsafeBytes { raw in
+            model.packed.withUnsafeBytes { packed in
+                packedBase = packed.baseAddress
+                defer { packedBase = nil }
+                // テンソルがあることは読み込みで確かめたので，ファイルは空でない
+                body(raw.baseAddress!)
+            }
+        }
+    }
+
     private func multiply(_ matrix: WeightMatrix, into output: UnsafeMutablePointer<Float>, stride: Int, base: UnsafeRawPointer) {
         // 型ごとの場所は読み込みのときにすべて作った
         let input = activations[matrix.type.activationType]!
-        matrix.multiply(input, base: base, scratch: rowScratch, into: output, outputStride: stride)
+        matrix.multiply(input, base: base, packed: packedBase, scratch: rowScratch, into: output, outputStride: stride)
     }
 
     /// RMSNorm(二乗の和は倍精度．ggml の rms_norm と同じ)と重みの掛け算
@@ -257,6 +345,10 @@ public final class InferenceSession {
 
     /// SwiGLU: gates = silu(gates) × ups(ggml の ggml_vec_swiglu_f32 と同じく，8 個ずつ ggml_v_silu の近似で求める)
     private func swiGLU(count: Int) {
+        if kernel != .swiftFloat {
+            hik_silu_mul(gates, ups, Int32(count), kernel.usesAVX2)
+            return
+        }
         var index = 0
         while index + 8 <= count {
             let gate = UnsafeRawPointer(gates + index).loadUnaligned(as: SIMD8<Float>.self)
@@ -273,7 +365,7 @@ public final class InferenceSession {
     }
 
     /// RoPE の cos と sin(ggml の rope_cache_init と同じく，角度に比を掛けていく)
-    private func prepareRope(positions: Range<Int>) {
+    private func prepareRope(positions: [Int]) {
         let pairs = configuration.ropeDimensions / 2
         let ratio = Foundation.pow(configuration.ropeFrequencyBase, -2 / Float(configuration.ropeDimensions))
         for (index, position) in positions.enumerated() {
@@ -303,10 +395,15 @@ public final class InferenceSession {
         }
     }
 
-    private func storeKeyValues(layer: Int, positions: Range<Int>) {
+    private func storeKeyValues(layer: Int, cells: [Int]) {
         let kv = configuration.keyValueDimension
-        for (index, position) in positions.enumerated() {
-            let cell = (layer * contextLength + position) * kv
+        for (index, target) in cells.enumerated() {
+            let cell = (layer * contextLength + target) * kv
+            if kernel != .swiftFloat {
+                hik_to_halves(keys + index * kv, keyCache + cell, Int32(kv), kernel.usesAVX2)
+                hik_to_halves(values + index * kv, valueCache + cell, Int32(kv), kernel.usesAVX2)
+                continue
+            }
             for element in 0..<kv {
                 keyCache[cell + element] = HalfPrecision.half(keys[index * kv + element])
                 valueCache[cell + element] = HalfPrecision.half(values[index * kv + element])
@@ -314,16 +411,17 @@ public final class InferenceSession {
         }
     }
 
-    private func attend(layer: Int, positions: Range<Int>) {
+    private func attend(layer: Int, batch: [BatchToken], tiled: Bool) {
         let kv = configuration.keyValueDimension
         let caches = AttentionCaches(keys: keyCache + layer * contextLength * kv, values: valueCache + layer * contextLength * kv,
                                      rowStride: kv)
         let shape = AttentionShape(headCount: configuration.headCount, keyValueHeadCount: configuration.keyValueHeadCount,
                                    headDimension: configuration.headDimension)
-        if positions.count == Self.batchSize {
-            attention.attendTiled(queries: queries, caches: caches, shape: shape, positions: positions, output: attended)
+        if tiled, let first = batch.first?.position {
+            attention.attendTiled(queries: queries, caches: caches, shape: shape, positions: first..<(first + batch.count), output: attended)
         } else {
-            attention.attendRows(queries: queries, caches: caches, shape: shape, positions: positions, output: attended)
+            attention.attendRows(queries: queries, caches: caches, shape: shape,
+                                 visible: batch.map { AttentionVisibility(prefix: $0.visiblePrefix, extra: $0.extraCells.map { Int32($0) }) }, output: attended)
         }
     }
 }

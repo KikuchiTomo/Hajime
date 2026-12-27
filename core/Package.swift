@@ -33,10 +33,10 @@ let package = Package(
         .target(name: "HajimeApplication", dependencies: ["HajimeDomain"]),
         // 自作のかな漢字変換のエンジン(azooKey の変換器の代わり．辞書を読むだけの写しで，格子と最短経路を求める)
         .target(name: "HajimeConverter", dependencies: ["HajimeDomain"]),
-        // 自作の推論エンジン(llama.cpp の代わり．GGUF を読み，llama の形のモデルを CPU で動かす)．ほかのモジュールに頼らない．
-        // x86 で FMA の道(FloatKernels)を使うには，組み立てに -Xswiftc -DHAJIME_FMA と CPU の指定(-Xswiftc -target-cpu -Xswiftc haswell)を渡す．
-        // arm64 は指定なしで FMA の道になる
-        .target(name: "HajimeInference"),
+        // 自作の推論エンジン(llama.cpp の代わり．GGUF を読み，llama の形のモデルを CPU で動かす)．C の計算の芯だけに頼る
+        .target(name: "HajimeInference", dependencies: ["CInferenceKernels"]),
+        // 自作の推論エンジンの計算の芯(C)．汎用の道と AVX2 の道を持ち，実行時に cpuid で選ぶ(配布物 1 つで AVX2 の無い CPU も同じ結果)
+        .target(name: "CInferenceKernels"),
         .target(
             name: "HajimeEngine",
             dependencies: [
@@ -91,7 +91,7 @@ let package = Package(
         .target(name: "HajimeTestSupport", dependencies: ["HajimeDomain", "HajimeApplication"], path: "Tests/Support"),
         .testTarget(name: "HajimeDomainTests", dependencies: ["HajimeDomain"]),
         .testTarget(name: "HajimeConverterTests", dependencies: ["HajimeDomain", "HajimeConverter"]),
-        .testTarget(name: "HajimeInferenceTests", dependencies: ["HajimeInference"]),
+        .testTarget(name: "HajimeInferenceTests", dependencies: ["HajimeInference", "CInferenceKernels"]),
         .testTarget(name: "HajimeIPCTests", dependencies: ["HajimeDomain", "HajimeApplication", "HajimeIPC", "HajimeTestSupport"]),
         .testTarget(name: "HajimeApplicationTests", dependencies: ["HajimeDomain", "HajimeApplication", "HajimeTestSupport"]),
         // Fixtures は #filePath から読む(古いバージョンの設定のファイル)．リソースとして入れない

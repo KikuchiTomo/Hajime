@@ -19,7 +19,9 @@ ALLOWED: dict[str, set[str]] = {
     # 自作のかな漢字変換のエンジン．azooKey も OS の API も使わない
     "HajimeConverter": {"Foundation", "HajimeDomain"},
     # 自作の推論エンジン(GGUF を読み，llama の形のモデルを CPU で動かす)．llama.cpp も azooKey も使わない
-    "HajimeInference": {"Foundation"},
+    "HajimeInference": {"Foundation", "CInferenceKernels"},
+    # 自作の推論エンジンの計算の芯(C)．このリポジトリのモジュールを使わない
+    "CInferenceKernels": set(),
     "HajimeEngine": {
         "Foundation",
         "HajimeDomain",

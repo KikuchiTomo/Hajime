@@ -1,3 +1,5 @@
+import CInferenceKernels
+
 /// 行列とベクトルの積の入力(活性)を，重みの型に合わせて量子化したもの．
 ///
 /// 量子化は ggml の CPU の計算(x86 の AVX2 の版)と同じにする:
@@ -5,48 +7,54 @@
 /// - q8_1: q8_0 に，尺度 × 整数の和(半精度)を足す
 /// - q8_K: 256 個ごとに，絶対値の最も大きい値 max で -127 / max を掛けて丸め，尺度は単精度の 1 / (-127 / max)．16 個ごとの和も持つ
 /// - f16: 半精度に丸めた値(重みが f16 のとき)．f32: そのまま
-/// 整数は IntegerLanes の並べ方(偶数番・奇数番)の 16 ビットの整数で持つ．行(トークン)ごとに一度だけ量子化し，重みのすべての行で使い回す
+/// 行(トークン)ごとに一度だけ量子化し，重みのすべての行で使い回す．
+/// C の道(MatrixKernel の portable・avx2)では C のブロックの形(hik_block_q8_0・hik_block_q8_K)に，
+/// Swift の道では整数を単精度にした値(FloatKernels の並べ方)にする．どちらも整数と尺度は同じ
 final class ActivationBuffer {
     let type: ActivationType
+    let kernel: MatrixKernel
     let capacityRows: Int
     let capacityColumns: Int
     private(set) var rows = 0
     private(set) var columns = 0
 
-    /// 整数(行 × 列．並べ替えたもの)
-    let lanes: UnsafeMutablePointer<Int16>
-    /// 尺度(q8_0・q8_1 は 32 個ごと，q8_K は 256 個ごと)
+    /// 尺度(q8_0・q8_1 は 32 個ごと，q8_K は 256 個ごと．Swift の道)
     let scales: UnsafeMutablePointer<Float>
-    /// q8_1 の s(32 個ごと)
+    /// q8_1 の s(32 個ごと．Swift の道)
     let offsets: UnsafeMutablePointer<Float>
-    /// q8_K の 32 個ごとの整数の和(ggml の 16 個ごとの和 bsums を 2 つずつ足したもの)
+    /// q8_K の 32 個ごとの整数の和(ggml の 16 個ごとの和 bsums を 2 つずつ足したもの．Swift の道)
     let blockSums: UnsafeMutablePointer<Int32>
-    /// f32・f16 の値(行 × 列)．q8 の型では，整数を単精度にしたもの(FloatKernels の並べ方．FloatKernels の道が使う)
+    /// f32・f16 の値(行 × 列)．Swift の道の q8 の型では，整数を単精度にしたもの(FloatKernels の並べ方)
     let values: UnsafeMutablePointer<Float>
     var floats: UnsafeMutablePointer<Float> { values }
+    /// C の道のブロック(行ごとに列 / ブロックの長さ 個)
+    let blocks: UnsafeMutableRawPointer
+    private let blockBytes: Int
+    private let blockLength: Int
 
-    /// 整数の道の並べ方(lanes)も書くか．FloatKernels の道だけを使うなら書かない
-    let writesIntegerLanes: Bool
-
-    init(type: ActivationType, rows: Int, columns: Int, writesIntegerLanes: Bool = !FloatKernels.isPreferred) {
+    init(type: ActivationType, rows: Int, columns: Int, kernel: MatrixKernel = .preferred) {
         self.type = type
-        self.writesIntegerLanes = writesIntegerLanes
+        self.kernel = kernel
         capacityRows = rows
         capacityColumns = columns
         let integers = type == .q8_0 || type == .q8_1 || type == .q8_K
-        lanes = .allocate(capacity: integers ? rows * columns : 1)
-        scales = .allocate(capacity: integers ? rows * (columns / 32 + 1) : 1)
-        offsets = .allocate(capacity: type == .q8_1 ? rows * (columns / 32 + 1) : 1)
-        blockSums = .allocate(capacity: type == .q8_K ? rows * (columns / 32 + 1) : 1)
-        values = .allocate(capacity: rows * columns)
+        let usesBlocks = integers && kernel != .swiftFloat
+        let swiftIntegers = integers && !usesBlocks
+        scales = .allocate(capacity: swiftIntegers ? rows * (columns / 32 + 1) : 1)
+        offsets = .allocate(capacity: swiftIntegers && type == .q8_1 ? rows * (columns / 32 + 1) : 1)
+        blockSums = .allocate(capacity: swiftIntegers && type == .q8_K ? rows * (columns / 32 + 1) : 1)
+        values = .allocate(capacity: usesBlocks ? 1 : rows * columns)
+        blockLength = type == .q8_K ? 256 : 32
+        blockBytes = type == .q8_K ? MemoryLayout<hik_block_q8_K>.stride : MemoryLayout<hik_block_q8_0>.stride
+        blocks = .allocate(byteCount: usesBlocks ? rows * (columns / blockLength + 1) * blockBytes : 1, alignment: 32)
     }
 
     deinit {
-        lanes.deallocate()
         scales.deallocate()
         offsets.deallocate()
         blockSums.deallocate()
         values.deallocate()
+        blocks.deallocate()
     }
 
     /// source(行 × columns の単精度．行の間隔は stride)を量子化する
@@ -62,10 +70,19 @@ final class ActivationBuffer {
             case .f16:
                 let output = values + row * columns
                 for index in 0..<columns { output[index] = HalfPrecision.rounded(input[index]) }
-            case .q8_0, .q8_1:
-                quantizeQ8_0(input, row: row, columns: columns, withOffsets: type == .q8_1)
-            case .q8_K:
-                quantizeQ8_K(input, row: row, columns: columns)
+            case .q8_0, .q8_1, .q8_K:
+                if kernel != .swiftFloat {
+                    let activation: Int32 = switch type {
+                    case .q8_0: Int32(HIK_ACTIVATION_Q8_0)
+                    case .q8_1: Int32(HIK_ACTIVATION_Q8_1)
+                    default: Int32(HIK_ACTIVATION_Q8_K)
+                    }
+                    hik_quantize(activation, input, blocks + row * (columns / blockLength) * blockBytes, Int32(columns))
+                } else if type == .q8_K {
+                    quantizeQ8_K(input, row: row, columns: columns)
+                } else {
+                    quantizeQ8_0(input, row: row, columns: columns, withOffsets: type == .q8_1)
+                }
             }
         }
     }
@@ -100,7 +117,6 @@ final class ActivationBuffer {
             let largest = Self.maximum(of: magnitudes)
             let sums = blockSums + row * (columns / 32) + superBlock * 8
             if largest == 0 {
-                (lanes + row * columns + superBlock * 256).update(repeating: 0, count: 256)
                 (values + row * columns + superBlock * 256).update(repeating: 0, count: 256)
                 for index in 0..<8 { sums[index] = 0 }
                 scales[row * superBlocks + superBlock] = 0
@@ -126,16 +142,12 @@ final class ActivationBuffer {
         }
     }
 
-    /// 32 個のブロックの part 番目の 8 個(要素 8 × part から)を，両方の道の並べ方で書く
+    /// 32 個のブロックの part 番目の 8 個(要素 8 × part から)を，FloatKernels の並べ方で書く
     @inline(__always)
     private func store(_ quantized: SIMD8<Int32>, row: Int, columns: Int, block: Int, part: Int) {
         let floats = IntegerLanes.exactFloat(quantized)
         let target = values + row * columns + block * 32
         for lane in 0..<8 { target[FloatKernels.laneIndex(part * 8 + lane)] = floats[lane] }
-        if writesIntegerLanes {
-            let output = lanes + row * columns + block * 32
-            for lane in 0..<8 { output[IntegerLanes.laneIndex(part * 8 + lane)] = Int16(truncatingIfNeeded: quantized[lane]) }
-        }
     }
 
     @inline(__always)

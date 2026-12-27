@@ -243,6 +243,43 @@ struct ModelTests {
         #expect(abs(probabilities[0] - fresh.logProbability(row: 0, token: second[23])) < 1e-9)
     }
 
+    @Test("どの道(Swift・C の汎用・C の AVX2)でも，モデルのロジットはビット単位で同じ", arguments: [TensorType.q8_0, .q4_K])
+    func kernelsAgreeOnModel(type: TensorType) throws {
+        let shape = Shape(embedding: 256, layers: 2, heads: 4, keyValueHeads: 2, feedForward: 512, vocabulary: 40, context: 160, tiedOutput: false)
+        let model = try Self.makeModel(shape, type: type, seed: 12)
+        // 64 個ちょうどの区切り(単精度でまとめる注意)とそれより短い区切りの両方を通す
+        let tokens = Self.tokens(75, vocabulary: 40, seed: 13)
+        var results: [MatrixKernel: [UInt32]] = [:]
+        for kernel in MatrixKernel.available {
+            results[kernel] = try InferenceSession(model: model, kernel: kernel).logits(for: tokens, from: 0).values.map(\.bitPattern)
+        }
+        for (kernel, values) in results { #expect(values == results[.swiftFloat], "\(kernel)") }
+    }
+
+    @Test("続きの並びをまとめて採点しても，1 本ずつ採点したのとビット単位で同じ", arguments: [TensorType.f32, .q4_K])
+    func continuationsMatchSequential(type: TensorType) throws {
+        let shape = type == .f32 ? Shape() : Shape(embedding: 256, layers: 2, heads: 4, keyValueHeads: 2, feedForward: 512, vocabulary: 40,
+                                                   context: 160, tiedOutput: true)
+        let model = try Self.makeModel(shape, type: type, seed: 14)
+        let prefix = Self.tokens(30, vocabulary: 40, seed: 15)
+        // 先頭の同じ並び，まったく同じ並び，1 つだけの並び，木の節が 64 個を超える数
+        var continuations: [[Int32]] = []
+        for index in 0..<8 { continuations.append(Array(Self.tokens(5, vocabulary: 40, seed: 16)) + Self.tokens(4 + index, vocabulary: 40, seed: 17 + UInt64(index))) }
+        continuations.append(continuations[2])
+        continuations.append([7])
+        continuations.append(Self.tokens(20, vocabulary: 40, seed: 30))
+        let session = InferenceSession(model: model)
+        let batched = try session.continuationLogProbabilities(prefix: prefix, continuations: continuations)
+        #expect(session.cachedTokens == prefix)
+        for (index, continuation) in continuations.enumerated() {
+            let sequential = try InferenceSession(model: model).tokenLogProbabilities(for: prefix + continuation, from: prefix.count - 1)
+            #expect(batched[index].map(\.bitPattern) == sequential.map(\.bitPattern), "\(index)")
+        }
+        // 前置きの KV を残したまま，もう一度まとめて採点しても同じ
+        let again = try session.continuationLogProbabilities(prefix: prefix, continuations: continuations)
+        #expect(again.map { $0.map(\.bitPattern) } == batched.map { $0.map(\.bitPattern) })
+    }
+
     @Test("語彙に無いトークンと長すぎる並びはエラー")
     func rejectsInvalidInput() throws {
         let model = try Self.makeModel(Shape(), type: .f32, seed: 11)

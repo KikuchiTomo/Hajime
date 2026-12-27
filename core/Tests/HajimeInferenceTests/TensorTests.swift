@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import CInferenceKernels
 @testable import HajimeInference
 
 @Suite("半精度と量子化")
@@ -90,10 +91,10 @@ struct TensorTests {
         }
     }
 
-    @Test("行列とベクトルの積は，戻した重みと戻した活性の積と同じ(整数の道と単精度の FMA の道)", arguments: [
+    @Test("行列とベクトルの積は，戻した重みと戻した活性の積と同じ(Swift の道)", arguments: [
         TensorType.f32, .f16, .q8_0, .q4_0, .q5_0, .q5_1, .iq4_nl, .q4_K, .q6_K,
-    ], [false, true])
-    func multiplyMatchesDequantized(type: TensorType, usesFloatKernels: Bool) throws {
+    ])
+    func multiplyMatchesDequantized(type: TensorType) throws {
         var random = SeededRandom(state: UInt64(type.rawValue) + 10)
         let columns = 512
         let rows = 24
@@ -105,14 +106,13 @@ struct TensorTests {
         var input = [Float](repeating: 0, count: tokens * columns)
         for index in input.indices { input[index] = random.float(in: -2...2) }
         input[3] = 7
-        let buffer = ActivationBuffer(type: type.activationType, rows: tokens, columns: columns, writesIntegerLanes: true)
+        let buffer = ActivationBuffer(type: type.activationType, rows: tokens, columns: columns, kernel: .swiftFloat)
         input.withUnsafeBufferPointer { buffer.quantize($0.baseAddress!, rows: tokens, columns: columns, stride: columns) }
         var output = [Float](repeating: 0, count: tokens * rows)
         let scratch = RowScratch(columns: columns)
         bytes.withUnsafeBytes { raw in
             output.withUnsafeMutableBufferPointer {
-                matrix.multiply(buffer, base: raw.baseAddress!, scratch: scratch, into: $0.baseAddress!, outputStride: rows,
-                                usesFloatKernels: usesFloatKernels)
+                matrix.multiply(buffer, base: raw.baseAddress!, scratch: scratch, into: $0.baseAddress!, outputStride: rows)
             }
         }
         for row in 0..<rows {
@@ -154,46 +154,116 @@ struct TensorTests {
         }
     }
 
-    @Test("整数の道と単精度の FMA の道は，量子化した型でビット単位で同じ結果になる", arguments: [
-        TensorType.q8_0, .q4_0, .q5_0, .iq4_nl, .q4_K, .q6_K,
+    @Test("どの道(Swift・C の汎用・C の AVX2)でも，行列とベクトルの積はビット単位で同じ", arguments: [
+        TensorType.f32, .f16, .q8_0, .q4_0, .q5_0, .q5_1, .iq4_nl, .q4_K, .q6_K,
     ])
     func kernelsAgree(type: TensorType) throws {
         var random = SeededRandom(state: UInt64(type.rawValue) + 100)
+        // 行と トークンの数は，4 つずつの組と端の両方を通るように選ぶ
         let columns = 1536, rows = 7, tokens = 6
         let bytes = RandomBlocks.bytes(type: type, elements: columns * rows, random: &random)
         let matrix = try WeightMatrix(GGUFTensorInfo(name: "w", shape: [columns, rows], type: type, offset: 0, byteCount: bytes.count))
-        let input = (0..<(tokens * columns)).map { _ in random.float(in: -3...3) }
-        let buffer = ActivationBuffer(type: type.activationType, rows: tokens, columns: columns, writesIntegerLanes: true)
-        input.withUnsafeBufferPointer { buffer.quantize($0.baseAddress!, rows: tokens, columns: columns, stride: columns) }
-        var results: [[Float]] = []
-        for usesFloatKernels in [false, true] {
+        var input = (0..<(tokens * columns)).map { _ in random.float(in: -3...3) }
+        // q8_K で絶対値の最も大きい値が正のもの・負のもの，すべて 0 のブロックも通す
+        input[5] = 9
+        input[columns + 300] = -9
+        for index in 0..<256 { input[2 * columns + 512 + index] = 0 }
+        var results: [MatrixKernel: [Float]] = [:]
+        for kernel in MatrixKernel.available {
+            let buffer = ActivationBuffer(type: type.activationType, rows: tokens, columns: columns, kernel: kernel)
+            input.withUnsafeBufferPointer { buffer.quantize($0.baseAddress!, rows: tokens, columns: columns, stride: columns) }
             var output = [Float](repeating: 0, count: tokens * rows)
             bytes.withUnsafeBytes { raw in
                 output.withUnsafeMutableBufferPointer {
                     matrix.multiply(buffer, base: raw.baseAddress!, scratch: RowScratch(columns: columns), into: $0.baseAddress!,
-                                    outputStride: rows, usesFloatKernels: usesFloatKernels)
+                                    outputStride: rows)
                 }
             }
-            results.append(output)
+            results[kernel] = output
         }
-        // 整数の和は同じで，尺度を掛けて足す順だけが違いうる(FMA の有無)．差は単精度の丸めの数回分まで
-        for index in results[0].indices {
-            #expect(abs(results[0][index] - results[1][index]) <= 1e-5 * max(1, abs(results[0][index])))
+        // AVX2 の道の 8 行ずつ並べ替えた重み(q4_K・q6_K．行の数が 8 の倍数でない端の組も通す)
+        let packedBytes = hik_repacked_bytes(Int32(type.rawValue), Int32(rows), Int32(columns))
+        if MatrixKernel.available.contains(.avx2), packedBytes > 0 {
+            var packedMatrix = matrix
+            packedMatrix.packedOffset = 0
+            var packed = [UInt8](repeating: 0, count: packedBytes)
+            bytes.withUnsafeBufferPointer { source in
+                packed.withUnsafeMutableBytes { target in
+                    _ = hik_repack(Int32(type.rawValue), source.baseAddress!, matrix.rowBytes, Int32(rows), Int32(columns), target.baseAddress!)
+                }
+            }
+            let buffer = ActivationBuffer(type: type.activationType, rows: tokens, columns: columns, kernel: .avx2)
+            input.withUnsafeBufferPointer { buffer.quantize($0.baseAddress!, rows: tokens, columns: columns, stride: columns) }
+            var output = [Float](repeating: 0, count: tokens * rows)
+            bytes.withUnsafeBytes { raw in
+                packed.withUnsafeBytes { packedRaw in
+                    output.withUnsafeMutableBufferPointer {
+                        packedMatrix.multiply(buffer, base: raw.baseAddress!, packed: packedRaw.baseAddress!, scratch: RowScratch(columns: columns),
+                                              into: $0.baseAddress!, outputStride: rows)
+                    }
+                }
+            }
+            results[.avx2] = nil
+            #expect(output.map(\.bitPattern) == (results[.swiftFloat] ?? []).map(\.bitPattern), "\(type) 並べ替えた重み")
+        }
+        let reference = results[.swiftFloat] ?? []
+        for (kernel, output) in results {
+            #expect(output.map(\.bitPattern) == reference.map(\.bitPattern), "\(type) \(kernel)")
         }
     }
 
-    @Test("q8_K の量子化は ggml の quantize_row_q8_K_ref と同じ(尺度は負になりうる)")
-    func q8_KQuantization() {
-        var random = SeededRandom(state: 4)
-        var input = (0..<256).map { _ in random.float(in: -1...1) }
-        input[17] = 3.5
-        let buffer = ActivationBuffer(type: .q8_K, rows: 1, columns: 256, writesIntegerLanes: true)
-        input.withUnsafeBufferPointer { buffer.quantize($0.baseAddress!, rows: 1, columns: 256, stride: 256) }
-        let inverse: Float = -127 / 3.5
-        #expect(buffer.scales[0] == 1 / inverse)
-        for index in 0..<256 {
-            let expected = min(127, ActivationBuffer.nearestInteger(inverse * input[index]))
-            #expect(Int32(buffer.lanes[(index / 32) * 32 + IntegerLanes.laneIndex(index % 32)]) == expected)
+    @Test("C の道の半精度への変換は HalfPrecision.half と同じ(非正規化数・大きな値・端も)")
+    func halvesAgree() {
+        var random = SeededRandom(state: 7)
+        var values: [Float] = [0, -0.0, 65504, 65519, 65520, 70000, -70000, .infinity, -.infinity, 6.1e-5, 5.96e-8, 2.98e-8]
+        for _ in 0..<100_003 { values.append(Float.random(in: -1...1, using: &random) * Foundation.pow(2, Float.random(in: -30...17, using: &random))) }
+        let expected = values.map { HalfPrecision.half($0) }
+        for kernel in MatrixKernel.available where kernel != .swiftFloat {
+            var actual = [UInt16](repeating: 0, count: values.count)
+            values.withUnsafeBufferPointer { x in
+                actual.withUnsafeMutableBufferPointer { hik_to_halves(x.baseAddress!, $0.baseAddress!, Int32(values.count), kernel.usesAVX2) }
+            }
+            #expect(actual == expected, "\(kernel)")
+        }
+    }
+
+    @Test("SiLU と指数関数は，どの道でもビット単位で同じ")
+    func vectorMathAgrees() {
+        var random = SeededRandom(state: 6)
+        let count = 4096 + 5
+        var gates = (0..<count).map { _ in random.float(in: -100...100) }
+        gates[0] = 0
+        gates[1] = -0.0
+        gates[2] = 95
+        gates[3] = -95
+        let ups = (0..<count).map { _ in random.float(in: -2...2) }
+        var expected = gates
+        // Swift の道(8 個ずつ VectorMath，端は libm)
+        for start in stride(from: 0, to: count - count % 8, by: 8) {
+            var x = SIMD8<Float>()
+            var u = SIMD8<Float>()
+            for lane in 0..<8 { x[lane] = gates[start + lane]; u[lane] = ups[start + lane] }
+            let y = VectorMath.silu(x) * u
+            for lane in 0..<8 { expected[start + lane] = y[lane] }
+        }
+        for index in (count - count % 8)..<count { expected[index] = gates[index] / (1 + Foundation.exp(-gates[index])) * ups[index] }
+        for kernel in MatrixKernel.available where kernel != .swiftFloat {
+            var actual = gates
+            actual.withUnsafeMutableBufferPointer { gate in
+                ups.withUnsafeBufferPointer { hik_silu_mul(gate.baseAddress!, $0.baseAddress!, Int32(count), kernel.usesAVX2) }
+            }
+            #expect(actual.map(\.bitPattern) == expected.map(\.bitPattern), "\(kernel)")
+            let inputs = Array(gates.prefix(4096))
+            var exponents = [Float](repeating: 0, count: 4096)
+            inputs.withUnsafeBufferPointer { x in
+                exponents.withUnsafeMutableBufferPointer { hik_exp(x.baseAddress!, $0.baseAddress!, 4096, kernel.usesAVX2) }
+            }
+            for start in stride(from: 0, to: 4096, by: 8) {
+                var x = SIMD8<Float>()
+                for lane in 0..<8 { x[lane] = inputs[start + lane] }
+                let y = VectorMath.exp(x)
+                for lane in 0..<8 { #expect(exponents[start + lane].bitPattern == y[lane].bitPattern) }
+            }
         }
     }
 
@@ -205,11 +275,11 @@ struct TensorTests {
             case .f32, .f16:
                 return buffer.values[token * columns + index]
             case .q8_0, .q8_1:
-                let value = buffer.lanes[token * columns + (index / 32) * 32 + IntegerLanes.laneIndex(index % 32)]
-                return Float(value) * buffer.scales[token * (columns / 32) + index / 32]
+                let value = buffer.values[token * columns + (index / 32) * 32 + FloatKernels.laneIndex(index % 32)]
+                return value * buffer.scales[token * (columns / 32) + index / 32]
             case .q8_K:
-                let value = buffer.lanes[token * columns + (index / 32) * 32 + IntegerLanes.laneIndex(index % 32)]
-                return Float(value) * buffer.scales[token * (columns / 256) + index / 256]
+                let value = buffer.values[token * columns + (index / 32) * 32 + FloatKernels.laneIndex(index % 32)]
+                return value * buffer.scales[token * (columns / 256) + index / 256]
             }
         }
     }
