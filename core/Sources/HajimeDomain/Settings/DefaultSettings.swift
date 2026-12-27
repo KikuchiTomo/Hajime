@@ -441,11 +441,12 @@ public enum DefaultSettings {
     public static let kanaEditCandidateCount = 12
     /// 自作のエンジンの訂正(NihongoKitTypoService)で，1 か所の打ち間違いのうち，変換のもっともらしさで選んで採点する候補の数と，
     /// 打ったままの読みのモデルの分布で選んで採点する候補の数(別に足す)．多いほど拾えるが遅い．
-    /// 開発用の打ち間違いの組では，16 と 16 にしても正しい数は 1 しか増えず，見直しの時間が 1.5 倍になった
-    public static let typoConverterCandidateCount = 8
-    public static let typoModelGuidedCandidateCount = 8
+    /// 開発用の打ち間違いの組(330 行)で，8・8・2 か所目の元 1 件から 16・16・2 件にすると，正しい行が 291 から 294 になり(悪くなった行は無し)，
+    /// 見直しの時間の中央値は 0.53 秒から 0.66 秒になった(自作の推論エンジンを速くしたあと．速くする前の 8・8・1 件は 1.14 秒)
+    public static let typoConverterCandidateCount = 16
+    public static let typoModelGuidedCandidateCount = 16
     /// 自作のエンジンの訂正で，2 か所の打ち間違いを探す元にする，1 か所を直した候補の数(点数の高い順)と，元ごとに採点する 2 か所目の候補の数
-    public static let typoSecondEditSeedCount = 1
+    public static let typoSecondEditSeedCount = 2
     public static let typoSecondEditCandidateCount = 8
     /// 自作のエンジンの訂正で，直した読みを推論し直す長さ(打ったままの読みと同じに戻ってからのトークンの数)．その先は打ったままの読みの確率を使う
     public static let typoRescoringWindow = 4
