@@ -117,13 +117,26 @@ enum ConnectionTraining {
         text.split(whereSeparator: { "。！？!?\n".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
-    /// zenz の形の JSON Lines("input" がカタカナの読み，"output" が表記)．読みがかなと長音と句読点だけの組だけを使う
+    /// zenz の形の JSON Lines("input" がカタカナの読み，"output" が表記)か，TSV(1 列目が読み，2 列目が表記．拡張子 .tsv)．
+    /// 読みがかなと長音と句読点だけの組だけを使う
     static func loadSamples(path: String, limit: Int, excluded: Set<String>) throws -> [Sample] {
+        let allowed = CharacterSet(charactersIn: Unicode.Scalar(0x3041)!...Unicode.Scalar(0x3096)!)
+            .union(CharacterSet(charactersIn: Unicode.Scalar(0x30A1)!...Unicode.Scalar(0x30F6)!)).union(CharacterSet(charactersIn: "ー、。！？「」"))
+        if path.hasSuffix(".tsv") {
+            var samples: [Sample] = []
+            for line in try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n") where samples.count < limit {
+                let columns = line.split(separator: "\t", omittingEmptySubsequences: false)
+                guard columns.count >= 2, !columns[0].isEmpty, !columns[1].isEmpty, columns[0].unicodeScalars.allSatisfy(allowed.contains) else { continue }
+                let text = String(columns[1])
+                if sentences(of: text).contains(where: excluded.contains) { continue }
+                samples.append(Sample(reading: String(columns[0]), text: text))
+            }
+            return samples
+        }
         guard let handle = FileHandle(forReadingAtPath: path) else { throw CocoaError(.fileNoSuchFile) }
         defer { try? handle.close() }
         var samples: [Sample] = []
         var pending = Data()
-        let allowed = CharacterSet(charactersIn: Unicode.Scalar(0x30A1)!...Unicode.Scalar(0x30F6)!).union(CharacterSet(charactersIn: "ー、。！？「」"))
         while samples.count < limit {
             let chunk = handle.readData(ofLength: 1 << 22)
             if chunk.isEmpty { break }

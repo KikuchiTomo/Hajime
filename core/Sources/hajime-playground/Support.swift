@@ -158,8 +158,10 @@ struct PlaygroundEngine {
         settings.userDictionary = arguments.registeredWords
         if let converterDictionary = arguments.value(of: "--converter-dictionary") {
             // 自作のエンジン．探索のデータは --ngram・--search-table などから，語を読む割合と予測の索引は --dictionary のディレクトリから読む
+            // --converter-reading-index <ファイル>: 予測の索引を，自作のエンジンの辞書から作ったもの(--write-converter-reading-index)にする
+            let ownIndex = arguments.value(of: "--converter-reading-index").map { URL(fileURLWithPath: $0) } ?? readingIndexFile
             let own = try HajimeConverterEngine(dictionaryFile: URL(fileURLWithPath: converterDictionary), readingShares: readingShares,
-                                                memoryDirectory: memory, readingIndexFile: readingIndexFile, versionString: "hajime-playground") { adjusting in
+                                                memoryDirectory: memory, readingIndexFile: ownIndex, versionString: "hajime-playground") { adjusting in
                 // --cost-limit: 経路に使う語のコストの上限をすべての語にかけて測る．--no-cost-limit: 上限をかけずに測る
                 if CommandLine.arguments.contains("--cost-limit") { adjusting.limitsSymbolWordsOnly = false }
                 if CommandLine.arguments.contains("--no-cost-limit") { adjusting.wordCostLimit = .infinity }
