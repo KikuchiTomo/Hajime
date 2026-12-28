@@ -141,7 +141,7 @@ jobs:
           xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
       # xcodegen の版は mise.toml で固定している
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install_args: xcodegen
       - id: appbuild
@@ -180,7 +180,7 @@ jobs:
           xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
           sudo xcode-select -s "$xcode"
       # xcodegen の版は mise.toml で固定している
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install_args: xcodegen
       - id: appbuild
